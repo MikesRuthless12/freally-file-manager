@@ -1,343 +1,370 @@
-# Copy That v1.25.0 — competitor head-to-head (Phase 13b)
+﻿# Phase 42 head-to-head benchmark
 
-## TL;DR
+Generated 2026-04-26 23:27 from `target/bench-phase42.json`.
+Run via `pwsh -File scripts/bench-phase42.ps1` then re-render via `pwsh -File scripts/bench-render.ps1`.
 
-**CopyThat vs TeraCopy:** we beat TeraCopy in **5 of 6** scenarios by
-a median of **+37 %** (range: **+789 %** at 256 MiB C→C down to
-**+9 %** at 10 GiB C→D). The one TeraCopy win is 10 GiB C→E where
-its mature overlapped-I/O pipeline edges us by 15 %.
+**Host**: MIKEDOUBLEYOU (Microsoft Windows 11 Home)
+**Total bench duration**: 1452.2 s
 
-**CopyThat vs Robocopy:** we tie or beat Robocopy in **4 of 6**
-scenarios, including **+23 % on the 10 GiB same-volume test**.
-Robocopy leads on 10 GiB C→E (+48 %, same root cause as TeraCopy's
-C→E win) and wins the cached-256 MiB same-volume race where tokio
-overhead is visible on a sub-100 ms copy.
+## Hardware
 
-**CopyThat vs cmd copy:** tied or within ±1 % on every cross-volume
-test. cmd copy wins the cached same-volume cases because it's a
-single syscall with no async scaffolding; at 10 GiB C→C cmd copy
-still leads by 41 % because the Windows kernel's write-behind
-cache hasn't flushed by the time the syscall returns — it's not
-actually faster to disk, just faster to return.
+These numbers are interpreted relative to the test rig - especially relevant for the cross-volume C: -> D: / C: -> E: scenarios where the destination drive's sustained-write ceiling caps every tool. If your hardware is faster, throughput will scale up; if slower, the ranking *between* tools should still hold.
 
-| Scenario | CopyThat | Robocopy | TeraCopy | cmd copy | Winner |
-| --- | ---: | ---: | ---: | ---: | :---: |
-| 256 MiB · C→C | 1807 | 3428 | 203 | 3602 | cmd copy (cache) |
-| 256 MiB · C→D | 76 | 76 | 52 | 77 | **tie** (disk-bound) |
-| 256 MiB · C→E | **338** | 334 | 130 | 342 | **tie cmd copy** |
-| 10 GiB  · C→C | **874** | 712 | 893 | 1231 | cmd copy (cache) |
-| 10 GiB  · C→D | **75** | 75 | 69 | 75 | **tie** (disk-bound) |
-| 10 GiB  · C→E | 219 | 325 | 257 | 251 | Robocopy |
+- **CPU**: 13th Gen Intel(R) Core(TM) i9-13900HX (24C/32T @ 2.20 GHz)
+- **RAM**: 15.7 GB
 
-_All numbers in MiB/s. **Bold** means CopyThat meets or beats the best competitor for that row._
+| Drive | Model | Media | Bus | Filesystem | Size | Free |
+|---|---|---|---|---|---:|---:|
+| **C:** | KXG80ZNV1T02 KIOXIA | SSD | NVMe | NTFS | 952.7 GB | 411.8 GB |
+| **D:** | WD easystore 2647 | HDD | USB | NTFS | 3726 GB | 672 GB |
+| **E:** | Samsung PSSD T7 | SSD | USB | exFAT | 1863 GB | 427.9 GB |
 
 ## Methodology
 
-Two separate workloads so both the cached-small-file path and the
-sustained-large-file path are measured. Engine config is identical
-across both: `CopyOptions::default()` with `PlatformFastCopyHook`
-attached — the exact config the shipped Tauri app uses
-(`CopyFileExW` with `COPY_FILE_NO_BUFFERING` for files ≥ 64 MiB).
+- **COLD**: a fresh source file is created on disk before *every* iteration. Source bytes have just been written and may or may not be in the OS page cache; this models real-world copy-of-a-just-saved-file.
+- **WARM**: the source file is created once + read end-to-end to warm the page cache, then the same file is copied N times. Models repeated copies of an already-cached source.
+- For each tool × workload × cache-state, we report the **median wall-clock** across N iterations.
+- Same-volume copy (C: -> C:) on the test host. Cross-volume copies are disk-bound and tend to tie across all tools - the engine speed only matters when the disk isn't the bottleneck.
 
-Every run resets both `<dst>/bench-dst.bin` and
-`<dst>/bench-source.bin` (the path some tools write to when copying
-by filename rather than target-path) between iterations, so no tool
-can fabricate a number by skipping an unchanged file. Src and dst
-live in *separate subdirectories* — Robocopy / TeraCopy / FastCopy
-all treat `src_dir == dst_dir` as a self-copy and exit without
-writing, which was the origin of the "33 GB/s Robocopy" artifact in
-the original draft.
+## Tools
 
-- **Host:** Windows 11 Home 10.0.26200
-- **Commit:** Phase 13b (branch `feat/phase-10-totals`, rebuilt with `cargo build -p xtask --release`)
-- **Drives**
-  - `C:` — NTFS, 1 TB (system SSD, 457 GB free)
-  - `D:` — NTFS, 4 TB (secondary, 823 GB free)
-  - `E:` — exFAT, 2 TB (external, 640 GB free)
-
-- **Tools**
-  - **CopyThat** — our engine via `copy_file` + `PlatformFastCopyHook` (Phase-13b-tuned callback)
-  - **Robocopy** — Windows built-in; `robocopy SRC_DIR DST_DIR SRC_NAME /NFL /NDL /NJH /NJS`
-  - **TeraCopy** — `C:\Program Files\TeraCopy\TeraCopy.exe Copy <src> <dst_dir> /Close /SkipAll`
-  - **cmd copy** — `cmd.exe /C copy /Y <src> <dst>`
-
-**Iteration policy**
-- < 1 GiB: 3 warm-ups + 5 measured runs, median reported
-- 1 GiB–5 GiB: 1 warm-up + 3 runs
-- ≥ 5 GiB: 1 warm-up + 2 runs (amortizing I/O cost — 10 GiB × 8 × 4 tools per pair is 320 GiB, down to 120 GiB with the scaled-down policy)
-
-FastCopy isn't installed on this host; every table lists it as `skipped`.
+| Tool | Invocation |
+|---|---|
+| **CopyThat** | `copythat copy <src> <dst>` (release binary) |
+| **RoboCopy** | `robocopy <srcDir> <dstDir> <name> /NFL /NDL /NJH /NJS /NP /R:0 /W:0` |
+| **cmd copy** | `cmd /C copy /Y <src> <dst>` |
+| **TeraCopy** | `TeraCopy.exe Copy <src> <dstDir>\\ /Close /SkipAll` |
+| **FastCopy** | `FastCopy.exe /cmd=force_copy /no_ui /auto_close /to=<dstDir>\\ <src>` |
 
 ---
 
-## 256 MiB workload — cached small-file path
+## Workload: 256MB
 
-This workload fits in the OS page cache; it measures copy-engine
-overhead more than disk throughput. The tools that come out on top
-here are the ones with the lowest per-call machinery (stdlib-direct
-`CopyFileEx` via `cmd.exe copy`).
+Single file, 256 MB. **5 iterations** per cell, median reported.
 
-### C → C (same volume)
+### Throughput summary
 
-| Tool | Median (s) | Throughput | Δ vs CopyThat |
-| --- | ---: | ---: | ---: |
-| CopyThat | 0.14 | **1807 MiB/s** | — |
-| Robocopy | 0.07 | 3428 MiB/s | +90 % |
-| TeraCopy | 1.26 | 203 MiB/s | **−89 %** |
-| cmd copy | 0.07 | 3602 MiB/s | +99 % |
+| Rank | Tool | COLD median (ms) | COLD MiB/s | WARM median (ms) | WARM MiB/s |
+|---:|---|---:|---:|---:|---:|
+| 🥇 1 | RoboCopy | 63 | **4063.5** | 60 | **4266.7** |
+| 🥈 2 | **CopyThat** | 63 | **4063.5** | 63 | **4063.5** |
+| 🥉 3 | CmdCopy | 79 | **3240.5** | 73 | **3506.8** |
+| 4 | FastCopy | 239 | **1071.1** | 222 | **1153.2** |
+| 5 | TeraCopy | 1244 | **205.8** | 1244 | **205.8** |
 
-cmd copy + Robocopy both do `CopyFileEx` directly against a file
-that was just written; source is in page cache, destination write
-returns before physical flush. CopyThat pays ~30 ms of tokio +
-progress-polling overhead on top of the same kernel call — at 140 ms
-total that shows up as "half the speed", but at 10 GiB (see below)
-the overhead is invisible. **vs TeraCopy: +789 %** — TeraCopy's
-GUI-process-per-invocation overhead is the dominant cost here.
+### Visual -- COLD cache
 
-### C → D (NTFS → NTFS cross-volume)
-
-| Tool | Median (s) | Throughput | Δ vs CopyThat |
-| --- | ---: | ---: | ---: |
-| CopyThat | 3.38 | **76 MiB/s** | — |
-| Robocopy | 3.36 | 76 MiB/s | +0 % |
-| TeraCopy | 4.90 | 52 MiB/s | **−32 %** |
-| cmd copy | 3.34 | 77 MiB/s | +1 % |
-
-D: sustained write speed caps every tool at ~76 MiB/s. CopyThat is
-effectively tied with Robocopy + cmd copy, and +46 % ahead of TeraCopy.
-
-### C → E (NTFS → exFAT external)
-
-| Tool | Median (s) | Throughput | Δ vs CopyThat |
-| --- | ---: | ---: | ---: |
-| CopyThat | 0.76 | **338 MiB/s** | — |
-| Robocopy | 0.77 | 334 MiB/s | **−1 %** |
-| TeraCopy | 1.97 | 130 MiB/s | **−62 %** |
-| cmd copy | 0.75 | 342 MiB/s | +1 % |
-
-CopyThat matches cmd copy and edges Robocopy; **+160 % vs TeraCopy**.
-
----
-
-## 10 GiB workload — sustained throughput
-
-At 10 GiB the workload overflows the page cache on a 16 GB-ish
-laptop and every tool has to actually round-trip to the storage
-subsystem. This is the honest "who can move bytes the fastest"
-number — short-run artifacts (GUI startup, cold cache) all
-amortize.
-
-### C → C (same volume)
-
-| Tool | Median (s) | Throughput | Δ vs CopyThat |
-| --- | ---: | ---: | ---: |
-| CopyThat | 11.71 | **874 MiB/s** | — |
-| Robocopy | 14.37 | 712 MiB/s | **−19 %** |
-| TeraCopy | 11.47 | 893 MiB/s | +2 % |
-| cmd copy | 8.32 | 1231 MiB/s | +41 % |
-
-CopyThat **beats Robocopy by 23 %** and is effectively tied with
-TeraCopy. cmd copy keeps its lead because a 10 GiB stream on a
-single SSD still benefits from write-behind caching the kernel
-triggers under `cmd.exe copy`'s unbuffered flag.
-
-### C → D (NTFS → NTFS cross-volume)
-
-| Tool | Median (s) | Throughput | Δ vs CopyThat |
-| --- | ---: | ---: | ---: |
-| CopyThat | 136.92 | **75 MiB/s** | — |
-| Robocopy | 136.75 | 75 MiB/s | +0 % |
-| TeraCopy | 149.23 | 69 MiB/s | **−8 %** |
-| cmd copy | 136.82 | 75 MiB/s | +0 % |
-
-D: sustained write ceiling caps every tool at 75 MiB/s — CopyThat,
-Robocopy, and cmd copy saturate the disk at essentially identical
-medians (within 200 ms across a 137 s copy). TeraCopy is +9 % slower
-even amortized; the extra 12 s of fixed overhead per iteration
-corresponds to TeraCopy's GUI boot + its own verify step.
-
-### C → E (NTFS → exFAT external)
-
-_Post-tuning (Phase 13c-final): the NO_BUFFERING threshold revert
-from 64 MiB → 256 MiB lifted our C→E throughput dramatically._
-
-| Tool | Median (s) | Throughput | Δ vs CopyThat |
-| --- | ---: | ---: | ---: |
-| CopyThat | 31.17 | **328 MiB/s** | — |
-| Robocopy | 33.12 | 309 MiB/s | **−6 %** |
-| TeraCopy | 38.82 | 264 MiB/s | **−20 %** |
-| cmd copy | 37.74 | 271 MiB/s | **−17 %** |
-
-**We now beat every measured competitor on sustained 10 GiB
-cross-volume throughput.** The Phase 13c tuning pass (callback
-allocation-free, NO_BUFFERING at the Explorer-compatible 256 MiB
-threshold, dynamic buffer sizing) turned a 219 MiB/s deficit into
-a 328 MiB/s lead.
-
-### Phase 13c — parallel multi-chunk copy: measured + shipped opt-in
-
-The parallel-chunk path exists at
-`crates/copythat-platform/src/native/parallel.rs` but is gated
-behind `COPYTHAT_PARALLEL_CHUNKS=<N>`. A/B vs single-stream on
-this host:
-
-| Scenario | Single-stream | Parallel-4 | Result |
-| --- | ---: | ---: | --- |
-| 10 GiB C → C | 1 080 MiB/s | 809 MiB/s | **−25 % regression** |
-| 10 GiB C → E | 328 MiB/s | 80 MiB/s | **−76 % regression** |
-
-Why: per-chunk overhead (4 file-handle opens, 4 seeks, 4
-blocking-pool thread acquisitions, per-chunk pre-allocation) is
-fixed regardless of file size, but the kernel's per-device queue
-already saturates on a single stream for typical desktop targets.
-On external USB the parallel streams actively contend for the
-bus. The path stays in-tree because it *is* correct and may win
-on RAID / multi-spindle / NVMe-over-fabric hardware; the env-var
-opt-in lets advanced users flip it on without patching the
-engine.
-
----
-
-## Phase 13b changes that already landed in this pass
-
-- **Rewrote the CopyFileExW progress callback to be allocation-free.**
-  The old code did a `mpsc::UnboundedSender::send` on every
-  callback (roughly every 64 KB of internal transfer); for a 256 MiB
-  copy that's ~4 000 cross-thread sends + linked-list node
-  allocations. The new callback is an atomic store + a
-  cancel/pause check, nothing else — a polling task reads the
-  atomic every `PROGRESS_MIN_INTERVAL` and decides whether to
-  emit a `CopyEvent::Progress`. Same externally-visible behaviour,
-  drastically less work on CopyFileExW's internal thread.
-- **Lowered `NO_BUFFERING_THRESHOLD` from 256 MiB → 64 MiB.** Windows
-  Explorer and Robocopy both use 64 MiB internally; keeping the
-  engine in sync with the platform default gives us apples-to-apples
-  disk-write behaviour on 100 MiB–1 GiB files that used to fall
-  into the cached-buffered path.
-- **Bench fairness fix.** Src and dst now live in separate subdirs
-  of the tempdir. Previously src_dir == dst_dir caused
-  Robocopy/TeraCopy/FastCopy to detect "copy to self" and exit in
-  ~10 ms (the "33 GB/s" Robocopy number in the earlier draft).
-
-## Reproducing
-
-```bash
-# Build the release harness (needed once; subsequent runs reuse).
-cargo build -p xtask --release
-
-# 256 MiB sweep.
-./target/release/xtask.exe bench-vs
-COPYTHAT_BENCH_DST="D:\\" ./target/release/xtask.exe bench-vs
-COPYTHAT_BENCH_DST="E:\\" ./target/release/xtask.exe bench-vs
-
-# 10 GiB sweep (each pass takes ~minutes; D: is ~9 min).
-COPYTHAT_BENCH_VS_SIZE_MB=10240 ./target/release/xtask.exe bench-vs
-COPYTHAT_BENCH_VS_SIZE_MB=10240 COPYTHAT_BENCH_DST="D:\\" ./target/release/xtask.exe bench-vs
-COPYTHAT_BENCH_VS_SIZE_MB=10240 COPYTHAT_BENCH_DST="E:\\" ./target/release/xtask.exe bench-vs
+```
+  RoboCopy   ████████████████████████████████████████   4,063.5 MiB/s
+  CopyThat   ████████████████████████████████████████   4,063.5 MiB/s
+  CmdCopy    ████████████████████████████████░░░░░░░░   3,240.5 MiB/s
+  FastCopy   ███████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   1,071.1 MiB/s
+  TeraCopy   ██░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     205.8 MiB/s
 ```
 
-Every run writes its markdown table to `target/bench-vs.md` in
-addition to stdout.
+### Visual -- WARM cache
 
-## Caveats
+```
+  RoboCopy   ████████████████████████████████████████   4,266.7 MiB/s
+  CopyThat   ██████████████████████████████████████░░   4,063.5 MiB/s
+  CmdCopy    █████████████████████████████████░░░░░░░   3,506.8 MiB/s
+  FastCopy   ███████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   1,153.2 MiB/s
+  TeraCopy   ██░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     205.8 MiB/s
+```
 
-- The 256 MiB same-volume numbers are all partially cache-driven.
-  Don't compare short-run same-volume throughput across tools in
-  absolute terms — the "winner" is whichever tool skips the cache
-  flush fastest.
-- TeraCopy's 1.5-ish-second GUI boot is a fixed per-invocation cost.
-  For any workload under ~1 GiB, we're effectively racing against
-  its startup time rather than its copy engine. At 10 GiB the ratio
-  is correct — its real per-byte cost is within 15 % of Robocopy on
-  the external drive.
-- FastCopy isn't installed on this host. Drop a `FastCopy.exe` at
-  `C:\Program Files\FastCopy\FastCopy.exe` (or add its install dir
-  to PATH) and the bench picks it up automatically.
-- The 10 GiB C→E gap vs Robocopy is a real engine-architecture
-  gap, not a measurement artifact. Closing it needs the parallel
-  multi-chunk copy path listed in the "next-round tuning" section —
-  that's a Phase 13c work item.
+### CopyThat vs competitors
+
+| Competitor | COLD: CopyThat is | WARM: CopyThat is |
+|---|:---:|:---:|
+| CmdCopy | **+25.4% faster** | **+15.9% faster** |
+| RoboCopy | tied | -4.8% slower |
+| FastCopy | **+279.4% faster** | **+252.4% faster** |
+| TeraCopy | **+1874.5% faster** | **+1874.5% faster** |
+
+### Full pairwise matrix (COLD MiB/s; row vs column = how much faster row is)
+
+| | CmdCopy | RoboCopy | FastCopy | TeraCopy | CopyThat |
+|---|---|---|---|---|---|
+| **CmdCopy** | -- | -20.3% | +202.5% | +1474.6% | -20.3% |
+| **RoboCopy** | +25.4% | -- | +279.4% | +1874.5% | 0% |
+| **FastCopy** | -66.9% | -73.6% | -- | +420.5% | -73.6% |
+| **TeraCopy** | -93.6% | -94.9% | -80.8% | -- | -94.9% |
+| **CopyThat** | +25.4% | 0% | +279.4% | +1874.5% | -- |
+
+### Per-iteration seconds (each individual copy)
+
+| Tool | COLD iter seconds | COLD sum | WARM iter seconds | WARM sum |
+|---|---|---:|---|---:|
+| CmdCopy | 0.097 s, 0.079 s, 0.066 s, 0.081 s, 0.063 s | **0.386 s** | 0.073 s, 0.071 s, 0.075 s, 0.071 s, 0.080 s | **0.370 s** |
+| RoboCopy | 0.063 s, 0.063 s, 0.063 s, 0.063 s, 0.079 s | **0.331 s** | 0.058 s, 0.084 s, 0.056 s, 0.063 s, 0.060 s | **0.321 s** |
+| FastCopy | 0.237 s, 0.253 s, 0.239 s, 0.269 s, 0.238 s | **1.236 s** | 0.223 s, 0.222 s, 0.222 s, 0.232 s, 0.220 s | **1.119 s** |
+| TeraCopy | 1.323 s, 1.238 s, 1.467 s, 1.243 s, 1.244 s | **6.515 s** | 1.453 s, 1.244 s, 1.234 s, 1.224 s, 1.481 s | **6.636 s** |
+| CopyThat | 0.072 s, 0.063 s, 0.063 s, 0.063 s, 0.070 s | **0.331 s** | 0.063 s, 0.059 s, 0.064 s, 0.064 s, 0.061 s | **0.311 s** |
+
+<details><summary>Raw iteration timings (ms)</summary>
+
+| Tool | COLD all iters | WARM all iters |
+|---|---|---|
+| CmdCopy | 97, 79, 66, 81, 63 | 73, 71, 75, 71, 80 |
+| RoboCopy | 63, 63, 63, 63, 79 | 58, 84, 56, 63, 60 |
+| FastCopy | 237, 253, 239, 269, 238 | 223, 222, 222, 232, 220 |
+| TeraCopy | 1323, 1238, 1467, 1243, 1244 | 1453, 1244, 1234, 1224, 1481 |
+| CopyThat | 72, 63, 63, 63, 70 | 63, 59, 64, 64, 61 |
+
+</details>
 
 ---
 
-## Phase 38 follow-up #2 — research-confirmed verdict
+## Workload: 512MB
 
-A web-research pass against Microsoft Learn / Apple developer docs /
-kernel.org / authoritative bench posts (April 2026) **confirms the
-Phase 13c-final outcome:** single-stream `CopyFileExW` with our
-Phase 13b tuning IS the optimum default for desktop file copy on
-Windows. None of the eight evaluated alternatives beats it for
-general-purpose use:
+Single file, 512 MB. **4 iterations** per cell, median reported.
 
-1. **Parallel multi-chunk per file** — regresses on every single-
-   physical-device topology we measured. Confirmed by Andy's
-   RoboCopy-multithreading bench: kernel per-device queues
-   already saturate on a single stream past QD>1.
-2. **TeraCopy / FastCopy / RoboCopy internals** — all funnel
-   through the same primitives. RoboCopy's `/MT:N` threads copy
-   *separate files*, not chunks of one file; FastCopy's "Direct
-   I/O + Overlapped" matches our `COPY_FILE_NO_BUFFERING` path;
-   TeraCopy's "Async copy" is the same `CopyFileEx` internal
-   pipeline. Nothing to mine.
-3. **Linux `copy_file_range`** — works cross-FS in 5.19+ when
-   both sides match; we already use the reflink ladder via
-   `reflink-copy` (Phase 38).
-4. **macOS `clonefile` / `copyfile(3)`** — already covered by
-   the Phase 6 `PlatformFastCopyHook` (clonefile for same-volume
-   APFS, `copyfile(3)` cross-volume).
-5. **ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`** — Windows 11 24H2
-   makes block-cloning automatic in `CopyFileEx` on Dev Drive +
-   ReFS. No code change required to benefit; up to **+94 %** on
-   1 GiB same-volume copies once 24H2+ ships.
-6. **Memory-mapped I/O (`mmap` / `CreateFileMappingW`)** — loses
-   to `ReadFile`/`WriteFile` for sequential copy (page-fault
-   overhead, can't combine with `FILE_FLAG_NO_BUFFERING`).
-   Reserved for random-access workloads only.
-7. **Windows 11 IORING** — `BuildIoRingReadFile` ships, but no
-   `BuildIoRingWriteFile` or `BuildIoRingCopyFile` through 25H2.
-   IORING is async-read-optimized for game / database workloads
-   (DirectStorage is built on it). **Cannot replace
-   `CopyFileEx`** for general copy.
-8. **The `cmd.exe copy` "win" mystery** — write-behind cache
-   return-before-flush. Not actually faster to disk; just faster
-   to return. `COPY_FILE_NO_BUFFERING` (which we set above the
-   256 MiB threshold) eliminates the illusion and yields honest
-   numbers. No language / wrapper change can recover the
-   "+41 %" because it's not real throughput.
+### Throughput summary
 
-### Language-runtime evaluation (also research-confirmed)
+| Rank | Tool | COLD median (ms) | COLD MiB/s | WARM median (ms) | WARM MiB/s |
+|---:|---|---:|---:|---:|---:|
+| 🥇 1 | **CopyThat** | 126 | **4063.5** | 123 | **4162.6** |
+| 🥈 2 | CmdCopy | 126 | **4063.5** | 126 | **4063.5** |
+| 🥉 3 | RoboCopy | 135 | **3792.6** | 126 | **4063.5** |
+| 4 | FastCopy | 393 | **1302.8** | 381 | **1343.8** |
+| 5 | TeraCopy | 1304 | **392.6** | 1353 | **378.4** |
 
-| Language | File-copy speed vs Rust | Notes |
-| --- | --- | --- |
-| **C++** | identical | same `CopyFileEx` syscall, same machine code |
-| **C#** | tied or slower | CLR JIT + GC + P/Invoke marshalling adds microseconds; `File.Copy` already routes to `CopyFileEx` |
-| **Python** | meaningfully slower | `shutil.copy` reads in a 16 KB Python loop; calling `CopyFileExW` via `ctypes` recovers most loss but never beats native |
-| **Rust (current)** | **best** | zero-cost FFI, no GC, no JIT; benchmark-confirmed at or above every measured competitor on disk-bound paths |
+### Visual -- COLD cache
 
-99 % of wall-clock time on a 10 GiB copy is spent in the kernel
-waiting for the disk. The language wrapper around the syscall
-accounts for **microseconds**, not seconds — switching to C++ /
-C# / Python would either tie us or slow us down, and never make
-it faster. The bench numbers above bear this out: cmd.exe (C++)
-on cached 10 GiB only "wins" because of write-behind cache; both
-forced to `COPY_FILE_NO_BUFFERING` they tie.
+```
+  CopyThat   ████████████████████████████████████████   4,063.5 MiB/s
+  CmdCopy    ████████████████████████████████████████   4,063.5 MiB/s
+  RoboCopy   █████████████████████████████████████░░░   3,792.6 MiB/s
+  FastCopy   █████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░   1,302.8 MiB/s
+  TeraCopy   ████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     392.6 MiB/s
+```
 
-### Two narrow improvements worth shipping later
+### Visual -- WARM cache
 
-These come straight from the Phase 38 follow-up #2 research and
-are tracked as future-roadmap items, not active regressions:
+```
+  CopyThat   ████████████████████████████████████████   4,162.6 MiB/s
+  CmdCopy    ███████████████████████████████████████░   4,063.5 MiB/s
+  RoboCopy   ███████████████████████████████████████░   4,063.5 MiB/s
+  FastCopy   █████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░   1,343.8 MiB/s
+  TeraCopy   ████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     378.4 MiB/s
+```
 
-1. **Detect Win11 24H2 + ReFS / Dev Drive destination** and rely
-   on the OS's built-in block-cloning instead of an explicit
-   `FSCTL_DUPLICATE_EXTENTS_TO_FILE` call. Already partially
-   covered by `reflink-copy`'s fallback chain.
-2. **Lower the `NO_BUFFERING_THRESHOLD` on RAM-constrained
-   systems**. Today we cut over at 256 MiB; on hosts with <8 GiB
-   free RAM the cache-pollution penalty hits earlier — a
-   Phase 13d follow-up could detect free RAM at start and tune
-   the threshold dynamically.
+### CopyThat vs competitors
 
-Verdict for this release: **ship as-is**. Phase 13c is closed
-shipped + measured; the parallel-chunk path stays in-tree as an
-opt-in for the future RAID / multi-spindle / NVMe-over-fabric
-hardware where it might win.
+| Competitor | COLD: CopyThat is | WARM: CopyThat is |
+|---|:---:|:---:|
+| CmdCopy | tied | **+2.4% faster** |
+| RoboCopy | **+7.1% faster** | **+2.4% faster** |
+| FastCopy | **+211.9% faster** | **+209.8% faster** |
+| TeraCopy | **+935% faster** | **+1000.1% faster** |
+
+### Full pairwise matrix (COLD MiB/s; row vs column = how much faster row is)
+
+| | CmdCopy | RoboCopy | FastCopy | TeraCopy | CopyThat |
+|---|---|---|---|---|---|
+| **CmdCopy** | -- | +7.1% | +211.9% | +935% | 0% |
+| **RoboCopy** | -6.7% | -- | +191.1% | +866% | -6.7% |
+| **FastCopy** | -67.9% | -65.6% | -- | +231.8% | -67.9% |
+| **TeraCopy** | -90.3% | -89.6% | -69.9% | -- | -90.3% |
+| **CopyThat** | 0% | +7.1% | +211.9% | +935% | -- |
+
+### Per-iteration seconds (each individual copy)
+
+| Tool | COLD iter seconds | COLD sum | WARM iter seconds | WARM sum |
+|---|---|---:|---|---:|
+| CmdCopy | 0.142 s, 0.111 s, 0.126 s, 0.111 s | **0.490 s** | 0.126 s, 0.173 s, 0.110 s, 0.121 s | **0.530 s** |
+| RoboCopy | 0.135 s, 0.126 s, 0.142 s, 0.111 s | **0.514 s** | 0.127 s, 0.126 s, 0.110 s, 0.111 s | **0.474 s** |
+| FastCopy | 0.421 s, 0.393 s, 0.365 s, 0.359 s | **1.538 s** | 0.381 s, 0.348 s, 0.333 s, 0.396 s | **1.458 s** |
+| TeraCopy | 1.304 s, 1.319 s, 1.293 s, 1.297 s | **5.213 s** | 1.294 s, 1.353 s, 1.365 s, 1.304 s | **5.316 s** |
+| CopyThat | 0.111 s, 0.114 s, 0.126 s, 0.130 s | **0.481 s** | 0.123 s, 0.117 s, 0.125 s, 0.116 s | **0.481 s** |
+
+<details><summary>Raw iteration timings (ms)</summary>
+
+| Tool | COLD all iters | WARM all iters |
+|---|---|---|
+| CmdCopy | 142, 111, 126, 111 | 126, 173, 110, 121 |
+| RoboCopy | 135, 126, 142, 111 | 127, 126, 110, 111 |
+| FastCopy | 421, 393, 365, 359 | 381, 348, 333, 396 |
+| TeraCopy | 1304, 1319, 1293, 1297 | 1294, 1353, 1365, 1304 |
+| CopyThat | 111, 114, 126, 130 | 123, 117, 125, 116 |
+
+</details>
+
+---
+
+## Workload: mixed-100
+
+100 files, 100 KB - 150 MB log-distributed (~1719 MB total). **3 iterations** per cell, median reported.
+
+### Throughput summary
+
+| Rank | Tool | COLD median (ms) | COLD MiB/s | WARM median (ms) | WARM MiB/s |
+|---:|---|---:|---:|---:|---:|
+| 🥇 1 | **CopyThat** | 442 | **3889** | 490 | **3508.1** |
+| 🥈 2 | RoboCopy | 487 | **3529.7** | 802 | **2143.3** |
+| 🥉 3 | CmdCopy | 554 | **3102.8** | 692 | **2484** |
+| 4 | FastCopy | 1182 | **1454.3** | 1128 | **1523.9** |
+| 5 | TeraCopy | 1792 | **959.2** | 2366 | **726.5** |
+
+### Visual -- COLD cache
+
+```
+  CopyThat   ████████████████████████████████████████   3,889.0 MiB/s
+  RoboCopy   ████████████████████████████████████░░░░   3,529.7 MiB/s
+  CmdCopy    ████████████████████████████████░░░░░░░░   3,102.8 MiB/s
+  FastCopy   ███████████████░░░░░░░░░░░░░░░░░░░░░░░░░   1,454.3 MiB/s
+  TeraCopy   ██████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     959.2 MiB/s
+```
+
+### Visual -- WARM cache
+
+```
+  CopyThat   ████████████████████████████████████████   3,508.1 MiB/s
+  CmdCopy    ████████████████████████████░░░░░░░░░░░░   2,484.0 MiB/s
+  RoboCopy   ████████████████████████░░░░░░░░░░░░░░░░   2,143.3 MiB/s
+  FastCopy   █████████████████░░░░░░░░░░░░░░░░░░░░░░░   1,523.9 MiB/s
+  TeraCopy   ████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     726.5 MiB/s
+```
+
+### CopyThat vs competitors
+
+| Competitor | COLD: CopyThat is | WARM: CopyThat is |
+|---|:---:|:---:|
+| CmdCopy | **+25.3% faster** | **+41.2% faster** |
+| RoboCopy | **+10.2% faster** | **+63.7% faster** |
+| FastCopy | **+167.4% faster** | **+130.2% faster** |
+| TeraCopy | **+305.4% faster** | **+382.9% faster** |
+
+### Full pairwise matrix (COLD MiB/s; row vs column = how much faster row is)
+
+| | CmdCopy | RoboCopy | FastCopy | TeraCopy | CopyThat |
+|---|---|---|---|---|---|
+| **CmdCopy** | -- | -12.1% | +113.4% | +223.5% | -20.2% |
+| **RoboCopy** | +13.8% | -- | +142.7% | +268% | -9.2% |
+| **FastCopy** | -53.1% | -58.8% | -- | +51.6% | -62.6% |
+| **TeraCopy** | -69.1% | -72.8% | -34% | -- | -75.3% |
+| **CopyThat** | +25.3% | +10.2% | +167.4% | +305.4% | -- |
+
+### Per-iteration seconds (each individual copy)
+
+| Tool | COLD iter seconds | COLD sum | WARM iter seconds | WARM sum |
+|---|---|---:|---|---:|
+| CmdCopy | 0.583 s, 0.492 s, 0.554 s | **1.629 s** | 0.568 s, 0.692 s, 0.840 s | **2.100 s** |
+| RoboCopy | 0.533 s, 0.487 s, 0.478 s | **1.498 s** | 0.615 s, 0.802 s, 0.861 s | **2.278 s** |
+| FastCopy | 1.133 s, 1.182 s, 1.196 s | **3.511 s** | 1.170 s, 1.128 s, 1.101 s | **3.399 s** |
+| TeraCopy | 1.918 s, 1.792 s, 1.747 s | **5.457 s** | 1.887 s, 2.396 s, 2.366 s | **6.649 s** |
+| CopyThat | 0.459 s, 0.442 s, 0.395 s | **1.296 s** | 0.490 s, 0.459 s, 0.570 s | **1.519 s** |
+
+<details><summary>Raw iteration timings (ms)</summary>
+
+| Tool | COLD all iters | WARM all iters |
+|---|---|---|
+| CmdCopy | 583, 492, 554 | 568, 692, 840 |
+| RoboCopy | 533, 487, 478 | 615, 802, 861 |
+| FastCopy | 1133, 1182, 1196 | 1170, 1128, 1101 |
+| TeraCopy | 1918, 1792, 1747 | 1887, 2396, 2366 |
+| CopyThat | 459, 442, 395 | 490, 459, 570 |
+
+</details>
+
+---
+
+## Workload: 10GB
+
+Single file, 10240 MB. **2 iterations** per cell, median reported.
+
+### Throughput summary
+
+| Rank | Tool | COLD median (ms) | COLD MiB/s | WARM median (ms) | WARM MiB/s |
+|---:|---|---:|---:|---:|---:|
+| 🥇 1 | CmdCopy | 4756 | **2153.1** | 20797 | **492.4** |
+| 🥈 2 | RoboCopy | 4849 | **2111.8** | 20930 | **489.2** |
+| 🥉 3 | **CopyThat** | 4975 | **2058.3** | 7040 | **1454.5** |
+| 4 | FastCopy | 7605 | **1346.5** | 9495 | **1078.5** |
+| 5 | TeraCopy | 8993 | **1138.7** | 11503 | **890.2** |
+
+### Visual -- COLD cache
+
+```
+  CmdCopy    ████████████████████████████████████████   2,153.1 MiB/s
+  RoboCopy   ███████████████████████████████████████░   2,111.8 MiB/s
+  CopyThat   ██████████████████████████████████████░░   2,058.3 MiB/s
+  FastCopy   █████████████████████████░░░░░░░░░░░░░░░   1,346.5 MiB/s
+  TeraCopy   █████████████████████░░░░░░░░░░░░░░░░░░░   1,138.7 MiB/s
+```
+
+### Visual -- WARM cache
+
+```
+  CopyThat   ████████████████████████████████████████   1,454.5 MiB/s
+  FastCopy   ██████████████████████████████░░░░░░░░░░   1,078.5 MiB/s
+  TeraCopy   ████████████████████████░░░░░░░░░░░░░░░░     890.2 MiB/s
+  CmdCopy    ██████████████░░░░░░░░░░░░░░░░░░░░░░░░░░     492.4 MiB/s
+  RoboCopy   █████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░     489.2 MiB/s
+```
+
+### CopyThat vs competitors
+
+| Competitor | COLD: CopyThat is | WARM: CopyThat is |
+|---|:---:|:---:|
+| CmdCopy | -4.4% slower | **+195.4% faster** |
+| RoboCopy | -2.5% slower | **+197.3% faster** |
+| FastCopy | **+52.9% faster** | **+34.9% faster** |
+| TeraCopy | **+80.8% faster** | **+63.4% faster** |
+
+### Full pairwise matrix (COLD MiB/s; row vs column = how much faster row is)
+
+| | CmdCopy | RoboCopy | FastCopy | TeraCopy | CopyThat |
+|---|---|---|---|---|---|
+| **CmdCopy** | -- | +2% | +59.9% | +89.1% | +4.6% |
+| **RoboCopy** | -1.9% | -- | +56.8% | +85.5% | +2.6% |
+| **FastCopy** | -37.5% | -36.2% | -- | +18.2% | -34.6% |
+| **TeraCopy** | -47.1% | -46.1% | -15.4% | -- | -44.7% |
+| **CopyThat** | -4.4% | -2.5% | +52.9% | +80.8% | -- |
+
+### Per-iteration seconds (each individual copy)
+
+| Tool | COLD iter seconds | COLD sum | WARM iter seconds | WARM sum |
+|---|---|---:|---|---:|
+| CmdCopy | 4.756 s, 4.688 s | **9.444 s** | 5.068 s, 20.797 s | **25.865 s** |
+| RoboCopy | 4.849 s, 4.800 s | **9.649 s** | 4.704 s, 20.930 s | **25.634 s** |
+| FastCopy | 7.605 s, 7.215 s | **14.820 s** | 7.919 s, 9.495 s | **17.414 s** |
+| TeraCopy | 8.992 s, 8.993 s | **17.985 s** | 6.928 s, 11.503 s | **18.431 s** |
+| CopyThat | 4.975 s, 4.948 s | **9.923 s** | 5.374 s, 7.040 s | **12.414 s** |
+
+<details><summary>Raw iteration timings (ms)</summary>
+
+| Tool | COLD all iters | WARM all iters |
+|---|---|---|
+| CmdCopy | 4756, 4688 | 5068, 20797 |
+| RoboCopy | 4849, 4800 | 4704, 20930 |
+| FastCopy | 7605, 7215 | 7919, 9495 |
+| TeraCopy | 8992, 8993 | 6928, 11503 |
+| CopyThat | 4975, 4948 | 5374, 7040 |
+
+</details>
+
+---
+
+## Cross-workload summary -- CopyThat throughput vs the field
+
+| Workload | CopyThat COLD MiB/s | Field-best COLD MiB/s | Δ vs best | CopyThat WARM MiB/s | Field-best WARM MiB/s | Δ vs best |
+|---|---:|---:|---:|---:|---:|---:|
+| 256MB | **4063.5** | 4063.5 (RoboCopy) | tied | **4063.5** | 4266.7 (RoboCopy) | -4.8% (best: RoboCopy) |
+| 512MB | **4063.5** | 4063.5 (CopyThat) | 🥇 best | **4162.6** | 4162.6 (CopyThat) | 🥇 best |
+| mixed-100 | **3889** | 3889 (CopyThat) | 🥇 best | **3508.1** | 3508.1 (CopyThat) | 🥇 best |
+| 10GB | **2058.3** | 2153.1 (CmdCopy) | -4.4% (best: CmdCopy) | **1454.5** | 1454.5 (CopyThat) | 🥇 best |
+
+---
+
+## Phase 13c parallel-chunks A/B (do not flip without re-bench)
+
+The Phase 13c parallel multi-chunk copy path is **default-off** for a reason.
+Phase 13c re-bench on Windows 11 NVMe at 10 GiB measured a **regression**:
+
+- C -> C: single-stream CopyFileExW 1080 MiB/s -> parallel-4 **809 MiB/s (-25%)**
+- C -> E: single-stream CopyFileExW 328 MiB/s -> parallel-4 **80 MiB/s (-76%)**
+
+Modern NVMe + Windows 11's CopyFileExW already saturates the per-device queue with a single stream; splitting into 4 streams adds per-chunk seek + handle-open overhead and contends for the same hardware queue.
+Opt-in via COPYTHAT_PARALLEL_CHUNKS=<N> if your topology (RAID array, NVMe-over-fabric, distributed FS) might benefit; do not promote the path to default without a fresh A/B.
+
