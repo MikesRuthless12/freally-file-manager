@@ -169,9 +169,15 @@
 <div class="panel">
   <h2>Pair with desktop</h2>
   <p class="muted">
-    Open Freally File Manager on your desktop, click <em>Settings → Mobile → Start
-    pairing</em>, and scan the QR with your camera. Then paste or scan
-    the resulting URL here.
+    Open Freally File Manager on your desktop and click <em>Settings → Mobile →
+    Start pairing</em>. Copy the pairing URL printed under the QR code there and
+    paste it below.
+  </p>
+  <p class="muted">
+    Pointing your phone&rsquo;s camera at the QR will not work:
+    <code>cthat-pair://</code> is not a scheme a browser can open, so it reports
+    <em>ERR_UNKNOWN_URL_SCHEME</em>. The QR holds the same text as the URL — if
+    your scanner app can copy a result instead of opening it, that works too.
   </p>
 
   <label class="col">
