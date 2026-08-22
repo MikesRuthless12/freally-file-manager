@@ -84,7 +84,7 @@ pub fn validate_peerjs_broker(raw: &str) -> Result<(), String> {
             || c.is_whitespace()
             || matches!(c, '@' | '\\' | '?' | '#' | '<' | '>' | '"' | '\'')
     }) {
-        return Err("peerjs_broker contains forbidden characters".into());
+        return Err("A broker address cannot contain spaces or any of @ \\ ? # < > \" '".into());
     }
     // Two acceptable shapes: a bare hostname (no scheme) or an
     // explicit `https://` URL whose authority matches a hostname.
@@ -93,7 +93,7 @@ pub fn validate_peerjs_broker(raw: &str) -> Result<(), String> {
         // `https://99999` slips through a check that `99999` fails.
         validate_authority(rest.split('/').next().unwrap_or(""))
     } else if trimmed.contains("://") {
-        Err("peerjs_broker scheme must be https:// (got something else)".into())
+        Err("A broker address must start with https:// if it gives a scheme".into())
     } else {
         validate_authority(trimmed)
     }
@@ -127,27 +127,27 @@ fn validate_authority(authority: &str) -> Result<(), String> {
     if let Some(p) = port {
         match p.parse::<u32>() {
             Ok(n) if (1..=65535).contains(&n) => {}
-            _ => return Err(format!("peerjs_broker port {p:?} is not between 1 and 65535")),
+            _ => return Err(format!("Port {p:?} is not between 1 and 65535")),
         }
     }
 
     if host.is_empty() {
-        return Err("peerjs_broker has no hostname".into());
+        return Err("The broker address has no hostname".into());
     }
     if host.contains("..") {
-        return Err("peerjs_broker hostname cannot contain `..`".into());
+        return Err("A broker address cannot contain `..`".into());
     }
     for label in host.split('.') {
         if label.is_empty() {
-            return Err(format!("peerjs_broker {host:?} has an empty name part"));
+            return Err(format!("{host:?} has an empty part between dots"));
         }
         if label.starts_with('-') || label.ends_with('-') {
             return Err(format!(
-                "peerjs_broker {host:?} has a name part starting or ending with `-`"
+                "{host:?} has a part starting or ending with `-`"
             ));
         }
         if let Some(c) = label.chars().find(|c| !(c.is_ascii_alphanumeric() || *c == '-')) {
-            return Err(format!("peerjs_broker contains illegal character {c:?}"));
+            return Err(format!("A broker address cannot contain {c:?}"));
         }
     }
 
@@ -155,7 +155,7 @@ fn validate_authority(authority: &str) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "peerjs_broker {host:?} is not reachable from the phone app — use \
+        "{host:?} is not a broker this app can reach — use \
          `0.peerjs.com` or another {PEERJS_DOMAIN} host, or leave it blank \
          for the default"
     ))

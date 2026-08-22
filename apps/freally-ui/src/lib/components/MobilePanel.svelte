@@ -36,16 +36,11 @@
   let {
     settings = $bindable(),
     save,
-    brokerError = $bindable(),
-  }: {
-    settings: SettingsDto | null;
-    save: () => void;
-    /** Reason the broker address is unusable, or `null` when it is fine.
-     *  The modal reads this to refuse a tab change while it is set, so a
-     *  half-typed address cannot be left behind on a pane the user has
-     *  navigated away from. */
-    brokerError: string | null;
-  } = $props();
+  }: { settings: SettingsDto | null; save: () => void } = $props();
+
+  /** Reason the stored broker address is unusable, or `null`. Local now:
+   *  with no editable control there is nothing for the modal to block on. */
+  let brokerError = $state<string | null>(null);
 
   /** The install QR — the one `pair-no-device-warning` tells the reader to
    *  scan. It is a different code from the pairing QR below: this one
@@ -70,12 +65,11 @@
     void checkBroker();
   });
 
-  /** Ask the backend whether the current broker address is usable.
+  /** Ask the backend whether the stored broker address is usable.
    *
-   *  Runs on every keystroke so the message tracks what is on screen; the
-   *  call is a pure string check with no I/O behind it. `save` stays on
-   *  `onchange` (blur / Enter) so a half-typed address is not written on
-   *  its way to a complete one. */
+   *  Runs once at mount. Nothing in this pane can change the value, so the
+   *  only way it is wrong is a hand-edited settings file — worth saying so
+   *  rather than letting pairing fail with no explanation. */
   async function checkBroker() {
     const value = settings?.mobile?.peerjsBroker ?? "";
     try {
@@ -84,13 +78,6 @@
     } catch (e) {
       brokerError = e instanceof Error ? e.message : String(e);
     }
-  }
-
-  /** Only write once the address is one the backend would accept —
-   *  otherwise every keystroke past a bad value raises its own toast. */
-  async function saveBroker() {
-    await checkBroker();
-    if (!brokerError) save();
   }
 
   async function loadInstallQr() {
@@ -263,34 +250,24 @@
       {t("pair-desktop-peer-id")} {settings.mobile.desktopPeerId || "(minted on first pair)"}
     </p>
 
-    <label class="row">
-      <span class="label">{t("pair-broker-url")}</span>
-      <!-- A combobox rather than a plain text box: the working value is
-           almost always the public default, and picking it from the list
-           beats retyping a hostname you can get subtly wrong. Typing is
-           still allowed for a self-hosted broker, and what is typed still
-           goes through the same backend check.
+    <!-- Shown, not edited. The phone app ships
+         `connect-src 'self' wss://*.peerjs.com https://*.peerjs.com`, and
+         the only broker on that domain is the PeerJS project's public one
+         — so every value a control could offer is the value already in
+         use. A text box only made it possible to enter something that
+         cannot work, and a one-option dropdown is a control that can only
+         do what it already does.
 
-           `datalist` keeps this to zero new translated strings — the one
-           entry is a hostname, which is the same in every locale. -->
-      <input
-        type="text"
-        list="peerjs-brokers"
-        bind:value={settings.mobile.peerjsBroker}
-        oninput={checkBroker}
-        onchange={saveBroker}
-        placeholder="0.peerjs.com"
-        aria-invalid={brokerError ? "true" : undefined}
-        aria-describedby={brokerError ? "broker-error" : undefined}
-        class:invalid={brokerError}
-      />
-      <datalist id="peerjs-brokers">
-        <!-- The only broker the shipped phone app can reach: its CSP
-             allows `wss://*.peerjs.com` and nothing else. -->
-        <option value="0.peerjs.com"></option>
-      </datalist>
-    </label>
+         Still a real setting: a self-hosted deployment sets
+         `peerjs_broker` in the settings file, which is validated on the
+         way in like any other write. It is just not something to fill in
+         by hand from here. -->
+    <p class="addr">
+      {t("pair-broker-url")} {settings.mobile.peerjsBroker || "0.peerjs.com"}
+    </p>
     {#if brokerError}
+      <!-- Only reachable from a hand-edited settings file: advisory rather
+           than blocking, because there is no field here to correct it in. -->
       <p class="hint error" id="broker-error" role="alert">{brokerError}</p>
     {/if}
   {/if}
@@ -430,9 +407,5 @@
     margin: 0.25rem 0 0.5rem;
     border-radius: 0 4px 4px 0;
     opacity: 1;
-  }
-  input.invalid {
-    border-color: #e5484d;
-    outline-color: #e5484d;
   }
 </style>

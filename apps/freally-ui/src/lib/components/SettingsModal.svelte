@@ -147,18 +147,7 @@
 
   let activeTab: TabId = $state("general");
 
-  /** Set while Settings → Mobile holds a broker address the backend would
-   *  refuse. Leaving the pane with one on screen would strand a value the
-   *  user believes they set, so `switchTab` refuses to move until it is
-   *  corrected or cleared — blank is always valid and means the public
-   *  default. */
-  let mobileBrokerError = $state<string | null>(null);
-
   function switchTab(id: TabId) {
-    if (id !== activeTab && activeTab === "mobile" && mobileBrokerError) {
-      pushToast("error", mobileBrokerError);
-      return;
-    }
     activeTab = id;
   }
   let settings = $state<SettingsDto | null>(null);
@@ -2225,7 +2214,7 @@
             {:else if activeTab === "remotes"}
               <RemotesTab />
             {:else if activeTab === "mobile"}
-              <MobilePanel bind:settings save={pushSettings} bind:brokerError={mobileBrokerError} />
+              <MobilePanel bind:settings save={pushSettings} />
             {:else if activeTab === "provenance"}
               <ProvenanceTab />
             {:else if activeTab === "sanitize"}
