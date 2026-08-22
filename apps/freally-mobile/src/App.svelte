@@ -102,7 +102,17 @@
 </script>
 
 <header class="header">
-  <img src="/icons/icon-128.png" alt="Freally File Manager" class="logo" />
+  <!-- Base-relative, not root-absolute. Vite rewrites `/icons/…` inside
+       index.html but not inside a Svelte template, so the literal path
+       survived into the bundle and resolved against the site root — a 404
+       for the app's own logo once served from a subpath.
+       `BASE_URL` is `/` for the Tauri build and the Pages subpath for the
+       web build, so this is right for both. -->
+  <img
+    src={`${import.meta.env.BASE_URL}icons/icon-128.png`}
+    alt="Freally File Manager"
+    class="logo"
+  />
   <span class="title">Freally File Manager</span>
   {#if pair}
     <button type="button" class="secondary exit" onclick={handleExit}>
