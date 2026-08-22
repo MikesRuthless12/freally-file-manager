@@ -578,9 +578,7 @@ mod tests {
         // Exactly the name the Linux bundler emits: `productName` with
         // spaces dotted, then Tauri's own version field.
         assert!(
-            out.contains(&format!(
-                "Freally.File.Manager_{version}_amd64.AppImage"
-            )),
+            out.contains(&format!("Freally.File.Manager_{version}_amd64.AppImage")),
             "template must name the real AppImage asset:\n{out}"
         );
         // FUSE is absent on minimal cloud images, so the AppImage has to
