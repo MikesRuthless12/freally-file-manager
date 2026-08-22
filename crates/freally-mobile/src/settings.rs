@@ -187,6 +187,23 @@ mod broker_validation_tests {
         }
     }
 
+    /// The two brokers Settings → Mobile offers.
+    ///
+    /// `*.peerjs.com` is a wildcard DNS record, so every `<n>.peerjs.com`
+    /// resolves and this validator — which checks policy, not liveness —
+    /// accepts all of them. Probing 0–100 over HTTPS in Aug 2026, only
+    /// `0` and `1` answer with `{"name":"PeerJS Server",…}`; the rest
+    /// accept no connection. That gap is why the panel offers a
+    /// two-item list rather than a text box or a numeric stepper: an
+    /// address can pass every check available offline and still reach
+    /// nothing.
+    #[test]
+    fn accepts_both_public_brokers() {
+        for broker in ["", "0.peerjs.com", "1.peerjs.com"] {
+            assert!(v(broker).is_ok(), "{broker:?} should be accepted");
+        }
+    }
+
     /// A host that merely *contains* the domain must not pass. Both of
     /// these are the standard way a suffix check gets bypassed, and both
     /// would route the pairing channel through someone else's server.

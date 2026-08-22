@@ -38,9 +38,30 @@
     save,
   }: { settings: SettingsDto | null; save: () => void } = $props();
 
-  /** Reason the stored broker address is unusable, or `null`. Local now:
-   *  with no editable control there is nothing for the modal to block on. */
+  /** Reason the stored broker address is unusable, or `null`. Local: the
+   *  list cannot produce a bad value, so the only way to see this is a
+   *  hand-edited settings file, and there is nothing to block navigation
+   *  over — the user cannot type a correction here anyway. */
   let brokerError = $state<string | null>(null);
+
+  /** The two public PeerJS brokers, blank meaning the first. Anything else
+   *  found in the settings file is carried as a third option so the
+   *  control never shows a broker other than the one in use. */
+  let brokerChoice = $state("");
+  let legacyBroker = $state<string | null>(null);
+
+  /** Blank and `0.peerjs.com` name the same broker, so a settings file
+   *  holding the explicit form still selects the default entry. */
+  function normaliseBroker(value: string): string {
+    return value === "0.peerjs.com" ? "" : value;
+  }
+
+  async function applyBrokerChoice() {
+    if (!settings?.mobile) return;
+    settings.mobile.peerjsBroker = brokerChoice;
+    await checkBroker();
+    if (!brokerError) save();
+  }
 
   /** The install QR — the one `pair-no-device-warning` tells the reader to
    *  scan. It is a different code from the pairing QR below: this one
@@ -59,6 +80,9 @@
   onMount(() => {
     void refreshStatus();
     void loadInstallQr();
+    const stored = normaliseBroker(settings?.mobile?.peerjsBroker ?? "");
+    brokerChoice = stored;
+    if (stored !== "" && stored !== "1.peerjs.com") legacyBroker = stored;
     // A value already on disk can be invalid — it predates this check,
     // or arrived through a settings import — so validate what is there
     // rather than assuming the stored value is good.
@@ -250,21 +274,32 @@
       {t("pair-desktop-peer-id")} {settings.mobile.desktopPeerId || "(minted on first pair)"}
     </p>
 
-    <!-- Shown, not edited. The phone app ships
-         `connect-src 'self' wss://*.peerjs.com https://*.peerjs.com`, and
-         the only broker on that domain is the PeerJS project's public one
-         — so every value a control could offer is the value already in
-         use. A text box only made it possible to enter something that
-         cannot work, and a one-option dropdown is a control that can only
-         do what it already does.
+    <!-- A two-item list, because there are exactly two public brokers.
+         `*.peerjs.com` is a wildcard DNS record, so every `<n>.peerjs.com`
+         resolves — but probing 0–100 in Aug 2026, only 0 and 1 answer with
+         a PeerJS Server; the rest accept no connection. A free text box or
+         a numeric stepper would therefore offer a huge space of addresses
+         that look valid, pass the CSP check, resolve, and reach nothing.
 
-         Still a real setting: a self-hosted deployment sets
-         `peerjs_broker` in the settings file, which is validated on the
-         way in like any other write. It is just not something to fill in
-         by hand from here. -->
-    <p class="addr">
-      {t("pair-broker-url")} {settings.mobile.peerjsBroker || "0.peerjs.com"}
-    </p>
+         Typing is not possible, so an unusable value cannot be entered
+         rather than merely being caught afterwards. Self-hosting still
+         works by setting `peerjs_broker` in the settings file, where
+         `update_settings` validates it like any other write. -->
+    <label class="row">
+      <span class="label">{t("pair-broker-url")}</span>
+      <select bind:value={brokerChoice} onchange={applyBrokerChoice}>
+        <!-- Blank is the stored default and means 0.peerjs.com. -->
+        <option value="">0.peerjs.com</option>
+        <option value="1.peerjs.com">1.peerjs.com</option>
+        {#if legacyBroker}
+          <!-- Something hand-edited into the settings file. Offered so the
+               control shows what is actually stored instead of silently
+               displaying a broker that is not in use; the advisory below
+               says why it will not work. -->
+          <option value={legacyBroker}>{legacyBroker}</option>
+        {/if}
+      </select>
+    </label>
     {#if brokerError}
       <!-- Only reachable from a hand-edited settings file: advisory rather
            than blocking, because there is no field here to correct it in. -->
