@@ -142,11 +142,12 @@ fn validate_authority(authority: &str) -> Result<(), String> {
             return Err(format!("{host:?} has an empty part between dots"));
         }
         if label.starts_with('-') || label.ends_with('-') {
-            return Err(format!(
-                "{host:?} has a part starting or ending with `-`"
-            ));
+            return Err(format!("{host:?} has a part starting or ending with `-`"));
         }
-        if let Some(c) = label.chars().find(|c| !(c.is_ascii_alphanumeric() || *c == '-')) {
+        if let Some(c) = label
+            .chars()
+            .find(|c| !(c.is_ascii_alphanumeric() || *c == '-'))
+        {
             return Err(format!("A broker address cannot contain {c:?}"));
         }
     }
@@ -174,14 +175,14 @@ mod broker_validation_tests {
     #[test]
     fn accepts_the_brokers_the_phone_app_can_reach() {
         for ok in [
-            "",                       // blank = upstream default
-            "0.peerjs.com",           // the placeholder
-            "peerjs.com",             // the apex
-            "1.peerjs.com",           // another subdomain
-            "my-broker.peerjs.com",   // hyphen in a label
-            "0.peerjs.com:9000",      // explicit port
-            "https://0.peerjs.com",   // explicit https
-            "https://0.peerjs.com/",  // trailing slash
+            "",                      // blank = upstream default
+            "0.peerjs.com",          // the placeholder
+            "peerjs.com",            // the apex
+            "1.peerjs.com",          // another subdomain
+            "my-broker.peerjs.com",  // hyphen in a label
+            "0.peerjs.com:9000",     // explicit port
+            "https://0.peerjs.com",  // explicit https
+            "https://0.peerjs.com/", // trailing slash
         ] {
             assert!(v(ok).is_ok(), "expected {ok:?} to be accepted: {:?}", v(ok));
         }

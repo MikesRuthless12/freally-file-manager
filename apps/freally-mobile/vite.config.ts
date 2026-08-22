@@ -2,7 +2,21 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+/** Where the built app will be served from.
+ *
+ *  The Tauri wrapper loads it from the bundle root, so `/` is right there
+ *  and stays the default. Serving the PWA over the web needs the real
+ *  subpath instead: GitHub Pages puts the site under
+ *  `/freally-file-manager/`, and asset URLs, the service-worker scope and
+ *  the manifest's `start_url` all have to agree with it or the browser
+ *  refuses to treat the page as installable.
+ *
+ *      PWA_BASE=/freally-file-manager/mobile/ npm run build
+ */
+const base = process.env.PWA_BASE ?? "/";
+
 export default defineConfig({
+  base,
   plugins: [
     svelte(),
     VitePWA({
@@ -21,8 +35,8 @@ export default defineConfig({
         theme_color: "#3b82f6",
         background_color: "#0f172a",
         display: "standalone",
-        scope: "/",
-        start_url: "/",
+        scope: base,
+        start_url: base,
         icons: [
           {
             src: "icons/icon-32.png",

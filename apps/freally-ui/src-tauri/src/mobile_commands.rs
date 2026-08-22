@@ -315,21 +315,52 @@ pub async fn mobile_pair_stop(state: tauri::State<'_, AppState>) -> Result<(), S
 /// builds where the PWA isn't yet hosted).
 #[tauri::command]
 pub fn mobile_onboarding_qr(pwa_url: Option<String>) -> Result<MobileOnboardingDto, String> {
-    // The fallback deep-links the README section that explains how to get
-    // the phone app. GitHub slugifies `### Mobile companion (Phase 37)` to
-    // `mobile-companion-phase-37`; the shorter `#mobile-companion` matched
-    // nothing and silently dropped the reader at the top of a very long
-    // README. Anchors track heading text, so this breaks again if that
-    // heading is renamed — `phase_37_mobile.rs` pins it.
+    // The deployed PWA. This used to point at a README section, which was
+    // the best available answer while the phone app was not hosted
+    // anywhere: scanning it got you documentation about an app you then
+    // could not install. The app is now published from `docs/mobile/` on
+    // the same GitHub Pages site as the rest of the docs, so the QR opens
+    // the thing itself and "Add to Home Screen" finishes the job.
+    //
+    // `phase_37_mobile.rs` pins this against the published directory, so
+    // moving or dropping that build breaks a test rather than quietly
+    // handing users a 404.
     let url = pwa_url.filter(|s| !s.is_empty()).unwrap_or_else(|| {
-        "https://github.com/MikesRuthless12/freally-file-manager#mobile-companion-phase-37"
-            .to_string()
+        "https://mikesruthless12.github.io/freally-file-manager/mobile/".to_string()
     });
     let png = generate_qr_png(&url, 8).map_err(|e| format!("qr: {e}"))?;
     Ok(MobileOnboardingDto {
         url,
         qr_png_base64: base64::engine::general_purpose::STANDARD.encode(png),
     })
+}
+
+/// The four SAS emoji for a phone that has just said hello, so the
+/// desktop can show the user what to compare against the phone screen.
+///
+/// The panel needs this the moment a phone connects and before anything
+/// is committed, and `mobile_pair_status` only carries the desktop half
+/// of the input. Deriving it in TypeScript instead would mean a second
+/// SHA-256 SAS implementation whose disagreement with this one would
+/// present as "the emoji never match" — so it stays here, on the same
+/// `sas_fingerprint` the commit path validates against.
+///
+/// Read-only: computes and returns, records nothing. The pairing is
+/// still only written by `mobile_pair_commit`, which recomputes this
+/// and demands an explicit user confirmation.
+#[tauri::command]
+pub async fn mobile_pair_sas(
+    state: tauri::State<'_, AppState>,
+    phone_pubkey_hex: String,
+) -> Result<String, String> {
+    let registry = state.mobile.clone();
+    let inner = registry.inner.lock().await;
+    let pending = inner.pending.as_ref().ok_or("no pending pairing")?;
+
+    let phone_bytes = decode_pubkey_hex(&phone_pubkey_hex)?;
+    let desktop_bytes = decode_pubkey_hex(&pending.desktop_pubkey_hex)?;
+    let sas = sas_fingerprint(&pending.token.sas_seed, &desktop_bytes, &phone_bytes);
+    Ok(sas_fingerprint_to_emoji(&sas).join(" "))
 }
 
 /// Check a broker address without saving it, so Settings → Mobile can

@@ -9,7 +9,10 @@
 
   The data channel itself runs over WebRTC's DTLS — confidentiality
   + integrity are at the transport layer; no axum / TLS bind on the
-  desktop. The Tauri webview hosts the PeerJS client.
+  desktop. The Tauri webview hosts the PeerJS client, in
+  `lib/mobile-transport.ts` — this comment described that arrangement
+  long before anything implemented it, so the peer-id in the QR was
+  registered with nobody and no phone could complete a pairing.
 -->
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
@@ -18,6 +21,11 @@
   import { pushToast } from "../stores";
   import { t } from "../i18n";
   import type { SettingsDto } from "../types";
+  import {
+    startMobileTransport,
+    type MobileTransport,
+    type TransportState,
+  } from "../mobile-transport";
 
   type MobilePairStatus = {
     serverActive: boolean;
@@ -77,6 +85,34 @@
   let busy = $state(false);
   let pollHandle: ReturnType<typeof setInterval> | null = null;
 
+  /** Live state of the broker connection this desktop holds open. */
+  let transport: MobileTransport | null = null;
+  let transportState = $state<TransportState>({ kind: "idle" });
+
+  /** How long the pair-server has been registered with nobody dialling
+   *  it. There is no way to ask a phone whether the app is installed —
+   *  the desktop has no channel to it until pairing succeeds — so the
+   *  honest signal is this silence. Past the threshold the panel puts
+   *  the install step back on screen rather than leaving the user
+   *  watching a QR that nothing is going to scan. */
+  let waitingSeconds = $state(0);
+  let waitTimer: ReturnType<typeof setInterval> | null = null;
+  const WAIT_BEFORE_SUGGESTING_INSTALL = 40;
+
+  function beginWaitClock() {
+    waitingSeconds = 0;
+    if (waitTimer != null) clearInterval(waitTimer);
+    waitTimer = setInterval(() => (waitingSeconds += 1), 1000);
+  }
+
+  function stopWaitClock() {
+    if (waitTimer != null) {
+      clearInterval(waitTimer);
+      waitTimer = null;
+    }
+    waitingSeconds = 0;
+  }
+
   onMount(() => {
     void refreshStatus();
     void loadInstallQr();
@@ -118,6 +154,11 @@
 
   onDestroy(() => {
     stopPolling();
+    stopWaitClock();
+    // Leaving the pane must not leave a peer-id registered with the
+    // broker; the phone would connect to a desktop that is not listening.
+    transport?.stop();
+    transport = null;
   });
 
   async function refreshStatus() {
@@ -157,8 +198,37 @@
       // pairing-token URL the phone scans.
       status = (await invoke("mobile_pair_start")) as MobilePairStatus;
       ensurePolling();
+      // Minting the token is only half of it — without this the peer-id
+      // in the QR is registered with nothing, and the phone dials a
+      // number that does not ring.
+      transport = startMobileTransport({
+        peerId: status.desktopPeerId,
+        brokerHost: settings?.mobile?.peerjsBroker ?? "",
+        onState: (s) => {
+          transportState = s;
+          if (s.kind === "waiting") beginWaitClock();
+          else stopWaitClock();
+        },
+      });
     } catch (e) {
       pushToast("error", `${e}`);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function confirmSasMatch() {
+    if (busy || !transport) return;
+    busy = true;
+    try {
+      const label =
+        transportState.kind === "phone-connected" ? transportState.deviceLabel : "";
+      await transport.confirmPairing();
+      pushToast("success", t("pair-toast-success", { device: label }));
+      await stopPairing();
+      await refreshStatus();
+    } catch (e) {
+      pushToast("error", t("pair-toast-failed", { reason: `${e}` }));
     } finally {
       busy = false;
     }
@@ -171,6 +241,9 @@
       await invoke("mobile_pair_stop");
       status = null;
       stopPolling();
+      transport?.stop();
+      transport = null;
+      stopWaitClock();
       await refreshStatus();
     } catch (e) {
       pushToast("error", `${e}`);
@@ -331,16 +404,56 @@
 
   {#if status?.serverActive}
     <div class="pair-active">
-      <p class="hint">{t("settings-mobile-pair-active")}</p>
-      {#if status.qrPngBase64}
-        <img
-          src={`data:image/png;base64,${status.qrPngBase64}`}
-          alt="QR pairing code"
-          class="qr"
-        />
-      {/if}
-      {#if status.qrUrl}
-        <p class="addr">{status.qrUrl}</p>
+      {#if transportState.kind === "phone-connected"}
+        <!-- A phone is on the channel. Compare these four glyphs with the
+             phone's screen: matching them is what proves neither side is
+             talking to something that substituted its own key. -->
+        <p class="hint">{t("pair-sas-prompt")}</p>
+        <p class="sas">{transportState.sasEmoji}</p>
+        <p class="addr">{transportState.deviceLabel}</p>
+        <div class="actions">
+          <button type="button" class="primary" onclick={confirmSasMatch} disabled={busy}>
+            {t("pair-sas-confirm")}
+          </button>
+          <button type="button" class="secondary" onclick={stopPairing} disabled={busy}>
+            {t("pair-sas-reject")}
+          </button>
+        </div>
+      {:else if transportState.kind === "error"}
+        <p class="hint error">{transportState.message}</p>
+      {:else}
+        <p class="hint">{t("settings-mobile-pair-active")}</p>
+        {#if status.qrPngBase64}
+          <img
+            src={`data:image/png;base64,${status.qrPngBase64}`}
+            alt="QR pairing code"
+            class="qr"
+          />
+        {/if}
+        {#if status.qrUrl}
+          <p class="addr">{status.qrUrl}</p>
+        {/if}
+
+        {#if waitingSeconds >= WAIT_BEFORE_SUGGESTING_INSTALL}
+          <!-- The desktop is registered with the broker and nothing has
+               dialled it. It cannot ask the phone whether the app is
+               installed — there is no channel until pairing succeeds — so
+               this is inference from silence, and it is worded as the most
+               likely cause rather than a verdict. A missing app is the
+               common one; a strict NAT with no TURN server, or the URL
+               pasted into the wrong field, look identical from here. -->
+          <div class="reoffer">
+            <p class="hint warn">{t("pair-onboarding-title")}</p>
+            {#if installQr}
+              <img
+                src={`data:image/png;base64,${installQr.qrPngBase64}`}
+                alt="QR code linking to the mobile companion install page"
+                class="qr"
+              />
+              <p class="addr">{installQr.url}</p>
+            {/if}
+          </div>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -388,6 +501,17 @@
     margin-top: 0.5rem;
     image-rendering: pixelated;
     border: 1px solid var(--color-border, #888);
+  }
+  .sas {
+    font-size: 2.2rem;
+    letter-spacing: 0.35rem;
+    text-align: center;
+    margin: 0.6rem 0;
+  }
+  .reoffer {
+    margin-top: 0.9rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed var(--color-border, #888);
   }
   .pair-active {
     border: 1px dashed var(--color-border, #888);

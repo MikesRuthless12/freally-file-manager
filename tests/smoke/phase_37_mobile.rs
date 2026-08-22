@@ -266,51 +266,55 @@ fn case06_phase_37_fluent_keys_present_in_every_locale() {
     }
 }
 
-/// The onboarding QR's fallback URL deep-links a README heading, and a
-/// GitHub anchor is derived from the heading text — so renaming the
-/// heading silently breaks the link with no compile or test failure. It
-/// had already drifted once: the URL said `#mobile-companion` while the
-/// heading had become `### Mobile companion (Phase 37)`, so every scan
-/// landed at the top of a very long README instead of the section that
-/// explains how to install the phone app.
+/// The onboarding QR must open the phone app we actually publish.
 ///
-/// Slugification here mirrors GitHub's: lowercase, drop anything that is
-/// not alphanumeric / space / hyphen, then spaces to hyphens.
+/// It has pointed at a dead end twice. First at a README anchor that did
+/// not exist, so a scan landed at the top of a 500-line file. Then at a
+/// README section that did exist but only *described* an app hosted
+/// nowhere — scanning it got you documentation for something you could
+/// not install, which is why pairing could never be completed.
+///
+/// It now points at the PWA published under `docs/mobile/`, and this
+/// checks the two halves agree: the URL is the Pages path for that
+/// directory, and that directory really holds a built app. Deleting the
+/// build or changing where it is served fails here instead of shipping a
+/// QR that 404s.
 #[test]
-fn case07_onboarding_qr_anchor_matches_a_real_readme_heading() {
+fn case07_onboarding_qr_opens_the_published_phone_app() {
     let root = locate_locales_dir()
         .and_then(|p| p.parent().map(PathBuf::from))
         .expect("locate repo root");
 
-    let readme = fs::read_to_string(root.join("README.md")).expect("read README.md");
-    let source = fs::read_to_string(
-        root.join("apps/freally-ui/src-tauri/src/mobile_commands.rs"),
-    )
-    .expect("read mobile_commands.rs");
+    let source = fs::read_to_string(root.join("apps/freally-ui/src-tauri/src/mobile_commands.rs"))
+        .expect("read mobile_commands.rs");
 
-    let anchor = source
-        .split_once("freally-file-manager#")
-        .and_then(|(_, rest)| rest.split('"').next())
-        .expect("onboarding QR fallback URL carries an anchor")
-        .to_string();
-
-    let slugs: Vec<String> = readme
-        .lines()
-        .filter_map(|l| l.trim_start().strip_prefix('#'))
-        .map(|h| {
-            let text = h.trim_start_matches('#').trim().to_lowercase();
-            let cleaned: String = text
-                .chars()
-                .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
-                .collect();
-            cleaned.split_whitespace().collect::<Vec<_>>().join("-")
-        })
-        .collect();
-
+    const EXPECTED: &str = "https://mikesruthless12.github.io/freally-file-manager/mobile/";
     assert!(
-        slugs.iter().any(|s| *s == anchor),
-        "the onboarding QR points at `#{anchor}`, which is not a heading in README.md — \
-         a scan would land at the top of the file. Headings present: {slugs:?}"
+        source.contains(EXPECTED),
+        "the onboarding QR should fall back to the published PWA at {EXPECTED}"
+    );
+
+    // The published build itself. `index.html` alone is not enough — a
+    // PWA without its manifest is not installable, and "Add to Home
+    // Screen" is the whole point of the QR.
+    for required in ["index.html", "manifest.webmanifest", "sw.js"] {
+        let path = root.join("docs/mobile").join(required);
+        assert!(
+            path.exists(),
+            "the QR points at the published app but {} is missing — rebuild with \
+             `PWA_BASE=/freally-file-manager/mobile/ pnpm build` in apps/freally-mobile \
+             and copy dist/ to docs/mobile/",
+            path.display()
+        );
+    }
+
+    // Asset URLs and the service-worker scope have to carry the subpath,
+    // or the app 404s its own bundle when served from Pages.
+    let manifest = fs::read_to_string(root.join("docs/mobile/manifest.webmanifest"))
+        .expect("read published manifest");
+    assert!(
+        manifest.contains("\"start_url\":\"/freally-file-manager/mobile/\""),
+        "published manifest start_url does not match where Pages serves it: {manifest}"
     );
 }
 
