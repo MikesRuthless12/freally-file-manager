@@ -861,6 +861,7 @@ pub fn run() {
             mobile_commands::mobile_handle_remote_command,
             mobile_commands::mobile_onboarding_qr,
             mobile_commands::mobile_onboarding_dismiss,
+            mobile_commands::mobile_validate_broker,
             // Phase 39 — browser-accessible recovery UI.
             recovery_commands::recovery_status,
             recovery_commands::recovery_apply,

@@ -1291,6 +1291,17 @@ pub fn update_settings(
     state: State<'_, AppState>,
 ) -> Result<crate::ipc::SettingsDto, String> {
     let mut next = dto.into_settings();
+    // Reject a broker address that cannot be dialled, before anything is
+    // written. `validate_peerjs_broker` existed, was exported, and was
+    // called by nothing — so Settings → Mobile accepted `99999` and
+    // handed it to the PeerJS adapter, which fails to connect with
+    // nothing on screen saying why.
+    //
+    // The check belongs here rather than in the panel because this is
+    // the one path every save funnels through: the modal, a profile
+    // load, and a settings import all end up in `update_settings`, so
+    // none of them can smuggle a bad broker past the UI.
+    freally_mobile::validate_peerjs_broker(&next.mobile.peerjs_broker)?;
     // Phase 34 — fingerprint both the prior and next settings for a
     // SettingsChanged audit record. The write-out happens whether
     // or not audit is enabled; the record call is a no-op when the

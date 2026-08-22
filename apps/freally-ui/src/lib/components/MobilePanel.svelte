@@ -26,7 +26,26 @@
     qrPngBase64: string | null;
   };
 
-  let { settings = $bindable() }: { settings: SettingsDto | null } = $props();
+  /** Persist through the parent's `pushSettings`.
+   *
+   *  Every other pane in the modal wires `onchange={pushSettings}` on each
+   *  control — 72 of them. This pane wired none, and there is no
+   *  save-on-close, so the two toggles and the broker address were edited
+   *  in memory and never written. That also meant the broker never reached
+   *  the backend, so nothing could validate it. */
+  let {
+    settings = $bindable(),
+    save,
+    brokerError = $bindable(),
+  }: {
+    settings: SettingsDto | null;
+    save: () => void;
+    /** Reason the broker address is unusable, or `null` when it is fine.
+     *  The modal reads this to refuse a tab change while it is set, so a
+     *  half-typed address cannot be left behind on a pane the user has
+     *  navigated away from. */
+    brokerError: string | null;
+  } = $props();
 
   /** The install QR — the one `pair-no-device-warning` tells the reader to
    *  scan. It is a different code from the pairing QR below: this one
@@ -45,7 +64,34 @@
   onMount(() => {
     void refreshStatus();
     void loadInstallQr();
+    // A value already on disk can be invalid — it predates this check,
+    // or arrived through a settings import — so validate what is there
+    // rather than assuming the stored value is good.
+    void checkBroker();
   });
+
+  /** Ask the backend whether the current broker address is usable.
+   *
+   *  Runs on every keystroke so the message tracks what is on screen; the
+   *  call is a pure string check with no I/O behind it. `save` stays on
+   *  `onchange` (blur / Enter) so a half-typed address is not written on
+   *  its way to a complete one. */
+  async function checkBroker() {
+    const value = settings?.mobile?.peerjsBroker ?? "";
+    try {
+      await invoke("mobile_validate_broker", { value });
+      brokerError = null;
+    } catch (e) {
+      brokerError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /** Only write once the address is one the backend would accept —
+   *  otherwise every keystroke past a bad value raises its own toast. */
+  async function saveBroker() {
+    await checkBroker();
+    if (!brokerError) save();
+  }
 
   async function loadInstallQr() {
     try {
@@ -174,6 +220,7 @@
       <input
         type="checkbox"
         bind:checked={settings.mobile.pairEnabled}
+        onchange={save}
       />
       <span class="label">{t("settings-mobile-pair-toggle")}</span>
     </label>
@@ -182,6 +229,7 @@
       <input
         type="checkbox"
         bind:checked={settings.mobile.autoConnect}
+        onchange={save}
       />
       <span class="label">{t("pair-always-connect")}</span>
     </label>
@@ -217,12 +265,34 @@
 
     <label class="row">
       <span class="label">{t("pair-broker-url")}</span>
+      <!-- A combobox rather than a plain text box: the working value is
+           almost always the public default, and picking it from the list
+           beats retyping a hostname you can get subtly wrong. Typing is
+           still allowed for a self-hosted broker, and what is typed still
+           goes through the same backend check.
+
+           `datalist` keeps this to zero new translated strings — the one
+           entry is a hostname, which is the same in every locale. -->
       <input
         type="text"
+        list="peerjs-brokers"
         bind:value={settings.mobile.peerjsBroker}
+        oninput={checkBroker}
+        onchange={saveBroker}
         placeholder="0.peerjs.com"
+        aria-invalid={brokerError ? "true" : undefined}
+        aria-describedby={brokerError ? "broker-error" : undefined}
+        class:invalid={brokerError}
       />
+      <datalist id="peerjs-brokers">
+        <!-- The only broker the shipped phone app can reach: its CSP
+             allows `wss://*.peerjs.com` and nothing else. -->
+        <option value="0.peerjs.com"></option>
+      </datalist>
     </label>
+    {#if brokerError}
+      <p class="hint error" id="broker-error" role="alert">{brokerError}</p>
+    {/if}
   {/if}
 
   <div class="actions">
@@ -350,5 +420,19 @@
     padding: 0.5rem 0.75rem;
     margin: 0.5rem 0;
     border-radius: 0 4px 4px 0;
+  }
+  /* Same shape as the warning above it, in the error colour — this one
+     is blocking rather than advisory. */
+  .hint.error {
+    background: rgba(229, 72, 77, 0.12);
+    border-left: 3px solid #e5484d;
+    padding: 0.5rem 0.75rem;
+    margin: 0.25rem 0 0.5rem;
+    border-radius: 0 4px 4px 0;
+    opacity: 1;
+  }
+  input.invalid {
+    border-color: #e5484d;
+    outline-color: #e5484d;
   }
 </style>

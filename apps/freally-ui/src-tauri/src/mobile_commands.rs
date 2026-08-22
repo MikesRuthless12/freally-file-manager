@@ -332,6 +332,24 @@ pub fn mobile_onboarding_qr(pwa_url: Option<String>) -> Result<MobileOnboardingD
     })
 }
 
+/// Check a broker address without saving it, so Settings → Mobile can
+/// tell the user *while they type* instead of only when the write is
+/// refused.
+///
+/// A thin wrapper on purpose: the rule has to live in exactly one place.
+/// Reimplementing it in TypeScript would give the panel and
+/// `update_settings` two different notions of "valid", and the pair
+/// would drift the first time either changed. `update_settings` still
+/// calls the same function, so this is a convenience for the UI and
+/// never the only thing standing between a bad value and disk.
+///
+/// `Ok(())` means acceptable — including empty, which selects the
+/// public default broker.
+#[tauri::command]
+pub fn mobile_validate_broker(value: String) -> Result<(), String> {
+    freally_mobile::validate_peerjs_broker(&value)
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MobileOnboardingDto {

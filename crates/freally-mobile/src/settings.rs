@@ -89,33 +89,181 @@ pub fn validate_peerjs_broker(raw: &str) -> Result<(), String> {
     // Two acceptable shapes: a bare hostname (no scheme) or an
     // explicit `https://` URL whose authority matches a hostname.
     if let Some(rest) = trimmed.strip_prefix("https://") {
-        let host = rest.split('/').next().unwrap_or("");
-        if host.is_empty()
-            || host.contains(':')
-                && !host
-                    .split(':')
-                    .nth(1)
-                    .map(|p| p.chars().all(|c| c.is_ascii_digit()))
-                    .unwrap_or(false)
-        {
-            return Err("peerjs_broker https URL has malformed authority".into());
-        }
-        Ok(())
+        // Same authority rules either side of the scheme — otherwise
+        // `https://99999` slips through a check that `99999` fails.
+        validate_authority(rest.split('/').next().unwrap_or(""))
     } else if trimmed.contains("://") {
         Err("peerjs_broker scheme must be https:// (got something else)".into())
     } else {
-        // Bare hostname: must look like a hostname (alnum, hyphen,
-        // dot, optional `:port`). Reject `..` to avoid relative
-        // paths slipping through.
-        if trimmed.contains("..") {
-            return Err("peerjs_broker hostname cannot contain `..`".into());
+        validate_authority(trimmed)
+    }
+}
+
+/// Check a `host[:port]` authority is somewhere the phone can actually
+/// reach a broker.
+///
+/// Two separate failures were possible here, and the field caught
+/// neither. The character-class check this replaced let anything
+/// alphanumeric through, so `99999` and `dddddd` were accepted. And a
+/// well-formed host that is not under `peerjs.com` — `broker.example.com`,
+/// `192.168.1.10:9000`, `localhost:9000` — was accepted too, then never
+/// connected: the phone app ships
+/// `connect-src 'self' wss://*.peerjs.com https://*.peerjs.com`, so its
+/// own Content Security Policy blocks the dial before a packet leaves.
+/// Saving one looked like it worked and silently could not.
+///
+/// So the rule is the CSP: `peerjs.com` or a subdomain of it, with an
+/// optional port. Self-hosting elsewhere — which
+/// `docs/PEERJS_REPLACEMENT_PLAN.md` recommends over trusting the public
+/// broker — additionally needs the mobile app rebuilt with a CSP naming
+/// that host; until then this refusal is the honest answer rather than a
+/// setting that appears to take effect.
+fn validate_authority(authority: &str) -> Result<(), String> {
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (authority, None),
+    };
+
+    if let Some(p) = port {
+        match p.parse::<u32>() {
+            Ok(n) if (1..=65535).contains(&n) => {}
+            _ => return Err(format!("peerjs_broker port {p:?} is not between 1 and 65535")),
         }
-        for c in trimmed.chars() {
-            if !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')) {
-                return Err(format!("peerjs_broker contains illegal character {c:?}"));
-            }
+    }
+
+    if host.is_empty() {
+        return Err("peerjs_broker has no hostname".into());
+    }
+    if host.contains("..") {
+        return Err("peerjs_broker hostname cannot contain `..`".into());
+    }
+    for label in host.split('.') {
+        if label.is_empty() {
+            return Err(format!("peerjs_broker {host:?} has an empty name part"));
         }
-        Ok(())
+        if label.starts_with('-') || label.ends_with('-') {
+            return Err(format!(
+                "peerjs_broker {host:?} has a name part starting or ending with `-`"
+            ));
+        }
+        if let Some(c) = label.chars().find(|c| !(c.is_ascii_alphanumeric() || *c == '-')) {
+            return Err(format!("peerjs_broker contains illegal character {c:?}"));
+        }
+    }
+
+    if host == PEERJS_DOMAIN || host.ends_with(&format!(".{PEERJS_DOMAIN}")) {
+        return Ok(());
+    }
+    Err(format!(
+        "peerjs_broker {host:?} is not reachable from the phone app — use \
+         `0.peerjs.com` or another {PEERJS_DOMAIN} host, or leave it blank \
+         for the default"
+    ))
+}
+
+/// The only domain the mobile app's Content Security Policy permits a
+/// broker connection to. Changing this means changing
+/// `apps/freally-mobile/src-tauri/tauri.conf.json` too, or the setting
+/// goes back to accepting addresses the phone silently cannot dial.
+const PEERJS_DOMAIN: &str = "peerjs.com";
+
+#[cfg(test)]
+mod broker_validation_tests {
+    use super::validate_peerjs_broker as v;
+
+    #[test]
+    fn accepts_the_brokers_the_phone_app_can_reach() {
+        for ok in [
+            "",                       // blank = upstream default
+            "0.peerjs.com",           // the placeholder
+            "peerjs.com",             // the apex
+            "1.peerjs.com",           // another subdomain
+            "my-broker.peerjs.com",   // hyphen in a label
+            "0.peerjs.com:9000",      // explicit port
+            "https://0.peerjs.com",   // explicit https
+            "https://0.peerjs.com/",  // trailing slash
+        ] {
+            assert!(v(ok).is_ok(), "expected {ok:?} to be accepted: {:?}", v(ok));
+        }
+    }
+
+    /// A host that merely *contains* the domain must not pass. Both of
+    /// these are the standard way a suffix check gets bypassed, and both
+    /// would route the pairing channel through someone else's server.
+    #[test]
+    fn rejects_hosts_that_only_look_like_the_domain() {
+        assert!(v("evilpeerjs.com").is_err());
+        assert!(v("peerjs.com.evil.example").is_err());
+        assert!(v("peerjs.com.evil.example:443").is_err());
+        assert!(v("https://peerjs.com.evil.example").is_err());
+    }
+
+    /// Well-formed, resolvable, and still unusable: the phone app's CSP
+    /// allows `wss://*.peerjs.com` only, so these connect nowhere.
+    #[test]
+    fn rejects_hosts_the_phone_apps_csp_blocks() {
+        for blocked in [
+            "broker.example.com",
+            "my-broker.example.co.uk:9000",
+            "192.168.1.10:9000",
+            "localhost",
+            "localhost:9000",
+            "https://broker.example.com",
+        ] {
+            assert!(v(blocked).is_err(), "expected {blocked:?} to be rejected");
+        }
+    }
+
+    /// The reported case: typing junk into Settings → Mobile was
+    /// accepted, then failed silently when PeerJS tried to dial it.
+    #[test]
+    fn rejects_text_that_is_not_an_address() {
+        for bad in [
+            "99999",  // reported
+            "dddddd", // reported
+            "broker",
+            "foo.123",
+            "1.2.3.4.5.99999",
+            "-lead.peerjs.com",  // label may not start with `-`
+            "trail-.peerjs.com", // …or end with one
+            "https://99999",     // must fail either side of the scheme
+        ] {
+            assert!(v(bad).is_err(), "expected {bad:?} to be rejected");
+        }
+    }
+
+    #[test]
+    fn keeps_refusing_the_injection_shapes_it_always_did() {
+        for bad in [
+            "http://broker.example.com",  // downgrade
+            "ws://broker.example.com",    // custom scheme
+            "user@evil.example.com",      // user-info
+            "broker.example.com/../evil", // path traversal
+            "broker.example.com?x=1",     // query
+            "broker .example.com",        // embedded space
+        ] {
+            assert!(v(bad).is_err(), "expected {bad:?} to be rejected");
+        }
+    }
+
+    #[test]
+    fn rejects_an_out_of_range_port() {
+        assert!(v("0.peerjs.com:0").is_err());
+        assert!(v("0.peerjs.com:70000").is_err());
+        assert!(v("0.peerjs.com:http").is_err());
+    }
+
+    /// The message is what the user sees in the toast, so it has to say
+    /// what to type instead rather than just "invalid".
+    #[test]
+    fn the_error_names_an_acceptable_value() {
+        for bad in ["dddddd", "broker.example.com"] {
+            let msg = v(bad).unwrap_err();
+            assert!(
+                msg.contains("0.peerjs.com"),
+                "message for {bad:?} does not say what to type instead: {msg}"
+            );
+        }
     }
 }
 
