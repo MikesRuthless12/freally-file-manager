@@ -941,6 +941,7 @@ settings-mobile-heading = Мобильный спутник
 settings-mobile-hint = Подключите iPhone или телефон Android, чтобы просматривать историю, запускать сохранённые профили и jobspec-задания Phase 36 и получать уведомления о завершении.
 settings-mobile-pair-toggle = Разрешить новые сопряжения
 settings-mobile-pair-active = Сервер сопряжения активен — отсканируйте QR-код в мобильном приложении Freally File Manager
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Начать сопряжение
 settings-mobile-revoke-button = Отозвать
 settings-mobile-no-pairings = Сопряжённых устройств пока нет

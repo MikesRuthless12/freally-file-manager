@@ -941,6 +941,7 @@ settings-mobile-heading = Mobiele metgezel
 settings-mobile-hint = Koppel een iPhone of Android-telefoon om de geschiedenis te doorbladeren, opgeslagen profielen en jobspecs uit fase 36 te starten en meldingen bij voltooiing te ontvangen.
 settings-mobile-pair-toggle = Nieuwe koppelingen toestaan
 settings-mobile-pair-active = Koppelserver actief — scan de QR met de Freally File Manager mobiele app
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Koppelen starten
 settings-mobile-revoke-button = Intrekken
 settings-mobile-no-pairings = Nog geen gekoppelde apparaten

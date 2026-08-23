@@ -941,6 +941,7 @@ settings-mobile-heading = Companheiro móvel
 settings-mobile-hint = Pareie um iPhone ou um celular Android para navegar pelo histórico, iniciar perfis salvos e jobspecs da Phase 36 e receber notificações de conclusão.
 settings-mobile-pair-toggle = Permitir novos pareamentos
 settings-mobile-pair-active = Servidor de pareamento ativo — escaneie o QR com o app móvel do Freally File Manager
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Iniciar pareamento
 settings-mobile-revoke-button = Revogar
 settings-mobile-no-pairings = Nenhum dispositivo pareado ainda

@@ -941,6 +941,7 @@ settings-mobile-heading = Мобільний компаньйон
 settings-mobile-hint = Підключіть iPhone або Android-телефон, щоб переглядати історію, запускати збережені профілі та jobspec з Phase 36 й отримувати сповіщення про завершення.
 settings-mobile-pair-toggle = Дозволити нові підключення
 settings-mobile-pair-active = Сервер підключення активний — відскануйте QR за допомогою мобільного застосунку Freally File Manager
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Почати підключення
 settings-mobile-revoke-button = Відкликати
 settings-mobile-no-pairings = Поки що немає підключених пристроїв

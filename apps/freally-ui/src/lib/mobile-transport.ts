@@ -38,6 +38,12 @@ export type TransportState =
   | { kind: "idle" }
   | { kind: "registering" }
   | { kind: "waiting" }
+  /** A phone has opened the channel but has not identified itself yet.
+   *  Reaching the point where the glyphs can be shown takes a few seconds
+   *  — broker registration, then ICE, then the `hello` round trip — and
+   *  without this the panel sits on the QR the whole time looking like
+   *  nothing happened. */
+  | { kind: "phone-dialling" }
   | {
       kind: "phone-connected";
       deviceLabel: string;
@@ -74,6 +80,65 @@ function describe(err: unknown): string {
   }
 }
 
+/** The one live registration for this process.
+ *
+ *  It used to be owned by `MobilePanel`, which sits behind
+ *  `{:else if activeTab === "mobile"}` and therefore unmounts the instant
+ *  you switch Settings tabs. Its `onDestroy` destroyed the peer, so the
+ *  desktop stopped listening as soon as you looked at anything else — a
+ *  paired phone dropped mid-session and "Retry connection" then dialled a
+ *  peer-id nobody was registered under, forever.
+ *
+ *  The registration belongs to the app, not to a tab. Nothing tears it
+ *  down but an explicit Stop pairing or the window closing. */
+let live: { transport: MobileTransport; peerId: string; broker: string } | null = null;
+const listeners = new Set<(s: TransportState) => void>();
+let lastState: TransportState = { kind: "idle" };
+
+/** Start the registration if it is not already up for this peer-id and
+ *  broker, and subscribe to its state. Returns an unsubscribe. */
+export function ensureMobileTransport(opts: {
+  peerId: string;
+  brokerHost: string;
+  onState: (state: TransportState) => void;
+}): () => void {
+  const { peerId, brokerHost, onState } = opts;
+  listeners.add(onState);
+  onState(lastState);
+
+  const stale = live && (live.peerId !== peerId || live.broker !== brokerHost);
+  if (stale) {
+    live!.transport.stop();
+    live = null;
+  }
+  if (!live) {
+    const transport = startMobileTransport({
+      peerId,
+      brokerHost,
+      onState: (s) => {
+        lastState = s;
+        for (const l of listeners) l(s);
+      },
+    });
+    live = { transport, peerId, broker: brokerHost };
+  }
+  return () => listeners.delete(onState);
+}
+
+/** The live registration, for committing a pairing. */
+export function activeMobileTransport(): MobileTransport | null {
+  return live?.transport ?? null;
+}
+
+/** Tear the registration down. Only an explicit Stop pairing, or the app
+ *  shutting down, should call this — not a component unmounting. */
+export function stopMobileTransport(): void {
+  live?.transport.stop();
+  live = null;
+  lastState = { kind: "idle" };
+  for (const l of listeners) l(lastState);
+}
+
 export function startMobileTransport(opts: {
   /** The persisted desktop peer-id the QR tells the phone to dial. */
   peerId: string;
@@ -104,6 +169,9 @@ export function startMobileTransport(opts: {
   });
 
   peer.on("connection", (conn: DataConnection) => {
+    // Something is dialling. Say so immediately rather than after the
+    // `hello` round trip, which is seconds away.
+    if (!stopped) onState({ kind: "phone-dialling" });
     conn.on("data", (raw: unknown) => {
       void handle(conn, raw);
     });

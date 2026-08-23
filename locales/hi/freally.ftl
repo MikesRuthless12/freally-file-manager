@@ -941,6 +941,7 @@ settings-mobile-heading = मोबाइल साथी
 settings-mobile-hint = इतिहास ब्राउज़ करने, सहेजी गई प्रोफ़ाइल और Phase 36 jobspecs शुरू करने, और पूर्णता सूचनाएँ प्राप्त करने के लिए एक iPhone या Android फ़ोन जोड़ें।
 settings-mobile-pair-toggle = नई जोड़ियाँ अनुमति दें
 settings-mobile-pair-active = पेयर-सर्वर सक्रिय — Freally File Manager मोबाइल ऐप से QR स्कैन करें
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = पेयरिंग शुरू करें
 settings-mobile-revoke-button = रद्द करें
 settings-mobile-no-pairings = अभी तक कोई जोड़ा गया डिवाइस नहीं

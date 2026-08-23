@@ -10,6 +10,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
 
+  import { ensureMobileTransport, stopMobileTransport } from "./lib/mobile-transport";
+
   import Header from "./lib/components/Header.svelte";
   import Footer from "./lib/components/Footer.svelte";
   import ProgressBar from "./lib/components/ProgressBar.svelte";
@@ -217,12 +219,28 @@
       if (!dismissed && !hasPairings) {
         mobileOnboardingOpen = true;
       }
+
+      // "Always connect to Mobile App", finally doing what it says.
+      // Registering the persisted peer-id at launch is the whole point of
+      // the setting — without it a paired phone can only reach this
+      // desktop while Settings → Mobile happens to be the open tab, and
+      // its "Retry connection" dials a peer-id nobody is registered
+      // under. Requires a pairing: announcing an id no phone will call is
+      // pointless traffic.
+      if (settings.mobile?.autoConnect && hasPairings && settings.mobile.desktopPeerId) {
+        ensureMobileTransport({
+          peerId: settings.mobile.desktopPeerId,
+          brokerHost: settings.mobile.peerjsBroker ?? "",
+          onState: () => {},
+        });
+      }
     } catch (err) {
       console.error("[pending_resumes]", err);
     }
   }
 
   onDestroy(() => {
+    stopMobileTransport();
     storesCleanup?.();
     themeCleanup?.();
     f2KeyCleanup?.();

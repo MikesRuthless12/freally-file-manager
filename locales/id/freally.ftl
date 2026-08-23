@@ -941,6 +941,7 @@ settings-mobile-heading = Pendamping seluler
 settings-mobile-hint = Pasangkan iPhone atau ponsel Android untuk menelusuri riwayat, memulai profil tersimpan dan jobspec Fase 36, serta menerima notifikasi penyelesaian.
 settings-mobile-pair-toggle = Izinkan pemasangan baru
 settings-mobile-pair-active = Server pasangan aktif — pindai QR dengan aplikasi seluler Freally File Manager
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Mulai pemasangan
 settings-mobile-revoke-button = Cabut
 settings-mobile-no-pairings = Belum ada perangkat berpasangan

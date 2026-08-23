@@ -941,6 +941,7 @@ settings-mobile-heading = Mobil yardımcı
 settings-mobile-hint = Geçmişe göz atmak, kaydedilmiş profilleri ve Aşama 36 jobspec'lerini başlatmak ve tamamlanma bildirimleri almak için bir iPhone veya Android telefon eşleştirin.
 settings-mobile-pair-toggle = Yeni eşleştirmelere izin ver
 settings-mobile-pair-active = Eşleştirme sunucusu etkin — QR'yi Freally File Manager mobil uygulamasıyla tarayın
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Eşleştirmeyi başlat
 settings-mobile-revoke-button = İptal et
 settings-mobile-no-pairings = Henüz eşleştirilmiş cihaz yok

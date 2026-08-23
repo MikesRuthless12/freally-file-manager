@@ -941,6 +941,7 @@ settings-mobile-heading = モバイルコンパニオン
 settings-mobile-hint = iPhone または Android スマートフォンをペアリングして、履歴の閲覧、保存済みプロファイルや Phase 36 の jobspec の実行、完了通知の受信ができます。
 settings-mobile-pair-toggle = 新しいペアリングを許可
 settings-mobile-pair-active = ペアサーバーが稼働中 — Freally File Manager モバイルアプリで QR をスキャンしてください
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = ペアリングを開始
 settings-mobile-revoke-button = 取り消し
 settings-mobile-no-pairings = ペアリング済みのデバイスはまだありません

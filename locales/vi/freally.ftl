@@ -941,6 +941,7 @@ settings-mobile-heading = Ứng dụng đồng hành di động
 settings-mobile-hint = Ghép nối iPhone hoặc điện thoại Android để duyệt lịch sử, khởi chạy các hồ sơ và jobspec Phase 36 đã lưu, và nhận thông báo hoàn tất.
 settings-mobile-pair-toggle = Cho phép ghép nối mới
 settings-mobile-pair-active = Máy chủ ghép nối đang chạy — quét mã QR bằng ứng dụng di động Freally File Manager
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Bắt đầu ghép nối
 settings-mobile-revoke-button = Thu hồi
 settings-mobile-no-pairings = Chưa có thiết bị nào được ghép nối

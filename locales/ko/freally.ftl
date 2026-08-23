@@ -941,6 +941,7 @@ settings-mobile-heading = 모바일 컴패니언
 settings-mobile-hint = iPhone 또는 Android 휴대폰을 페어링하여 기록을 탐색하고, 저장된 프로필과 Phase 36 jobspec을 시작하고, 완료 알림을 받으세요.
 settings-mobile-pair-toggle = 새 페어링 허용
 settings-mobile-pair-active = 페어링 서버 활성 — Freally File Manager 모바일 앱으로 QR을 스캔하세요
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = 페어링 시작
 settings-mobile-revoke-button = 취소
 settings-mobile-no-pairings = 아직 페어링된 기기가 없습니다

@@ -941,6 +941,7 @@ settings-mobile-heading = 移动端伴侣
 settings-mobile-hint = 配对 iPhone 或 Android 手机，以浏览历史、启动已保存的配置文件和第 36 阶段的 jobspec，并接收完成通知。
 settings-mobile-pair-toggle = 允许新配对
 settings-mobile-pair-active = 配对服务器已激活 — 用 Freally File Manager 移动应用扫描二维码
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = 开始配对
 settings-mobile-revoke-button = 撤销
 settings-mobile-no-pairings = 尚无已配对设备

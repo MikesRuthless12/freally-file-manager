@@ -941,6 +941,7 @@ settings-mobile-heading = Towarzysz mobilny
 settings-mobile-hint = Sparuj iPhone lub telefon z systemem Android, aby przeglądać historię, uruchamiać zapisane profile i jobspeki z fazy 36 oraz odbierać powiadomienia o zakończeniu.
 settings-mobile-pair-toggle = Zezwalaj na nowe parowania
 settings-mobile-pair-active = Serwer parowania aktywny — zeskanuj kod QR aplikacją mobilną Freally File Manager
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Rozpocznij parowanie
 settings-mobile-revoke-button = Cofnij
 settings-mobile-no-pairings = Brak sparowanych urządzeń

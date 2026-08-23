@@ -941,6 +941,7 @@ settings-mobile-heading = Mobiler Begleiter
 settings-mobile-hint = Koppele ein iPhone oder Android-Telefon, um den Verlauf zu durchsuchen, gespeicherte Profile und Phase-36-Jobspecs zu starten und Abschlussbenachrichtigungen zu erhalten.
 settings-mobile-pair-toggle = Neue Kopplungen zulassen
 settings-mobile-pair-active = Kopplungsserver aktiv — scanne den QR-Code mit der Freally File Manager-Mobil-App
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Kopplung starten
 settings-mobile-revoke-button = Widerrufen
 settings-mobile-no-pairings = Noch keine gekoppelten Geräte

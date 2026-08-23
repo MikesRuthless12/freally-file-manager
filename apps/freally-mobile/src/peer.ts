@@ -37,10 +37,33 @@ export class PeerLink {
     { resolve: (resp: RemoteResponse) => void; reject: (err: unknown) => void }
   > = new Map();
   private nextRequestId = 1;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /// How long to sit on "connecting" before calling it a failure.
+  /// Generous: broker lookup plus ICE against a desktop on another
+  /// network is slow. But not unbounded — an attempt that stalled with
+  /// no error left the phone on "Connecting to …" with no way out but
+  /// reloading the app, which is what "it said it was connecting, but
+  /// never was able to reconnect" looks like from the outside.
+  private static readonly CONNECT_TIMEOUT_MS = 20_000;
 
   connect(desktopPeerId: string, brokerHost?: string): void {
-    this.disconnect();
+    // Synchronous teardown, not `disconnect()`. That one is async, and
+    // when it ran while still connected it awaited a `goodbye` — so the
+    // rest of it (`peer.destroy()`, nulling the fields, status to idle)
+    // resumed *after* this method had already built the replacement
+    // peer, and destroyed it. Reconnecting then hung forever.
+    this.teardown();
     this.setStatus({ kind: "connecting", desktopPeerId });
+    this.connectTimer = setTimeout(() => {
+      if (this.status.kind !== "connecting") return;
+      this.teardown();
+      this.setStatus({
+        kind: "error",
+        message:
+          "Could not reach the desktop. Check Freally File Manager is running on it, then try again.",
+      });
+    }, PeerLink.CONNECT_TIMEOUT_MS);
     const opts = brokerHost
       ? { host: brokerHost, secure: true, path: "/" }
       : undefined;
@@ -54,6 +77,7 @@ export class PeerLink {
       });
       this.conn = conn;
       conn.on("open", () => {
+        this.clearConnectTimer();
         this.setStatus({ kind: "connected", desktopPeerId });
       });
       conn.on("data", (data: unknown) => {
@@ -131,15 +155,27 @@ export class PeerLink {
         // best-effort
       }
     }
+    this.teardown();
+    this.setStatus({ kind: "idle" });
+  }
+
+  /// Release the client without the courtesy `goodbye`. Synchronous on
+  /// purpose — see `connect()`.
+  private teardown(): void {
+    this.clearConnectTimer();
     this.conn?.close();
     this.peer?.destroy();
     this.conn = null;
     this.peer = null;
-    this.pendingRequests.forEach((p) =>
-      p.reject(new Error("disconnected")),
-    );
+    this.pendingRequests.forEach((p) => p.reject(new Error("disconnected")));
     this.pendingRequests.clear();
-    this.setStatus({ kind: "idle" });
+  }
+
+  private clearConnectTimer(): void {
+    if (this.connectTimer != null) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
   }
 
   private setStatus(status: PeerStatus): void {

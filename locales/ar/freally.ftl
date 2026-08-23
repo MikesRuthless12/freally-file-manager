@@ -941,6 +941,7 @@ settings-mobile-heading = رفيق الجوال
 settings-mobile-hint = اقترِن بهاتف iPhone أو Android لتصفّح السجل، وبدء الملفات الشخصية المحفوظة وjobspecs المرحلة 36، وتلقّي إشعارات الاكتمال.
 settings-mobile-pair-toggle = السماح بالاقترانات الجديدة
 settings-mobile-pair-active = خادم الاقتران نشط — امسح رمز QR بتطبيق Freally File Manager للجوال
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = بدء الاقتران
 settings-mobile-revoke-button = إلغاء
 settings-mobile-no-pairings = لا توجد أجهزة مقترنة بعد

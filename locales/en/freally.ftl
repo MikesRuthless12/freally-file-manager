@@ -940,6 +940,7 @@ settings-mobile-heading = Mobile companion
 settings-mobile-hint = Pair an iPhone or Android phone to browse history, kick off saved profiles and Phase 36 jobspecs, and receive completion notifications.
 settings-mobile-pair-toggle = Allow new pairings
 settings-mobile-pair-active = Pair-server active — scan this with your phone’s camera. It opens the app with the pairing URL already filled in.
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Start pairing
 settings-mobile-revoke-button = Revoke
 settings-mobile-no-pairings = No paired devices yet

@@ -22,8 +22,9 @@
   import { t } from "../i18n";
   import type { SettingsDto } from "../types";
   import {
-    startMobileTransport,
-    type MobileTransport,
+    ensureMobileTransport,
+    activeMobileTransport,
+    stopMobileTransport,
     type TransportState,
   } from "../mobile-transport";
 
@@ -86,7 +87,7 @@
   let pollHandle: ReturnType<typeof setInterval> | null = null;
 
   /** Live state of the broker connection this desktop holds open. */
-  let transport: MobileTransport | null = null;
+  let unsubscribeTransport: (() => void) | null = null;
   let transportState = $state<TransportState>({ kind: "idle" });
 
   /** How long the pair-server has been registered with nobody dialling
@@ -155,10 +156,12 @@
   onDestroy(() => {
     stopPolling();
     stopWaitClock();
-    // Leaving the pane must not leave a peer-id registered with the
-    // broker; the phone would connect to a desktop that is not listening.
-    transport?.stop();
-    transport = null;
+    // Drop this pane's subscription, but leave the registration up. It
+    // belongs to the app: this component unmounts on every Settings tab
+    // switch, and tearing the peer down here is what dropped a paired
+    // phone the moment the user looked at another tab.
+    unsubscribeTransport?.();
+    unsubscribeTransport = null;
   });
 
   async function refreshStatus() {
@@ -201,7 +204,8 @@
       // Minting the token is only half of it — without this the peer-id
       // in the QR is registered with nothing, and the phone dials a
       // number that does not ring.
-      transport = startMobileTransport({
+      unsubscribeTransport?.();
+      unsubscribeTransport = ensureMobileTransport({
         peerId: status.desktopPeerId,
         brokerHost: settings?.mobile?.peerjsBroker ?? "",
         onState: (s) => {
@@ -218,14 +222,18 @@
   }
 
   async function confirmSasMatch() {
-    if (busy || !transport) return;
+    if (busy || !activeMobileTransport()) return;
     busy = true;
     try {
       const label =
         transportState.kind === "phone-connected" ? transportState.deviceLabel : "";
-      await transport.confirmPairing();
+      await activeMobileTransport()?.confirmPairing();
       pushToast("success", t("pair-toast-success", { device: label }));
-      await stopPairing();
+      // Close the pairing *window* — the token stops being redeemable —
+      // but keep the channel. The phone has just moved to its dashboard
+      // over this very connection; dropping it here handed the user a
+      // successful pairing and an immediately dead link.
+      await closePairingWindow();
       await refreshStatus();
     } catch (e) {
       pushToast("error", t("pair-toast-failed", { reason: `${e}` }));
@@ -234,16 +242,21 @@
     }
   }
 
+  /** Retire the pairing token without touching the connection. */
+  async function closePairingWindow() {
+    await invoke("mobile_pair_stop");
+    status = null;
+    stopPolling();
+    stopWaitClock();
+  }
+
+  /** The explicit "Stop pairing" button: token *and* channel. */
   async function stopPairing() {
     if (busy) return;
     busy = true;
     try {
-      await invoke("mobile_pair_stop");
-      status = null;
-      stopPolling();
-      transport?.stop();
-      transport = null;
-      stopWaitClock();
+      await closePairingWindow();
+      stopMobileTransport();
       await refreshStatus();
     } catch (e) {
       pushToast("error", `${e}`);
@@ -419,6 +432,12 @@
             {t("pair-sas-reject")}
           </button>
         </div>
+      {:else if transportState.kind === "phone-dialling"}
+        <!-- The channel is open but the phone has not identified itself
+             yet. Getting from here to the glyphs is a couple of seconds of
+             ICE plus one round trip; saying so beats leaving the QR up as
+             if nothing had happened. -->
+        <p class="hint">{t("settings-mobile-pair-connecting")}</p>
       {:else if transportState.kind === "error"}
         <p class="hint error">{transportState.message}</p>
       {:else}

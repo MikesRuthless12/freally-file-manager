@@ -941,6 +941,7 @@ settings-mobile-heading = Compagnon mobile
 settings-mobile-hint = Associez un iPhone ou un téléphone Android pour parcourir l'historique, lancer des profils enregistrés et des jobspecs de la Phase 36, et recevoir des notifications de fin.
 settings-mobile-pair-toggle = Autoriser les nouvelles associations
 settings-mobile-pair-active = Serveur d'association actif — scannez le QR avec l'application mobile Freally File Manager
+settings-mobile-pair-connecting = A phone is connecting — comparing codes in a moment…
 settings-mobile-pair-button = Démarrer l'association
 settings-mobile-revoke-button = Révoquer
 settings-mobile-no-pairings = Aucun appareil associé pour l'instant
