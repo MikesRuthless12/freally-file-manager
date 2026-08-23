@@ -549,6 +549,13 @@
     font-size: 0.85em;
     opacity: 0.7;
     margin: 0.25rem 0;
+    /* The pairing URL is one unbroken ~140-character token — no spaces
+       for the browser to break at — so without this it runs straight out
+       of the panel and puts a horizontal scrollbar on the whole Settings
+       modal. `anywhere` lets it break mid-token; `max-width` stops it
+       widening the flex row it sits in. */
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   .hint.warn {
     background: rgba(255, 165, 0, 0.12);

@@ -118,6 +118,26 @@ impl PairingToken {
         )
     }
 
+    /// The same token as an `https://` deep link into the deployed phone
+    /// app, for the QR the user actually points a camera at.
+    ///
+    /// [`Self::to_url`] produces a `cthat-pair://` URL, which no phone can
+    /// open: nothing registers that scheme, and a PWA is not allowed to —
+    /// the web platform only permits `web+`-prefixed handlers. Scanning it
+    /// gets `ERR_UNKNOWN_URL_SCHEME`, which left retyping ~140 characters
+    /// by hand as the only way through. An `https` link opens the app
+    /// directly, and the app fills the field from it.
+    ///
+    /// The token rides in the **fragment**, which is deliberate: a
+    /// fragment is never sent to the server, so the pairing seed and
+    /// desktop key stay out of GitHub Pages' request logs. Everything in
+    /// it is Crockford base32 plus the scheme punctuation, all of which
+    /// is fragment-safe, so nothing needs percent-encoding.
+    pub fn to_web_url(&self, app_base: &str) -> String {
+        let base = app_base.trim_end_matches('#');
+        format!("{base}#{token}", token = self.to_url())
+    }
+
     /// Inverse of [`Self::to_url`]. Surfaces a typed error per
     /// failure mode so the phone can render a precise user-facing
     /// message.

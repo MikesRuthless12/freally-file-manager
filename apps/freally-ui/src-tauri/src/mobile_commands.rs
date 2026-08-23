@@ -22,6 +22,11 @@ use std::sync::{Arc, RwLock};
 
 use base64::Engine;
 use freally_mobile::pairing::{PairingToken, generate_qr_png, mint_desktop_keypair, mint_peer_id};
+
+/// Where the phone app is published. Both QRs point here: the install QR
+/// opens it, and the pairing QR deep-links into it with the token in the
+/// fragment. One constant so the two cannot drift apart.
+pub const PWA_BASE_URL: &str = "https://mikesruthless12.github.io/freally-file-manager/mobile/";
 use freally_mobile::server::{
     CollisionAction, HistoryRow, JobSummary, RemoteCommand, RemoteResponse, SessionAuth,
     dispatch_with_auth,
@@ -113,7 +118,10 @@ pub async fn mobile_pair_status(
 
     let registry = state.mobile.clone();
     let inner = registry.inner.lock().await;
-    let qr = inner.pending.as_ref().map(|p| p.token.to_url());
+    let qr = inner
+        .pending
+        .as_ref()
+        .map(|p| p.token.to_web_url(PWA_BASE_URL));
     let qr_b64 = qr
         .as_ref()
         .and_then(|url| generate_qr_png(url, 6).ok())
@@ -173,7 +181,7 @@ pub async fn mobile_pair_start(
     // degenerated into matching against zeros).
     let token =
         PairingToken::new(peer_id.clone(), public_bytes).map_err(|e| format!("token: {e}"))?;
-    let qr_url = token.to_url();
+    let qr_url = token.to_web_url(PWA_BASE_URL);
     let qr_b64 = generate_qr_png(&qr_url, 6)
         .ok()
         .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes));
@@ -325,9 +333,9 @@ pub fn mobile_onboarding_qr(pwa_url: Option<String>) -> Result<MobileOnboardingD
     // `phase_37_mobile.rs` pins this against the published directory, so
     // moving or dropping that build breaks a test rather than quietly
     // handing users a 404.
-    let url = pwa_url.filter(|s| !s.is_empty()).unwrap_or_else(|| {
-        "https://mikesruthless12.github.io/freally-file-manager/mobile/".to_string()
-    });
+    let url = pwa_url
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| PWA_BASE_URL.to_string());
     let png = generate_qr_png(&url, 8).map_err(|e| format!("qr: {e}"))?;
     Ok(MobileOnboardingDto {
         url,

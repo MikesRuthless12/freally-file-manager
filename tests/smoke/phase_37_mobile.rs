@@ -61,6 +61,47 @@ fn case01_token_url_round_trips() {
     assert!(url.contains("?sas="));
 }
 
+/// The QR must be a link a phone camera can actually open, carrying the
+/// token where it will not be logged.
+///
+/// A bare `cthat-pair://` QR is unopenable — nothing registers the scheme
+/// and a PWA may not — so scanning it produced `ERR_UNKNOWN_URL_SCHEME`
+/// and left retyping ~140 characters as the only way to pair. The QR is
+/// now an `https` deep link into the published app.
+///
+/// The token must sit in the **fragment**: everything before `#` reaches
+/// GitHub Pages as a request line, so a query string would put the SAS
+/// seed and desktop public key into someone else's logs.
+#[test]
+fn case01b_qr_is_an_openable_link_with_the_token_in_the_fragment() {
+    let token = PairingToken::new("DESKTOP-PEER-XYZ", [0x5A; 32]).expect("mint");
+    let base = "https://mikesruthless12.github.io/freally-file-manager/mobile/";
+    let web = token.to_web_url(base);
+
+    assert!(
+        web.starts_with("https://"),
+        "a camera can only open http(s); got {web}"
+    );
+    let (before_fragment, fragment) = web.split_once('#').expect("token must be in a fragment");
+    assert_eq!(before_fragment, base, "nothing may precede the fragment");
+
+    // Nothing secret may appear in the part the server sees.
+    let seed_b32 = fragment
+        .split("sas=")
+        .nth(1)
+        .and_then(|r| r.split('&').next())
+        .expect("fragment carries the seed");
+    assert!(
+        !before_fragment.contains(seed_b32),
+        "the SAS seed leaked into the server-visible part of {web}"
+    );
+
+    // And the fragment must round-trip through the existing parser, so
+    // the phone needs no second decoder that could drift from this one.
+    let parsed = PairingToken::parse(fragment).expect("fragment parses as a pairing token");
+    assert_eq!(parsed, token);
+}
+
 #[test]
 fn case02_sas_changes_when_either_pubkey_changes() {
     let seed = [0xAA; 32];

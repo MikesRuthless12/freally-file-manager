@@ -20,6 +20,8 @@
   the desktop matches against `MobileSettings::pairings`.
 -->
 <script lang="ts">
+  import { onMount } from "svelte";
+
   import { computeSasEmoji, getOrMintPhoneIdentity } from "../identity";
 
   type StoredPair = {
@@ -88,10 +90,39 @@
     return s;
   }
 
+  /** Accept the token whether it arrived on its own or as the fragment of
+   *  a deep link.
+   *
+   *  The desktop's pairing QR is now an `https://` link into this app with
+   *  `#cthat-pair://…` on the end, so a phone camera can open it — a bare
+   *  `cthat-pair://` QR cannot be opened by anything, which left retyping
+   *  ~140 characters as the only way through. Pasting either form still
+   *  works, so nobody's habit breaks. */
+  function extractToken(raw: string): string {
+    const trimmed = raw.trim();
+    const hash = trimmed.indexOf("#cthat-pair://");
+    return hash === -1 ? trimmed : trimmed.slice(hash + 1);
+  }
+
+  /** Fill the field from the address bar when the app was opened by
+   *  scanning the pairing QR, then parse straight away so the SAS emoji
+   *  are on screen without a second tap.
+   *
+   *  The token lives in the fragment precisely so it never reaches the
+   *  server hosting this app; clearing it afterwards keeps it out of the
+   *  address bar and out of anything the browser records. */
+  onMount(() => {
+    const fragment = window.location.hash;
+    if (!fragment.startsWith("#cthat-pair://")) return;
+    pairUrl = fragment.slice(1);
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    void tryParse();
+  });
+
   async function tryParse() {
     error = null;
     sasEmoji = null;
-    const trimmed = pairUrl.trim();
+    const trimmed = extractToken(pairUrl);
     const match = trimmed.match(
       /^cthat-pair:\/\/([^?]+)\?(.+)$/,
     );
@@ -170,14 +201,12 @@
   <h2>Pair with desktop</h2>
   <p class="muted">
     Open Freally File Manager on your desktop and click <em>Settings → Mobile →
-    Start pairing</em>. Copy the pairing URL printed under the QR code there and
-    paste it below.
+    Start pairing</em>, then scan the QR code it shows with your phone&rsquo;s
+    camera. That opens this screen with the pairing URL already filled in.
   </p>
   <p class="muted">
-    Pointing your phone&rsquo;s camera at the QR will not work:
-    <code>cthat-pair://</code> is not a scheme a browser can open, so it reports
-    <em>ERR_UNKNOWN_URL_SCHEME</em>. The QR holds the same text as the URL — if
-    your scanner app can copy a result instead of opening it, that works too.
+    If you would rather not scan, copy the pairing URL printed under the QR on
+    the desktop and paste it below — both work.
   </p>
 
   <label class="col">
