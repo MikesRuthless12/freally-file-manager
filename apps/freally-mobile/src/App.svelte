@@ -13,6 +13,7 @@
   import Dashboard from "./views/Dashboard.svelte";
   import Pairing from "./views/Pairing.svelte";
   import Unreachable from "./views/Unreachable.svelte";
+  import { getOrMintPhoneIdentity } from "./identity";
   import { PeerLink, type PeerStatus } from "./peer";
 
   type StoredPair = {
@@ -81,10 +82,67 @@
     }
   }
 
+  /** Connect and introduce ourselves while the user is still on the
+   *  pairing screen, before anything is committed.
+   *
+   *  The two sides are supposed to show the same four glyphs at the same
+   *  time so the user can compare them. The desktop cannot compute its
+   *  half until it has this phone's public key, which arrives with
+   *  `hello` — and `hello` used to be sent by the Dashboard, which the
+   *  phone only reaches *after* tapping Match. So the desktop stayed
+   *  blank, while this screen said "only tap Match when the four glyphs
+   *  are identical on both screens". Each side waited for the other and
+   *  pairing could not be completed at all.
+   *
+   *  Connecting here is safe: `hello` announces a key, it does not
+   *  enrol it. The desktop still refuses every privileged command until
+   *  a pairing exists, and only writes one when the user confirms the
+   *  match there. */
+  async function handleVerifyReady(peerId: string, deviceLabel: string) {
+    link.connect(peerId);
+    try {
+      await waitForConnection();
+      await link.send({
+        kind: "hello",
+        phone_pubkey_hex: getOrMintPhoneIdentity(),
+        device_label: deviceLabel,
+      });
+    } catch (e) {
+      // Non-fatal: the desktop simply will not show its glyphs, and its
+      // own timeout explains what to do about it.
+      console.error("early hello", e);
+    }
+  }
+
+  /** Resolve once the data channel is open, or give up. Without this the
+   *  `hello` races the connection and is dropped. */
+  function waitForConnection(timeoutMs = 15_000): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (link.getStatus().kind === "connected") return resolve();
+      const stop = link.onStatus((s) => {
+        if (s.kind === "connected") {
+          stop();
+          resolve();
+        } else if (s.kind === "error") {
+          stop();
+          reject(new Error(s.message));
+        }
+      });
+      setTimeout(() => {
+        stop();
+        reject(new Error("timed out waiting for the desktop"));
+      }, timeoutMs);
+    });
+  }
+
   function handlePaired(stored: StoredPair) {
     pair = stored;
     persistPair(stored);
-    link.connect(stored.desktopPeerId);
+    // Already connected by `handleVerifyReady`; only reconnect if that
+    // did not get through.
+    if (link.getStatus().kind !== "connected") {
+      link.connect(stored.desktopPeerId);
+    }
   }
 
   async function handleExit() {
@@ -123,7 +181,7 @@
 
 <main>
   {#if !pair}
-    <Pairing onPaired={handlePaired} />
+    <Pairing onPaired={handlePaired} onVerifyReady={handleVerifyReady} />
   {:else if status.kind === "connecting" || status.kind === "idle"}
     <p class="muted">Connecting to {pair.desktopPeerId}…</p>
   {:else if status.kind === "connected"}

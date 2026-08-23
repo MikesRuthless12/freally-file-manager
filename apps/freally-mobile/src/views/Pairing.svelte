@@ -31,7 +31,17 @@
     pairedAt: number;
   };
 
-  let { onPaired }: { onPaired: (pair: StoredPair) => void } = $props();
+  let {
+    onPaired,
+    onVerifyReady,
+  }: {
+    onPaired: (pair: StoredPair) => void;
+    /** Fired as soon as the token parses, so the desktop can be told this
+     *  phone's key and show its half of the SAS. Without it the desktop
+     *  has nothing to display until after the user has already tapped
+     *  Match here — and this screen tells them not to. */
+    onVerifyReady: (peerId: string, deviceLabel: string) => void;
+  } = $props();
 
   let pairUrl = $state("");
   let deviceLabel = $state(autoLabel());
@@ -184,6 +194,10 @@
     };
     phonePubkeyHex = phoneHex;
     sasEmoji = emoji;
+    // Tell the desktop we are here, now that we have a key to announce.
+    // It cannot compute its own glyphs without it, and the user is about
+    // to be asked to compare the two.
+    onVerifyReady(parsing.peerId, deviceLabel);
   }
 
   function confirmPair() {
