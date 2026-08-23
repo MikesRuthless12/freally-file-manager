@@ -234,6 +234,7 @@
           <a href="#paste-hotkey">The global paste hotkey</a>
           <a href="#history">History &amp; totals</a>
           <a href="#library">Library (snapshots)</a>
+          <a href="#pair-phone">Pair your phone</a>
           <a href="#collaborate">Share files with people</a>
           <a href="#merge">Compare &amp; merge files</a>
           <a href="#server">Run as a server</a>
@@ -772,6 +773,69 @@
           </ol>
         </section>
 
+        <!-- PHONE COMPANION -->
+        <section id="pair-phone">
+          <h2>Pair your phone</h2>
+          <p>
+            The mobile companion drives this desktop from your phone &mdash; pause and resume
+            transfers, resolve collisions, kick off saved profiles, and watch progress live. The
+            two talk directly over an encrypted WebRTC channel; a public broker introduces them
+            and then carries nothing.
+          </p>
+          <ol>
+            <li>
+              Open <strong>Settings &rarr; Mobile</strong> and tick <strong>Allow new
+              pairings</strong>. A QR appears above the peer-id &mdash; scan it with your
+              phone&rsquo;s camera to open the app, then use your browser&rsquo;s <strong>Add to
+              Home Screen</strong> so it installs and launches like any other app.
+            <details class="shot">
+              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
+              <figure>
+                <img src="img/share-01-mobile.png" alt="The Mobile pane of Settings, showing the install QR code and the broker setting." loading="lazy" />
+                <figcaption>The install QR is shown whenever pairing is allowed and no phone is paired yet.</figcaption>
+              </figure>
+            </details>
+            </li>
+            <li>
+              Click <strong>Start pairing</strong>. The desktop registers with the broker and shows
+              a second, different QR &mdash; this one carries the pairing token rather than the
+              install link.
+            <details class="shot">
+              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
+              <figure>
+                <img src="img/pair-01-start-pairing.png" alt="The Mobile pane with pairing active, showing the pairing QR code and the pairing URL beneath it." loading="lazy" />
+                <figcaption>The pairing QR and, beneath it, the same link as text in case you would rather paste it.</figcaption>
+              </figure>
+            </details>
+            </li>
+            <li>
+              Scan that QR with your phone&rsquo;s camera. It opens the companion on its
+              <em>Pair with desktop</em> screen with the pairing URL already filled in &mdash;
+              there is nothing to type.
+            </li>
+            <li>
+              Both screens now show <strong>four emoji</strong>. Check they match, then click
+              <strong>Match</strong> on the desktop. This step is what proves neither side is
+              talking to something that substituted its own key, so compare them properly rather
+              than clicking through.
+            </li>
+          </ol>
+          <div class="note-box">
+            <strong>If nothing connects:</strong> after about forty seconds the desktop puts the
+            install step back on screen. Most often the app simply is not installed on the phone
+            yet. It can also mean the pairing URL went into the wrong field, that
+            <strong>Start pairing</strong> was clicked again since the QR was scanned (which mints
+            a fresh token and invalidates the old one), or a restrictive network that blocks the
+            direct connection.
+          </div>
+          <div class="note-box">
+            Pairing is per-device and revocable: <strong>Paired devices</strong> lists everything
+            enrolled, and <strong>Revoke</strong> removes one. Revoking is signed with a key only
+            this installation holds, so it cannot be forged by anything editing the list behind
+            your back.
+          </div>
+        </section>
+
         <!-- COLLABORATION (Phase 51) -->
         <section id="collaborate">
           <h2>Share files with people</h2>
@@ -1037,6 +1101,10 @@ freally migrate kopia  /path/to/kopia-repo  /path/to/cdr-repo --password &lt;pas
                 <li><strong>Secure delete</strong> — default shred method, require double confirmation.</li>
                 <li><strong>Advanced</strong> — log level, error policy (Ask / Skip / Retry / Abort),
                   history retention, database file path.</li>
+                <li><strong>Mobile</strong> — pair a phone, revoke a paired device, and choose
+                  which public broker introduces the two. See
+                  <a href="#pair-phone" style="color:var(--accent);text-decoration:none">Pair your
+                  phone</a>.</li>
                 <li><strong>Updates</strong> — auto-check on launch, a <strong>Check for updates now</strong> button
                   that reports the newest release along with its notes, and skip-this-version. The
                   stable / beta channel selector has no effect in 1.0.0 — one release manifest serves

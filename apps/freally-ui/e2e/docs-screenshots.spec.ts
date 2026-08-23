@@ -289,6 +289,21 @@ test.describe("documentation screenshots", () => {
     await tab(page, modal, /^mobile$/i);
     await shot(page, "share-01-mobile");
 
+    // Pairing in flight: the QR the phone camera opens, plus the URL to
+    // paste if scanning is not an option.
+    await tauri.handleValue("mobile_pair_status", {
+      serverActive: true,
+      desktopPeerId: "EXCG2BK4T255ERE4KT767Q4S17VDK226",
+      qrUrl:
+        "https://mikesruthless12.github.io/freally-file-manager/mobile/#cthat-pair://EXCG2BK4T255ERE4KT767Q4S17VDK226?sas=8F5KTPZMJN74N8DPGX6N0NVMA6RCK3JEC69R0BBTCNAGTBR05920&dpk=JR9H3N3MVXNMR2GRXM0ZYQA7Z4PWPM6H1TQNRXMC4XYFB2MNJCW0",
+      qrPngBase64: FAKE_QR_PNG_BASE64,
+      desktopPubkeyHex: "ab".repeat(32),
+    });
+    await tab(page, modal, /^general$/i);
+    await tab(page, modal, /^mobile$/i);
+    await page.waitForTimeout(700);
+    await shot(page, "pair-01-start-pairing");
+
   });
 
   /* ---------------------------------------------------------------- */
