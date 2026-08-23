@@ -7,6 +7,20 @@ import { fileURLToPath } from "node:url";
 // localizes through the Fluent i18n bridge. Not wired into CI.
 export default defineConfig({
   plugins: [svelte({ hot: false })],
+  server: {
+    fs: {
+      // The vendored panel is at repo-root `vendor/`, outside this
+      // project, and its `.ftl` locales are read with `?raw`. Vite 6.4.3
+      // — the patch for the `server.fs` advisory — narrowed the default
+      // allow-list to the project root, so those reads began failing with
+      // "Denied ID …/ar.ftl?raw" and took the embed smoke with them.
+      //
+      // This restores exactly the reach the suite already had. Test-time
+      // only: the production bundle inlines these at build time and never
+      // serves them.
+      allow: [fileURLToPath(new URL("../..", import.meta.url))],
+    },
+  },
   test: {
     environment: "jsdom",
     include: ["tests/unit/**/*.test.ts"],

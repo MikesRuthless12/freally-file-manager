@@ -49,6 +49,19 @@ export default defineConfig(async () => ({
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
+    fs: {
+      // The vendored CentralPanel lives at `vendor/freally-central/`, two
+      // levels above this app, and its `.ftl` locales are pulled in with
+      // `?raw`. Vite 6.4.3 — the patch for the `server.fs` advisory —
+      // tightened the default allow-list to the project root, so those
+      // reads started failing with "Denied ID …/ar.ftl?raw".
+      //
+      // Widening to the repo root restores exactly the access that
+      // already existed, and no more: this is a dev-server and test-time
+      // setting, absent from the production build, which inlines these
+      // files at bundle time.
+      allow: [fileURLToPath(new URL("../..", import.meta.url))],
+    },
   },
 
   // Expose only `VITE_` and `TAURI_ENV_*` to the frontend.
