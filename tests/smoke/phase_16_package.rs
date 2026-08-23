@@ -367,3 +367,80 @@ fn release_workflow_triggers_only_on_tags_or_manual() {
         "release.yml must NOT trigger on branch push — tags only (plus manual dispatch)"
     );
 }
+
+/// The installers' licence text must say exactly what `LICENSE` says.
+///
+/// `bundle.licenseFile` points at `installer-license.txt` rather than at
+/// `LICENSE` because of how Tauri builds the WiX licence dialog: it
+/// converts the file to RTF by replacing every newline with `\par`, and
+/// the generated RTF sets `\sa200` — ten points of space after every
+/// paragraph. `LICENSE` is hard-wrapped at 72 columns, so each wrapped
+/// line became its own spaced paragraph and the MSI showed a blank gap
+/// after every line. The installer copy carries one unwrapped line per
+/// paragraph so the dialog wraps it itself.
+///
+/// Two files holding the same legal text is a drift hazard, so this
+/// asserts the installer copy is exactly `LICENSE` unwrapped. Edit one
+/// without the other and this fails, naming the paragraph that differs.
+#[test]
+fn installer_license_matches_the_repo_license() {
+    let root = repo_root();
+    let license = read_to_string(&root.join("LICENSE"));
+    let installer = read_to_string(&root.join("apps/freally-ui/src-tauri/installer-license.txt"));
+
+    let expected = unwrap_paragraphs(&license);
+    let actual: Vec<&str> = installer.lines().filter(|l| !l.trim().is_empty()).collect();
+
+    for (i, (want, got)) in expected.iter().zip(actual.iter()).enumerate() {
+        assert_eq!(
+            want, got,
+            "installer-license.txt paragraph {i} differs from LICENSE\n\
+             LICENSE:   {want}\ninstaller: {got}"
+        );
+    }
+    assert_eq!(
+        expected.len(),
+        actual.len(),
+        "installer-license.txt has {} paragraphs, LICENSE unwraps to {}",
+        actual.len(),
+        expected.len()
+    );
+
+    // The whole point of the separate file: no blank lines, because WiX
+    // already spaces paragraphs and a blank line would stack on top of it.
+    assert!(
+        !installer.contains("\n\n"),
+        "installer-license.txt must not contain blank lines — WiX adds \\sa200 \
+         after every paragraph, so a blank line renders as a doubled gap"
+    );
+}
+
+/// Join each hard-wrapped block of `LICENSE` into one line. Bullets
+/// starting `  * ` begin a new paragraph and absorb their own
+/// continuation lines; blank lines separate paragraphs and are dropped.
+fn unwrap_paragraphs(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let flush = |current: &mut String, out: &mut Vec<String>| {
+        if !current.is_empty() {
+            out.push(std::mem::take(current));
+        }
+    };
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            flush(&mut current, &mut out);
+        } else if line.starts_with("  * ") {
+            flush(&mut current, &mut out);
+            current.push_str("  * ");
+            current.push_str(trimmed.trim_start_matches("* "));
+        } else if current.is_empty() {
+            current.push_str(trimmed);
+        } else {
+            current.push(' ');
+            current.push_str(trimmed);
+        }
+    }
+    flush(&mut current, &mut out);
+    out
+}
