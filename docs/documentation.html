@@ -1,1414 +1,307 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Freally File Manager — Documentation</title>
+    <meta name="color-scheme" content="dark" />
+    <title>Documentation — Freally File Manager</title>
     <meta
       name="description"
-      content="Step-by-step help guide for Freally File Manager — how to copy, move, securely delete, verify, and more."
+      content="How to use Freally File Manager 1.0.0: copying and moving, verification, history and undo, sync, checksum tools, snapshots, the file server, settings and privacy."
     />
     <link rel="icon" href="favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png" />
-    <link rel="icon" type="image/png" sizes="96x96" href="favicon-96.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png" />
+    <link rel="icon" href="favicon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="stylesheet" href="styles.css" />
-    <style>
-      /* Supplement: code, table, note-box, warn-box — not in shared sheet */
-      .doc-body code {
-        font-family: "SFMono-Regular", ui-monospace, "Cascadia Code", Consolas, monospace;
-        font-size: 0.88em;
-        background: rgba(255,255,255,0.07);
-        border: 1px solid var(--border);
-        border-radius: 4px;
-        padding: 1px 5px;
-      }
-      .doc-body p {
-        color: #c7d1e0;
-        font-size: 0.97rem;
-        line-height: 1.65;
-        margin: 0.85rem 0 0;
-      }
-      .doc-body table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 0.85rem;
-        font-size: 0.9rem;
-      }
-      .doc-body th {
-        text-align: left;
-        font-weight: 600;
-        color: var(--muted);
-        font-size: 0.8rem;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        padding: 0.45rem 0.75rem;
-        border-bottom: 1px solid var(--border);
-      }
-      .doc-body td {
-        padding: 0.5rem 0.75rem;
-        color: #c7d1e0;
-        border-bottom: 1px solid rgba(40, 54, 80, 0.5);
-        vertical-align: top;
-      }
-      .doc-body tr:last-child td { border-bottom: none; }
-      .doc-body .note-box {
-        margin-top: 1rem;
-        padding: 0.75rem 1rem;
-        background: rgba(110, 168, 254, 0.07);
-        border: 1px solid rgba(110, 168, 254, 0.22);
-        border-radius: 8px;
-        color: #b8cbe8;
-        font-size: 0.9rem;
-        line-height: 1.55;
-      }
-      .doc-body .warn-box {
-        margin-top: 1rem;
-        padding: 0.75rem 1rem;
-        background: rgba(254, 180, 110, 0.07);
-        border: 1px solid rgba(254, 180, 110, 0.25);
-        border-radius: 8px;
-        color: #d4b890;
-        font-size: 0.9rem;
-        line-height: 1.55;
-      }
-      /* Per-step screenshots. Collapsed by default: a reader who already
-         knows the app should not have to scroll past a picture for every
-         step, and a reader who is lost can open exactly the one they need. */
-      .doc-body details.shot { margin: 0.55rem 0 0.15rem; }
-      .doc-body details.shot > summary {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        cursor: pointer;
-        list-style: none;
-        color: var(--accent);
-        font-size: 0.85rem;
-        font-weight: 600;
-        padding: 2px 0;
-        user-select: none;
-      }
-      .doc-body details.shot > summary::-webkit-details-marker { display: none; }
-      .doc-body details.shot > summary::before {
-        content: "\25B8";
-        display: inline-block;
-        transition: transform 0.15s ease;
-      }
-      .doc-body details.shot[open] > summary::before { transform: rotate(90deg); }
-      .doc-body details.shot > summary:hover { text-decoration: underline; }
-      /* Real text in both states rather than generated content, so the
-         label is announced by a screen reader and survives with CSS off. */
-      .doc-body details.shot .shot-hide { display: none; }
-      .doc-body details.shot[open] .shot-see { display: none; }
-      .doc-body details.shot[open] .shot-hide { display: inline; }
-      .doc-body details.shot figure { margin: 0.5rem 0 0; }
-      .doc-body details.shot img {
-        display: block;
-        width: 100%;
-        max-width: 920px;
-        height: auto;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        background: #0d1117;
-      }
-      .doc-body details.shot figcaption {
-        margin-top: 0.4rem;
-        color: var(--muted);
-        font-size: 0.82rem;
-        line-height: 1.5;
-        max-width: 920px;
-      }
-      /* Click a screenshot to see it full size — the inline thumbnail is
-         too small to read the callout it is pointing at. */
-      .doc-body details.shot img { cursor: zoom-in; }
-      .doc-body details.shot img:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 3px;
-      }
-      .shot-lightbox {
-        position: fixed;
-        inset: 0;
-        z-index: 200;
-        display: none;
-        align-items: center;
-        justify-content: center;
-        padding: 3.25rem 1.5rem 3.5rem;
-        background: rgba(6, 9, 15, 0.9);
-      }
-      .shot-lightbox.open { display: flex; }
-      .shot-lightbox img {
-        max-width: 96vw;
-        max-height: 84vh;
-        width: auto;
-        height: auto;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
-        cursor: zoom-out;
-      }
-      .shot-lightbox .shot-cap {
-        position: absolute;
-        left: 50%;
-        bottom: 1rem;
-        transform: translateX(-50%);
-        max-width: min(920px, 92vw);
-        text-align: center;
-        color: var(--muted);
-        font-size: 0.85rem;
-        line-height: 1.5;
-      }
-      .shot-lightbox .shot-hint {
-        position: absolute;
-        top: 1.4rem;
-        left: 1.4rem;
-        color: var(--muted);
-        font-size: 0.8rem;
-      }
-      .shot-lightbox .shot-close {
-        position: absolute;
-        top: 1rem;
-        right: 1.2rem;
-        width: 38px;
-        height: 38px;
-        border-radius: 50%;
-        border: 1px solid var(--border);
-        background: rgba(255, 255, 255, 0.06);
-        color: var(--text, #e6edf6);
-        font-size: 1.35rem;
-        line-height: 1;
-        cursor: pointer;
-      }
-      .shot-lightbox .shot-close:hover { background: rgba(255, 255, 255, 0.15); }
-      /* Hold the page still behind the overlay so closing returns the
-         reader to the step they opened, not to wherever a scroll landed. */
-      body.shot-open { overflow: hidden; }
-      .shortcuts-table td:first-child {
-        font-family: "SFMono-Regular", ui-monospace, "Cascadia Code", Consolas, monospace;
-        font-size: 0.85rem;
-        white-space: nowrap;
-      }
-    </style>
   </head>
   <body>
-    <header class="hero">
-      <img class="logo" src="icon.png" alt="Freally File Manager icon" width="288" height="288" />
-      <h1>Documentation</h1>
-      <p class="sub">Step-by-step guides for everything in Freally File Manager.</p>
+    <a class="skip" href="#main" data-i18n="nav.skip">Skip to the content</a>
+
+    <header class="site-header">
+      <div class="site-header-inner">
+        <a class="wordmark" href="index.html">
+          <img src="file-manager-icon.png" alt="" width="28" height="28" />
+          <span>Freally File Manager</span>
+        </a>
+        <nav class="site-nav" aria-label="Site">
+          <a href="index.html" data-i18n="nav.home">Home</a>
+          <a href="features.html" data-i18n="nav.features">Features</a>
+          <a href="documentation.html" data-i18n="nav.documentation">Documentation</a>
+          <a href="changelog.html" data-i18n="nav.changelog">Changelog</a>
+          <select class="locale" aria-label="Language" data-i18n-attr="aria-label:nav.language">
+          </select>
+        </nav>
+      </div>
     </header>
 
-    <!-- Unified search across every Freally app (autocomplete). -->
-    <style>
-      .doc-searchbar { max-width: 1150px; margin: 1.25rem auto 0; padding: 0 2rem; box-sizing: border-box; }
-      .doc-search { position: relative; }
-      .ds-box { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border, #26324a); border-radius: 12px; background: rgba(255,255,255,0.03); padding: 10px 14px; }
-      .ds-box:focus-within { border-color: var(--accent, #6ea8fe); box-shadow: 0 0 0 3px rgba(110,168,254,0.12); }
-      .ds-icon { color: var(--muted, #93a1b5); font-size: 1.1rem; line-height: 1; }
-      #doc-search-input { flex: 1; min-width: 0; border: none; background: transparent; color: var(--text, #e6edf6); font-size: 0.98rem; outline: none; padding: 2px 0; }
-      #doc-search-input::placeholder { color: var(--muted, #93a1b5); }
-      .ds-results { list-style: none; margin: 6px 0 0; padding: 6px; position: absolute; left: 0; right: 0; z-index: 50; background: var(--panel, #14181f); border: 1px solid var(--border, #26324a); border-radius: 12px; box-shadow: 0 18px 55px rgba(0,0,0,0.55); max-height: 62vh; overflow-y: auto; }
-      .ds-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
-      .ds-item.ds-active, .ds-item:hover { background: rgba(110,168,254,0.12); }
-      .ds-app { flex: 0 0 auto; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent, #6ea8fe); background: rgba(110,168,254,0.12); border: 1px solid rgba(110,168,254,0.25); border-radius: 6px; padding: 3px 6px; margin-top: 2px; white-space: nowrap; }
-      .ds-text { display: flex; flex-direction: column; min-width: 0; }
-      .ds-title { color: var(--text, #e6edf6); font-weight: 600; font-size: 0.92rem; }
-      .ds-desc { color: var(--muted, #93a1b5); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .ds-empty { padding: 10px; color: var(--muted, #93a1b5); font-size: 0.88rem; }
-    </style>
-    <div class="doc-searchbar"><div class="doc-search" id="doc-search"></div></div>
+    <main id="main">
+      <h1 data-i18n="docs.title">Documentation</h1>
+      <p data-i18n="docs.intro">How to use Freally File Manager version 1.0.0. Buttons, tabs and menus are named here as the app names them.</p>
 
-    <div class="doc-layout">
+      <div class="search">
+        <input
+          type="search"
+          placeholder="Search the documentation"
+          aria-label="Search the documentation"
+          data-i18n-attr="placeholder:search.placeholder,aria-label:search.placeholder"
+        />
+        <ul class="search-results" aria-live="polite"></ul>
+      </div>
 
-      <!-- ===================== SIDEBAR TOC ===================== -->
-      <aside class="doc-toc">
-        <nav aria-label="Page sections">
-          <span class="toc-label">On this page</span>
-          <a href="#install">Install Freally File Manager</a>
-          <a href="#copy">Copy files</a>
-          <a href="#move">Move files</a>
-          <a href="#secure-delete">Securely delete files</a>
-          <a href="#batch">Organize &amp; batch operations</a>
-          <a href="#verify">Verify a transfer</a>
-          <a href="#shell">Shell &amp; right-click menu</a>
-          <a href="#paste-hotkey">The global paste hotkey</a>
-          <a href="#history">History &amp; totals</a>
-          <a href="#library">Library (snapshots)</a>
-          <a href="#pair-phone">Pair your phone</a>
-          <a href="#collaborate">Share files with people</a>
-          <a href="#merge">Compare &amp; merge files</a>
-          <a href="#server">Run as a server</a>
-          <a href="#migrate">Migrate from other tools</a>
-          <a href="#settings">Change settings</a>
-          <a href="#shortcuts">Keyboard shortcuts</a>
-          <a href="#troubleshooting">Tips &amp; troubleshooting</a>
-          <a href="#privacy">Privacy</a>
+      <div class="manual">
+        <nav class="manual-toc" aria-label="Contents" data-i18n-attr="aria-label:docs.contents">
+          <ol>
+            <li><a href="#start" data-i18n="docs.start.title">Getting started</a></li>
+            <li><a href="#copy" data-i18n="docs.copy.title">Copy files</a></li>
+            <li><a href="#move" data-i18n="docs.move.title">Move files</a></li>
+            <li><a href="#verify" data-i18n="docs.verify.title">Verify a copy</a></li>
+            <li><a href="#history" data-i18n="docs.history.title">History, re-runs and undo</a></li>
+            <li><a href="#checks" data-i18n="docs.checks.title">Hash, re-verify and checksum files</a></li>
+            <li><a href="#sync" data-i18n="docs.sync.title">Sync two folders</a></li>
+            <li><a href="#filters" data-i18n="docs.filters.title">Choose what gets copied</a></li>
+            <li><a href="#shell" data-i18n="docs.shell.title">Right-click menus and the paste shortcut</a></li>
+            <li><a href="#library" data-i18n="docs.library.title">Snapshots and backups</a></li>
+            <li><a href="#salvage" data-i18n="docs.salvage.title">Rescue a file from a failing drive</a></li>
+            <li><a href="#server" data-i18n="docs.server.title">Run it as a file server</a></li>
+            <li><a href="#migrate" data-i18n="docs.migrate.title">Bring in a restic, Borg or Kopia repository</a></li>
+            <li><a href="#settings" data-i18n="docs.settings.title">Settings</a></li>
+            <li><a href="#shortcuts" data-i18n="docs.shortcuts.title">Keyboard shortcuts</a></li>
+            <li><a href="#troubleshooting" data-i18n="docs.trouble.title">Tips and troubleshooting</a></li>
+            <li><a href="#report" data-i18n="docs.report.title">Reporting a problem</a></li>
+            <li><a href="#privacy" data-i18n="docs.privacy.title">Privacy and the network</a></li>
+          </ol>
         </nav>
-      </aside>
 
-      <!-- ===================== MAIN CONTENT =================== -->
-      <div class="doc-body">
+        <div class="manual-body">
+          <section>
+            <h2 id="start" data-i18n="docs.start.title">Getting started</h2>
+            <p data-i18n="docs.start.p1">Freally File Manager is a desktop app for Windows 11, macOS 12 or later, and Linux. The first time it opens it shows its licence agreement: scroll to the end, then choose I Agree to start, or Decline &amp; Quit.</p>
+            <p data-i18n="docs.start.p2">The window is a drop zone above the Activity panel. Add files, Add folders and Import list sit in the header. The footer holds Totals, History, Hash, Re-verify, Salvage, Sync, Library, Tasks and the gear that opens Settings.</p>
+            <p data-i18n="docs.start.p3">There are no downloads on this site yet.</p>
+          </section>
 
-        <!-- INSTALL -->
-        <section id="install">
-          <h2>Install Freally File Manager</h2>
-          <ol>
-            <li>Choose your platform's recommended installer from the table below.</li>
-            <li>Run the one-liner in a terminal, or download the installer from the
-              <a href="https://github.com/MikesRuthless12/freally-file-manager/releases" style="color:var(--accent);text-decoration:none">Releases page</a>.
-            </li>
-            <li>
-              <strong>Windows only — SmartScreen warning:</strong> the first time you launch, Windows
-              may show a "Windows protected your PC" dialog. Click <strong>More info → Run anyway</strong>.
-              This clears after roughly 100 downloads as Microsoft builds reputation for the binary.
-            </li>
-            <li>
-              <strong>macOS only — Gatekeeper:</strong> double-clicking the app the first time will be
-              refused. Instead <strong>right-click → Open → Open</strong> to whitelist the bundle.
-              If you installed via Homebrew (<code>brew install --cask freally</code>), the quarantine
-              flag is cleared automatically — no extra step needed.
-            </li>
-            <li>
-              <strong>Linux — AppImage:</strong> after downloading, mark the file executable with
-              <code>chmod +x freally-*.AppImage</code> then run it. On SELinux-enforcing systems
-              this step is required before the file will launch.
-            </li>
-            <li>Launch Freally File Manager. The main window opens at 1120 × 640 by default (minimum 960 × 420).
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/install-01-first-launch.png" alt="The Freally File Manager main window as it opens for the first time, with an empty queue and the header toolbar across the top." loading="lazy" />
-                <figcaption>The window you get on first launch. The toolbar across the top is where files come in; the footer along the bottom is where History, Library and Settings live.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              On the very first launch you may also see a one-time prompt offering the phone
-              companion. <strong>Maybe later</strong> dismisses it for good; you can pair a phone
-              at any time from <strong>Settings &rarr; Mobile</strong>.
+          <section>
+            <h2 id="copy" data-i18n="docs.copy.title">Copy files</h2>
+            <ol>
+              <li data-i18n="docs.copy.s1">Drag files or folders onto the window, or click Add files or Add folders in the header.</li>
+              <li data-i18n="docs.copy.s2">The Transfer dropped items dialog opens. Leave Operation on Copy and click Pick destination to choose the folder to copy into.</li>
+              <li data-i18n="docs.copy.s3">Under If a file already exists, choose what happens to files that are already there: keep both, skip, overwrite, overwrite only if newer, overwrite only if the content differs, skip if identical and ask otherwise, or ask every time.</li>
+              <li data-i18n="docs.copy.s4">Use Order to sort the list by name or size, or drag the rows. Files always come before folders.</li>
+              <li data-i18n="docs.copy.s5">Click Start copying. Each file gets a row in the Activity panel with its progress, speed and time left, and the header shows the totals.</li>
+            </ol>
+            <p data-i18n="docs.copy.p1">To pause a job, focus its row and press Space, or right-click it and choose Pause; Resume carries on and Cancel stops it. Pause all jobs, Resume all jobs and Cancel all jobs are in the header.</p>
+            <p data-i18n="docs.copy.p2">If the destination has no room for everything, you are warned before the first byte moves and can pick which items to copy. The dialog also flags names the destination cannot hold, such as reserved names, characters it does not allow and paths that are too long, and offers to rename them.</p>
+            <p data-i18n="docs.copy.p3">Use When done at the bottom of the window to close the app, log off, shut down or sleep when every job has finished.</p>
+          </section>
 
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/share-02-first-launch-pairing.png" alt="The first-launch mobile companion prompt, centred over the main window, showing a QR code and the buttons 'I have the app, pair now' and 'Maybe later'." loading="lazy" />
-                <figcaption>The one-time pairing prompt. Scanning the QR opens the install page on the phone; dismissing it does not turn anything off.</figcaption>
-              </figure>
-            </details>
+          <section>
+            <h2 id="move" data-i18n="docs.move.title">Move files</h2>
+            <p data-i18n="docs.move.p1">Moving works like copying: in the Transfer dropped items dialog, set Operation to Move, pick a destination and click Start moving.</p>
+            <p data-i18n="docs.move.p2">Each file is copied first, and the original is deleted only after the copy has succeeded. If anything fails, the original stays where it was and the row is marked as failed.</p>
+            <p data-i18n="docs.move.p3">To make every move recoverable, switch on Send moved source files to Trash in Settings → Secure delete: the originals then go to the Recycle Bin or Trash instead of being deleted.</p>
+          </section>
 
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/share-01-mobile.png" alt="The Mobile pane of Settings, where a phone can be paired and push notification settings entered." loading="lazy" />
-                <figcaption>Settings → Mobile is where pairing lives afterwards, along with the push-notification settings.</figcaption>
-              </figure>
-            </details>
-            </li>
-          </ol>
-          <table>
-            <thead>
-              <tr><th>Platform</th><th>Channel</th><th>Command</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Windows</td><td>winget</td><td><code>winget install Freally.Freally</code></td></tr>
-              <tr><td>macOS</td><td>Homebrew</td><td><code>brew tap freally/freally &amp;&amp; brew install --cask freally</code></td></tr>
-              <tr><td>Ubuntu / Debian</td><td>deb</td><td><code>sudo apt install ./freally-ui_&lt;ver&gt;_amd64.deb</code></td></tr>
-              <tr><td>Fedora / openSUSE</td><td>rpm</td><td><code>sudo dnf install ./freally-ui-&lt;ver&gt;.x86_64.rpm</code></td></tr>
-              <tr><td>Arch Linux</td><td>AUR</td><td><code>yay -S freally-bin</code></td></tr>
-              <tr><td>Any Linux</td><td>AppImage</td><td>Download from Releases, then <code>chmod +x</code></td></tr>
-              <tr><td>Any Linux</td><td>Flatpak</td><td><code>flatpak install flathub com.freally.filemanager</code></td></tr>
-            </tbody>
-          </table>
-        </section>
+          <section>
+            <h2 id="verify" data-i18n="docs.verify.title">Verify a copy</h2>
+            <p data-i18n="docs.verify.p1">Verification is off until you switch it on. Open Settings → Transfer and choose a checksum under Verify after copy: xxHash3 is the fastest, BLAKE3 is strong and still fast, and SHA-256 matches most other tools.</p>
+            <p data-i18n="docs.verify.p2">From then on every copy is checked. The original is hashed while it is read, so it is not read twice; once the copy is written, the copy is hashed too and the two are compared.</p>
+            <p data-i18n="docs.verify.p3">A match finishes the row as done. A mismatch fails the row and shows the expected and the actual checksum. If a large copy seems to sit at 100%, the header probably says Verifying: the check is still running.</p>
+          </section>
 
-        <!-- COPY FILES -->
-        <section id="copy">
-          <h2>Copy files</h2>
-          <ol>
-            <li>Launch Freally File Manager.</li>
-            <li>
-              <strong>Add your source files</strong> — drag and drop one or more files or folders
-              onto the window, <em>or</em> click <strong>Add files</strong> / <strong>Add folders</strong>
-              in the header toolbar.
-            
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/copy-01-add-sources.png" alt="The header toolbar with the Add files button boxed and numbered 1, and Add folders boxed and numbered 2." loading="lazy" />
-                <figcaption>Both entry points sit in the header toolbar. Dragging files onto the window does the same thing.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              The <strong>drop-staging dialog</strong> opens. Set:
-              <ul>
-                <li><strong>Destination</strong> — choose the target folder via the native file picker.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/copy-02-pick-destination.png" alt="The drop-staging dialog with the Pick destination button boxed in red." loading="lazy" />
-                <figcaption>The staging dialog opens as soon as files arrive. Pick the destination first — the start button stays disabled until there is one.</figcaption>
-              </figure>
-            </details>
-            </li>
-                <li><strong>Operation</strong> — select <em>Copy</em> (this is the default).</li>
-                <li><strong>Collision policy</strong> — what to do if a file already exists at the destination:
-                  <em>Keep both</em>, <em>Skip</em>, <em>Overwrite</em>, <em>Overwrite if newer</em>, or <em>Ask every time</em>.</li>
-                <li><strong>Order</strong> — rearrange the source list by name or size, or drag rows manually.
-                  Files are always grouped before folders.</li>
-              </ul>
-            </li>
-            <li>Click <strong>Start copying</strong>.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/copy-03-start-copying.png" alt="The drop-staging dialog with a destination chosen and the Start copying button boxed in red." loading="lazy" />
-                <figcaption>With a destination set, Start copying is enabled.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Watch progress in the queue view — each file gets its own row showing a circular progress
-              ring, live speed (MiB/s), bytes copied vs. total, and an ETA. The header strip shows
-              aggregate speed and overall ETA across all running jobs.
-            
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/copy-04-progress.png" alt="The queue view during a transfer, showing a job row with a circular progress ring, live speed and an ETA." loading="lazy" />
-                <figcaption>One row per job, each with its own ring, speed and ETA. The header strip aggregates across everything running.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              To <strong>pause</strong> a job, press <kbd>Space</kbd> with that row focused, or use
-              the right-click context menu. Click <strong>Resume</strong> (or press <kbd>Space</kbd>
-              again) to continue.
-            </li>
-            <li>When all jobs finish, the state pill shows <strong>Idle</strong> and the completed rows
-              show the <em>Done</em> badge. A verified copy also confirms byte-exact integrity
-              (see <a href="#verify" style="color:var(--accent);text-decoration:none">Verify a transfer</a>).</li>
-          </ol>
-        </section>
+          <section>
+            <h2 id="history" data-i18n="docs.history.title">History, re-runs and undo</h2>
+            <p data-i18n="docs.history.p1">Click History in the footer. Every job is listed with its kind, source, destination, size, status and duration, and you can filter the list by kind, status or text. Export CSV saves it.</p>
+            <p data-i18n="docs.history.p2">From a job you can Re-run it, use Retry failed to copy only the files that failed, Export failed to save that list, Re-verify it, or export a Certificate: a printable HTML, CSV or JSON report of every file's checksum, size and status, which you can sign with your own key.</p>
+            <p data-i18n="docs.history.p3">Undo, or Ctrl+Z, reverses the newest copy or move after showing exactly what it will touch. Copied files go to the Recycle Bin or Trash, and only if they still match what was copied; moved files go back where they came from.</p>
+            <p data-i18n="docs.history.p4">Totals, also in the footer, shows lifetime figures for bytes, files and jobs, and a chart of the last 30 days.</p>
+          </section>
 
-        <!-- MOVE FILES -->
-        <section id="move">
-          <h2>Move files</h2>
-          <ol>
-            <li>Launch Freally File Manager.</li>
-            <li>Drag and drop files or folders onto the window, or use <strong>Add files</strong> /
-              <strong>Add folders</strong> in the toolbar.</li>
-            <li>In the drop-staging dialog, set <strong>Operation → Move</strong>.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/move-01-operation-and-collision.png" alt="The drop-staging dialog showing the operation and collision-policy controls." loading="lazy" />
-                <figcaption>Operation and collision policy are both set here, before the transfer starts.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>Choose your <strong>Destination</strong> folder and set a <strong>Collision policy</strong>.</li>
-            <li>Click <strong>Start moving</strong>.</li>
-            <li>
-              Freally File Manager copies each file to the destination first, then deletes the source only after
-              the destination write succeeds. If a failure occurs mid-move, the source file is
-              preserved and the row is marked <em>Failed</em> — no data is lost.
-            </li>
-            <li>Completed rows show the <em>Done</em> badge. Check the <strong>History</strong> tab
-              to confirm all files transferred successfully.</li>
-          </ol>
-          <div class="note-box">
-            You can also trigger a move from Windows Explorer, macOS Finder, or your Linux file manager
-            using the right-click "Move with Freally File Manager" entry — see
-            <a href="#shell" style="color:var(--accent);text-decoration:none">Shell &amp; right-click menu</a>.
-          </div>
-        </section>
+          <section>
+            <h2 id="checks" data-i18n="docs.checks.title">Hash, re-verify and checksum files</h2>
+            <p data-i18n="docs.checks.p1">Hash, in the footer, opens the hash inspector. Add files or folders, choose an algorithm and click Hash. Paste a checksum, a line from a checksum file or an SFV row to compare against it, or pick two files to see whether they are identical.</p>
+            <p data-i18n="docs.checks.p2">Re-verify, also in the footer, compares a folder with its copy again, at any time and without writing anything. It reports every file that matches, differs, is missing from the copy, exists only in the copy, or cannot be read.</p>
+            <p data-i18n="docs.checks.p3">To make a checksum file for a whole folder, right-click a finished job and choose Create checksums (SHA-256). To check one, drop a .md5, .sha1, .sha256, .sha512, .b3 or .sfv file on the window: every file it lists is hashed and the result is shown.</p>
+          </section>
 
-        <!-- SECURE DELETE -->
-        <section id="secure-delete">
-          <h2>Securely delete files</h2>
-          <ol>
-            <li>
-              <strong>From your file manager (Windows / macOS / Linux):</strong> right-click the file
-              or folder and choose <strong>Secure delete with Freally File Manager</strong>.
-              <br /><strong>From inside the app:</strong> right-click any completed job row in the queue
-              and choose <strong>Secure delete source</strong>.
-            </li>
-            <li>A confirmation dialog shows the file path(s) and the currently configured shred method.</li>
-            <li>
-              To change the shred method for this deletion, click the method name to open the picker.
-              For the default method across all future deletions, go to
-              <strong>Settings → Secure delete</strong>.
-            </li>
-            <li>Click <strong>Shred</strong> (you may be asked to confirm a second time if
-              <em>Require double confirmation</em> is enabled in Settings).</li>
-            <li>Freally File Manager overwrites the file data according to the chosen method, then deletes it.
-              The row shows <em>Done</em> when shredding is complete.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/secure-delete-01-default-method.png" alt="The Secure delete pane of Settings, showing the default shred method and the double-confirmation toggle." loading="lazy" />
-                <figcaption>Settings → Secure delete sets the default method for every future deletion, and whether a second confirmation is required.</figcaption>
-              </figure>
-            </details>
-            </li>
-          </ol>
-          <table>
-            <thead>
-              <tr><th>Method</th><th>Passes</th><th>When to use</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Zero</td><td>1</td><td>Quick disposal of non-sensitive data</td></tr>
-              <tr><td>Random (CSPRNG)</td><td>1</td><td>Fast cryptographically random overwrite</td></tr>
-              <tr><td>DoD 5220.22-M</td><td>3</td><td>Standard compliance requirement</td></tr>
-              <tr><td>DoD 7-pass (ECE)</td><td>7</td><td>Higher-assurance compliance</td></tr>
-              <tr><td>Schneier</td><td>7</td><td>Practical strong deletion</td></tr>
-              <tr><td>VSITR (German BSI)</td><td>7</td><td>European regulatory environments</td></tr>
-              <tr><td>Gutmann</td><td>35</td><td>Historical; rarely needed on modern drives</td></tr>
-              <tr><td>NIST 800-88 Clear</td><td>1</td><td>Modern magnetic-media standard</td></tr>
-            </tbody>
-          </table>
-          <div class="warn-box">
-            <strong>SSD warning:</strong> multi-pass overwrite does <em>not</em> reliably sanitize flash
-            storage due to wear-leveling and over-provisioning. Freally File Manager detects SSDs and shows an
-            advisory toast. For true SSD sanitization, use ATA SECURE ERASE via your drive vendor's
-            tool, or rely on full-disk encryption with key rotation.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/secure-delete-02-whole-drive-sanitize.png" alt="The whole-drive secure sanitize pane of Settings, listing the firmware-level erase modes." loading="lazy" />
-                <figcaption>Whole-drive sanitize is a separate pane from per-file shredding — this is the one that reaches flash storage.</figcaption>
-              </figure>
-            </details>
-          </div>
-        </section>
+          <section>
+            <h2 id="sync" data-i18n="docs.sync.title">Sync two folders</h2>
+            <ol>
+              <li data-i18n="docs.sync.s1">Click Sync in the footer, then Add pair.</li>
+              <li data-i18n="docs.sync.s2">Give the pair a label, choose the left and the right folder, and pick a mode: Two-way; Mirror, left to right or right to left; or Contribute, which copies left to right and never deletes.</li>
+              <li data-i18n="docs.sync.s3">Click Save pair, then Run now.</li>
+            </ol>
+            <p data-i18n="docs.sync.p1">When a file has changed on both sides since the last run, nothing is overwritten: the other version is kept beside it as a sync-conflict file, and View conflicts lets you keep the left one, the right one or both.</p>
+            <p data-i18n="docs.sync.p2">Start live mirror watches the left folder and syncs again after every change you save. The pair shows Watching while it runs; Stop live mirror ends it.</p>
+          </section>
 
-        <!-- BATCH / ORGANIZE -->
-        <section id="batch">
-          <h2>Organize &amp; batch operations</h2>
-          <ol>
-            <li>Add multiple files and folders to Freally File Manager in a single drag — or click
-              <strong>Add files</strong> / <strong>Add folders</strong> multiple times to build up a
-              larger source list.</li>
-            <li>
-              In the drop-staging dialog, use <strong>Order</strong> to sort the source list by name
-              or size (ascending or descending), or drag rows manually to prioritize. Files always
-              appear before folders regardless of sort order.
-            </li>
-            <li>
-              To skip certain files, open <strong>Settings → Filters</strong> before starting. Add
-              include or exclude globs (e.g., <code>**/*.log</code> to exclude all log files, or
-              <code>**/*.txt</code> to include only text files). You can also set size bounds or
-              modification-time bounds to filter by age or file size.
-            
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/batch-02-filters.png" alt="The Filters pane of Settings with include and exclude glob fields, size bounds and modification-time bounds." loading="lazy" />
-                <figcaption>Filters apply to the whole job, so set them before starting rather than part-way through.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Choose your <strong>Collision policy</strong> in the staging dialog — <em>Skip</em>
-              is useful for batch syncs where you want to add only new files; <em>Overwrite if newer</em>
-              handles incremental updates.
-            </li>
-            <li>Click <strong>Start copying</strong> or <strong>Start moving</strong>.</li>
-            <li>
-              The <strong>Activity panel</strong> (lower half of the main window) shows one row per file
-              the engine touches as it enumerates the source tree. Rows display status badges:
-              <em>Pending</em>, <em>Running</em>, <em>Done</em>, <em>Skipped</em>, or <em>Failed</em>.
-              On trees over 250,000 files the panel stops adding rows to stay responsive, but the
-              queue progress bar continues counting all files.
-            </li>
-            <li>
-              Use the <strong>When done</strong> selector (top-right of the Activity panel) to
-              automatically close the app, log off, shut down, or sleep the machine when the entire
-              queue finishes.
-            
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/batch-03-activity-when-done.png" alt="The activity panel in the lower half of the window with the When done selector at its top right." loading="lazy" />
-                <figcaption>The When done selector is at the top right of the activity panel.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              To re-run a batch later, go to the <strong>History</strong> tab, find the job, and click
-              <strong>Re-run</strong> — it queues the same sources and destination with one click.
-            </li>
-          </ol>
-        </section>
+          <section>
+            <h2 id="filters" data-i18n="docs.filters.title">Choose what gets copied</h2>
+            <p data-i18n="docs.filters.p1">Settings → Filters applies to every copy: patterns to include or exclude, such as **/*.log or **/node_modules, size and date limits, and whether to skip hidden, system or read-only files. A folder that matches an exclude pattern is skipped whole.</p>
+            <p data-i18n="docs.filters.p2">To copy an exact list of files, click Import list in the header and choose a TXT, CSV or JSON file of paths. Copy them flat into one folder, or keep their folders below a common root.</p>
+            <p data-i18n="docs.filters.p3">Before a big copy, Export plan in the Transfer dropped items dialog saves a report of what the copy will add, replace, skip or find in conflict, before a single byte moves.</p>
+          </section>
 
-        <!-- VERIFY -->
-        <section id="verify">
-          <h2>Verify a transfer</h2>
-          <ol>
-            <li>Open <strong>Settings → Transfer</strong> and find the <strong>Verify</strong> drop-down.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/verify-01-algorithm.png" alt="The Transfer pane of Settings, showing the Verify after copy drop-down alongside buffer size and concurrency." loading="lazy" />
-                <figcaption>Verify after copy is on the Transfer pane. The choice applies to the next job you start.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Choose a verification algorithm. Recommended choices:
-              <ul>
-                <li><strong>xxHash3</strong> — fastest option, ideal for day-to-day copies.</li>
-                <li><strong>BLAKE3</strong> — cryptographically strong and still very fast; use for
-                  important data.</li>
-                <li><strong>SHA-256</strong> — maximum compatibility with external tools and
-                  TeraCopy-format sidecar files.</li>
-              </ul>
-            </li>
-            <li>Close Settings. The next copy job will automatically verify.</li>
-            <li>
-              During a copy, Freally File Manager hashes the source <em>during</em> the read pass — no second
-              read of the source needed. After all bytes land at the destination, a dedicated post-pass
-              hashes the destination file.
-            </li>
-            <li>
-              If the hashes match, the row badge shows <em>Done</em>. If they differ, the row shows
-              <em>Failed</em> with a <em>VerifyFailed</em> error — click the row to open the details
-              drawer with the expected vs. actual hash values.
-            </li>
-            <li>
-              To export a hash sidecar (TeraCopy-compatible format), click the export icon in the
-              queue header or right-click a completed row and choose <strong>Export checksums</strong>.
-              Each line is <code>&lt;hex&gt;  &lt;relative path&gt;</code>.
-            </li>
-          </ol>
-          <div class="note-box">
-            If a copy appears to stall at 100%, check the state pill in the header. If it reads
-            <strong>Verifying</strong>, the post-copy hash pass is still running — this is normal
-            for large files or slower algorithms like SHA-256.
-          </div>
-        </section>
+          <section>
+            <h2 id="shell" data-i18n="docs.shell.title">Right-click menus and the paste shortcut</h2>
+            <p data-i18n="docs.shell.p1">Freally File Manager can add Copy with Freally File Manager and Move with Freally File Manager to the right-click menu: in Explorer on Windows, in Finder on macOS, and in Nautilus, Dolphin and Thunar on Linux. On Windows, Settings → Shell turns them on or off.</p>
+            <p data-i18n="docs.shell.p2">Copy files as usual with Ctrl+C (Cmd+C on a Mac), then press Ctrl+Shift+V (Cmd+Shift+V on a Mac) anywhere: the files open in Freally File Manager's dialog. Change the shortcut or switch it off in Settings → General.</p>
+            <p data-i18n="docs.shell.p3">On Windows you can go further: Intercept default copy handler, in Settings → Shell, routes Explorer's own copy and paste through Freally File Manager, and each paste then asks whether you want a plain system copy or a verified one. Revert to Windows copy handler undoes it in one click.</p>
+          </section>
 
-        <!-- SHELL INTEGRATION -->
-        <section id="shell">
-          <h2>Shell integration &amp; right-click menu</h2>
-          <ol>
-            <li>Shell integration is installed automatically alongside the app on all platforms —
-              no separate step is needed.</li>
-            <li>
-              <strong>Windows:</strong> in File Explorer, right-click any file or folder. You will see
-              <strong>Copy with Freally File Manager</strong> and <strong>Move with Freally File Manager</strong> in the
-              context menu. These entries are provided by an <code>IExplorerCommand</code> shell
-              extension registered during install.
-            </li>
-            <li>
-              <strong>macOS:</strong> in Finder, right-click (or Control-click) a file or folder and
-              look under <strong>Quick Actions</strong> or <strong>Services</strong> for
-              <strong>Copy with Freally File Manager</strong>. The integration uses a Finder Sync extension plus
-              a macOS Services menu entry visible from any app that supports NSServices.
-            </li>
-            <li>
-              <strong>Linux (GNOME):</strong> right-click in Nautilus. The Freally File Manager actions appear
-              via a Nautilus Python extension installed to your user extensions folder.
-            </li>
-            <li>
-              <strong>Linux (KDE):</strong> right-click in Dolphin. The actions appear via a KDE
-              ServiceMenu (<code>.desktop</code> file) placed in the KDE services directory during install.
-            </li>
-            <li>
-              <strong>Linux (XFCE / Thunar):</strong> right-click in Thunar. The actions appear via
-              a Thunar Custom Action registered at install time.
-            </li>
-            <li>
-              Selecting any of these actions passes the selected paths to the running Freally File Manager instance
-              (or launches it first if it isn't already open) and immediately opens the
-              drop-staging dialog with those paths pre-filled.
-            </li>
-            <li>
-              To enable or disable the shell entries, or to opt in to intercepting the default
-              Windows copy handler, go to <strong>Settings → Shell</strong>.
-            
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/shell-01-context-menu.png" alt="The Shell pane of Settings with the context-menu toggles and the option to intercept the default Windows copy handler." loading="lazy" />
-                <figcaption>Settings → Shell is where the right-click entries are turned on and off.</figcaption>
-              </figure>
-            </details>
-            </li>
-          </ol>
-        </section>
+          <section>
+            <h2 id="library" data-i18n="docs.library.title">Snapshots and backups</h2>
+            <p data-i18n="docs.library.p1">Library, in the footer, opens the repository: each file's contents are stored once, in deduplicated chunks, and every snapshot is shown on one timeline. The header shows how much is stored on disk against how much it represents.</p>
+            <p data-i18n="docs.library.p2">On Sources, add a folder and click Back up now to take a snapshot; a second backup of an unchanged folder takes almost no space. Each source can keep all its snapshots, the last few, or a rolling set, and can run hourly, daily or weekly.</p>
+            <p data-i18n="docs.library.p3">On Snapshots, Restore lets you browse a snapshot's files, choose a destination and decide what happens to files that already exist. Forget drops a snapshot, and Reclaim space frees the chunks nothing uses any more.</p>
+          </section>
 
-        <!-- PASTE HOTKEY -->
-        <section id="paste-hotkey">
-          <h2>The global paste hotkey</h2>
-          <ol>
-            <li>
-              In your file manager (Explorer, Finder, Files, Nautilus, Dolphin, etc.), copy one or
-              more files normally — <kbd>Ctrl+C</kbd> on Windows/Linux or <kbd>Cmd+C</kbd> on macOS.
-            </li>
-            <li>
-              Switch to any other app or stay where you are — you don't need to go back to Freally File Manager.
-            </li>
-            <li>
-              Press <strong>Ctrl + Shift + V</strong> (Windows / Linux) or
-              <strong>Cmd + Shift + V</strong> (macOS) anywhere on your system.
-            </li>
-            <li>
-              Freally File Manager reads the file paths from the OS clipboard and opens the
-              <strong>drop-staging dialog</strong> with those sources already filled in.
-            </li>
-            <li>Choose a destination, confirm the operation, and click <strong>Start copying</strong>
-              or <strong>Start moving</strong>.</li>
-          </ol>
-          <p>
-            To <strong>change the hotkey combo</strong>, go to <strong>Settings → General →
-            Global paste shortcut</strong> and enter a new combination. To
-            <strong>disable the hotkey entirely</strong>, toggle it off in the same setting.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/hotkey-01-combo.png" alt="The General pane of Settings, showing the global paste shortcut field and the clipboard-watcher toggle." loading="lazy" />
-                <figcaption>The shortcut and the clipboard watcher are both on the General pane.</figcaption>
-              </figure>
-            </details>
-          </p>
-          <div class="note-box">
-            The optional <strong>Clipboard watcher</strong> (Settings → General → Watch clipboard
-            for copied files) polls every 500 ms and shows a small toast notification when file
-            paths appear on the clipboard — handy as a reminder to use the hotkey. Disable it if
-            you prefer a quiet clipboard.
-          </div>
-        </section>
+          <section>
+            <h2 id="salvage" data-i18n="docs.salvage.title">Rescue a file from a failing drive</h2>
+            <p data-i18n="docs.salvage.p1">Salvage, in the footer, copies whatever can still be read of a file on a damaged drive. Choose the file, then where to write the copy.</p>
+            <p data-i18n="docs.salvage.p2">Unreadable spots are retried in smaller and smaller pieces, then filled with zeros so the rest of the file keeps its place, and a map of the gaps is saved beside the copy. Run Salvage again on the same file later and only the gaps are tried.</p>
+            <p data-i18n="docs.salvage.p3">A salvaged file with gaps is not a byte-exact copy, and its history entry says so.</p>
+          </section>
 
-        <!-- HISTORY & TOTALS -->
-        <section id="history">
-          <h2>History &amp; totals</h2>
-          <ol>
-            <li>Click the <strong>History</strong> link in the app footer to open the History tab.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/history-01-footer-entry.png" alt="The app footer with the History link boxed and numbered 1, and Totals boxed and numbered 2." loading="lazy" />
-                <figcaption>History and Totals sit next to each other in the footer.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Every completed or failed job is listed with columns for: Date, Kind (Copy / Move /
-              Secure delete), Source, Destination, Files transferred, Total size, Status, and Duration.
-            </li>
-            <li>
-              <strong>Filter the list</strong> using the controls at the top: filter by date range,
-              job kind, status, or a text search across paths.
-            </li>
-            <li>To <strong>re-run any past job</strong>, click the row to select it, then click
-              <strong>Re-run</strong> — Freally File Manager queues the same source paths and destination
-              immediately, no dialog needed.</li>
-            <li>To <strong>export the filtered list as a CSV</strong>, click <strong>Export CSV</strong>.
-              The file follows RFC 4180 format (double-quoted fields, embedded-quote doubling,
-              newline-safe).</li>
-            <li>
-              Click the <strong>Totals</strong> tab (also in the footer) to see lifetime aggregate
-              statistics: total bytes copied, total files, total jobs, and average throughput. A
-              30-day activity sparkline and a breakdown by job kind are shown below the headline numbers.
-            </li>
-            <li>
-              To <strong>clear all history and statistics</strong>, go to <strong>Totals → Reset
-              statistics</strong>. This is a two-step action — you must confirm twice to prevent
-              accidental deletion.
-            </li>
-            <li>
-              To limit how long history is retained, go to <strong>Settings → Advanced → History
-              retention days</strong> and enter a number of days. Leave it blank to keep history
-              forever.
-            </li>
-          </ol>
-        </section>
+          <section>
+            <h2 id="server" data-i18n="docs.server.title">Run it as a file server</h2>
+            <p data-i18n="docs.server.p1">Freally File Manager can serve a folder to other computers over WebDAV, plain HTTP, an S3-compatible API or SFTP.</p>
+            <ol>
+              <li data-i18n="docs.server.s1">Open Settings → Server and tick the protocols to offer.</li>
+              <li data-i18n="docs.server.s2">Set the bind address. The default, 127.0.0.1:8080, serves only this computer; 0.0.0.0:8080 or your network address serves others, once your firewall allows it.</li>
+              <li data-i18n="docs.server.s3">Choose the served folder, tick Read-only if nothing should be uploaded or deleted, and choose the authentication: none, a bearer token, or a user name and password.</li>
+              <li data-i18n="docs.server.s4">Click Start server. The status line shows the address, and a Metrics link points to the Prometheus endpoint. Stop server, or quitting the app, stops it.</li>
+            </ol>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="docs.server.protocol">Protocol</th>
+                    <th data-i18n="docs.server.connect">Connect with</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>WebDAV</td>
+                    <td data-i18n="docs.server.webdav">Map a network drive in Windows, Connect to Server in Finder, GNOME Files or davfs2</td>
+                  </tr>
+                  <tr>
+                    <td>HTTP</td>
+                    <td data-i18n="docs.server.http">A web browser, curl or wget</td>
+                  </tr>
+                  <tr>
+                    <td>S3</td>
+                    <td data-i18n="docs.server.s3client">The AWS command line, rclone or any S3 library, with the user name and password as the access key and secret</td>
+                  </tr>
+                  <tr>
+                    <td>SFTP</td>
+                    <td data-i18n="docs.server.sftp">sftp, scp, FileZilla, WinSCP or rclone</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p data-i18n="docs.server.p2">WebDAV and HTTP can run together on one address; S3 and SFTP each need a server of their own, and S3 needs a password or no authentication rather than a token.</p>
+            <p data-i18n="docs.server.p3">A server open to the network with no authentication can be read, and written unless it is read-only, by anything that can reach it. Beyond your own computer, always set a token or a password.</p>
+            <p data-i18n="docs.server.p4">On a computer without a screen, the freally command does the same:</p>
+            <pre><code>freally serve --webdav --root /data --bind 0.0.0.0:8080 --token &lt;token&gt;</code></pre>
+          </section>
 
-        <!-- LIBRARY (Phase 49) -->
-        <section id="library">
-          <h2>Library &mdash; your snapshot timeline</h2>
-          <p>
-            The <strong>Library</strong> drawer is a unified view of Freally File Manager's content-addressed
-            repository: every copy, sync, and version checkpoint is stored once (deduplicated into
-            content-defined chunks) and surfaced on a single timeline.
-          </p>
-          <ol>
-            <li>Click the <strong>Library</strong> link in the app footer to open the drawer.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/library-01-footer-entry.png" alt="The app footer with the Library link boxed and numbered 1, and Sync boxed and numbered 2." loading="lazy" />
-                <figcaption>Library and Sync are further along the same footer strip.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              The header shows a dedup <strong>&ldquo;hero&rdquo; number</strong> &mdash; how much is
-              physically stored on disk versus the effective (logical) size, and the percentage saved
-              by deduplication.
-            </li>
-            <li>
-              Switch between four sub-views:
-              <ul>
-                <li><strong>Live</strong> &mdash; the repository at a glance: bytes stored, distinct
-                  chunks, snapshot count, plus a <strong>Reclaim space</strong> button that runs
-                  garbage collection to drop chunks no snapshot still references.</li>
-                <li><strong>Snapshots</strong> &mdash; the unified timeline of every recorded snapshot
-                  (copy / sync / version / backup), newest first. Each row offers
-                  <strong>Restore&hellip;</strong> (browse the snapshot's files, pick a destination, and
-                  restore &mdash; with an overwrite / skip / keep-both choice when a file already exists)
-                  and <strong>Forget</strong> (drop the snapshot from the timeline; run Reclaim space to
-                  free its bytes).</li>
-                <li><strong>Sources</strong> &mdash; designate folders for backup, then
-                  <strong>Back up now</strong> to capture an on-demand snapshot (honouring exclude globs).
-                  Repeat backups of an unchanged tree are nearly free &mdash; identical chunks are stored
-                  once.</li>
-                <li><strong>Versions</strong> &mdash; per-file rolling versions: enter a destination
-                  path to list its captured versions.</li>
-              </ul>
-            </li>
-            <li>The existing <strong>History</strong>, <strong>Sync</strong>, and <strong>Totals</strong>
-              drawers remain available &mdash; the Library is additive.</li>
-          </ol>
-        </section>
+          <section>
+            <h2 id="migrate" data-i18n="docs.migrate.title">Bring in a restic, Borg or Kopia repository</h2>
+            <p data-i18n="docs.migrate.p1">The freally migrate command reads another backup tool's repository, rebuilds every file and stores it in a repository in the open CDR-0 format, deduplicated again with Freally File Manager's own chunking.</p>
+            <pre><code>freally migrate restic /path/to/restic-repo /path/to/new-repo --password &lt;passphrase&gt;
+freally migrate borg   /path/to/borg-repo   /path/to/new-repo --password &lt;passphrase&gt;
+freally migrate kopia  /path/to/kopia-repo  /path/to/new-repo --password &lt;passphrase&gt;</code></pre>
+            <p data-i18n="docs.migrate.p2">Each importer is tested to restore every file byte for byte. The CDR-0 format is described in the specification published beside this site.</p>
+            <p><a href="spec/CDR-0.md" data-i18n="docs.migrate.spec">Read the CDR-0 specification</a></p>
+          </section>
 
-        <!-- PHONE COMPANION -->
-        <section id="pair-phone">
-          <h2>Pair your phone</h2>
-          <p>
-            The mobile companion drives this desktop from your phone &mdash; pause and resume
-            transfers, resolve collisions, kick off saved profiles, and watch progress live. The
-            two talk directly over an encrypted WebRTC channel; a public broker introduces them
-            and then carries nothing.
-          </p>
-          <ol>
-            <li>
-              Open <strong>Settings &rarr; Mobile</strong> and tick <strong>Allow new
-              pairings</strong>. A QR appears above the peer-id &mdash; scan it with your
-              phone&rsquo;s camera to open the app, then use your browser&rsquo;s <strong>Add to
-              Home Screen</strong> so it installs and launches like any other app.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/share-01-mobile.png" alt="The Mobile pane of Settings, showing the install QR code and the broker setting." loading="lazy" />
-                <figcaption>The install QR is shown whenever pairing is allowed and no phone is paired yet.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Click <strong>Start pairing</strong>. The desktop registers with the broker and shows
-              a second, different QR &mdash; this one carries the pairing token rather than the
-              install link.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/pair-01-start-pairing.png" alt="The Mobile pane with pairing active, showing the pairing QR code and the pairing URL beneath it." loading="lazy" />
-                <figcaption>The pairing QR and, beneath it, the same link as text in case you would rather paste it.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Scan that QR with your phone&rsquo;s camera. It opens the companion on its
-              <em>Pair with desktop</em> screen with the pairing URL already filled in &mdash;
-              there is nothing to type.
-            </li>
-            <li>
-              The desktop reports <em>A phone is connecting</em> while the direct link forms.
-              This takes a few seconds &mdash; the two devices have to find a route to each
-              other before either can show anything.
-            </li>
-            <li>
-              Both screens now show <strong>four emoji</strong>. Check they match, then click
-              <strong>Match</strong> on the desktop. This step is what proves neither side is
-              talking to something that substituted its own key, so compare them properly rather
-              than clicking through.
-            </li>
-          </ol>
-          <div class="note-box">
-            <strong>If nothing connects:</strong> after about forty seconds the desktop puts the
-            install step back on screen. Most often the app simply is not installed on the phone
-            yet. It can also mean the pairing URL went into the wrong field, that
-            <strong>Start pairing</strong> was clicked again since the QR was scanned (which mints
-            a fresh token and invalidates the old one), or a restrictive network that blocks the
-            direct connection.
-          </div>
-          <div class="note-box">
-            <strong>Staying reachable:</strong> once paired, tick <strong>Always connect to
-            Mobile App</strong> so this desktop announces itself at startup. Without it the
-            phone can only reach the desktop while pairing is running, and its
-            <strong>Retry connection</strong> button will keep failing because there is
-            nothing on the other end to answer.
-          </div>
-          <div class="note-box">
-            Pairing is per-device and revocable: <strong>Paired devices</strong> lists everything
-            enrolled, and <strong>Revoke</strong> removes one. Revoking is signed with a key only
-            this installation holds, so it cannot be forged by anything editing the list behind
-            your back.
-          </div>
-        </section>
+          <section>
+            <h2 id="settings" data-i18n="docs.settings.title">Settings</h2>
+            <p data-i18n="docs.settings.p1">The gear in the footer opens Settings. Changes take effect at once, with no restart. The tabs you will use most:</p>
+            <ul>
+              <li data-i18n="docs.settings.general">General: language, the app's theme, start at login, minimize to the tray, how errors are shown, the paste shortcut and the clipboard watcher.</li>
+              <li data-i18n="docs.settings.transfer">Transfer: verification, buffer size, how many files copy at once, clones, timestamps and permissions, sparse files, locked files and the security marks a file carries.</li>
+              <li data-i18n="docs.settings.filters">Filters: what to include and exclude.</li>
+              <li data-i18n="docs.settings.shell">Shell: the right-click menu and taking over Windows' own copy.</li>
+              <li data-i18n="docs.settings.network">Network: a speed limit, fixed or on a schedule.</li>
+              <li data-i18n="docs.settings.server">Server: the built-in file server.</li>
+              <li data-i18n="docs.settings.updates">Updates: the daily update check, and a button to check now.</li>
+              <li data-i18n="docs.settings.profiles">Profiles: save your settings under a name, switch between them, and import or export them.</li>
+            </ul>
+          </section>
 
-        <!-- COLLABORATION (Phase 51) -->
-        <section id="collaborate">
-          <h2>Share files with people</h2>
-          <p>
-            Files you share are encrypted so that only the people on your list can open them.
-            Each person keeps their own key &mdash; there is no shared password to pass around
-            or to leak.
-          </p>
-          <ol>
-            <li>Open <strong>Settings &rarr; Collaboration</strong>.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/merge-01-collaboration.png" alt="The Collaboration pane of Settings, showing the collaborator roster and the ffmpeg option." loading="lazy" />
-                <figcaption>Collaborators and the optional ffmpeg integration are both on this pane.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Add each person with a name and <strong>their public key</strong>. If they do not
-              have one yet, <strong>Generate a key for someone</strong> creates a pair; the secret
-              half is shown <em>once</em> and is the only way to open shared files, so they must
-              copy it straight away.
-            </li>
-            <li>
-              <strong>Check the verification code.</strong> After adding someone, both of you see a
-              short code. Read it aloud to each other &mdash; over the phone, in person, any channel
-              an attacker does not control. If the codes match, you each hold the other's real key.
-              This step is what stops someone from slipping a substitute key into the list.
-            </li>
-            <li>
-              To stop sharing with someone, use <strong>Remove</strong>. The removal is signed with
-              a key only this installation holds, so it cannot be forged by a program that edits
-              the list behind your back.
-            </li>
-          </ol>
-          <p>
-            <strong>Removing someone is forward-only, and this matters.</strong> It changes who can
-            open files encrypted <em>from that point on</em>. It cannot take back files they could
-            already read &mdash; those bytes were already in their hands, and no software can reach
-            into someone else's computer and un-read them. If a departing collaborator had access to
-            something sensitive, treat it as disclosed and rotate the secret itself.
-          </p>
-          <p>
-            The list of people is not secret. It holds names and public keys, which reveals who you
-            work with even though it reveals nothing they can decrypt.
-          </p>
-        </section>
+          <section>
+            <h2 id="shortcuts" data-i18n="docs.shortcuts.title">Keyboard shortcuts</h2>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="docs.shortcuts.keys">Keys</th>
+                    <th data-i18n="docs.shortcuts.action">What it does</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><kbd>Ctrl</kbd> / <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd></td>
+                    <td data-i18n="docs.shortcuts.paste">Paste copied files through Freally File Manager, from anywhere</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>Ctrl</kbd> / <kbd>Cmd</kbd> + <kbd>Z</kbd></td>
+                    <td data-i18n="docs.shortcuts.undo">Undo the newest copy or move</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>Space</kbd></td>
+                    <td data-i18n="docs.shortcuts.pause">Pause or resume the focused job</td>
+                  </tr>
+                  <tr>
+                    <td><kbd>Esc</kbd></td>
+                    <td data-i18n="docs.shortcuts.escape">Close the topmost dialog or drawer</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
 
-        <!-- MERGE VIEW (Phase 53) -->
-        <section id="merge">
-          <h2>Compare &amp; merge files that are not text</h2>
-          <p>
-            When two versions of a document differ, a text editor can show you three columns of
-            lines. A photo, a Photoshop file, a song, a video or a PDF has no such view, so
-            Freally File Manager shows you a <em>comparison</em> built for each kind of file.
-          </p>
-          <ul>
-            <li><strong>Images</strong> &mdash; the two pictures blended together, plus a heat map
-              highlighting exactly which pixels changed and by how much.</li>
-            <li><strong>Photoshop files</strong> &mdash; a layer-by-layer list showing which layers
-              were added, removed, or edited.</li>
-            <li><strong>Audio</strong> &mdash; the waveform of each version side by side, so a
-              re-record, a trim, or a level change is visible at a glance.</li>
-            <li><strong>Video</strong> &mdash; length, track list, dimensions and a timeline of the
-              clip's structure. A re-encode or a trim shows up clearly.</li>
-            <li><strong>PDF</strong> &mdash; page count and per-page size, so an inserted or removed
-              page is obvious.</li>
-          </ul>
-          <p>
-            <strong>Video and PDF show structure, not pictures.</strong> Reading actual video frames
-            or rendering a PDF page needs large extra components that Freally File Manager does not
-            bundle. For video you can turn on <strong>ffmpeg</strong> in
-            <strong>Settings &rarr; Collaboration</strong> if you already have it installed, and the
-            comparison gains a real strip of thumbnails across the clip. Without it, the structural
-            comparison still works and tells you so rather than pretending otherwise.
-          </p>
-          <p>
-            When you want to resolve the difference yourself, <strong>Hand off to an editor</strong>
-            writes all three versions &mdash; the common ancestor, your copy, and theirs &mdash; out
-            as files, so you can open them in whatever program actually edits that format.
-          </p>
-        </section>
+          <section>
+            <h2 id="troubleshooting" data-i18n="docs.trouble.title">Tips and troubleshooting</h2>
+            <h3 id="trouble-slow" data-i18n="docs.trouble.slow.title">Why is my copy slow?</h3>
+            <p data-i18n="docs.trouble.slow.body">While a copy runs below the speed it should reach, the header shows a small badge naming the cause: the source disk, the destination disk, the network, an antivirus scanner, the processor or heat. Hover it for details.</p>
+            <h3 id="trouble-stall" data-i18n="docs.trouble.stall.title">A copy stops at 100%</h3>
+            <p data-i18n="docs.trouble.stall.body">If the header says Verifying, the copy is being checked against its checksum. That is normal for large files; switch verification off in Settings → Transfer if you do not need it.</p>
+            <h3 id="trouble-locked" data-i18n="docs.trouble.locked.title">A file is in use on Windows</h3>
+            <p data-i18n="docs.trouble.locked.body">Files are opened so that other programs can keep using them, and a refused file is retried a few times. If another program still holds it exclusively, close that program, or choose in Settings → Transfer to copy locked files from a snapshot.</p>
+            <h3 id="trouble-permission" data-i18n="docs.trouble.permission.title">Permission denied</h3>
+            <p data-i18n="docs.trouble.permission.body">When files are refused for permissions, Freally File Manager can retry them through one administrator prompt for the whole list, showing exactly which files it will touch before you approve.</p>
+            <h3 id="trouble-changed" data-i18n="docs.trouble.changed.title">Source changed during copy</h3>
+            <p data-i18n="docs.trouble.changed.body">The file changed while it was being read, so the copy may mix old and new contents. By default the file is flagged; Settings → Transfer can copy it again once or fail it instead.</p>
+          </section>
 
-        <!-- SERVER MODE -->
-        <section id="server">
-          <h2>Run Freally File Manager as a server</h2>
-          <p>
-            Freally File Manager can run as a headless file server that exposes a folder over the network —
-            via <strong>WebDAV</strong>, plain <strong>HTTP</strong>, an <strong>S3</strong>-compatible
-            API, or <strong>SFTP</strong> — with optional authentication and a Prometheus
-            <code>/metrics</code> endpoint. You can drive it two ways: the
-            <strong>Settings &rarr; Server</strong> panel in the app, or the <code>freally serve</code>
-            command for headless machines and scripts.
-          </p>
+          <section>
+            <h2 id="report" data-i18n="docs.report.title">Reporting a problem</h2>
+            <p data-i18n="docs.report.p1">When the app itself causes an error, a Report button appears beside the message. After a crash, the next launch offers Report or Dismiss.</p>
+            <p data-i18n="docs.report.p2">Report opens this page in your browser, with the technical facts already filled in: you can read them but not change them. Add what you were doing and, if you like, an email address for a reply.</p>
+            <p><code>https://freallyproducts.com/freally-file-manager/report/</code></p>
+            <p data-i18n="docs.report.p3">Nothing is sent unless you press Send on that page, and nothing is ever sent in the background. File paths in a report are shortened, with your home folder shown as ~.</p>
+          </section>
 
-          <p><strong>From the app (Settings &rarr; Server)</strong></p>
-          <ol>
-            <li>Click the <strong>gear icon</strong> in the footer to open Settings, then select the
-              <strong>Server</strong> tab.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/server-01-panel.png" alt="The Server pane of Settings with per-protocol toggles, bind address, served root and the start control." loading="lazy" />
-                <figcaption>Everything the server needs is on one pane, including the read-only switch and the authentication mode.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Under <strong>Protocols</strong>, tick the access methods to expose:
-              <strong>WebDAV</strong>, <strong>HTTP</strong>, <strong>S3</strong>, or
-              <strong>SFTP</strong>. WebDAV and HTTP can be enabled together; S3 and SFTP each need a
-              server of their own (see the note below).
-            </li>
-            <li>
-              Set the <strong>Bind address</strong>. The default <code>127.0.0.1:8080</code> serves
-              only to this computer. To reach the server from other machines, use
-              <code>0.0.0.0:8080</code> (or your LAN IP) and open that port in your firewall.
-            </li>
-            <li>
-              Set the <strong>Served folder</strong> — type a path or click <strong>…</strong> to pick
-              one. Leaving it blank serves the app's working directory.
-            </li>
-            <li>
-              Optionally tick <strong>Read-only</strong> to refuse all uploads and deletions — clients
-              can browse and download, but never change anything on disk.
-            </li>
-            <li>
-              Choose an <strong>Authentication</strong> mode — <em>None</em>, <em>Bearer token</em>, or
-              <em>Basic (username + password)</em> — and fill in the credential fields that appear.
-            </li>
-            <li>
-              Click <strong>Start server</strong>. The status line shows
-              <strong>Running on &lt;address&gt;</strong>, and when WebDAV or HTTP is enabled a
-              <strong>Metrics</strong> URL appears (a Prometheus <code>/metrics</code> endpoint). Click
-              <strong>Stop server</strong> to shut it down — the server also stops when you quit Freally File Manager.
-            </li>
-          </ol>
-          <table>
-            <thead>
-              <tr><th>Protocol</th><th>Best for</th><th>Connect with</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>WebDAV</td><td>Mounting the folder as a network drive</td><td>Windows "Map network drive", macOS Finder → Connect to Server (<kbd>Cmd+K</kbd>), GNOME Files, or davfs2</td></tr>
-              <tr><td>HTTP</td><td>Simple file download / upload (GET / PUT)</td><td>A web browser, <code>curl</code>, or <code>wget</code></td></tr>
-              <tr><td>S3</td><td>S3-compatible object access</td><td><code>aws</code> CLI, rclone, or any S3 SDK — use <em>Basic</em> auth, where the username / password are the access-key-id / secret (AWS SigV4)</td></tr>
-              <tr><td>SFTP</td><td>File transfer over SSH</td><td><code>sftp</code>, <code>scp</code>, FileZilla, WinSCP, or rclone</td></tr>
-            </tbody>
-          </table>
-          <div class="note-box">
-            <strong>Protocol combinations:</strong> WebDAV and HTTP share one address and can be on at
-            the same time. S3 and SFTP each use their own transport, so enable only one of them at a
-            time on its own server — Freally File Manager refuses to start if you combine S3 or SFTP with another
-            protocol on the same address. S3 also requires <em>Basic</em> or <em>None</em> auth (not
-            Bearer), because it signs requests with AWS SigV4.
-          </div>
-          <div class="warn-box">
-            <strong>Security:</strong> a server bound to anything other than <code>127.0.0.1</code> with
-            authentication set to <em>None</em> is reachable — read/write unless <em>Read-only</em> — by
-            every device that can reach the address, and Freally File Manager logs a loud warning. For anything
-            beyond your own machine, set <em>Bearer</em> or <em>Basic</em> auth, or put the server
-            behind a reverse proxy that handles authentication.
-          </div>
+          <section>
+            <h2 id="privacy" data-i18n="docs.privacy.title">Privacy and the network</h2>
+            <p data-i18n="docs.privacy.p1">Freally File Manager has no account and no telemetry. The telemetry switch in its settings is permanently off: a value written into the settings file by hand is ignored.</p>
+            <p data-i18n="docs.privacy.p2">Copying, moving and verifying files on your own drives make no network requests. The app goes online for the things you set up, such as the file server or testing a cloud account, and to check for updates when it starts, at most once a day. The update check reads only the list of releases, sends none of your files or paths, and can be switched off in Settings → Updates.</p>
+            <p data-i18n="docs.privacy.p3">It contains no AI: everything it decides comes from checksums, sizes and timestamps, and no machine-learning library is part of it.</p>
+          </section>
+        </div>
+      </div>
+    </main>
 
-          <p><strong>From the command line</strong></p>
-          <p>
-            Freally File Manager also ships a command-line binary, <code>freally</code>, for running a server on a
-            headless machine or from a script. The flags mirror the panel:
-          </p>
-          <ol>
-            <li>
-              Open a terminal and run, for example:
-              <br /><code>freally serve --webdav --root /data --bind 0.0.0.0:8080 --token s3cr3t</code>
-            </li>
-            <li>
-              With no protocol flag it serves <strong>WebDAV</strong>; with no <code>--bind</code> it
-              listens on <code>127.0.0.1:8080</code>.
-            </li>
-            <li>
-              The terminal prints the bound address and the <code>/metrics</code> URL. Press
-              <strong>Ctrl-C</strong> to stop the server.
-            </li>
-          </ol>
-          <table>
-            <thead>
-              <tr><th>Flag</th><th>Effect</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><code>--webdav</code> / <code>--http</code> / <code>--s3</code> / <code>--sftp</code></td><td>Choose the protocol(s) to expose. Defaults to <code>--webdav</code>.</td></tr>
-              <tr><td><code>--bind &lt;addr&gt;</code></td><td>Address to listen on (default <code>127.0.0.1:8080</code>; use <code>0.0.0.0:&lt;port&gt;</code> to expose on the network).</td></tr>
-              <tr><td><code>--root &lt;path&gt;</code></td><td>Folder to serve (default: the current directory).</td></tr>
-              <tr><td><code>--readonly</code></td><td>Refuse uploads and deletions.</td></tr>
-              <tr><td><code>--token &lt;token&gt;</code></td><td>Require this bearer token on every request.</td></tr>
-              <tr><td><code>--user &lt;name&gt; --password &lt;pw&gt;</code></td><td>Require HTTP Basic credentials (also the S3 access-key-id / secret).</td></tr>
-              <tr><td><code>--otel-endpoint &lt;url&gt;</code></td><td>Export traces to an OpenTelemetry OTLP/HTTP collector, e.g. <code>http://localhost:4318/v1/traces</code>.</td></tr>
-            </tbody>
-          </table>
-          <div class="note-box">
-            The Settings &rarr; Server panel also stores an <strong>OpenTelemetry endpoint</strong> and
-            <strong>webhook destinations</strong> (Slack, Discord, ntfy.sh, Pushover) alongside the rest
-            of your settings. OpenTelemetry trace export is activated when you launch the server from the
-            command line with <code>--otel-endpoint</code>.
-          </div>
-        </section>
-
-        <!-- MIGRATE (Phase 50) -->
-        <section id="migrate">
-          <h2>Migrate from another backup tool</h2>
-          <p>
-            Freally File Manager's repository format is <strong>CDR-0</strong> (Common Dedup Repository v0), an
-            open, public-domain specification so any compliant tool can read any compliant repository.
-            The <code>freally migrate</code> command imports another tool's repository into a CDR-0 repo.
-          </p>
-          <ol>
-            <li>
-              <strong>restic</strong>, <strong>Borg</strong>, and <strong>Kopia</strong> repositories
-              are all supported. Freally File Manager decrypts the source, reconstructs every file, and re-ingests
-              it into a fresh CDR-0 repository &mdash; deduplicated with Freally File Manager's own chunking:
-              <pre><code>freally migrate restic /path/to/restic-repo /path/to/cdr-repo --password &lt;passphrase&gt;
-freally migrate borg   /path/to/borg-repo   /path/to/cdr-repo --password &lt;passphrase&gt;
-freally migrate kopia  /path/to/kopia-repo  /path/to/cdr-repo --password &lt;passphrase&gt;</code></pre>
-              (for restic you may also set the <code>RESTIC_PASSWORD</code> environment variable
-              instead of <code>--password</code>).
-            </li>
-            <li>
-              <strong>Detection</strong>: point <code>freally migrate</code> at any repository and it
-              identifies whether it is restic, Borg, Kopia, or CDR-0 from its on-disk layout.
-            </li>
-            <li>
-              Every importer is validated to restore <strong>byte-for-byte</strong> against the original
-              files. See the
-              <a href="https://github.com/MikesRuthless12/freally-file-manager/blob/main/docs/spec/CDR-0.md">CDR-0
-              specification</a> for the format details.
-            </li>
-          </ol>
-        </section>
-
-        <!-- SETTINGS -->
-        <section id="settings">
-          <h2>Change settings</h2>
-          <ol>
-            <li>Click the <strong>gear icon</strong> in the app footer to open the Settings modal.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/settings-01-open.png" alt="The app footer with the Settings gear icon boxed in red." loading="lazy" />
-                <figcaption>The gear is at the right-hand end of the footer.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              Use the tabs to navigate between setting groups:
-              <ul>
-                <li><strong>General</strong> — language, theme (auto / light / dark), launch at startup,
-                  minimize to tray, error prompt style, global paste hotkey combo, clipboard watcher.</li>
-                <li><strong>Transfer</strong> — buffer size (64 KiB–16 MiB), verify algorithm,
-                  concurrency (1–16 threads or auto), reflink preference, fsync on close, preserve
-                  timestamps / permissions / ACLs.</li>
-                <li><strong>Filters</strong> — include/exclude glob patterns (e.g., <code>**/*.log</code>),
-                  file size bounds, modification-time bounds, skip hidden / system / read-only files.</li>
-                <li><strong>Shell</strong> — enable/disable context-menu entries, opt in to intercepting
-                  the default Windows copy handler, show job-completion notifications.</li>
-                <li><strong>Secure delete</strong> — default shred method, require double confirmation.</li>
-                <li><strong>Advanced</strong> — log level, error policy (Ask / Skip / Retry / Abort),
-                  history retention, database file path.</li>
-                <li><strong>Mobile</strong> — pair a phone, revoke a paired device, and choose
-                  which public broker introduces the two. See
-                  <a href="#pair-phone" style="color:var(--accent);text-decoration:none">Pair your
-                  phone</a>.</li>
-                <li><strong>Updates</strong> — auto-check on launch, a <strong>Check for updates now</strong> button
-                  that reports the newest release along with its notes, and skip-this-version. The
-                  stable / beta channel selector has no effect in 1.0.0 — one release manifest serves
-                  every platform.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/settings-03-updates.png" alt="The Updates pane of Settings with the Check for updates now button boxed in red." loading="lazy" />
-                <figcaption>Check for updates now reports the newest release and its notes without installing anything.</figcaption>
-              </figure>
-            </details>
-            </li>
-                <li><strong>Profiles</strong> — save the current settings as a named profile, load a
-                  saved profile, or import/export profiles as JSON files for sharing across machines.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/batch-04-profiles.png" alt="The Profiles pane of Settings, with controls to save, load, import and export a named settings profile." loading="lazy" />
-                <figcaption>Profiles save the whole settings set under a name, and export as JSON so another machine can load the same one.</figcaption>
-              </figure>
-            </details>
-            </li>
-              </ul>
-            
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/settings-02-tabs.png" alt="The Settings modal with its tab rail boxed in red down the left-hand side." loading="lazy" />
-                <figcaption>The tab rail runs down the left of the modal; it scrolls if the window is short.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              All settings take effect immediately — no restart required. Changes hot-reload:
-              if you change the buffer size and then start a new job, that job uses the new value.
-            </li>
-            <li>Close the Settings modal when done.</li>
-          </ol>
-        </section>
-
-        <!-- KEYBOARD SHORTCUTS -->
-        <section id="shortcuts">
-          <h2>Keyboard shortcuts</h2>
-          <ol>
-            <li>These shortcuts work anywhere in the main window:</li>
-          </ol>
-          <table class="shortcuts-table">
-            <thead>
-              <tr><th>Shortcut</th><th>Action</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Ctrl / Cmd + O</td><td>Add files</td></tr>
-              <tr><td>Ctrl / Cmd + Shift + O</td><td>Add folders</td></tr>
-              <tr><td>Space (row focused)</td><td>Pause or resume the focused job</td></tr>
-              <tr><td>Enter</td><td>Open the details drawer for the focused row</td></tr>
-              <tr><td>Home / End</td><td>Jump to the first or last row in the queue</td></tr>
-              <tr><td>Ctrl + ↑ / Ctrl + ↓</td><td>Move focused row to the top or bottom of the list</td></tr>
-              <tr><td>Shift + ↑ / Shift + ↓</td><td>Reorder rows one step up or down in the source list</td></tr>
-              <tr><td>Ctrl / Cmd + Shift + V</td><td>Paste files via Freally File Manager (global hotkey — works system-wide)</td></tr>
-              <tr><td>Esc</td><td>Close the topmost modal or details drawer</td></tr>
-            </tbody>
-          </table>
-        </section>
-
-        <!-- TROUBLESHOOTING -->
-        <section id="troubleshooting">
-          <h2>Tips &amp; troubleshooting</h2>
-          <ol>
-            <li>
-              <strong>"Path rejected — contains parent-directory (..) segments"</strong><br />
-              A relative path containing <code>..</code> was passed to Freally File Manager. Retry the operation
-              from your file manager using the shell integration. If you believe the path was valid,
-              please
-              <a href="https://github.com/MikesRuthless12/freally-file-manager/issues" style="color:var(--accent);text-decoration:none">file an issue</a>.
-            </li>
-            <li>
-              <strong>Copy stalls at 100%</strong><br />
-              Check the state pill in the header. If it shows <strong>Verifying</strong>, the
-              post-copy hash pass is running in the background — this is normal, especially for large
-              files or slower algorithms like SHA-256. Wait for it to finish, or disable verify in
-              Settings → Transfer if you don't need it.
-            </li>
-            <li>
-              <strong>Why is my copy slow?</strong><br />
-              While a transfer runs, the header shows a small bottleneck badge — a cause icon plus a
-              live throughput sparkline — whenever the speed drops below what the copy should be
-              sustaining. Hover it for the cause: source disk, destination disk, network, antivirus,
-              CPU, or thermal throttling. A saturated destination disk (📤) or a busy antivirus
-              scanner (🛡) are the usual culprits for a local copy.
-            </li>
-            <li>
-              <strong>"Low space on the destination" modal</strong><br />
-              Freally File Manager detected that the source files won't fit at the destination. Click
-              <strong>Pick which to copy…</strong> to open the subset picker, then uncheck items
-              until the size fits the available space.
-            </li>
-            <li>
-              <strong>Windows: "File in use" error</strong><br />
-              Freally File Manager opens source files with shared read access and retries automatically with
-              exponential backoff on sharing-violation errors. If the retry loop is exhausted, the
-              holding process is refusing all coexistence — close the application that has the file
-              open and try again.
-            </li>
-            <li>
-              <strong>Linux: AppImage won't launch</strong><br />
-              Run <code>chmod +x freally-*.AppImage</code> to make the file executable. On older
-              glibc systems, use the <code>.deb</code> or <code>.rpm</code> package instead — the
-              AppImage is built against Ubuntu 22.04's glibc.
-            </li>
-            <li>
-              <strong>History tab is empty</strong><br />
-              Check Settings → Advanced → Database path. The default locations are:
-              <ul>
-                <li>Windows: <code>%LOCALAPPDATA%\freally-file-manager\history.db</code></li>
-                <li>macOS: <code>~/Library/Application Support/freally-file-manager/history.db</code></li>
-                <li>Linux: <code>$XDG_DATA_HOME/freally-file-manager/history.db</code></li>
-              </ul>
-              If the path has been changed to a location that doesn't exist, point it back to the
-              correct folder and restart the app.
-            </li>
-            <li>
-              <strong>"manifest url is malformed" when checking for updates, or "helper binary not found"</strong><br />
-              Both mean the copy you are running was built before those fixes landed. Download the
-              current 1.0.0 installer from the
-              <a href="https://github.com/MikesRuthless12/freally-file-manager/releases/latest" style="color:var(--accent);text-decoration:none">releases page</a>
-              and install it over the top — your settings and history are kept. The first message
-              affects <strong>Check for updates</strong>; the second affects anything needing
-              administrator rights, such as retrying a copy that was refused for permissions,
-              changing the right-click menu entries, or whole-drive secure erase.
-            
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/troubleshooting-01-error-log.png" alt="The app footer with the Error log button boxed in red." loading="lazy" />
-                <figcaption>The error log keeps the full text of anything that failed, which is what to attach to a bug report.</figcaption>
-              </figure>
-            </details>
-            </li>
-            <li>
-              <strong>Getting more help</strong><br />
-              <a href="https://github.com/MikesRuthless12/freally-file-manager/issues" style="color:var(--accent);text-decoration:none">Open an issue on GitHub</a>
-              with your OS version, Freally File Manager version, and the text of any error message.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/troubleshooting-02-report-a-bug.png" alt="The Report a bug pane of Settings, which collects the app version, OS and crash state to attach to a report." loading="lazy" />
-                <figcaption>Settings → Report a bug fills in the version and OS for you, so the report has what a maintainer needs.</figcaption>
-              </figure>
-            </details>
-            </li>
-          </ol>
-        </section>
-
-        <!-- PRIVACY -->
-        <section id="privacy">
-          <h2>Privacy</h2>
-          <ol>
-            <li>
-              <strong>No telemetry.</strong> Freally File Manager never phones home. The telemetry field in
-              settings is permanently disabled — it cannot be re-enabled by editing the settings file
-              because the field is marked <code>#[serde(skip_deserializing)]</code> in the source code.
-            </li>
-            <li>
-              <strong>No network calls during file operations.</strong> While copying, moving,
-              verifying, or securely deleting files, Freally File Manager makes zero network requests.
-            </li>
-            <li>
-              <strong>Update checks are opt-in.</strong> The launch update check can be turned off in
-              Settings → Updates. When enabled, it fetches only the update manifest — not your file
-              paths or any usage data — and is throttled to once every 24 hours.
-            </li>
-            <li>
-              <strong>Logs never contain file contents.</strong> Debug logs may include file paths and
-              hash values for diagnosing failures, but never include the contents of any file. Hash
-              sidecar exports use job-root-relative paths only.
-            <details class="shot">
-              <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
-              <figure>
-                <img src="img/privacy-01-advanced.png" alt="The Advanced pane of Settings, showing log level, error policy, history retention and the database file path." loading="lazy" />
-                <figcaption>Log level, history retention and the database location all live on the Advanced pane — nothing here leaves the machine.</figcaption>
-              </figure>
-            </details>
-            </li>
-          </ol>
-        </section>
-
-      </div><!-- /doc-body -->
-    </div><!-- /doc-layout -->
-
-    <footer>
-      <p>© 2026 Mike Weaver — All Rights Reserved · free · local-first · privacy-respecting</p>
-      <p>
-        <a href="https://github.com/MikesRuthless12/freally-file-manager">GitHub</a> ·
-        <a href="https://github.com/MikesRuthless12/freally-file-manager/releases">All releases</a> ·
-        <a href="https://github.com/MikesRuthless12/freally-file-manager/blob/main/LICENSE">License</a> ·
-        <a href="documentation.html">Documentation</a>
-      </p>
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <p data-i18n="footer.licence">Proprietary — All Rights Reserved. © Mike Weaver. Free to use today; future versions may be sold. Not open source.</p>
+        <p data-i18n="footer.yours">The files you copy, sync and serve stay yours. Freally File Manager's author claims no ownership of them.</p>
+      </div>
     </footer>
 
-    <script>
-  (function () {
-    var links = document.querySelectorAll('.doc-toc a');
-    var sections = [];
-    links.forEach(function (a) {
-      var id = a.getAttribute('href').replace('#', '');
-      var el = document.getElementById(id);
-      if (el) sections.push({ id: id, el: el, a: a });
-    });
-    function onScroll() {
-      var active = sections[0];
-      for (var i = 0; i < sections.length; i++) {
-        if (sections[i].el.getBoundingClientRect().top <= 120) { active = sections[i]; }
-      }
-      links.forEach(function (a) { a.classList.remove('active'); });
-      if (active) active.a.classList.add('active');
-    }
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-  })();
-</script>
-    <script>
-  (function () {
-    var shots = document.querySelectorAll('.doc-body details.shot img');
-    if (!shots.length) return;
-
-    var box = document.createElement('div');
-    box.className = 'shot-lightbox';
-    box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-modal', 'true');
-    box.setAttribute('aria-label', 'Screenshot, full size');
-    box.innerHTML =
-      '<span class="shot-hint">Click anywhere, or press Esc, to close</span>' +
-      '<button type="button" class="shot-close" aria-label="Close screenshot">\u00d7</button>' +
-      '<img alt="" />' +
-      '<div class="shot-cap"></div>';
-    document.body.appendChild(box);
-
-    var big = box.querySelector('img');
-    var cap = box.querySelector('.shot-cap');
-    var closeBtn = box.querySelector('.shot-close');
-    var opener = null;
-    var restoreY = 0;
-
-    function open(img) {
-      opener = img;
-      // Locking body scroll drops the page back to the top on close, so
-      // remember where the reader was and put them back there.
-      restoreY = window.scrollY || window.pageYOffset || 0;
-      big.src = img.currentSrc || img.src;
-      big.alt = img.alt;
-      var fc = img.parentNode.querySelector('figcaption');
-      cap.textContent = fc ? fc.textContent : '';
-      box.classList.add('open');
-      document.body.classList.add('shot-open');
-      closeBtn.focus();
-    }
-
-    function close() {
-      if (!box.classList.contains('open')) return;
-      box.classList.remove('open');
-      document.body.classList.remove('shot-open');
-      window.scrollTo(0, restoreY);
-      // Send focus back to the thumbnail so keyboard reading resumes at
-      // the step the reader opened. preventScroll matters: a plain
-      // focus() scrolls the element into view and undoes the restore.
-      if (opener) {
-        try { opener.focus({ preventScroll: true }); } catch (e) { opener.focus(); }
-        opener = null;
-      }
-    }
-
-    Array.prototype.forEach.call(shots, function (img) {
-      img.setAttribute('tabindex', '0');
-      img.setAttribute('role', 'button');
-      img.setAttribute('aria-label', 'Enlarge screenshot');
-      img.addEventListener('click', function () { open(img); });
-      img.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-          e.preventDefault();
-          open(img);
-        }
-      });
-    });
-
-    // Anything inside the overlay closes it, the close button included —
-    // its click bubbles here, so it needs no handler of its own.
-    box.addEventListener('click', close);
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' || e.key === 'Esc') close();
-    });
-  })();
-</script>
+    <script src="site.js"></script>
     <script src="search-index.js"></script>
     <script src="search.js"></script>
   </body>

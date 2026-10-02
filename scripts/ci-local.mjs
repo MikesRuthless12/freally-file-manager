@@ -15,6 +15,10 @@
 //                                                       non-blocking — CI: continue-on-error)
 //   UI (apps/freally-ui, pnpm):
 //     tauri build · pnpm tauri build --debug --no-bundle            (job: tauri-build)
+//   Docs site (docs/, plain Node — local only, no CI job):
+//     site check  · node scripts/build-docs-site.mjs --check
+//     no downloads· node scripts/check-no-downloads.mjs
+//     site tests  · node --test scripts/site.test.mjs
 //
 // NOT mirrored: the `nautilus-runtime` job runs only inside an ubuntu:20.04
 // container against the GNOME Files typelib, so it can't run on a normal dev box.
@@ -168,6 +172,15 @@ if (!rustOnly && hasUi) {
     step("ui: pnpm install", "pnpm install --frozen-lockfile", uiDir);
   }
   step("ui: tauri build", "pnpm tauri build --debug --no-bundle", uiDir);
+}
+
+// The docs site (docs/, Freally Flipcopy's design): plain Node, no build lock,
+// so they overlap the compile chain. The generated parts must be current, no
+// page may offer a download, and the 18 languages must be whole.
+if (!rustOnly && !uiOnly && existsSync(join(repoRoot, "docs", "index.html"))) {
+  bgStep("site: generated parts", "node scripts/build-docs-site.mjs --check", repoRoot);
+  bgStep("site: no downloads", "node scripts/check-no-downloads.mjs", repoRoot);
+  bgStep("site: tests", "node --test scripts/site.test.mjs", repoRoot);
 }
 
 if (serial.length === 0 && concurrent.length === 0) {

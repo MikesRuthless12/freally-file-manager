@@ -1,195 +1,188 @@
 /*
- * Freally unified documentation search — a tiny, dependency-free client
- * widget that reads the shared `window.FREALLY_DOCS_INDEX` (search-index.js)
- * and lets a reader find any topic across the WHOLE Freally app family from
- * one box, with live autocomplete suggestions and full keyboard control.
+ * Freally File Manager — client-side search over `search-index.js`, ported from
+ * Freally Flipcopy's docs site unchanged but for the names.
  *
- * Drop-in: include search-index.js then search.js, and put a
- *   <div id="doc-search"></div>
- * where the box should render. The same two files ship in every app's docs.
+ * ⛔ **No search service, no CDN, no request.** The index is a generated
+ * JavaScript file this page already loaded; typing in the box never contacts
+ * anything. That is the same promise the application makes and it is the reason
+ * the site has no search backend rather than a cheap one.
+ *
+ * ⚠ **Scoring is deliberately simple** — a title hit outranks a body hit, an
+ * exact phrase outranks scattered words — because the index is a few hundred
+ * sections and anything cleverer would be a library, and a library would be a
+ * `<script src>` off this origin.
  */
+
 (function () {
-  "use strict";
+  'use strict';
 
-  var DATA = window.FREALLY_DOCS_INDEX;
-  var mount = document.getElementById("doc-search");
-  if (!DATA || !mount || !Array.isArray(DATA.entries)) return;
+  var box = document.querySelector('.search input');
+  var results = document.querySelector('.search-results');
+  if (box === null || results === null) return;
 
-  var ENTRIES = DATA.entries;
-  var APPS = DATA.apps || [];
+  var INDEX = window.FFM_SEARCH_INDEX || [];
 
-  // Best-effort "which app am I on?" so same-app hits rank first. Matches the
-  // repo slug in each app URL against the current location.
-  var HERE = (location.href || "").toLowerCase();
-  var currentSlug = null;
-  for (var i = 0; i < APPS.length; i++) {
-    var slug = slugOf(APPS[i].url);
-    if (slug && HERE.indexOf("/" + slug + "/") !== -1) {
-      currentSlug = slug;
-      break;
+  function normalise(text) {
+    return String(text).toLowerCase();
+  }
+
+  /**
+   * ⚠ **Folded once per entry, not once per keystroke.** `score` runs over every
+   * entry on every `input` event, so lowercasing the whole index each time was
+   * ~99 KB of string work per character typed — thrown away immediately. The
+   * folded forms are cached on the entry the first time it is scored.
+   */
+  function folded(entry) {
+    if (entry._h === undefined) {
+      // ⚠ `heading`, not `title` — see the note in `scripts/build-docs-site.mjs`.
+      entry._h = normalise(entry.heading);
+      entry._t = normalise(entry.text);
+    }
+    return entry;
+  }
+
+  function score(entry, query, words) {
+    var title = folded(entry)._h;
+    var body = entry._t;
+    var total = 0;
+
+    // ⛔ **The rejection first.** Every word has to appear somewhere, or a
+    // two-word query returns everything that matched either — a search box that
+    // looks broken. ⚠ It used to run AFTER the scoring loop, so the entries
+    // that were about to score zero — most of them, for any real query — paid a
+    // full scoring pass first.
+    for (var j = 0; j < words.length; j += 1) {
+      if (title.indexOf(words[j]) === -1 && body.indexOf(words[j]) === -1) return 0;
+    }
+
+    // ⚠ The whole phrase outranks scattered words: somebody typing "room code"
+    // wants the section about room codes, not every section containing "room".
+    if (title.indexOf(query) !== -1) total += 100;
+    if (body.indexOf(query) !== -1) total += 30;
+
+    for (var i = 0; i < words.length; i += 1) {
+      if (title.indexOf(words[i]) !== -1) total += 10;
+      if (body.indexOf(words[i]) !== -1) total += 2;
+    }
+    return total;
+  }
+
+  /**
+   * Regex metacharacters escaped, so a query is searched for literally.
+   *
+   * ⚠ Without this a reader typing `c++` or `(` would get a syntax error
+   * instead of a result list.
+   */
+  function literal(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /** A short extract around the first hit, so a result says why it matched. */
+  function extract(entry, query) {
+    var body = entry.text;
+    // ⛔⛔ **THE INDEX MUST COME FROM THE STRING BEING SLICED.** This read
+    // the position out of the *folded* copy and then sliced the original, and
+    // `toLowerCase` is not length-preserving — `'İ'.toLowerCase()` is two code
+    // units. One such character earlier in a section shifted every later index,
+    // so the snippet window landed off the hit it was supposed to be showing.
+    //
+    // ⚠ So it searches the original case-insensitively instead. A character
+    // whose case does not fold under a plain `i` flag simply is not found, and
+    // the fallback below shows the start of the section — which is a worse
+    // extract, never a wrong one.
+    var at = query === '' ? -1 : body.search(new RegExp(literal(query), 'i'));
+    if (at === -1) at = 0;
+    var from = Math.max(0, at - 60);
+    var snippet = body.slice(from, from + 180).trim();
+    return (from > 0 ? '…' : '') + snippet + (from + 180 < body.length ? '…' : '');
+  }
+
+  /**
+   * Hands a freshly built subtree to `site.js` to translate.
+   *
+   * ⚠ **Guarded rather than assumed.** `site.js` is a separate file and a
+   * separate request; if it failed to load, search must still work and still show
+   * its English rather than throwing on every keystroke.
+   */
+  function translate(root) {
+    if (typeof window.FFM_TRANSLATE === 'function') {
+      window.FFM_TRANSLATE(root);
     }
   }
 
-  function slugOf(url) {
-    var m = /github\.io\/([^/]+)\//.exec(url || "");
-    return m ? m[1].toLowerCase() : null;
-  }
-
-  // ---- Build the DOM -------------------------------------------------------
-  mount.innerHTML =
-    '<div class="ds-box">' +
-    '<span class="ds-icon" aria-hidden="true">⌕</span>' +
-    '<input id="doc-search-input" type="search" autocomplete="off" ' +
-    'placeholder="Search all Freally apps…" ' +
-    'aria-label="Search the documentation" role="combobox" ' +
-    'aria-expanded="false" aria-controls="doc-search-results" aria-autocomplete="list" />' +
-    "</div>" +
-    '<ul id="doc-search-results" class="ds-results" role="listbox" hidden></ul>';
-
-  var input = document.getElementById("doc-search-input");
-  var list = document.getElementById("doc-search-results");
-  var results = [];
-  var active = -1;
-
-  // ---- Ranking -------------------------------------------------------------
-  function search(query) {
-    var terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) return [];
-    var scored = [];
-    for (var i = 0; i < ENTRIES.length; i++) {
-      var e = ENTRIES[i];
-      var title = e.title.toLowerCase();
-      var hay =
-        title + "  " + e.app.toLowerCase() + " " + (e.desc || "").toLowerCase() + " " + (e.keywords || "").toLowerCase();
-      var s = 0;
-      var ok = true;
-      for (var t = 0; t < terms.length; t++) {
-        var term = terms[t];
-        if (hay.indexOf(term) === -1) {
-          ok = false;
-          break;
-        }
-        if (title.indexOf(term) === 0) s += 8;
-        else if (title.indexOf(term) !== -1) s += 5;
-        else s += 1;
-      }
-      if (!ok) continue;
-      if (currentSlug && slugOf(e.url) === currentSlug) s += 3; // prefer this app
-      scored.push({ e: e, s: s });
-    }
-    scored.sort(function (a, b) {
-      return b.s - a.s || a.e.title.localeCompare(b.e.title);
-    });
-    return scored.slice(0, 8).map(function (x) {
-      return x.e;
-    });
-  }
-
-  function esc(str) {
-    return String(str).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-
-  function render() {
-    if (!results.length) {
-      list.innerHTML =
-        input.value.trim().length > 0
-          ? '<li class="ds-empty" role="option">No matches — try another word.</li>'
-          : "";
-      list.hidden = !input.value.trim().length;
-      input.setAttribute("aria-expanded", list.hidden ? "false" : "true");
+  function render(matches, query) {
+    results.textContent = '';
+    if (matches.length === 0) {
+      var empty = document.createElement('li');
+      empty.className = 'search-empty';
+      // ⛔⛔ **AND IT HAS TO BE TRANSLATED HERE, NOT BY `site.js` ALONE.**
+      //
+      // ▶ The comment that was here said `site.js` "fills it in if the reader is
+      // not on English", and that was simply untrue: `apply` walks the document
+      // once when the page loads and again when the picker changes, and this node
+      // does not exist at either moment. So the one sentence a reader sees when a
+      // search finds nothing was **English on all seventeen translations**.
+      //
+      // ⚠ The English is still written first, so a reader whose catalogue failed
+      // to load gets a sentence rather than an empty bullet.
+      empty.setAttribute('data-i18n', 'search.none');
+      empty.textContent = 'Nothing on this site matches that.';
+      results.appendChild(empty);
+      translate(empty.parentNode);
       return;
     }
-    var html = "";
-    for (var i = 0; i < results.length; i++) {
-      var r = results[i];
-      html +=
-        '<li class="ds-item' +
-        (i === active ? " ds-active" : "") +
-        '" role="option" id="ds-opt-' +
-        i +
-        '" data-url="' +
-        esc(r.url) +
-        '"' +
-        (i === active ? ' aria-selected="true"' : "") +
-        ">" +
-        '<span class="ds-app">' +
-        esc(r.app.replace(/^Freally /, "")) +
-        "</span>" +
-        '<span class="ds-text"><span class="ds-title">' +
-        esc(r.title) +
-        '</span><span class="ds-desc">' +
-        esc(r.desc || "") +
-        "</span></span>" +
-        "</li>";
+
+
+    // ⚠ One insertion rather than up to 36: the rows are built off-document
+    // and appended together, so the page lays out once per keystroke.
+    var batch = document.createDocumentFragment();
+    for (var i = 0; i < Math.min(matches.length, 12); i += 1) {
+      var entry = matches[i].entry;
+      var item = document.createElement('li');
+
+      var link = document.createElement('a');
+      link.href = entry.url;
+      link.textContent = entry.heading;
+      item.appendChild(link);
+
+      var where = document.createElement('p');
+      where.textContent = extract(entry, query);
+      item.appendChild(where);
+
+      batch.appendChild(item);
     }
-    list.innerHTML = html;
-    list.hidden = false;
-    input.setAttribute("aria-expanded", "true");
+    results.appendChild(batch);
   }
 
-  function go(entry) {
-    if (entry && entry.url) window.location.href = entry.url;
-  }
-
-  // ---- Events --------------------------------------------------------------
-  input.addEventListener("input", function () {
-    results = search(input.value);
-    active = -1;
-    render();
-  });
-
-  input.addEventListener("keydown", function (ev) {
-    if (list.hidden || !results.length) {
-      if (ev.key === "Enter" && results.length) go(results[0]);
+  function run() {
+    var query = normalise(box.value).trim();
+    if (query === '') {
+      // ⚠ Cleared here rather than by calling `render([], '')` — a sentinel
+      // argument whose only purpose was to reach a guard inside `render`, which
+      // encoded "an empty query shows nothing" in two places.
+      results.textContent = '';
       return;
     }
-    if (ev.key === "ArrowDown") {
-      ev.preventDefault();
-      active = (active + 1) % results.length;
-      updateActive();
-    } else if (ev.key === "ArrowUp") {
-      ev.preventDefault();
-      active = (active - 1 + results.length) % results.length;
-      updateActive();
-    } else if (ev.key === "Enter") {
-      ev.preventDefault();
-      go(results[active >= 0 ? active : 0]);
-    } else if (ev.key === "Escape") {
-      list.hidden = true;
-      input.setAttribute("aria-expanded", "false");
-    }
-  });
+    var words = query.split(/\s+/).filter(function (word) {
+      return word !== '';
+    });
 
-  function updateActive() {
-    var items = list.querySelectorAll(".ds-item");
-    for (var i = 0; i < items.length; i++) {
-      var on = i === active;
-      items[i].classList.toggle("ds-active", on);
-      if (on) {
-        items[i].setAttribute("aria-selected", "true");
-        input.setAttribute("aria-activedescendant", items[i].id);
-        items[i].scrollIntoView({ block: "nearest" });
-      } else {
-        items[i].removeAttribute("aria-selected");
-      }
+    var matches = [];
+    for (var i = 0; i < INDEX.length; i += 1) {
+      var value = score(INDEX[i], query, words);
+      if (value > 0) matches.push({ entry: INDEX[i], value: value });
     }
+    matches.sort(function (a, b) {
+      return b.value - a.value;
+    });
+    render(matches, query);
   }
 
-  list.addEventListener("mousedown", function (ev) {
-    var li = ev.target.closest(".ds-item");
-    if (li && li.dataset.url) {
-      ev.preventDefault();
-      window.location.href = li.dataset.url;
-    }
-  });
-
-  // Close when focus leaves the widget.
-  document.addEventListener("click", function (ev) {
-    if (!mount.contains(ev.target)) {
-      list.hidden = true;
-      input.setAttribute("aria-expanded", "false");
-    }
-  });
+  box.addEventListener('input', run);
+  // ⚠ Runs once at load so a deep link like `documentation.html?q=room` — or a
+  // browser that restored the field on a back navigation — shows its results
+  // rather than an empty box under a filled-in query.
+  var fromUrl = new URLSearchParams(location.search).get('q');
+  if (fromUrl !== null && fromUrl !== '') box.value = fromUrl;
+  run();
 })();
