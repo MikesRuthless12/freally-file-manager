@@ -109,7 +109,11 @@ skip-tree = []
 unknown-registry = "deny"
 unknown-git      = "deny"
 allow-registry   = ["https://github.com/rust-lang/crates.io-index"]
-allow-git        = []
+# The shared Freally crates at pinned tags: `freally-report` from Freally
+# MIDI Master (`shared-v7`, "Report this", owner 2026-10-01). Its licence
+# is the workspace's own All Rights Reserved and it is `publish = false`,
+# so `[licenses] private.ignore` passes over it like our own crates.
+allow-git        = ["https://github.com/MikesRuthless12/freally-midi-master"]
 
 # ----- Advisories -------------------------------------------------------------
 #

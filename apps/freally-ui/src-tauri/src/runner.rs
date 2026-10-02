@@ -152,6 +152,10 @@ pub(crate) async fn run_job(job: RunJob) {
                     "crypt hook build failed; refusing to start the job rather than \
                      copying in cleartext",
                 );
+                // "Report this": none. The encryption settings cannot be
+                // honoured as the person left them (a recipients file
+                // moved, a typo'd key) — a refusal the message explains,
+                // not the copier failing.
                 finish_fail(
                     &app,
                     &state,
@@ -164,6 +168,7 @@ pub(crate) async fn run_job(job: RunJob) {
                         raw_os_error: None,
                         message: e,
                     },
+                    None,
                 )
                 .await;
                 return;
@@ -328,20 +333,17 @@ pub(crate) async fn run_job(job: RunJob) {
     let result: Result<(), CopyError> = match kind {
         JobKind::Copy => {
             let Some(dst_path) = dst.clone() else {
-                finish_fail(
-                    &app,
-                    &state,
-                    &queue,
-                    id,
-                    CopyError {
-                        kind: CopyErrorKind::IoOther,
-                        src: src.clone(),
-                        dst: PathBuf::new(),
-                        raw_os_error: None,
-                        message: "copy job has no destination".to_string(),
-                    },
-                )
-                .await;
+                // A copy job with no destination can only come from a
+                // wiring bug — the app's failure, at this line.
+                let err = CopyError {
+                    kind: CopyErrorKind::IoOther,
+                    src: src.clone(),
+                    dst: PathBuf::new(),
+                    raw_os_error: None,
+                    message: "copy job has no destination".to_string(),
+                };
+                let report = crate::report::copy_fault(&err);
+                finish_fail(&app, &state, &queue, id, err, report).await;
                 return;
             };
             let source_is_dir = tokio::fs::metadata(&src)
@@ -383,20 +385,16 @@ pub(crate) async fn run_job(job: RunJob) {
         }
         JobKind::Move => {
             let Some(dst_path) = dst.clone() else {
-                finish_fail(
-                    &app,
-                    &state,
-                    &queue,
-                    id,
-                    CopyError {
-                        kind: CopyErrorKind::IoOther,
-                        src: src.clone(),
-                        dst: PathBuf::new(),
-                        raw_os_error: None,
-                        message: "move job has no destination".to_string(),
-                    },
-                )
-                .await;
+                // As for a copy: a wiring bug, the app's failure.
+                let err = CopyError {
+                    kind: CopyErrorKind::IoOther,
+                    src: src.clone(),
+                    dst: PathBuf::new(),
+                    raw_os_error: None,
+                    message: "move job has no destination".to_string(),
+                };
+                let report = crate::report::copy_fault(&err);
+                finish_fail(&app, &state, &queue, id, err, report).await;
                 return;
             };
             let source_is_dir = tokio::fs::metadata(&src)
@@ -584,6 +582,8 @@ pub(crate) async fn run_job(job: RunJob) {
                     JobFailedDto {
                         id: id.as_u64(),
                         message: err.message.clone(),
+                        // "Report this": the copier's own failure only
+                        report: crate::report::copy_fault(&err),
                     },
                 );
             }
@@ -687,13 +687,25 @@ pub(crate) async fn run_job(job: RunJob) {
 
 /// Re-emit a terminal failure with a synthesised error. Keeps the
 /// "no destination" edge case one line at the call site.
-async fn finish_fail(app: &AppHandle, state: &AppState, queue: &Queue, id: JobId, err: CopyError) {
+///
+/// `report` is decided by the caller ("Report this"): a fault made at
+/// the caller's own line (`report::copy_fault`), or `None` for a
+/// refusal the message explains.
+async fn finish_fail(
+    app: &AppHandle,
+    state: &AppState,
+    queue: &Queue,
+    id: JobId,
+    err: CopyError,
+    report: Option<u32>,
+) {
     queue.mark_failed(id, err.clone());
     let _ = app.emit(
         EVENT_JOB_FAILED,
         JobFailedDto {
             id: id.as_u64(),
             message: err.message,
+            report,
         },
     );
     emit_globals(app, state);
@@ -1294,6 +1306,8 @@ async fn forward_events(
                         message: err.message.clone(),
                         raw_os_error: err.raw_os_error,
                         created_at_ms: now_ms(),
+                        // "Report this": the copier's own failure only
+                        report: crate::report::copy_fault(&err),
                     },
                 );
             }

@@ -103,7 +103,7 @@ window.FREALLY_DOCS_INDEX = {
     { app: "Freally File Manager", title: "Migrate from another backup tool", desc: "Import into the CDR-0 repository format.", url: "https://mikesruthless12.github.io/freally-file-manager/documentation.html#migrate", keywords: "migrate import backup tool repository cdr-0 convert" },
     { app: "Freally File Manager", title: "Change settings", desc: "App settings via the gear icon.", url: "https://mikesruthless12.github.io/freally-file-manager/documentation.html#settings", keywords: "settings preferences options gear configure" },
     { app: "Freally File Manager", title: "Keyboard shortcuts", desc: "Main-window keyboard shortcuts.", url: "https://mikesruthless12.github.io/freally-file-manager/documentation.html#shortcuts", keywords: "keyboard shortcut hotkey keys" },
-    { app: "Freally File Manager", title: "Tips & troubleshooting", desc: "Common issues and fixes.", url: "https://mikesruthless12.github.io/freally-file-manager/documentation.html#troubleshooting", keywords: "troubleshooting tips problem fix issue" },
+    { app: "Freally File Manager", title: "Tips & troubleshooting", desc: "Common issues and fixes.", url: "https://mikesruthless12.github.io/freally-file-manager/documentation.html#troubleshooting", keywords: "troubleshooting tips problem fix issue bug report crash" },
     { app: "Freally File Manager", title: "Privacy", desc: "Local-first data and privacy posture.", url: "https://mikesruthless12.github.io/freally-file-manager/documentation.html#privacy", keywords: "privacy local first data no cloud" },
 
     // ===================== Freally AV (anti-virus) =====================

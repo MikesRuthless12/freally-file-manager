@@ -345,7 +345,6 @@ settings-tab-profiles = Hồ sơ
 
 # Opt-in anonymous bug reporting (Havoc standard)
 # MT
-settings-tab-bugreport = Báo lỗi
 
 # Phase 51 — end-to-end encrypted collaboration
 # MT
@@ -377,16 +376,11 @@ collab-revoked = Đã xoá
 collab-no-roster = Chưa có danh sách người nào. Hãy thêm một người trước khi chia sẻ tệp.
 collab-admin-key-corrupt = Không thể đọc khoá quản trị đã lưu. Khoá có thể đã hỏng.
 
-bugreport-intro = Báo cáo là ẩn danh và không bao giờ tự động gửi. Bạn chọn nội dung và tự bấm Gửi — chúng tôi không vận hành máy chủ nào.
-bugreport-pending = Có một báo cáo sự cố từ lần chạy trước đang chờ.
-bugreport-description-label = Chuyện gì đã xảy ra?
-bugreport-include-crash = Kèm báo cáo sự cố
-bugreport-preview-label = Hiển thị đúng nội dung sẽ gửi
-bugreport-send-github = Mở issue trên GitHub
-bugreport-send-gmail = Mở Gmail
-bugreport-send-email = Mở ứng dụng email của tôi
-bugreport-dismiss-crash = Bỏ báo cáo sự cố
-bugreport-simulate = Mô phỏng một báo cáo sự cố
+# "Report this" — the signed bug report (owner, 2026-10-01)
+report-button = Báo cáo
+report-dismiss = Bỏ qua
+report-crashed = Lần trước Freally File Manager đã dừng đột ngột.
+report-unavailable = Không thể mở trang báo cáo.
 
 
 # General tab additions

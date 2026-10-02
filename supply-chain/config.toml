@@ -28,6 +28,9 @@ audit-as-crates-io = false
 [policy.freally-platform]
 audit-as-crates-io = false
 
+[policy.freally-report]
+audit-as-crates-io = false
+
 [[exemptions.addr2line]]
 version = "0.26.1"
 criteria = "safe-to-deploy"

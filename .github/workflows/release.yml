@@ -187,6 +187,18 @@ jobs:
       - name: Stage the privileged helper as a sidecar
         run: cargo run -p xtask -- stage-helper --target ${{ matrix.target.rust-target }}
 
+      # "Report this" (owner, 2026-10-01): say loudly when this build will
+      # carry no bug-report key. Only whether it is set is tested; the
+      # value is never echoed (GitHub masks it as well).
+      - name: Report key (never printed)
+        shell: bash
+        env:
+          FREALLY_REPORT_KEY: ${{ secrets.FREALLY_REPORT_KEY }}
+        run: |
+          if [ -z "${FREALLY_REPORT_KEY:-}" ]; then
+            echo "::warning::NO REPORT KEY - the FREALLY_REPORT_KEY secret is not set: this build offers no Report button and keeps no crash to report."
+          fi
+
       - name: Tauri build (release, ${{ matrix.target.bundles }})
         working-directory: apps/freally-ui
         env:
@@ -203,6 +215,13 @@ jobs:
           # `latest.json` for the publish-updater-manifest job to merge.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # "Report this" (owner, 2026-10-01): the key the app signs bug
+          # reports with, read at compile time (`report.rs`, `option_env!`)
+          # — `k1:<keys["file-manager"].k1>` from Freally Bugs'
+          # `~/.freally-bugs/keys.json`, kept as this repository's secret
+          # (`xtask release` reads the file itself on the owner's machine).
+          # Unset, the build carries no key and offers no report.
+          FREALLY_REPORT_KEY: ${{ secrets.FREALLY_REPORT_KEY }}
         run: pnpm tauri build --target ${{ matrix.target.rust-target }} --bundles ${{ matrix.target.bundles }}
 
       - name: Collect Windows artifacts

@@ -55,6 +55,9 @@ export interface JobIdDto {
 export interface JobFailedDto {
   id: number;
   message: string;
+  /** "Report this": the fault this failure was kept as — `null` for an
+   *  ordinary failure, or in a build that cannot report. */
+  report?: number | null;
 }
 
 export interface GlobalsDto {
@@ -247,6 +250,9 @@ export interface ErrorPromptDto {
   message: string;
   rawOsError: number | null;
   createdAtMs: number;
+  /** "Report this": the fault this error was kept as — `null` for an
+   *  ordinary error, or in a build that cannot report. */
+  report?: number | null;
 }
 
 export interface CollisionPromptDto {
@@ -342,6 +348,9 @@ export interface ToastMessage {
   kind: ToastKind;
   message: string;
   timeoutMs: number;
+  /** "Report this": the fault this error was kept as. A toast that has
+   *  one offers Report and stays until it is dismissed. */
+  report?: number;
 }
 
 export interface ContextMenuItem {

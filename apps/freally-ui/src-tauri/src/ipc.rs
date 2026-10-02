@@ -275,6 +275,11 @@ pub struct JobIdDto {
 pub struct JobFailedDto {
     pub id: u64,
     pub message: String,
+    /// "Report this": the fault this failure was kept as
+    /// (`report::copy_fault`), which the toast offers to report — `null`
+    /// for an ordinary failure (a full disk, a missing file, a refusal) and
+    /// in a build that cannot report.
+    pub report: Option<u32>,
 }
 
 /// Global-level summary emitted on every progress tick. The header
@@ -357,6 +362,10 @@ pub struct ErrorPromptDto {
     pub message: String,
     pub raw_os_error: Option<i32>,
     pub created_at_ms: u64,
+    /// "Report this": the fault this error was kept as
+    /// (`report::copy_fault`), which the prompt offers to report — `null`
+    /// for an ordinary error and in a build that cannot report.
+    pub report: Option<u32>,
 }
 
 /// Phase 8 — payload for `collision-raised`.

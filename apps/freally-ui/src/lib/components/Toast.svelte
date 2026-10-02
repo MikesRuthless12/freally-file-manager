@@ -2,32 +2,46 @@
   Stacked toast notifications anchored bottom-right. Clicking a
   toast dismisses it early; auto-dismiss fires after the timeout
   declared when the toast was pushed.
+
+  "Report this" (owner, 2026-10-01): an error toast for a failure the
+  backend kept as a fault carries its report id, offers Report beside
+  its words, and stays until it is dismissed (`pushToast`). The toast is
+  a group rather than one button, so the two controls are siblings —
+  a button inside a button is not something a browser or a screen
+  reader can make sense of.
 -->
 <script lang="ts">
   import Icon from "../icons/Icon.svelte";
+  import ReportButton from "./ReportButton.svelte";
   import { t } from "../i18n";
-  import { toasts, dismissToast } from "../stores";
+  import { toasts, dismissToast, pushToast } from "../stores";
 </script>
 
 <div class="stack" aria-live="polite" role="status">
   {#each $toasts as toast (toast.id)}
-    <button
-      class="toast"
-      type="button"
-      data-kind={toast.kind}
-      onclick={() => dismissToast(toast.id)}
-    >
-      <span class="icon">
-        {#if toast.kind === "success"}
-          <Icon name="rocket" size={14} />
-        {:else if toast.kind === "error"}
-          <Icon name="alert-triangle" size={14} />
-        {:else}
-          <Icon name="info" size={14} />
-        {/if}
-      </span>
-      <span class="body">{isKey(toast.message) ? t(toast.message) : toast.message}</span>
-    </button>
+    <div class="toast" data-kind={toast.kind}>
+      <button
+        class="dismiss"
+        type="button"
+        onclick={() => dismissToast(toast.id)}
+      >
+        <span class="icon">
+          {#if toast.kind === "success"}
+            <Icon name="rocket" size={14} />
+          {:else if toast.kind === "error"}
+            <Icon name="alert-triangle" size={14} />
+          {:else}
+            <Icon name="info" size={14} />
+          {/if}
+        </span>
+        <span class="body">{isKey(toast.message) ? t(toast.message) : toast.message}</span>
+      </button>
+      <ReportButton
+        report={toast.report}
+        testId="toast-report"
+        onUnavailable={() => pushToast("error", "report-unavailable")}
+      />
+    </div>
   {/each}
 </div>
 
@@ -68,7 +82,6 @@
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.12);
     max-width: 320px;
     text-align: left;
-    cursor: pointer;
     animation: slideIn 180ms ease-out;
   }
 
@@ -79,6 +92,20 @@
   .toast[data-kind="error"] {
     border-color: rgba(217, 87, 87, 0.5);
     color: var(--error, #c24141);
+  }
+
+  .dismiss {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
 
   .icon {

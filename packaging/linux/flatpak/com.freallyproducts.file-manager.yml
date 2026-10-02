@@ -3,7 +3,7 @@
 # we don't ship a pre-built AppImage through flatpak — the manifest
 # just tells the builder how to `cargo build` + `pnpm build` inside
 # the Freedesktop SDK runtime.
-app-id: com.freally.filemanager
+app-id: com.freallyproducts.file-manager
 runtime: org.freedesktop.Platform
 runtime-version: "24.08"
 sdk: org.freedesktop.Sdk
@@ -34,9 +34,9 @@ modules:
     build-commands:
       - cargo build --release -p freally-ui --target-dir target
       - install -Dm755 target/release/freally-ui /app/bin/freally-ui
-      - install -Dm644 packaging/linux/freally.desktop /app/share/applications/com.freally.filemanager.desktop
-      - install -Dm644 apps/freally-ui/src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/com.freally.filemanager.png
-      - install -Dm644 packaging/linux/flatpak/com.freally.filemanager.appdata.xml /app/share/metainfo/com.freally.filemanager.appdata.xml
+      - install -Dm644 packaging/linux/freally.desktop /app/share/applications/com.freallyproducts.file-manager.desktop
+      - install -Dm644 apps/freally-ui/src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/com.freallyproducts.file-manager.png
+      - install -Dm644 packaging/linux/flatpak/com.freallyproducts.file-manager.appdata.xml /app/share/metainfo/com.freallyproducts.file-manager.appdata.xml
     sources:
       - type: dir
         path: ../../..

@@ -345,7 +345,6 @@ settings-tab-profiles = 프로필
 
 # Opt-in anonymous bug reporting (Havoc standard)
 # MT
-settings-tab-bugreport = 버그 신고
 
 # Phase 51 — end-to-end encrypted collaboration
 # MT
@@ -377,16 +376,11 @@ collab-revoked = 삭제됨
 collab-no-roster = 아직 사람 목록이 없습니다. 파일을 공유하기 전에 사람을 추가하세요.
 collab-admin-key-corrupt = 저장된 관리자 키를 읽을 수 없습니다. 손상되었을 수 있습니다.
 
-bugreport-intro = 신고는 익명이며 자동으로 전송되지 않습니다. 보낼 내용을 직접 고르고 직접 보내기를 누릅니다 — 저희가 운영하는 서버는 없습니다.
-bugreport-pending = 이전 실행의 크래시 보고서가 대기 중입니다.
-bugreport-description-label = 무슨 일이 있었나요?
-bugreport-include-crash = 크래시 보고서 포함
-bugreport-preview-label = 전송될 내용을 그대로 보기
-bugreport-send-github = GitHub 이슈 열기
-bugreport-send-gmail = Gmail 열기
-bugreport-send-email = 메일 앱 열기
-bugreport-dismiss-crash = 크래시 보고서 삭제
-bugreport-simulate = 크래시 보고서 시뮬레이션
+# "Report this" — the signed bug report (owner, 2026-10-01)
+report-button = 보고
+report-dismiss = 닫기
+report-crashed = 지난번에 Freally File Manager가 예기치 않게 종료되었습니다.
+report-unavailable = 보고 페이지를 열 수 없습니다.
 
 
 # General tab additions

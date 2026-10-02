@@ -10,6 +10,7 @@
 -->
 <script lang="ts">
   import Icon from "../icons/Icon.svelte";
+  import ReportButton from "./ReportButton.svelte";
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
   import { resolveError, retryElevated } from "../ipc";
@@ -85,6 +86,16 @@
       </label>
 
       <div class="actions">
+        <!-- "Report this": only for the copier's own failure (a verify
+             mismatch, an I/O failure with no named cause) — never for a
+             full disk, a missing file or a refused permission. -->
+        <span class="report-slot">
+          <ReportButton
+            report={head.report}
+            testId="error-report"
+            onUnavailable={() => pushToast("error", "report-unavailable")}
+          />
+        </span>
         <button
           class="secondary"
           type="button"
@@ -207,6 +218,12 @@
     justify-content: flex-end;
     flex-wrap: wrap;
     gap: 8px;
+  }
+
+  /* Report sits apart from the retry / skip / abort decision. */
+  .report-slot {
+    display: inline-flex;
+    margin-right: auto;
   }
 
   button {

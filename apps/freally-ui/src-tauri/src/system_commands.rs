@@ -13,6 +13,7 @@
 use freally_settings::portable;
 use serde::Serialize;
 
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// Wire shape for the portable-mode banner in Settings.
@@ -115,7 +116,9 @@ pub fn autostart_set_impl(state: &AppState, enabled: bool) -> Result<AutostartSt
         s.general.start_with_os = enabled;
         let path = state.settings_path.as_path();
         if !path.as_os_str().is_empty() {
-            s.save_to(path).map_err(|e| format!("save settings: {e}"))?;
+            s.save_to(path).map_err(|e| {
+                report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}"))
+            })?;
         }
     }
     Ok(autostart_status())

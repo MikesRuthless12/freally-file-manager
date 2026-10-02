@@ -1,0 +1,7 @@
+# `freally-report` (apps/freally-ui/src-tauri/Cargo.toml) comes from Freally
+# MIDI Master, a private repository, at a pinned tag. Cargo's built-in git
+# client cannot use the machine's credential helper; the git CLI can. Freally
+# Flipcopy's `.cargo/config.toml` says the same. Nothing else is configured
+# here on purpose.
+[net]
+git-fetch-with-cli = true

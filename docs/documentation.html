@@ -315,7 +315,7 @@
               <tr><td>Fedora / openSUSE</td><td>rpm</td><td><code>sudo dnf install ./freally-ui-&lt;ver&gt;.x86_64.rpm</code></td></tr>
               <tr><td>Arch Linux</td><td>AUR</td><td><code>yay -S freally-bin</code></td></tr>
               <tr><td>Any Linux</td><td>AppImage</td><td>Download from Releases, then <code>chmod +x</code></td></tr>
-              <tr><td>Any Linux</td><td>Flatpak</td><td><code>flatpak install flathub com.freally.filemanager</code></td></tr>
+              <tr><td>Any Linux</td><td>Flatpak</td><td><code>flatpak install flathub com.freallyproducts.file-manager</code></td></tr>
             </tbody>
           </table>
         </section>
@@ -1256,14 +1256,27 @@ freally migrate kopia  /path/to/kopia-repo  /path/to/cdr-repo --password &lt;pas
             </details>
             </li>
             <li>
-              <strong>Getting more help</strong><br />
-              <a href="https://github.com/MikesRuthless12/freally-file-manager/issues" style="color:var(--accent);text-decoration:none">Open an issue on GitHub</a>
-              with your OS version, Freally File Manager version, and the text of any error message.
+              <strong>Reporting a bug</strong><br />
+              When Freally File Manager fails at something itself — a copy whose verify found the
+              destination does not match its source, a copy that failed for no reason the app could
+              name, a settings or history file it could not save or read — the message offers a
+              <strong>Report</strong> button. A full disk, a missing file, a refused permission or a
+              copy you cancelled is not a bug, and offers none. If the app ever stops unexpectedly,
+              the next time it starts a bar at the top says so and offers <strong>Report</strong> or
+              <strong>Dismiss</strong>.
+              <br /><br />
+              Report opens the
+              <a href="https://freallyproducts.com/freally-file-manager/report/" style="color:var(--accent);text-decoration:none">report page</a>
+              in your browser with the facts already filled in — where in the code it failed, what kind
+              of error, the version and your operating system — shown read-only. Your home folder is
+              written <code>~</code>, and a failed copy's own files are written
+              <code>&lt;source&gt;</code> and <code>&lt;destination&gt;</code>. You add what you were
+              doing and press Send; the app itself sends nothing.
             <details class="shot">
               <summary><span class="shot-see">See screenshot</span><span class="shot-hide">Hide screenshot</span></summary>
               <figure>
-                <img src="img/troubleshooting-02-report-a-bug.png" alt="The Report a bug pane of Settings, which collects the app version, OS and crash state to attach to a report." loading="lazy" />
-                <figcaption>Settings → Report a bug fills in the version and OS for you, so the report has what a maintainer needs.</figcaption>
+                <img src="img/troubleshooting-02-report-a-bug.png" alt="The main window with the crash bar at the top offering Report and Dismiss, and a failed copy's message offering Report, each Report button boxed in red." loading="lazy" />
+                <figcaption>A crash from last time (1) and a failed copy (2) each offer Report; an ordinary error offers nothing.</figcaption>
               </figure>
             </details>
             </li>
@@ -1282,6 +1295,11 @@ freally migrate kopia  /path/to/kopia-repo  /path/to/cdr-repo --password &lt;pas
             <li>
               <strong>No network calls during file operations.</strong> While copying, moving,
               verifying, or securely deleting files, Freally File Manager makes zero network requests.
+            </li>
+            <li>
+              <strong>Bug reports are yours to send.</strong> Nothing is reported automatically. The
+              Report button only opens the report page in your browser, with the facts shown
+              read-only before anything leaves your machine; you decide whether to press Send.
             </li>
             <li>
               <strong>Update checks are opt-in.</strong> The launch update check can be turned off in

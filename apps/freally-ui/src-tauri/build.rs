@@ -32,5 +32,9 @@ fn main() {
         println!("cargo:rustc-link-arg=-Wl,-z,now");
         println!("cargo:rustc-link-arg=-Wl,-z,noexecstack");
     }
+    // The report key a release build carries (`report.rs`, `option_env!`):
+    // a build with one and a build without are different builds, and only
+    // the release paths (`xtask release`, the release workflow) set it.
+    println!("cargo:rerun-if-env-changed=FREALLY_REPORT_KEY");
     tauri_build::build()
 }

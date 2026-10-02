@@ -344,7 +344,6 @@ settings-tab-updater = Updates
 settings-tab-profiles = Profiles
 
 # Opt-in anonymous bug reporting (Havoc standard)
-settings-tab-bugreport = Report a bug
 
 # Phase 51 — end-to-end encrypted collaboration
 settings-tab-collab = Collaboration
@@ -374,16 +373,11 @@ collab-revoked = Removed
 collab-no-roster = There is no list of people yet. Add someone before sharing files.
 collab-admin-key-corrupt = The stored administrator key could not be read. It may be damaged.
 
-bugreport-intro = Reports are anonymous and never sent automatically. You choose what to send and press Send yourself — there is no server we run.
-bugreport-pending = A crash report from a previous run is waiting.
-bugreport-description-label = What happened?
-bugreport-include-crash = Include the crash report
-bugreport-preview-label = Show exactly what will be sent
-bugreport-send-github = Open a GitHub issue
-bugreport-send-gmail = Open Gmail
-bugreport-send-email = Open my email app
-bugreport-dismiss-crash = Discard the crash report
-bugreport-simulate = Simulate a crash report
+# "Report this" — the signed bug report (owner, 2026-10-01)
+report-button = Report
+report-dismiss = Dismiss
+report-crashed = Freally File Manager stopped unexpectedly last time.
+report-unavailable = The report page could not be opened.
 
 
 # General tab additions

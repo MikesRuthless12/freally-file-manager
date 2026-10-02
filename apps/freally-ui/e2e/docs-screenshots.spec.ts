@@ -310,7 +310,7 @@ test.describe("documentation screenshots", () => {
   /* Settings — the panes the remaining sections point at              */
   /* ---------------------------------------------------------------- */
 
-  test("settings — merge, sanitize, advanced, profiles and bug report", async ({ page, tauri }) => {
+  test("settings — merge, sanitize, advanced and profiles", async ({ page, tauri }) => {
     await boot(page, tauri);
     await seedSettings(tauri);
     const modal = await openSettings(page);
@@ -326,9 +326,42 @@ test.describe("documentation screenshots", () => {
 
     await tab(page, modal, /^profiles$/i);
     await shot(page, "batch-04-profiles");
+  });
 
-    await tab(page, modal, /report a bug/i);
-    await shot(page, "troubleshooting-02-report-a-bug");
+  /* ---------------------------------------------------------------- */
+  /* Troubleshooting — "Report this"                                   */
+  /* ---------------------------------------------------------------- */
+
+  // The free-form "Report a bug" pane is gone (owner, 2026-10-01): a
+  // report is offered only where the app's own failure is shown, or for
+  // the crash kept from the last run. The picture shows both offers —
+  // the crash banner, and a failed copy's toast — with Report boxed.
+  test("troubleshooting — the Report offer", async ({ page, tauri }) => {
+    await page.addInitScript(() => {
+      const reg = window.__freally_e2e__;
+      if (!reg) return;
+      reg.setHandler("report_pending", () => ({
+        message: "the len is 3 but the index is 7",
+        location: "crates/freally-core/src/engine.rs:212:17",
+        time: 1_759_300_000,
+      }));
+    });
+    await boot(page, tauri);
+    await page.getByTestId("crash-banner").waitFor({ state: "visible", timeout: 10_000 });
+    // the last thing the window's boot asks for, after its listeners
+    await tauri.waitForCall("pending_resumes");
+    await tauri.emit("job-failed", {
+      id: 1,
+      message: "verify mismatch (blake3): the copy does not match its source",
+      report: 1,
+    });
+    await page.getByTestId("toast-report").waitFor({ state: "visible", timeout: 10_000 });
+    await page.waitForTimeout(400);
+
+    await shot(page, "troubleshooting-02-report-a-bug", [
+      { target: page.getByTestId("crash-report"), step: 1 },
+      { target: page.getByTestId("toast-report"), step: 2 },
+    ]);
   });
 
   /* ---------------------------------------------------------------- */

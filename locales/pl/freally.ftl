@@ -345,7 +345,6 @@ settings-tab-profiles = Profile
 
 # Opt-in anonymous bug reporting (Havoc standard)
 # MT
-settings-tab-bugreport = Zgłoś błąd
 
 # Phase 51 — end-to-end encrypted collaboration
 # MT
@@ -377,16 +376,11 @@ collab-revoked = Usunięte
 collab-no-roster = Nie ma jeszcze listy osób. Dodaj kogoś przed udostępnieniem plików.
 collab-admin-key-corrupt = Nie można odczytać zapisanego klucza administratora. Może być uszkodzony.
 
-bugreport-intro = Zgłoszenia są anonimowe i nigdy nie są wysyłane automatycznie. Sam decydujesz, co wysłać, i klikasz Wyślij — nie prowadzimy żadnego serwera.
-bugreport-pending = Czeka raport awarii z poprzedniego uruchomienia.
-bugreport-description-label = Co się stało?
-bugreport-include-crash = Dołącz raport awarii
-bugreport-preview-label = Pokaż dokładnie, co zostanie wysłane
-bugreport-send-github = Otwórz zgłoszenie na GitHubie
-bugreport-send-gmail = Otwórz Gmaila
-bugreport-send-email = Otwórz mój program pocztowy
-bugreport-dismiss-crash = Odrzuć raport awarii
-bugreport-simulate = Symuluj raport awarii
+# "Report this" — the signed bug report (owner, 2026-10-01)
+report-button = Zgłoś
+report-dismiss = Odrzuć
+report-crashed = Ostatnim razem Freally File Manager nieoczekiwanie przestał działać.
+report-unavailable = Nie udało się otworzyć strony zgłoszenia.
 
 
 # General tab additions

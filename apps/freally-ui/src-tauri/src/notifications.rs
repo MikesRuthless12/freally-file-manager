@@ -13,6 +13,7 @@
 use freally_server::{JobNotification, PushoverCreds, WebhookSink, WebhookTarget};
 use freally_settings::WebhookSettings;
 
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// Map a persisted [`WebhookSettings`] to a [`WebhookSink`], or `None` if
@@ -190,7 +191,7 @@ pub fn notifications_set(
     }
     guard
         .save_to(path)
-        .map_err(|e| format!("save settings: {e}"))
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))
 }
 
 #[cfg(test)]

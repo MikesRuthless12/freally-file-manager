@@ -454,14 +454,24 @@ impl AppState {
     /// the rule. An **empty** path means "don't persist" — tests build
     /// an `AppState` that way so they never write into the developer's
     /// real OS config directory — so it is a success, not an error.
+    ///
+    /// A write that fails is the app's own file it could not save — a
+    /// "Report this" fault (`report::faults::SETTINGS_NOT_SAVED`), named
+    /// at the caller's line (`#[track_caller]`).
+    #[track_caller]
     pub fn persist_settings(&self, settings: &Settings) -> Result<(), String> {
+        let at = std::panic::Location::caller();
         let path = self.settings_path.as_path();
         if path.as_os_str().is_empty() {
             return Ok(());
         }
-        settings
-            .save_to(path)
-            .map_err(|e| format!("save settings: {e}"))
+        settings.save_to(path).map_err(|e| {
+            crate::report::fault_at(
+                crate::report::faults::SETTINGS_NOT_SAVED,
+                format!("save settings: {e}"),
+                at,
+            )
+        })
     }
 }
 

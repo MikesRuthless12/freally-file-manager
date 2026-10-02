@@ -32,14 +32,20 @@ pub struct EulaStatus {
     pub accepted: bool,
 }
 
+/// Whether `settings` record acceptance of exactly this build's EULA — the
+/// one test the gate and everything held behind it (the main UI, the
+/// "Report this" commands) apply.
+pub fn accepted(settings: &freally_settings::Settings) -> bool {
+    settings.eula.accepted_version.as_deref() == Some(EULA_VERSION)
+}
+
 /// The EULA status: the text + whether the current version is accepted.
 #[tauri::command]
 pub fn eula_status(state: State<'_, AppState>) -> EulaStatus {
-    let s = state.settings_snapshot();
     EulaStatus {
         version: EULA_VERSION.to_string(),
         text: EULA_TEXT.to_string(),
-        accepted: s.eula.accepted_version.as_deref() == Some(EULA_VERSION),
+        accepted: accepted(&state.settings_snapshot()),
     }
 }
 
@@ -85,6 +91,17 @@ mod tests {
         // A material clause the acceptance is meant to bind the user to.
         assert!(EULA_TEXT.contains("solely responsible"));
         assert_eq!(EULA_VERSION.split('-').count(), 3, "date-stamped version");
+    }
+
+    /// Accepted means this exact version: never, or an older one, is not.
+    #[test]
+    fn only_this_versions_acceptance_counts() {
+        let mut settings = freally_settings::Settings::default();
+        assert!(!accepted(&settings), "never accepted");
+        settings.eula.accepted_version = Some("2000-01-01".to_string());
+        assert!(!accepted(&settings), "an older agreement");
+        settings.eula.accepted_version = Some(EULA_VERSION.to_string());
+        assert!(accepted(&settings));
     }
 
     /// EulaGate.svelte renders #/## headings, `**bold**`, `*italic*`,

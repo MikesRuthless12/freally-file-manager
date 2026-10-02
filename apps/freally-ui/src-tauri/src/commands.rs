@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::ipc::{CopyOptionsDto, FileIconDto, JobDto};
 use crate::ipc_safety::{err_string, validate_ipc_path, validate_ipc_paths};
+use crate::report::{self, faults};
 use crate::shell::enqueue_jobs;
 use crate::state::AppState;
 
@@ -1041,7 +1042,10 @@ pub async fn history_search(
         text: filter.text,
         limit: filter.limit,
     };
-    let rows = history.search(f).await.map_err(|e| e.to_string())?;
+    let rows = history
+        .search(f)
+        .await
+        .map_err(|e| report::fault(faults::HISTORY_FAILED, e.to_string()))?;
     Ok(rows.into_iter().map(history_job_to_dto).collect())
 }
 
@@ -1054,7 +1058,10 @@ pub async fn history_items(
 ) -> Result<Vec<crate::ipc::HistoryItemDto>, String> {
     let history = require_history(&state)?;
     let id = freally_history::JobRowId(row_id);
-    let rows = history.items_for(id).await.map_err(|e| e.to_string())?;
+    let rows = history
+        .items_for(id)
+        .await
+        .map_err(|e| report::fault(faults::HISTORY_FAILED, e.to_string()))?;
     Ok(rows.into_iter().map(history_item_to_dto).collect())
 }
 
@@ -1066,7 +1073,7 @@ pub async fn history_purge(days: u32, state: tauri::State<'_, AppState>) -> Resu
     history
         .purge_older_than(days)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| report::fault(faults::HISTORY_FAILED, e.to_string()))
 }
 
 /// Export the entire history (or a filtered subset) as CSV. Writes
@@ -1089,9 +1096,14 @@ pub async fn history_export_csv(
         text: filter.text,
         limit: filter.limit,
     };
-    let rows = history.search(f).await.map_err(|e| e.to_string())?;
+    let rows = history
+        .search(f)
+        .await
+        .map_err(|e| report::fault(faults::HISTORY_FAILED, e.to_string()))?;
     let body = freally_history::export_csv(&rows);
     let bytes = body.len() as u64;
+    // Not a fault: the file the person chose could not be written there
+    // (a full disk, a read-only folder) — their world, said plainly.
     std::fs::write(&dst, body).map_err(|e| format!("history export write failed: {e}"))?;
     Ok(bytes)
 }
@@ -1115,7 +1127,7 @@ pub async fn history_rerun(
     let summary = history
         .get(id)
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| report::fault(faults::HISTORY_FAILED, e.to_string()))?
         .ok_or_else(|| "history row not found".to_string())?;
 
     let kind = match summary.kind.as_str() {
@@ -1197,7 +1209,10 @@ pub async fn history_totals(
     state: tauri::State<'_, AppState>,
 ) -> Result<crate::ipc::TotalsDto, String> {
     let history = require_history(&state)?;
-    let t = history.totals(since_ms).await.map_err(|e| e.to_string())?;
+    let t = history
+        .totals(since_ms)
+        .await
+        .map_err(|e| report::fault(faults::HISTORY_FAILED, e.to_string()))?;
     Ok(totals_to_dto(t))
 }
 
@@ -1213,7 +1228,7 @@ pub async fn history_daily(
     let rows = history
         .daily_totals(since_ms)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| report::fault(faults::HISTORY_FAILED, e.to_string()))?;
     Ok(rows
         .into_iter()
         .map(|d| crate::ipc::DayTotalDto {
@@ -1230,7 +1245,10 @@ pub async fn history_daily(
 #[tauri::command]
 pub async fn history_clear_all(state: tauri::State<'_, AppState>) -> Result<u64, String> {
     let history = require_history(&state)?;
-    history.clear_all().await.map_err(|e| e.to_string())
+    history
+        .clear_all()
+        .await
+        .map_err(|e| report::fault(faults::HISTORY_FAILED, e.to_string()))
 }
 
 fn totals_to_dto(t: freally_history::Totals) -> crate::ipc::TotalsDto {
@@ -1321,7 +1339,8 @@ pub fn update_settings(
     // disk write fails than lie to the user that the save succeeded.
     let path = state.settings_path.as_ref();
     if !path.as_os_str().is_empty() {
-        next.save_to(path).map_err(|e| e.to_string())?;
+        next.save_to(path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     // Snapshot the prior shortcut state *before* we swap — lets us
     // decide whether to rebind without racing with the live lock.
@@ -1593,7 +1612,8 @@ pub fn reset_settings(state: State<'_, AppState>) -> Result<crate::ipc::Settings
     next.carry_install_records_from(&state.settings_snapshot());
     let path = state.settings_path.as_ref();
     if !path.as_os_str().is_empty() {
-        next.save_to(path).map_err(|e| e.to_string())?;
+        next.save_to(path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     {
         let mut live = state
@@ -1741,7 +1761,8 @@ pub fn updater_dismiss_version(version: String, state: State<'_, AppState>) -> R
         .map_err(|_| "settings-lock-poisoned".to_string())?;
     live.updater.dismissed_version = version;
     if !path.as_os_str().is_empty() {
-        live.save_to(&path).map_err(|e| e.to_string())?;
+        live.save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     Ok(())
 }
@@ -2236,7 +2257,9 @@ pub fn load_profile(
     // live settings. Saves the caller a follow-up `update_settings`.
     let path = state.settings_path.as_ref();
     if !path.as_os_str().is_empty() {
-        profile.save_to(path).map_err(|e| e.to_string())?;
+        profile
+            .save_to(path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     {
         let mut live = state
@@ -2580,7 +2603,8 @@ pub fn save_conflict_profile(
         .profiles
         .insert(trimmed.to_string(), profile);
     if !path.as_os_str().is_empty() {
-        live.save_to(&path).map_err(|e| e.to_string())?;
+        live.save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     Ok(live.conflict_profiles.profiles.keys().cloned().collect())
 }
@@ -2602,7 +2626,8 @@ pub fn delete_conflict_profile(
         live.conflict_profiles.active = None;
     }
     if !path.as_os_str().is_empty() {
-        live.save_to(&path).map_err(|e| e.to_string())?;
+        live.save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     Ok(live.conflict_profiles.profiles.keys().cloned().collect())
 }
@@ -2628,7 +2653,8 @@ pub fn set_active_conflict_profile(
     };
     live.conflict_profiles.active = active.clone();
     if !path.as_os_str().is_empty() {
-        live.save_to(&path).map_err(|e| e.to_string())?;
+        live.save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     Ok(active)
 }

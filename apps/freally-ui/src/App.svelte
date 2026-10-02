@@ -36,6 +36,7 @@
   import TaskCenter from "./lib/components/TaskCenter.svelte";
   import RepositoryWizard from "./lib/components/RepositoryWizard.svelte";
   import Toast from "./lib/components/Toast.svelte";
+  import CrashBanner from "./lib/components/CrashBanner.svelte";
   import EulaGate from "./lib/components/EulaGate.svelte";
   import PasteChooserModal from "./lib/components/PasteChooserModal.svelte";
   import UndoPreviewModal from "./lib/components/UndoPreviewModal.svelte";
@@ -466,6 +467,11 @@
   <EulaGate status={eula} onAccepted={onEulaAccepted} />
   {:else if eula}
   <Header />
+  <!-- "Report this" (owner, 2026-10-01): the crash kept from the last
+       run, offered once the agreement is accepted — this whole branch
+       is never built before. Renders nothing when there is none, or in a
+       build that cannot report. -->
+  <CrashBanner />
   <!-- Phase 45.3 — named-queue tab strip. Hides itself when the
        registry is empty (cold-launch UX), surfaces above the JobList
        once Phase 45.4+ runner reconciliation begins routing jobs into

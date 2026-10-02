@@ -70,14 +70,6 @@
     type FfmpegStatusDto,
     type CollabRosterDto,
   } from "../ipc";
-  import {
-    bugReportContext,
-    bugReportPreview,
-    bugReportSubmit,
-    bugReportClearCrash,
-    bugReportSimulate,
-    type BugReportContextDto,
-  } from "../ipc";
   import { i18nVersion, locale, setLocale, t } from "../i18n";
   import {
     closeSettings,
@@ -135,7 +127,6 @@
     | "remotes"
     | "mobile"
     | "provenance"
-    | "bugreport"
     | "collab"
     | "sanitize"
     | "plugins"
@@ -800,66 +791,6 @@
     }
   }
 
-  // Opt-in bug reporting. Nothing here transmits: the backend only
-  // opens a pre-filled GitHub / Gmail / mail-client window, and the
-  // user still presses Send. The preview is the exact submitted text.
-  let bugCtx = $state<BugReportContextDto | null>(null);
-  let bugDescription = $state("");
-  let bugIncludeCrash = $state(true);
-  let bugPreview = $state("");
-
-  $effect(() => {
-    if (activeTab !== "bugreport" || bugCtx !== null) return;
-    void (async () => {
-      try {
-        bugCtx = await bugReportContext();
-      } catch (e) {
-        console.error("[bug_report_context]", e);
-      }
-    })();
-  });
-
-  async function refreshBugPreview(): Promise<void> {
-    try {
-      bugPreview = await bugReportPreview(
-        bugDescription,
-        bugIncludeCrash && !!bugCtx?.pendingCrash,
-      );
-    } catch (e) {
-      console.error("[bug_report_preview]", e);
-    }
-  }
-
-  async function sendBug(channel: "github" | "gmail" | "email"): Promise<void> {
-    try {
-      await bugReportSubmit(
-        bugDescription,
-        bugIncludeCrash && !!bugCtx?.pendingCrash,
-        channel,
-      );
-    } catch (e) {
-      console.error("[bug_report_submit]", e);
-    }
-  }
-
-  async function dismissCrash(): Promise<void> {
-    try {
-      await bugReportClearCrash();
-      bugCtx = await bugReportContext();
-      bugPreview = "";
-    } catch (e) {
-      console.error("[bug_report_clear_crash]", e);
-    }
-  }
-
-  async function simulateCrash(): Promise<void> {
-    try {
-      await bugReportSimulate();
-      bugCtx = await bugReportContext();
-    } catch (e) {
-      console.error("[bug_report_simulate]", e);
-    }
-  }
 </script>
 
 {#if $settingsOpen}
@@ -896,7 +827,7 @@
       {:else}
         <div class="body">
           <div class="tabs" role="tablist" aria-label={t("settings-title")}>
-            {#each [["general", "settings-tab-general"], ["transfer", "settings-tab-transfer"], ["filters", "settings-tab-filters"], ["shell", "settings-tab-shell"], ["secure-delete", "settings-tab-secure-delete"], ["advanced", "settings-tab-advanced"], ["updater", "settings-tab-updater"], ["network", "settings-tab-network"], ["power", "settings-tab-power"], ["remotes", "settings-tab-remotes"], ["mobile", "settings-tab-mobile"], ["provenance", "provenance-settings-heading"], ["sanitize", "sanitize-heading"], ["plugins", "settings-tab-plugins"], ["server", "settings-tab-server"], ["schedules", "settings-tab-schedules"], ["queues", "settings-tab-queues"], ["favorites", "settings-tab-favorites"], ["profiles", "settings-tab-profiles"], ["bugreport", "settings-tab-bugreport"], ["collab", "settings-tab-collab"]] as const as [id, key] (id)}
+            {#each [["general", "settings-tab-general"], ["transfer", "settings-tab-transfer"], ["filters", "settings-tab-filters"], ["shell", "settings-tab-shell"], ["secure-delete", "settings-tab-secure-delete"], ["advanced", "settings-tab-advanced"], ["updater", "settings-tab-updater"], ["network", "settings-tab-network"], ["power", "settings-tab-power"], ["remotes", "settings-tab-remotes"], ["mobile", "settings-tab-mobile"], ["provenance", "provenance-settings-heading"], ["sanitize", "sanitize-heading"], ["plugins", "settings-tab-plugins"], ["server", "settings-tab-server"], ["schedules", "settings-tab-schedules"], ["queues", "settings-tab-queues"], ["favorites", "settings-tab-favorites"], ["profiles", "settings-tab-profiles"], ["collab", "settings-tab-collab"]] as const as [id, key] (id)}
               <button
                 type="button"
                 role="tab"
@@ -2097,52 +2028,6 @@
               {#if sasCode}
                 <pre class="collab-sas">{sasCode}</pre>
               {/if}
-            {:else if activeTab === "bugreport"}
-              <p class="hint">{t("bugreport-intro")}</p>
-
-              {#if bugCtx?.pendingCrash}
-                <p class="hint">{t("bugreport-pending")}</p>
-              {/if}
-
-              <label class="row stacked">
-                <span class="label">{t("bugreport-description-label")}</span>
-                <textarea rows="5" bind:value={bugDescription}></textarea>
-              </label>
-
-              {#if bugCtx?.pendingCrash}
-                <label class="row">
-                  <span class="label">{t("bugreport-include-crash")}</span>
-                  <input type="checkbox" bind:checked={bugIncludeCrash} />
-                </label>
-              {/if}
-
-              <button type="button" onclick={() => void refreshBugPreview()}>
-                {t("bugreport-preview-label")}
-              </button>
-              {#if bugPreview}
-                <pre class="bug-preview">{bugPreview}</pre>
-              {/if}
-
-              <div class="row">
-                <button type="button" onclick={() => void sendBug("github")}>
-                  {t("bugreport-send-github")}
-                </button>
-                <button type="button" onclick={() => void sendBug("gmail")}>
-                  {t("bugreport-send-gmail")}
-                </button>
-                <button type="button" onclick={() => void sendBug("email")}>
-                  {t("bugreport-send-email")}
-                </button>
-              </div>
-
-              {#if bugCtx?.pendingCrash}
-                <button type="button" onclick={() => void dismissCrash()}>
-                  {t("bugreport-dismiss-crash")}
-                </button>
-              {/if}
-              <button type="button" onclick={() => void simulateCrash()}>
-                {t("bugreport-simulate")}
-              </button>
             {:else if activeTab === "power"}
               <p class="hint">{t("settings-power-hint")}</p>
 

@@ -25,6 +25,7 @@ use crate::ipc::{
     SyncActionDto, SyncCompletedDto, SyncConflictDto, SyncFailedDto, SyncPairDto, SyncStartedDto,
     SyncWalkDto,
 };
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// One row in the sync registry. `ctrl` is cheap-cloneable; the
@@ -144,7 +145,9 @@ pub fn add_sync_pair(
     let snapshot = guard.clone();
     drop(guard);
     if !path.as_os_str().is_empty() {
-        snapshot.save_to(&path).map_err(|e| e.to_string())?;
+        snapshot
+            .save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     Ok(pair_config_to_dto(&cfg, false, false))
 }
@@ -171,7 +174,9 @@ pub fn remove_sync_pair(pair_id: String, state: tauri::State<'_, AppState>) -> R
     let snapshot = guard.clone();
     drop(guard);
     if !path.as_os_str().is_empty() {
-        snapshot.save_to(&path).map_err(|e| e.to_string())?;
+        snapshot
+            .save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     Ok(())
 }
@@ -584,5 +589,5 @@ pub fn sync_engine_set(state: tauri::State<'_, AppState>, enabled: bool) -> Resu
     }
     guard
         .save_to(path)
-        .map_err(|e| format!("save settings: {e}"))
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))
 }

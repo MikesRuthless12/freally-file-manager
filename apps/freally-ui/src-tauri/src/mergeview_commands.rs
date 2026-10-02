@@ -10,6 +10,7 @@ use base64::Engine as _;
 use serde::Serialize;
 
 use crate::ipc_safety::validate_ipc_path;
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// Upper bound on the waveform bucket count a caller may ask for.
@@ -309,5 +310,5 @@ pub fn merge_ffmpeg_prefs_set(
     }
     guard
         .save_to(path)
-        .map_err(|e| format!("save settings: {e}"))
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))
 }

@@ -18,6 +18,7 @@ import {
   queueGetPinned,
   queueList,
   queueSetF2Mode,
+  reportFind,
   repositoryList,
   sidecarVerify,
   SIDECAR_EXTENSIONS,
@@ -1236,7 +1237,9 @@ export async function initStores(): Promise<() => void> {
         lastError: p.message,
         rateBps: 0,
       }));
-      pushToast("error", p.message);
+      // "Report this": the backend already decided — the copier's own
+      // failure carries its report id, an ordinary one `null`.
+      pushToast("error", p.message, TOAST_MS, p.report ?? null);
     }),
     onEvent<JobIdDto>(EVENTS.jobRemoved, (p) => {
       jobsStore.update(($jobs) => $jobs.filter((j) => j.id !== p.id));
@@ -1463,23 +1466,73 @@ export function setDropped(paths: string[]): void {
 
 let toastCounter = 0;
 
+/// How long an ordinary toast stays.
+const TOAST_MS = 4000;
+
+/// Each toast's auto-dismiss timer, so one that comes to offer a report
+/// can be kept.
+const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
 /// Schedule a toast. `message` may be either a Fluent key (short,
 /// kebab-case) or an already-localised string — the view layer
 /// decides which lookup to run.
+///
+/// "Report this" (owner, 2026-10-01): `report` is the fault an error was
+/// kept as, when the backend already said (`null`: it said none). Left
+/// out, an error toast asks the backend whether it kept a fault for these
+/// exact words (`report_find`) — a command's rejected text, as received.
+/// ⛔ A toast that offers Report stays until it is dismissed: a button
+/// that vanished after four seconds would be no offer at all.
 export function pushToast(
   kind: ToastKind,
   message: string,
-  timeoutMs = 4000,
+  timeoutMs = TOAST_MS,
+  report?: number | null,
 ): number {
   const id = ++toastCounter;
   const toast: ToastMessage = { id, kind, message, timeoutMs };
+  if (typeof report === "number") toast.report = report;
   toastStore.update(($t) => [...$t, toast]);
-  if (timeoutMs > 0) {
-    setTimeout(() => dismissToast(id), timeoutMs);
+  if (timeoutMs > 0 && toast.report === undefined) {
+    toastTimers.set(
+      id,
+      setTimeout(() => dismissToast(id), timeoutMs),
+    );
   }
+  if (kind === "error" && report === undefined) void offerReport(id, message);
   return id;
 }
 
+/// Ask whether the backend kept a fault for the words error toast `id`
+/// shows; if so, the toast offers Report and stops timing out.
+async function offerReport(id: number, message: string): Promise<void> {
+  let found: number | null;
+  try {
+    found = await reportFind(message);
+  } catch {
+    return; // no answer: an ordinary toast, as before
+  }
+  if (found === null) return;
+  const report = found;
+  let shown = false;
+  toastStore.update(($t) =>
+    $t.map((toast) => {
+      if (toast.id !== id) return toast;
+      shown = true;
+      return { ...toast, report };
+    }),
+  );
+  if (shown) stopToastTimer(id);
+}
+
+function stopToastTimer(id: number): void {
+  const timer = toastTimers.get(id);
+  if (timer === undefined) return;
+  clearTimeout(timer);
+  toastTimers.delete(id);
+}
+
 export function dismissToast(id: number): void {
+  stopToastTimer(id);
   toastStore.update(($t) => $t.filter((t) => t.id !== id));
 }

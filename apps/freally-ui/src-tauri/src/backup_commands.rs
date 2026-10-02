@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::ipc::{
     EVENT_BACKUP_COMPLETED, EVENT_BACKUP_FAILED, EVENT_BACKUP_PROGRESS, EVENT_BACKUP_STARTED,
 };
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// Wire shape for [`freally_settings::SourceConfig`].
@@ -632,5 +633,5 @@ fn persist(state: &AppState, settings: &freally_settings::Settings) -> Result<()
     }
     settings
         .save_to(path)
-        .map_err(|e| format!("save settings: {e}"))
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))
 }

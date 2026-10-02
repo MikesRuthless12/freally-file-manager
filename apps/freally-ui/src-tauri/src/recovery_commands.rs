@@ -16,6 +16,7 @@ use secrecy::SecretString;
 use serde::Serialize;
 use tokio::sync::Mutex;
 
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// Shared registry that holds the live recovery-server `JoinHandle`
@@ -225,5 +226,7 @@ fn save_settings(state: &AppState, s: &Settings) -> Result<(), String> {
     if path.as_os_str().is_empty() {
         return Ok(()); // tests use an empty path; skip persistence
     }
-    s.save_to(path).map_err(|e| format!("save settings: {e}"))
+    s.save_to(path).map_err(|e| {
+        report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}"))
+    })
 }

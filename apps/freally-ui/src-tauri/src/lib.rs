@@ -34,7 +34,6 @@
 pub mod audit_commands;
 #[cfg(windows)]
 pub mod broker_auth;
-pub mod bugreport;
 pub mod certificate_commands;
 pub mod cli;
 pub mod clipboard;
@@ -65,6 +64,7 @@ pub mod hash_commands;
 pub mod hashing;
 pub mod i18n;
 pub mod icon;
+pub mod identity;
 #[cfg(windows)]
 pub mod instance_broker;
 pub mod ipc;
@@ -84,6 +84,9 @@ pub mod progress_channel;
 pub mod queue_commands;
 pub mod reaudit_commands;
 pub mod recovery_commands;
+/// "Report this" (owner, 2026-10-01) — the app's own failures and crashes,
+/// offered as a signed report on the product's report page.
+pub mod report;
 pub mod report_util;
 pub mod repository_commands;
 pub mod reveal;
@@ -391,10 +394,6 @@ fn open_repository_blocking(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Opt-in bug reporting: the hook only writes a scrubbed file to
-    // disk. Nothing is transmitted, and the next launch asks the user
-    // before anything leaves the machine.
-    bugreport::install_panic_hook();
     // Wave-2 observability — install a default tracing subscriber so
     // structured `tracing::warn!` / `info!` / `debug!` calls from the
     // platform + core engines + runner land on stderr instead of being
@@ -414,6 +413,18 @@ pub fn run() {
     {
         eprintln!("freally: could not create the portable data directory: {e}");
     }
+
+    // "Report this" — keep a panic for the next launch, which offers to
+    // report it. Only in a build made with a report key, and only after
+    // portable mode is settled: the crash is kept under the portable root
+    // on a portable install. The hook writes one file and sends nothing.
+    report::keep_crashes();
+
+    // The identifier moved to com.freallyproducts.file-manager (owner,
+    // 2026-10-02: "move all of them to com.freallyproducts"). The folders the
+    // old one left (the webview's profile) move to the new name before the
+    // builder makes them afresh; see `identity.rs`.
+    identity::migrate_identifier_folders();
 
     let action = cli::parse_args(argv.clone()).unwrap_or_else(|err| {
         // Flag errors print the reason + the usage block and launch
@@ -809,11 +820,12 @@ pub fn run() {
             cloud_commands::copy_backend_to_local,
             cloud_commands::cancel_cloud_transfer,
             cloud_commands::active_cloud_transfer_count,
-            bugreport::bug_report_context,
-            bugreport::bug_report_preview,
-            bugreport::bug_report_submit,
-            bugreport::bug_report_clear_crash,
-            bugreport::bug_report_simulate,
+            // "Report this" — a fault's id for the words shown, opening
+            // its signed report page, and the crash kept from last run.
+            report::report_find,
+            report::report_open,
+            report::report_pending,
+            report::report_crash,
             mergeview_commands::merge_detect,
             mergeview_commands::merge_image_compare,
             mergeview_commands::merge_image_blend,

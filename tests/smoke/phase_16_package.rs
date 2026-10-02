@@ -279,13 +279,13 @@ fn packaging_manifests_exist_and_are_non_empty() {
             "packaging",
             "linux",
             "flatpak",
-            "com.freally.filemanager.yml",
+            "com.freallyproducts.file-manager.yml",
         ],
         &[
             "packaging",
             "linux",
             "flatpak",
-            "com.freally.filemanager.appdata.xml",
+            "com.freallyproducts.file-manager.appdata.xml",
         ],
         &["packaging", "linux", "aur", "PKGBUILD"],
     ];
@@ -348,6 +348,50 @@ fn xtask_release_subcommand_wired_up() {
     assert!(
         main.contains("mod release;"),
         "xtask/src/main.rs must `mod release;` the Phase 16 release orchestrator"
+    );
+}
+
+/// "Report this" (owner, 2026-10-01): both release paths build with the
+/// product's bug-report key, and neither prints it. `xtask release` reads
+/// `keys["file-manager"].k1` from Freally Bugs' keys file itself (its
+/// unit tests pin how); the hosted workflow takes it from its secret into
+/// the Tauri build step's environment, and only ever tests whether it is
+/// set.
+#[test]
+fn both_release_paths_carry_the_report_key_and_never_print_it() {
+    let root = repo_root();
+    let workflow = read_to_string(&root.join(".github").join("workflows").join("release.yml"));
+    let live: Vec<&str> = workflow
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect();
+    let build = live
+        .iter()
+        .position(|line| line.contains("pnpm tauri build --target"))
+        .expect("release.yml runs `pnpm tauri build`");
+    let step = live[..build]
+        .iter()
+        .rposition(|line| line.trim_start().starts_with("- name:"))
+        .expect("the Tauri build is a named step");
+    assert!(
+        live[step..build]
+            .iter()
+            .any(|line| line.trim() == "FREALLY_REPORT_KEY: ${{ secrets.FREALLY_REPORT_KEY }}"),
+        "the Tauri build step must take FREALLY_REPORT_KEY from its secret"
+    );
+    for line in &live {
+        let echoes = line.contains("echo") || line.contains("printf") || line.contains("print(");
+        assert!(
+            !(echoes && line.contains("$FREALLY_REPORT_KEY")),
+            "release.yml must never print the report key: `{}`",
+            line.trim()
+        );
+    }
+
+    let xtask = read_to_string(&root.join("xtask").join("src").join("release.rs"));
+    assert!(
+        xtask.contains("\"FREALLY_REPORT_KEY\"") && xtask.contains("\"file-manager\""),
+        "xtask release must build with keys[\"file-manager\"].k1 as FREALLY_REPORT_KEY"
     );
 }
 

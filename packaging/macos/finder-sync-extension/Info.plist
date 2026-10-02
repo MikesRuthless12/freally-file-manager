@@ -36,7 +36,7 @@
     <string>FreallyFinderSync</string>
 
     <key>CFBundleIdentifier</key>
-    <string>com.freally.filemanager.FinderSync</string>
+    <string>com.freallyproducts.file-manager.FinderSync</string>
 
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>

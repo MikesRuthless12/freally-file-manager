@@ -60,7 +60,7 @@ Store distribution; or sideload via `adb install`.
 ## What gets shipped
 
 - The same Svelte UI as the PWA at `apps/freally-mobile/src/`.
-- `tauri.conf.json` carries the `dev.freally.mobile` identifier +
+- `tauri.conf.json` carries the `com.freallyproducts.file-manager.mobile` identifier +
   the icon (`icons/icon.png`, copied from the desktop).
 - A minimal `ping` IPC command for the JS ↔ Rust health check.
 

@@ -119,6 +119,16 @@ freally-chunk = { path = "../../../crates/freally-chunk", version = "1.0" }
 # Phase 17d — privilege-separated helper. Used by retry_elevated and
 # (future) shell-extension install/uninstall flows.
 freally-helper = { path = "../../../crates/freally-helper", version = "1.0" }
+# "Report this" (owner, 2026-10-01): the bug report every Freally app
+# shares — the app's facts signed with HMAC-SHA-256 and opened on the
+# product's report page (freallyproducts.com/freally-file-manager/report/),
+# and the panic hook that keeps a crash for the next launch. ⛔ It sends
+# nothing: it builds an address the OS opens in the browser, where the
+# person decides. `report.rs` decides when one is offered. Freally MIDI
+# Master's shared crate at a pinned tag (a private repository: fetched with
+# the git CLI, `.cargo/config.toml`); deps sha2, serde, serde_json, all
+# already in this tree.
+freally-report = { git = "https://github.com/MikesRuthless12/freally-midi-master", tag = "shared-v7", package = "freally-report" }
 # Phase 37 follow-up — `RemoteControl` is async-trait. The impl
 # in `mobile_commands.rs` re-applies the macro on the impl block,
 # so the host crate needs the dep too.

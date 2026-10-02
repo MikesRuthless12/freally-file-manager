@@ -36,6 +36,9 @@ cask "freally" do
 
   zap trash: [
     "~/Library/Application Support/freally-file-manager",
+    "~/Library/Preferences/com.freallyproducts.file-manager.plist",
+    "~/Library/Caches/com.freallyproducts.file-manager",
+    # the identifier releases up to 1.0.0 used, so an old install is cleaned too
     "~/Library/Preferences/com.freally.filemanager.plist",
     "~/Library/Caches/com.freally.filemanager",
   ]

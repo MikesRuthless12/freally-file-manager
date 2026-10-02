@@ -345,7 +345,6 @@ settings-tab-profiles = プロファイル
 
 # Opt-in anonymous bug reporting (Havoc standard)
 # MT
-settings-tab-bugreport = バグを報告
 
 # Phase 51 — end-to-end encrypted collaboration
 # MT
@@ -377,16 +376,11 @@ collab-revoked = 削除済み
 collab-no-roster = まだ相手の一覧がありません。ファイルを共有する前に相手を追加してください。
 collab-admin-key-corrupt = 保存された管理者キーを読み取れませんでした。壊れている可能性があります。
 
-bugreport-intro = レポートは匿名で、自動送信されることはありません。送る内容はあなたが選び、送信もあなたが行います — 当方のサーバーはありません。
-bugreport-pending = 前回の実行のクラッシュレポートが残っています。
-bugreport-description-label = 何が起きましたか？
-bugreport-include-crash = クラッシュレポートを含める
-bugreport-preview-label = 送信内容をそのまま表示
-bugreport-send-github = GitHub で Issue を開く
-bugreport-send-gmail = Gmail を開く
-bugreport-send-email = メールアプリを開く
-bugreport-dismiss-crash = クラッシュレポートを破棄
-bugreport-simulate = クラッシュレポートをシミュレート
+# "Report this" — the signed bug report (owner, 2026-10-01)
+report-button = 報告
+report-dismiss = 閉じる
+report-crashed = 前回、Freally File Manager が予期せず終了しました。
+report-unavailable = 報告ページを開けませんでした。
 
 
 # General tab additions

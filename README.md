@@ -32,6 +32,7 @@ workloads.
 - **Error policy** per-job: *Ask*, *Skip*, *Abort*, or *Retry N times*.
 - **Retry with elevated permissions** — when a copy fails with *permission denied*, one click re-runs just that file through a short-lived elevated helper spawned via the OS consent flow (UAC on Windows, `pkexec` on Linux, `osascript` on macOS). The unprivileged app never elevates itself; it talks to the helper over a per-launch random, DACL-restricted pipe (only the user + Administrators can connect), and the helper accepts only the single capability it was granted for that session. Non-permission failures (tainted path, missing source) never trigger a prompt.
 - **Error prompt style** — blocking modal or non-blocking corner drawer; user-configurable in Settings → General.
+- **Report this** — when the app fails at something itself (a verify mismatch, a copy that failed with no named cause, its own settings or history file), the message offers **Report**; a crash is offered once, by a bar on the next launch. Report opens [the report page](https://freallyproducts.com/freally-file-manager/report/) in the browser with the facts filled in and signed (HMAC-SHA-256, the shared `freally-report` crate) — where in the code it failed, the kind of error, version and OS, with the home folder written `~` and a failed copy's own paths written `<source>` / `<destination>` — and the person presses Send there; the app itself sends nothing. A full disk, a missing file, a refused permission or a cancelled copy offers no report, and a build made without the release key (`xtask release` reads it from `~/.freally-bugs/keys.json`) offers none at all.
 - **Pause / resume / cancel** on every job, plus pause-all / resume-all / cancel-all.
 - **Reserve free space on destination** — optional minimum, preflight-warned before the first byte moves.
 - **Enumeration-time filters** — include / exclude globs (`**/*.txt`, `**/node_modules`), size range, modification-time range, and attribute bits (hidden, system, read-only) are applied inside the walker so the engine never even opens the files you didn't want. Exclude globs that match a directory prune the whole subtree; include globs gate files only, so a `**/*.txt` filter still descends every folder to find the text files inside. Configured per-install under Settings → Filters.
@@ -410,6 +411,10 @@ Prerequisites:
   [`corepack`](https://nodejs.org/api/corepack.html).
 - Platform Tauri prerequisites:
   [docs.tauri.app/start/prerequisites/](https://v2.tauri.app/start/prerequisites/).
+- Read access to `MikesRuthless12/freally-midi-master`, a private
+  repository: the shared `freally-report` crate is a git dependency at
+  tag `shared-v7`, fetched with the git CLI and its credential helper
+  (`.cargo/config.toml`).
 
 Workspace build:
 

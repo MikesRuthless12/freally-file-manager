@@ -396,13 +396,11 @@ export const test = base.extend<Fixtures>({
         enabled: false,
         path: "",
       }));
-      reg.setHandlerIfMissing("bug_report_context", () => ({
-        version: "1.0.0",
-        os: "windows",
-        arch: "x86_64",
-        hasCrash: false,
-      }));
-      reg.setHandlerIfMissing("bug_report_pending", () => null);
+      // "Report this" (owner, 2026-10-01): a build without a report key,
+      // as every test build is — no fault is ever found for an error's
+      // words and no crash is kept. `e2e/report.spec.ts` overrides these.
+      reg.setHandlerIfMissing("report_find", () => null);
+      reg.setHandlerIfMissing("report_pending", () => null);
       reg.setDefaultHandler(noop);
     }, { en: enTranslations });
 

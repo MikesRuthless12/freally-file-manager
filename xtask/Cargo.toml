@@ -33,5 +33,8 @@ freally-secure-delete = { path = "../crates/freally-secure-delete", version = "1
 # `xtask gen-conformance` builds the CDR-0 conformance corpus straight from
 # the reference `CdrManifest`, so the fixtures always match the impl.
 freally-chunk = { path = "../crates/freally-chunk", version = "1.0" }
+# `xtask release` reads this product's bug-report key from Freally Bugs'
+# `~/.freally-bugs/keys.json` (`release.rs`). Already in the tree.
+serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "macros", "rt", "rt-multi-thread", "sync"] }

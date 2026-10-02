@@ -1075,43 +1075,47 @@ export async function repositoryDisconnect(id: string): Promise<void> {
   return invoke<void>("repository_disconnect", { id });
 }
 
-/** Opt-in bug reporting — diagnostics plus any crash awaiting a decision. */
-export type BugReportContextDto = {
-  diagnostics: string;
-  pendingCrash: string | null;
+// "Report this" (owner, 2026-10-01) — `src-tauri/src/report.rs`. A failure
+// of the app's own, or a crash, offers a Report button that opens the
+// product's report page in the browser, prefilled and signed by the
+// backend. ⛔ The page here holds only a report id: where the app failed
+// is kept, and signed, in Rust. Nothing is sent by the app — the person
+// presses Send on the page.
+
+/** A crash kept from the last run (`report_pending`). */
+export type PendingCrashDto = {
+  message: string;
+  /** Where it panicked, `file:line:col`, with no local path in it. */
+  location: string;
+  /** Unix seconds. */
+  time: number;
 };
 
-/** Anonymous system line + any pending (already scrubbed) crash report. */
-export async function bugReportContext(): Promise<BugReportContextDto> {
-  return invoke<BugReportContextDto>("bug_report_context");
+/**
+ * The id of the fault the backend kept for the words `message` — a
+ * rejected command's text, exactly as the page received it — or `null`:
+ * an ordinary error, a build that cannot report, or an agreement not yet
+ * accepted.
+ */
+export async function reportFind(message: string): Promise<number | null> {
+  const id = await invoke<number | null>("report_find", { message });
+  return typeof id === "number" ? id : null;
 }
 
-/** The exact text that would be submitted, so the user reads it first. */
-export async function bugReportPreview(
-  description: string,
-  includeCrash: boolean,
-): Promise<string> {
-  return invoke<string>("bug_report_preview", { description, includeCrash });
+/** Open the report page for the fault kept under `report`. Rejects with
+ *  `report-unavailable` when the page could not be opened. */
+export async function reportOpen(report: number): Promise<void> {
+  await invoke("report_open", { report });
 }
 
-/** Open the chosen channel pre-filled. Nothing is transmitted by the app —
- *  the user still presses Send. */
-export async function bugReportSubmit(
-  description: string,
-  includeCrash: boolean,
-  channel: "github" | "gmail" | "email",
-): Promise<void> {
-  await invoke("bug_report_submit", { description, includeCrash, channel });
+/** The crash kept from the last run, if this build can report one. */
+export async function reportPending(): Promise<PendingCrashDto | null> {
+  return (await invoke<PendingCrashDto | null>("report_pending")) ?? null;
 }
 
-/** Discard the pending crash report. */
-export async function bugReportClearCrash(): Promise<void> {
-  await invoke("bug_report_clear_crash");
-}
-
-/** Write a synthetic crash report so the flow can be exercised on demand. */
-export async function bugReportSimulate(): Promise<void> {
-  await invoke("bug_report_simulate");
+/** Report the kept crash (`send`), or dismiss it; it is forgotten either way. */
+export async function reportCrash(send: boolean): Promise<void> {
+  await invoke("report_crash", { send });
 }
 
 /** Phase 53 — which preview pipeline a file belongs to. */

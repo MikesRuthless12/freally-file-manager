@@ -39,6 +39,7 @@ use freally_settings::Settings;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// Shared registry holding the in-flight pairing seed while the
@@ -411,7 +412,7 @@ pub fn mobile_onboarding_dismiss(state: tauri::State<'_, AppState>) -> Result<()
     };
     snapshot
         .save_to(&state.settings_path)
-        .map_err(|e| format!("save settings: {e}"))?;
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))?;
     Ok(())
 }
 
@@ -431,7 +432,7 @@ pub fn mobile_revoke(state: tauri::State<'_, AppState>, pubkey_hex: String) -> R
     };
     snapshot
         .save_to(&state.settings_path)
-        .map_err(|e| format!("save settings: {e}"))?;
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))?;
     Ok(())
 }
 

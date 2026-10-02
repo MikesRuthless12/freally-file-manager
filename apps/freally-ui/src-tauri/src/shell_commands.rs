@@ -14,6 +14,7 @@
 use serde::Serialize;
 use tauri::State;
 
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// What the Settings UI needs to reflect the true interceptor state —
@@ -236,7 +237,8 @@ pub fn shell_revert_os_copy_handler(state: State<'_, AppState>) -> Result<(), St
     next.shell.intercept_default_copy = false;
     let path = state.settings_path.as_ref();
     if !path.as_os_str().is_empty() {
-        next.save_to(path).map_err(|e| e.to_string())?;
+        next.save_to(path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
     state
         .settings

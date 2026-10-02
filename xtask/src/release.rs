@@ -16,13 +16,33 @@
 //! The tauri bundler is invoked through pnpm to match the CI
 //! workflow exactly; if pnpm is missing we print a useful error
 //! rather than silently falling back to npm/yarn.
+//!
+//! ⛔ **The release carries the report key** (owner, 2026-10-01;
+//! `apps/freally-ui/src-tauri/src/report.rs`): `keys["file-manager"].k1`
+//! from `~/.freally-bugs/keys.json` (made by Freally Bugs' `deploy.py`)
+//! goes into the build's environment as `FREALLY_REPORT_KEY`, which
+//! `report::build_key` reads at compile time. It is never printed, never
+//! an argument, and never written into the repository or a log. Without
+//! the file the app is built without a key — it offers no Report button
+//! and keeps no crash to report — and this says so, loudly. The gates
+//! (`scripts/ci-local.mjs`, CI) build without it, and a stray
+//! `FREALLY_REPORT_KEY` in the shell never decides what a release carries.
+//! This is Freally Flipcopy's `scripts/release-local.mjs` key handling
+//! (`reportKey` / `buildEnv`), with this product's key.
 
 use std::env;
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::repo_root;
+
+/// This product's slug in Freally Bugs' keys file: `keys["file-manager"]`.
+const REPORT_PRODUCT: &str = "file-manager";
+
+/// The variable `report::build_key` reads at compile time (`option_env!`).
+const REPORT_KEY_VAR: &str = "FREALLY_REPORT_KEY";
 
 #[derive(Debug, Default)]
 struct ReleaseArgs {
@@ -113,24 +133,30 @@ where
         );
     }
 
-    let mut cmd = Command::new("pnpm");
-    cmd.current_dir(&ui_dir);
-    cmd.arg("tauri").arg("build");
-    if let Some(tgt) = args.target.as_deref() {
-        cmd.arg("--target").arg(tgt);
+    // The report key — said loudly when there is none, never printed.
+    let report = keys_file()
+        .ok_or_else(|| "no home folder to find .freally-bugs/keys.json in".to_string())
+        .and_then(|file| report_key(&file));
+    match &report {
+        Ok(_) => eprintln!(
+            "[xtask release] the report key (keys[\"{REPORT_PRODUCT}\"].k1) goes into this release build"
+        ),
+        Err(why) => {
+            eprintln!();
+            eprintln!("[xtask release] ⚠⚠⚠ NO REPORT KEY — {why}.");
+            eprintln!(
+                "[xtask release] ⚠⚠⚠ This build is made WITHOUT one: it offers no Report button and keeps no crash to report."
+            );
+            eprintln!();
+        }
     }
-    cmd.arg("--bundles").arg(bundles);
 
-    // Ad-hoc codesign on macOS — the dash identity keeps Gatekeeper
-    // satisfied without requiring a paid Apple Developer cert. Only
-    // set on macOS hosts (or when the target explicitly is darwin);
-    // setting it unconditionally on Linux/Windows risks tripping
-    // future Tauri logic that reads the var even when not signing.
-    let target = args.target.as_deref().unwrap_or("");
-    let needs_apple_signing = cfg!(target_os = "macos") || target.contains("darwin");
-    if needs_apple_signing {
-        cmd.env("APPLE_SIGNING_IDENTITY", "-");
-    }
+    let mut cmd = tauri_build(
+        &ui_dir,
+        args.target.as_deref(),
+        bundles,
+        report.as_deref().ok(),
+    );
     cmd.stdout(Stdio::inherit()).stderr(Stdio::inherit());
 
     eprintln!(
@@ -157,6 +183,71 @@ where
     }
     eprintln!("[xtask release] done");
     Ok(())
+}
+
+/// The release build: `pnpm tauri build` in `ui_dir`, carrying
+/// `report_key` as `FREALLY_REPORT_KEY` — or, without one, with the
+/// variable removed, so a stray one from the shell never decides what a
+/// release carries. ⛔ The key goes into the child's environment only:
+/// never an argument, never printed.
+fn tauri_build(
+    ui_dir: &Path,
+    target: Option<&str>,
+    bundles: &str,
+    report_key: Option<&str>,
+) -> Command {
+    let mut cmd = Command::new("pnpm");
+    cmd.current_dir(ui_dir);
+    cmd.arg("tauri").arg("build");
+    if let Some(tgt) = target {
+        cmd.arg("--target").arg(tgt);
+    }
+    cmd.arg("--bundles").arg(bundles);
+    match report_key {
+        Some(key) => cmd.env(REPORT_KEY_VAR, key),
+        None => cmd.env_remove(REPORT_KEY_VAR),
+    };
+
+    // Ad-hoc codesign on macOS — the dash identity keeps Gatekeeper
+    // satisfied without requiring a paid Apple Developer cert. Only
+    // set on macOS hosts (or when the target explicitly is darwin);
+    // setting it unconditionally on Linux/Windows risks tripping
+    // future Tauri logic that reads the var even when not signing.
+    let needs_apple_signing =
+        cfg!(target_os = "macos") || target.is_some_and(|tgt| tgt.contains("darwin"));
+    if needs_apple_signing {
+        cmd.env("APPLE_SIGNING_IDENTITY", "-");
+    }
+    cmd
+}
+
+/// Where Freally Bugs (`deploy.py`) keeps the products' report keys:
+/// `~/.freally-bugs/keys.json`.
+fn keys_file() -> Option<PathBuf> {
+    env::var_os("USERPROFILE")
+        .or_else(|| env::var_os("HOME"))
+        .map(|home| PathBuf::from(home).join(".freally-bugs").join("keys.json"))
+}
+
+/// This product's report key from `file`, as `FREALLY_REPORT_KEY` takes
+/// it (`k1:<64 hex>`), or why not. ⛔ The why names the file and never its
+/// contents: a JSON parse error quotes the text it choked on.
+fn report_key(file: &Path) -> Result<String, String> {
+    let unreadable = || format!("{} could not be read", file.display());
+    let text = fs::read_to_string(file).map_err(|_| unreadable())?;
+    let keys: serde_json::Value = serde_json::from_str(&text).map_err(|_| unreadable())?;
+    match keys
+        .pointer(&format!("/keys/{REPORT_PRODUCT}/k1"))
+        .and_then(serde_json::Value::as_str)
+    {
+        Some(hex) if hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            Ok(format!("k1:{hex}"))
+        }
+        _ => Err(format!(
+            "{} has no keys[\"{REPORT_PRODUCT}\"].k1 of 64 hex characters",
+            file.display()
+        )),
+    }
 }
 
 /// Minimal `which` lookup: returns `Some(PathBuf)` if `name` resolves
@@ -232,5 +323,85 @@ mod tests {
     #[test]
     fn default_bundles_is_non_empty() {
         assert!(!default_bundles().is_empty());
+    }
+
+    // ⛔ Owner, 2026-10-01: a release carries the product's report key —
+    // read from Freally Bugs' keys file, into the build's environment only,
+    // never printed.
+
+    /// `report_key` of a keys file holding `text` (or none at all).
+    fn key_of(text: Option<&str>) -> Result<String, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("keys.json");
+        if let Some(text) = text {
+            fs::write(&file, text).unwrap();
+        }
+        report_key(&file)
+    }
+
+    #[test]
+    fn the_report_key_is_the_files_file_manager_k1() {
+        let hex = "ab".repeat(32);
+        let keys = format!(
+            r#"{{"keys": {{"flipcopy": {{"k1": "{}"}}, "file-manager": {{"k1": "{hex}"}}}}}}"#,
+            "cd".repeat(32)
+        );
+        assert_eq!(key_of(Some(&keys)), Ok(format!("k1:{hex}")));
+    }
+
+    #[test]
+    fn the_report_key_is_never_another_products() {
+        let hex = "ab".repeat(32);
+        let keys = format!(
+            r#"{{"keys": {{"flipcopy": {{"k1": "{hex}"}}, "midi-master": {{"k1": "{hex}"}}}}}}"#
+        );
+        assert!(key_of(Some(&keys)).is_err());
+    }
+
+    #[test]
+    fn no_report_key_says_why_without_quoting_the_file() {
+        let hex = "ab".repeat(32);
+        let damaged = format!(r#"{{"keys": {{"file-manager": {{"k1": "{hex}""#);
+        let not_hex = r#"{"keys": {"file-manager": {"k1": "not hex"}}}"#;
+        let short = format!(r#"{{"keys": {{"file-manager": {{"k1": "{}"}}}}}}"#, &hex[..62]);
+        for text in [
+            None,
+            Some(damaged.as_str()),
+            Some(r#"{"keys": {}}"#),
+            Some(not_hex),
+            Some(short.as_str()),
+        ] {
+            let why = key_of(text).unwrap_err();
+            assert!(why.contains("keys.json"), "{why}");
+            assert!(!why.contains(&hex[..62]), "the file's contents leaked: {why}");
+        }
+    }
+
+    #[test]
+    fn the_key_goes_into_the_builds_environment_only() {
+        let hex = "ab".repeat(32);
+        let key = format!("k1:{hex}");
+        let keyed = tauri_build(Path::new("."), None, "msi,nsis", Some(&key));
+        assert!(
+            keyed
+                .get_envs()
+                .any(|(name, value)| name == REPORT_KEY_VAR && value == Some(OsStr::new(&key))),
+            "the build carries the key"
+        );
+        assert!(
+            keyed
+                .get_args()
+                .all(|arg| !arg.to_string_lossy().contains(&hex)),
+            "never an argument"
+        );
+
+        // ⛔ a build without a key removes a stray one from the shell
+        let keyless = tauri_build(Path::new("."), None, "msi,nsis", None);
+        assert!(
+            keyless
+                .get_envs()
+                .any(|(name, value)| name == REPORT_KEY_VAR && value.is_none()),
+            "a stray FREALLY_REPORT_KEY never decides what a release carries"
+        );
     }
 }

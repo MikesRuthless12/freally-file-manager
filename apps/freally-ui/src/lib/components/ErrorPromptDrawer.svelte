@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
   import Icon from "../icons/Icon.svelte";
+  import ReportButton from "./ReportButton.svelte";
   import { i18nVersion, t } from "../i18n";
   import { resolveError, retryElevated } from "../ipc";
   import { errorQueue, pushToast } from "../stores";
@@ -100,6 +101,14 @@
         </label>
 
         <div class="actions">
+          <!-- "Report this": only for the copier's own failure. -->
+          <span class="report-slot">
+            <ReportButton
+              report={head.report}
+              testId="error-report"
+              onUnavailable={() => pushToast("error", "report-unavailable")}
+            />
+          </span>
           <button
             class="secondary"
             type="button"
@@ -252,6 +261,12 @@
     justify-content: flex-end;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  /* Report sits apart from the retry / skip / abort decision. */
+  .report-slot {
+    display: inline-flex;
+    margin-right: auto;
   }
 
   button {

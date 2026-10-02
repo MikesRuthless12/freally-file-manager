@@ -30,6 +30,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::task::AbortHandle;
 
 use crate::ipc_safety::{err_string, validate_ipc_path};
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// `<portable-root>/credentials.age` — where a portable install keeps
@@ -322,7 +323,9 @@ pub fn add_backend(
     let path = state.settings_path.as_ref().clone();
     drop(guard);
     if !path.as_os_str().is_empty() {
-        snapshot.save_to(&path).map_err(|e| e.to_string())?;
+        snapshot
+            .save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
 
     // Store the secret (if any) before touching the in-memory
@@ -378,7 +381,9 @@ pub fn update_backend(
     let path = state.settings_path.as_ref().clone();
     drop(guard);
     if !path.as_os_str().is_empty() {
-        snapshot.save_to(&path).map_err(|e| e.to_string())?;
+        snapshot
+            .save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
 
     if let Some(s) = secret
@@ -411,7 +416,9 @@ pub fn remove_backend(name: String, state: tauri::State<'_, AppState>) -> Result
     let path = state.settings_path.as_ref().clone();
     drop(guard);
     if !path.as_os_str().is_empty() {
-        snapshot.save_to(&path).map_err(|e| e.to_string())?;
+        snapshot
+            .save_to(&path)
+            .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, e.to_string()))?;
     }
 
     credential_store(&state)?

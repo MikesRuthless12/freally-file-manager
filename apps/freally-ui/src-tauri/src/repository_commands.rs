@@ -23,6 +23,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ipc_safety::{err_string, validate_ipc_path};
+use crate::report::{self, faults};
 use crate::state::AppState;
 
 /// Wire shape for [`freally_chunk::RepoStats`] plus the derived
@@ -447,7 +448,7 @@ pub fn repository_compression_set(
     }
     guard
         .save_to(path)
-        .map_err(|e| format!("save settings: {e}"))
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))
 }
 
 // ---------------------------------------------------------------------
@@ -523,7 +524,7 @@ pub fn repository_remote_set(
     }
     guard
         .save_to(path)
-        .map_err(|e| format!("save settings: {e}"))
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))
 }
 
 /// Phase 49i — full compaction (quick gc + rewrite half-dead packs). Spawns
@@ -623,7 +624,7 @@ fn persist_settings(state: &AppState, settings: &freally_settings::Settings) -> 
     }
     settings
         .save_to(path)
-        .map_err(|e| format!("save settings: {e}"))
+        .map_err(|e| report::fault(faults::SETTINGS_NOT_SAVED, format!("save settings: {e}")))
 }
 
 /// Register a `RepoEntry`, swap the live handle to `repo`, persist. Shared

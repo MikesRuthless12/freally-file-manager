@@ -49,7 +49,8 @@ impl History {
     /// Open (or create) the default on-disk history at the OS user-
     /// data directory. On Windows:
     /// `%LOCALAPPDATA%\Freally 2026\history.db`. On macOS:
-    /// `~/Library/Application Support/com.freally.filemanager/history.db`.
+    /// `~/Library/Application Support/com.Freally.freally-file-manager/history.db`
+    /// (`ProjectDirs`, so it never depends on the app's identifier).
     /// On Linux: `$XDG_DATA_HOME/freally-2026/history.db`
     /// (default `~/.local/share/freally-2026/`).
     pub async fn open_default() -> Result<Self, HistoryError> {
