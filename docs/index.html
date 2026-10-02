@@ -1,200 +1,236 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Freally File Manager — Releases &amp; Updates</title>
+    <meta name="color-scheme" content="dark" />
+    <title data-i18n="meta.title.home">Freally File Manager — copy every byte, and prove it</title>
     <meta
       name="description"
-      content="Browse every Freally File Manager release, changelog, and download in one place."
+      content="Freally File Manager is a byte-exact file and folder copier for Windows, macOS and Linux: it checks every copy with a checksum, picks up after a crash, and keeps a history you can re-run and undo. No account, no telemetry. Free today; future versions may be sold."
     />
     <link rel="icon" href="favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png" />
-    <link rel="icon" type="image/png" sizes="96x96" href="favicon-96.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png" />
+    <link rel="icon" href="favicon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <header class="hero">
-      <img class="logo" src="icon.png" alt="Freally File Manager icon" width="288" height="288" />
-      <h1>Releases &amp; Updates</h1>
-      <p class="sub">Browse every Freally File Manager release and changelog in one place.</p>
+    <a class="skip" href="#main" data-i18n="nav.skip">Skip to the content</a>
+
+    <header class="site-header">
+      <div class="site-header-inner">
+        <a class="wordmark" href="index.html">
+          <img src="file-manager-icon.png" alt="" width="28" height="28" />
+          <span>Freally File Manager</span>
+        </a>
+        <nav class="site-nav" aria-label="Site" data-i18n-attr="aria-label:nav.site">
+          <a href="index.html" data-i18n="nav.home">Home</a>
+          <a href="features.html" data-i18n="nav.features">Features</a>
+          <a href="documentation.html" data-i18n="nav.documentation">Documentation</a>
+          <a href="changelog.html" data-i18n="nav.changelog">Changelog</a>
+          <select class="locale" aria-label="Language" data-i18n-attr="aria-label:nav.language">
+            <!-- ⚠ Filled by site.js: English first, the other seventeen alphabetically. -->
+          </select>
+        </nav>
+      </div>
     </header>
 
-    <main>
-      <!-- Latest release -->
-      <article class="release latest">
-        <div class="release-head">
-          <div class="meta">
-            <span class="badge">1.0.0</span>
-            <span class="date">Released August 22, 2026 · Latest</span>
-          </div>
-          <details class="dl">
-            <summary>Download <span class="chev">▾</span></summary>
-            <div class="dl-menu" role="menu">
-              <a role="menuitem" href="https://github.com/MikesRuthless12/freally-file-manager/releases/download/v1.0.0/Freally.File.Manager_1.0.0_x64-setup.exe">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.4 10.6 4.2v7.1H3zM11.6 4 21 2.7v8.6h-9.4zM3 12.7h7.6v7.1L3 18.6zM11.6 12.7H21v8.6l-9.4-1.3z"/></svg>
-                Windows · installer .exe (7 MB)
-              </a>
-              <a role="menuitem" href="https://github.com/MikesRuthless12/freally-file-manager/releases/download/v1.0.0/Freally.File.Manager_1.0.0_x64_en-US.msi">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.4 10.6 4.2v7.1H3zM11.6 4 21 2.7v8.6h-9.4zM3 12.7h7.6v7.1L3 18.6zM11.6 12.7H21v8.6l-9.4-1.3z"/></svg>
-                Windows · .msi (10 MB)
-              </a>
-              <a role="menuitem" href="https://github.com/MikesRuthless12/freally-file-manager/releases/download/v1.0.0/Freally.File.Manager_1.0.0_aarch64.dmg">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 12.7c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.1.8-.6 0-1.6-.7-2.7-.7-1.4 0-2.7.8-3.4 2.1-1.5 2.5-.4 6.3 1 8.4.7 1 1.5 2.2 2.6 2.1 1-.1 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.6 1.1 0 1.8-1 2.5-2 .8-1.2 1.1-2.3 1.1-2.3-.1 0-2.2-.8-2.2-3.3zM15.5 6.2c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.5-1.2z"/></svg>
-                macOS · Apple Silicon .dmg (9 MB)
-              </a>
-              <a role="menuitem" href="https://github.com/MikesRuthless12/freally-file-manager/releases/download/v1.0.0/Freally.File.Manager_1.0.0_x64.dmg">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 12.7c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.1.8-.6 0-1.6-.7-2.7-.7-1.4 0-2.7.8-3.4 2.1-1.5 2.5-.4 6.3 1 8.4.7 1 1.5 2.2 2.6 2.1 1-.1 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.6 1.1 0 1.8-1 2.5-2 .8-1.2 1.1-2.3 1.1-2.3-.1 0-2.2-.8-2.2-3.3zM15.5 6.2c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.5-1.2z"/></svg>
-                macOS · Intel .dmg (10 MB)
-              </a>
-              <a role="menuitem" href="https://github.com/MikesRuthless12/freally-file-manager/releases/download/v1.0.0/Freally.File.Manager_1.0.0_amd64.AppImage">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.7-3.2 4 0 1.5.2 2.4-.6 3.5-.9 1.2-2.2 2.4-2.2 4.6 0 .8.3 1.4.8 1.8-.3.7-.8 1.3-.8 2 0 1.4 1.7 2 3.7 2.2 1 .1 1.7.6 2.5.6s1.5-.5 2.5-.6c2-.2 3.7-.8 3.7-2.2 0-.7-.5-1.3-.8-2 .5-.4.8-1 .8-1.8 0-2.2-1.3-3.4-2.2-4.6-.8-1.1-.6-2-.6-3.5 0-2.3-1.2-4-3.2-4zm-1.5 4.2c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm3 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zM12 9.6c.8 0 1.6.4 1.6.8 0 .3-.8.7-1.6.7s-1.6-.4-1.6-.7c0-.4.8-.8 1.6-.8z"/></svg>
-                Linux · AppImage (93 MB)
-              </a>
-              <a role="menuitem" href="https://github.com/MikesRuthless12/freally-file-manager/releases/download/v1.0.0/Freally.File.Manager_1.0.0_amd64.deb">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.7-3.2 4 0 1.5.2 2.4-.6 3.5-.9 1.2-2.2 2.4-2.2 4.6 0 .8.3 1.4.8 1.8-.3.7-.8 1.3-.8 2 0 1.4 1.7 2 3.7 2.2 1 .1 1.7.6 2.5.6s1.5-.5 2.5-.6c2-.2 3.7-.8 3.7-2.2 0-.7-.5-1.3-.8-2 .5-.4.8-1 .8-1.8 0-2.2-1.3-3.4-2.2-4.6-.8-1.1-.6-2-.6-3.5 0-2.3-1.2-4-3.2-4zm-1.5 4.2c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm3 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zM12 9.6c.8 0 1.6.4 1.6.8 0 .3-.8.7-1.6.7s-1.6-.4-1.6-.7c0-.4.8-.8 1.6-.8z"/></svg>
-                Linux · .deb (11 MB)
-              </a>
-              <a role="menuitem" href="https://github.com/MikesRuthless12/freally-file-manager/releases/download/v1.0.0/Freally.File.Manager-1.0.0-1.x86_64.rpm">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.7-3.2 4 0 1.5.2 2.4-.6 3.5-.9 1.2-2.2 2.4-2.2 4.6 0 .8.3 1.4.8 1.8-.3.7-.8 1.3-.8 2 0 1.4 1.7 2 3.7 2.2 1 .1 1.7.6 2.5.6s1.5-.5 2.5-.6c2-.2 3.7-.8 3.7-2.2 0-.7-.5-1.3-.8-2 .5-.4.8-1 .8-1.8 0-2.2-1.3-3.4-2.2-4.6-.8-1.1-.6-2-.6-3.5 0-2.3-1.2-4-3.2-4zm-1.5 4.2c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm3 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zM12 9.6c.8 0 1.6.4 1.6.8 0 .3-.8.7-1.6.7s-1.6-.4-1.6-.7c0-.4.8-.8 1.6-.8z"/></svg>
-                Linux · .rpm (11 MB)
-              </a>
-            </div>
-          </details>
+    <main id="main">
+      <section class="hero">
+        <img class="mark" src="file-manager-icon.png" alt="" width="96" height="96" />
+        <h1>Freally File Manager</h1>
+        <p class="tagline" data-i18n="hero.tagline">Copy every byte, and prove it.</p>
+        <p class="sub" data-i18n="hero.sub">
+          A file and folder copier for Windows, macOS and Linux that checks every copy with a
+          checksum, picks up after a crash, and keeps a history you can re-run and undo.
+        </p>
+        <p class="sub" data-i18n="notice.price">
+          Freally File Manager is free today, but it might not be free forever: future versions may be sold.
+        </p>
+        <ul class="chips">
+          <li>Windows</li>
+          <li>macOS</li>
+          <li>Linux</li>
+          <li data-i18n="hero.chipDesktop">Desktop app</li>
+          <li data-i18n="hero.chipLanguages">18 languages</li>
+          <li data-i18n="hero.chipNoAccount">No account</li>
+        </ul>
+        <p class="sub">
+          <strong data-i18n="hero.notice"
+            >Version 1.0.0 is the current release. This site has no downloads, and the source code is private.</strong
+          >
+        </p>
+      </section>
+
+      <section id="what">
+        <h2 data-i18n="what.title">What it is</h2>
+        <p data-i18n="what.p1">
+          The copy your system makes tells you it finished. It does not tell you that every byte
+          arrived, what became of the files it skipped, or where to start again when the power
+          went at 96 per cent.
+        </p>
+        <p data-i18n="what.p2">
+          Freally File Manager is a copier built around those questions. It reads each file once,
+          hashes it as it reads, writes it with the system's own fastest path, and checks the copy
+          against the source. A journal keeps the verified progress, so an interrupted copy
+          carries on from where it stopped instead of from zero.
+        </p>
+        <p data-i18n="what.p3">
+          Around the copier are the tools a careful copy needs: a history you can re-run and undo,
+          two-way sync that never overwrites in silence, tools to hash, re-verify and salvage
+          files, and a library that keeps every version once.
+        </p>
+      </section>
+
+      <section id="features">
+        <h2 data-i18n="features.title">What is in it</h2>
+        <div class="grid">
+          <article class="card">
+            <h3 data-i18n="features.copy.title">A byte-exact copy</h3>
+            <p data-i18n="features.copy.body">
+              Asynchronous and streaming, with each system's own fast path and instant clones on
+              file systems that support them. A drive with millions of files copies like a folder
+              of ten.
+            </p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.verify.title">Every copy checked</h3>
+            <p data-i18n="features.verify.body">
+              Verify with BLAKE3, xxHash3, SHA-256 or five other algorithms. Write checksum files,
+              hash anything you like, or re-verify two folders months later.
+            </p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.resume.title">It picks up after a crash</h3>
+            <p data-i18n="features.resume.body">
+              Verified progress goes into a journal as the copy runs. After a power cut or a
+              reboot, the next launch checks what was written and carries on from there.
+            </p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.control.title">You decide what happens</h3>
+            <p data-i18n="features.control.body">
+              Choose before the copy starts what to do with a file that already exists — seven
+              ways, two of them by content. Pause, resume, undo, and retry only what failed.
+            </p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.sync.title">Two-way sync</h3>
+            <p data-i18n="features.sync.body">
+              Keep two folders in step with no silent overwrite: an edit made on both sides keeps
+              both versions for you to choose from, and a live mirror follows every change.
+            </p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.library.title">One library of versions</h3>
+            <p data-i18n="features.library.body">
+              Copies, syncs, versions and backups stored once, in shared chunks, on one timeline
+              you can browse and restore from.
+            </p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.tools.title">Hash, re-verify, salvage</h3>
+            <p data-i18n="features.tools.body">
+              Check files against a published checksum, prove two folders still match, and recover
+              everything readable from a failing disk — mapping exactly what could not be read.
+            </p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.server.title">A file server in Settings</h3>
+            <p data-i18n="features.server.body">
+              Serve a folder over WebDAV, HTTP, S3 or SFTP, read-only if you like, with sign-in
+              and a metrics endpoint for your monitoring.
+            </p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.private.title">Yours, on your computer</h3>
+            <p data-i18n="features.private.body">
+              No account and no telemetry. Logs never hold the contents of a file, and the app goes
+              online only for what you ask of it and a daily check for a newer version.
+            </p>
+          </article>
         </div>
+      </section>
 
-        <h2>Freally File Manager 1.0.0 — Latest release</h2>
-        <p class="summary">
-          The complete byte-exact copy engine, desktop app, and CLI — verify-after-copy, pause/resume,
-          two-way sync, secure delete, and cloud backends, all in one release.
+      <section id="ladder">
+        <h2 data-i18n="ladder.title">Every release, and what comes next</h2>
+        <p data-i18n="ladder.intro">
+          Every release so far, then the steps already named for the road ahead. A step gets its
+          version number when it ships, and a plan can change.
         </p>
-
-        <h3>New in 1.0.0</h3>
-        <p class="summary">
-          1.0 is a correctness release. Every feature from 0.22 is here; what
-          changed is a full review of the codebase, section by section, and
-          the fixes that came out of it. Several were quiet enough to lose
-          data without ever showing an error, so this is worth taking.
+        <table class="ladder">
+          <thead>
+            <tr>
+              <th data-i18n="ladder.version">Version</th>
+              <th data-i18n="ladder.state">State</th>
+              <th data-i18n="ladder.lands">What it lands</th>
+            </tr>
+          </thead>
+          <!-- LADDER:START — generated from docs/ladder.json by scripts/build-docs-site.mjs. Do not edit by hand. -->
+      <!-- LADDER:END -->
+        </table>
+        <p class="sub" data-i18n="ladder.note">
+          Done means released and tagged. Even so, this site offers no downloads.
         </p>
-        <ul class="features">
-          <li><strong>Fixed:</strong> copying a folder that is itself a shortcut (a symlink or junction) copied nothing at all, and reported success. On the sync side the same flaw could empty the other side instead. Freally now refuses such a folder and says why, rather than appearing to work.</li>
-          <li><strong>Fixed:</strong> cancelling a large folder copy could hang instead of stopping. The copy is now cancellable at any point.</li>
-          <li><strong>Fixed:</strong> files uploaded to Freally&rsquo;s S3 server by the AWS CLI or an AWS SDK were stored damaged — the transfer&rsquo;s own framing was written into the file. Those uploads now arrive byte-for-byte, and a truncated one is rejected instead of stored.</li>
-          <li><strong>Fixed:</strong> a sync pair whose database sat inside one of its own folders treated that database as a file to sync, and could delete it mid-run.</li>
-          <li><strong>Fixed:</strong> SFTP remotes never worked. Every SFTP connection test and transfer failed with a configuration error no matter how it was set up.</li>
-          <li><strong>Fixed:</strong> encryption could fall back to writing plaintext if the key could not be prepared. It now stops the job instead.</li>
-          <li><strong>Fixed:</strong> read-only server mode was not fully read-only — one request type could still write.</li>
-          <li><strong>Fixed:</strong> a resumed scan reported the wrong file total afterwards, so progress bars were wrong in both directions.</li>
-          <li><strong>Fixed:</strong> signing in to a cloud provider could fail for no visible reason, because the browser opened a speculative connection first. Abandoning a sign-in also leaked a thread each time.</li>
-          <li><strong>Fixed:</strong> a server pinned to a <code>known_hosts</code> file was refused whenever it offered a key type other than the first one listed — which is most of the time on a normally-configured machine.</li>
-          <li><strong>Fixed:</strong> ntfy phone notifications arrived as raw code instead of the message.</li>
-          <li><strong>Fixed:</strong> Escape closed the wrong dialog when two were stacked, and a few panels of Settings were laid out incorrectly.</li>
-          <li><strong>Fixed (security):</strong> on Linux and macOS, another program running as you could hijack the administrator prompt. It swapped in its own connection while the password dialog was up, so the moment you approved, it — not Freally — was the thing running as administrator, free to read or write any file on the machine. The prompt no longer works in a way that can be swapped like that.</li>
-          <li><strong>Fixed:</strong> uploading a file larger than about 8 MB to Freally&rsquo;s S3 server failed outright. The AWS command-line tool and the AWS libraries split big uploads into parts without being asked, and Freally had no way to accept them. It does now, and it checks that every part is one you actually sent.</li>
-          <li><strong>Fixed:</strong> phone notifications could never arrive. Four separate things were wrong on the way out — for Android the message did not say which phone to deliver to, and for iPhone it was missing the header Apple requires. Both are now sent correctly. You will need to fill in the iOS app identifier under Settings &rarr; Mobile for Apple pushes.</li>
-          <li><strong>Fixed:</strong> on Windows and macOS, two names differing only in capitalisation — <code>Photo.jpg</code> and <code>photo.jpg</code> — are one file, but sync treated them as two. It copied each over the other, and a mirror could then delete the survivor. They are one file again.</li>
-          <li>Serving a folder that lives on a network drive no longer lets one slow response hold up every other request.</li>
-          <li><strong>Fixed:</strong> the installers contained only the main program. The small helper that carries out anything needing administrator rights was never packaged, so on an installed copy every such action failed with &ldquo;helper binary not found&rdquo; — retrying a copy that was refused for permissions, adding or removing the right-click menu entries, and whole-drive secure erase. It only ever broke installed copies, never a developer build, which is how it reached release. The helper now ships beside the app.</li>
-          <li><strong>Fixed:</strong> <strong>Check for updates</strong> failed every time, on every platform, with &ldquo;manifest url is malformed: unsupported scheme&rdquo;. Two things were wrong independently: the code that fetches the update list could not speak HTTPS at all, and the address it asked for was a host that serves nothing. It now reads the manifest published with each release.</li>
-          <li><strong>Fixed:</strong> the Updates pane repeated &ldquo;Full Changelog&rdquo; four times and showed the link to it as dead text with literal asterisks around the heading. The release page on GitHub carried the same four copies — the description was being written once per platform built, into the same release. It is written once now, and the notes render with a link you can click, which opens in your browser instead of replacing the app window.</li>
-          <li>Documentation that promised behaviour the code did not have has been corrected rather than left standing.</li>
-        </ul>
+      </section>
 
-        <h3>What's included</h3>
-        <ul class="features">
-          <li>Byte-exact copy engine with verify-after-copy (xxHash3, BLAKE3, SHA-256), pause/resume/cancel, and collision policies (Keep both, Skip, Overwrite, Overwrite if newer, Ask).</li>
-          <li>Secure multi-pass file shredding: Zero, Random (CSPRNG), DoD 3-pass, DoD 7-pass, Schneier 7-pass, VSITR 7-pass, Gutmann 35-pass, NIST 800-88 Clear — with SSD advisory.</li>
-          <li>Platform fast-paths: reflink/clonefile, CopyFileExW, copy_file_range(2), sendfile — auto-selected per filesystem.</li>
-          <li>Shell integration on every platform: Windows IExplorerCommand, macOS Finder Sync + Services, Nautilus, Dolphin ServiceMenu, Thunar Custom Actions.</li>
-          <li>Global paste hotkey (Ctrl+Shift+V / Cmd+Shift+V), clipboard watcher, history &amp; totals, profiles, and 18-language UI.</li>
-          <li>12 cloud backends via OpenDAL + SFTP: S3, GCS, Azure Blob, Backblaze B2, Cloudflare R2, DigitalOcean Spaces, Wasabi, MinIO, WebDAV, FTP, and more.</li>
-          <li>2 429 MiB/s throughput on a modern NVMe — +86 % faster than Robocopy on the same hardware.</li>
-        </ul>
-      </article>
+      <section id="honest">
+        <h2 data-i18n="honest.title">The things most sites put at the bottom</h2>
+        <div class="honest">
+          <h3 data-i18n="honest.parts.title">Some of it is not in the installers yet</h3>
+          <p data-i18n="honest.parts.body">
+            The 1.0.0 installers carry the app and its helper, and nothing else. The right-click
+            entries for Explorer, Finder and Linux file managers and the freally command-line
+            tool are part of the project, but you will not find them in an installed copy.
+          </p>
 
-      <!-- Roadmap -->
-      <section class="roadmap">
-        <h2>Roadmap</h2>
-        <ol class="timeline">
-          <li>
-            <span class="badge">Shipped</span>
-            <div>
-              <strong>Per-OS installers &amp; signed auto-updater</strong>
-              <p>MSI / NSIS (Windows), DMG (macOS — Intel + Apple Silicon), deb / rpm / AppImage (Linux), plus a free ed25519-signed auto-updater. Shipped in 0.20.0.</p>
-            </div>
-            <span class="soon">Shipped · 0.20.0</span>
-          </li>
-          <li>
-            <span class="badge">Shipped</span>
-            <div>
-              <strong>Server mode &amp; observability</strong>
-              <p>Run Freally File Manager headless as a WebDAV / HTTP / S3 / SFTP file server over any folder — read-only mode, bearer or HTTP-Basic auth, AWS SigV4 on the S3 API, a Prometheus /metrics endpoint, OpenTelemetry trace export, and Slack / Discord / ntfy.sh / Pushover webhooks. Launch it with the freally serve command, or set it up in the new Settings → Server panel.</p>
-            </div>
-            <span class="soon">Shipped · 0.20.0</span>
-          </li>
-          <li>
-            <span class="badge">Shipped</span>
-            <div>
-              <strong>Mount-as-filesystem, enterprise audit log, encryption &amp; compression</strong>
-              <p>Mount any cloud backend or snapshot as a local drive (FUSE / WinFsp), export a tamper-evident WORM audit log in Syslog / CEF / LEEF / CSV / JSON formats, and encrypt (age) or compress (zstd) on the fly.</p>
-            </div>
-            <span class="soon">Shipped · 0.20.0</span>
-          </li>
-          <li>
-            <span class="badge">Shipped</span>
-            <div>
-              <strong>Sandboxed post-copy plugins</strong>
-              <p>Run third-party WebAssembly plugins after a copy, move, or job — fuel- and memory-capped, wall-clock-bounded, and gated by explicit per-plugin capabilities. Install from a file or hash-pinned URL in Settings → Plugins, with sample plugins for EXIF-based organizing and Discord / ntfy notifications.</p>
-            </div>
-            <span class="soon">Shipped · 0.20.0</span>
-          </li>
-          <li>
-            <span class="badge">Shipped</span>
-            <div>
-              <strong>Named queues &amp; drag-merge</strong>
-              <p>Group transfers into named queues per drive, drag one queue's tab onto another to merge their progress into a single operation, press F2 to auto-enqueue the next job, and pin tray destinations for one-drop copies.</p>
-            </div>
-            <span class="soon">Shipped · 0.20.0</span>
-          </li>
-          <li>
-            <span class="badge">Shipped</span>
-            <div>
-              <strong>Live copy diagnostics</strong>
-              <p>When a transfer slows down, a header badge names the bottleneck — source disk, destination disk, network, antivirus, CPU, or thermal throttling — with a live throughput sparkline, backed by a real per-OS disk-busy sampler.</p>
-            </div>
-            <span class="soon">Shipped · 0.20.0</span>
-          </li>
-          <li>
-            <span class="badge upcoming">Next</span>
-            <div>
-              <strong>Signed builds</strong>
-              <p>Azure Trusted Signing on Windows and Apple notarization on macOS — no more SmartScreen or Gatekeeper prompts.</p>
-            </div>
-            <span class="soon">Planned</span>
-          </li>
-          <li>
-            <span class="badge upcoming">Beyond</span>
-            <div>
-              <strong>Three-way merge &amp; richer plugin APIs</strong>
-              <p>Interactive three-way merge for sync conflicts, plus expanded WASI host APIs so plugins can read and write files directly under their granted capabilities.</p>
-            </div>
-            <span class="soon">Exploring</span>
-          </li>
-        </ol>
+          <h3 data-i18n="honest.wired.title">Two features have no button yet</h3>
+          <p data-i18n="honest.wired.body">
+            The engine can shred a file and copy straight to cloud storage, and Settings keeps the
+            options for both, but nothing in 1.0.0 starts either. You can add cloud remotes and
+            test them, and the Library can keep its repository on one.
+          </p>
+
+          <h3 data-i18n="honest.phone.title">Pairing a phone does not work in 1.0.0</h3>
+          <p data-i18n="honest.phone.body">
+            The phone companion is in the app, but in 1.0.0 the desktop never connects to the
+            service that introduces the two devices, so pairing cannot finish. The fix is done and
+            ships in the next release.
+          </p>
+
+          <h3 data-i18n="honest.signing.title">The installers are not signed</h3>
+          <p data-i18n="honest.signing.body">
+            Windows may show a SmartScreen warning the first time, and macOS asks you to
+            right-click the app and choose Open. Signed builds are on the road ahead.
+          </p>
+
+          <h3 data-i18n="honest.update.title">It asks the internet once a day</h3>
+          <p data-i18n="honest.update.body">
+            At most once a day, when it starts, the app asks GitHub whether a newer version exists.
+            The request carries no file names, no settings and no identifier, and you can switch
+            it off in Settings, under Updates.
+          </p>
+
+          <h3 data-i18n="honest.downloads.title">There are no downloads on this site</h3>
+          <p data-i18n="honest.downloads.body">
+            No download link, no button and no beta. The source code is private as well.
+          </p>
+        </div>
       </section>
     </main>
 
-    <footer>
-      <p>© 2026 Mike Weaver — All Rights Reserved · free · local-first · privacy-respecting</p>
-      <p>
-        <a href="https://github.com/MikesRuthless12/freally-file-manager">GitHub</a> ·
-        <a href="https://github.com/MikesRuthless12/freally-file-manager/releases">All releases</a> ·
-        <a href="https://github.com/MikesRuthless12/freally-file-manager/blob/main/LICENSE">License</a> ·
-        <a href="documentation.html">Documentation</a>
-      </p>
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <p data-i18n="footer.licence">
+          Proprietary — All Rights Reserved. © Mike Weaver. Free to use today; future versions may be sold. Not open source.
+        </p>
+        <p data-i18n="footer.yours">
+          Your files are yours. They stay on your computers and the storage you choose, and the
+          app's author never receives, stores or relays them.
+        </p>
+      </div>
     </footer>
+
+    <script src="site.js"></script>
   </body>
 </html>

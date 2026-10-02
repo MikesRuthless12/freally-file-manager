@@ -1,0 +1,50 @@
+{
+  "note": "The public version ladder, rendered into index.html by scripts/build-docs-site.mjs. Every `done` rung is a released, tagged version with its own section in CHANGELOG.md (scripts/site.test.mjs checks it). The planned steps are the ones the old site's roadmap and the unreleased work on main already name; a step is given a version number only when it ships. `summary` is written for the site and translated in docs/i18n (key ladder.rung.<id>). States: done, planned.",
+  "rungs": [
+    {
+      "id": "v0.19.84",
+      "version": "v0.19.84",
+      "state": "done",
+      "summary": "The first public release: the byte-exact copy engine with verification, resume after a crash, two-way sync, history and 18 languages, with installers for Windows, macOS and Linux and a signed updater."
+    },
+    {
+      "id": "v0.19.85",
+      "version": "v0.19.85",
+      "state": "done",
+      "summary": "The name Freally File Manager and a new icon, plus the Library for versions and backups, server mode, and a live badge that says why a copy is slow."
+    },
+    {
+      "id": "v0.20.0",
+      "version": "v0.20.0",
+      "state": "done",
+      "summary": "Copies you can take back: undo, delete to trash, eject after a job, retry only what failed, checksum files, collision choices that look at content, and a licence agreement on first launch."
+    },
+    {
+      "id": "v0.22.0",
+      "version": "v0.22.0",
+      "state": "done",
+      "summary": "Checking and rescuing files: a hash inspector, certificates, re-verify, a filename doctor, salvage from failing media, schedules, portable mode, encrypted sharing and comparisons for files that are not text."
+    },
+    {
+      "id": "v1.0.0",
+      "version": "v1.0.0",
+      "state": "done",
+      "summary": "The correctness release: the whole codebase reviewed section by section, and the data-loss, security and installer bugs it found fixed."
+    },
+    {
+      "id": "phone",
+      "state": "planned",
+      "summary": "A phone that pairs and stays paired: the fix is done and waits for the next release."
+    },
+    {
+      "id": "signed",
+      "state": "planned",
+      "summary": "Signed builds, so Windows and macOS stop warning the first time the app is opened."
+    },
+    {
+      "id": "merge",
+      "state": "planned",
+      "summary": "A three-way merge for sync conflicts, and plugins that can read and write files inside the folders they are given."
+    }
+  ]
+}
