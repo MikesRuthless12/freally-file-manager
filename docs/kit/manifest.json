@@ -1,5 +1,5 @@
 {
-  "version": "ad0cfcdfc836",
+  "version": "c1346527e709",
   "files": {
     "art/chat.svg": "105d594d41d93114b20632409344e2cbed624a86bd0d5e00936e304cf8a6f0c8",
     "art/circuit.svg": "fcb87dfbfa921ebe7d7caa6f0a1ef2640cee86683c2eaf58624a7987d55c1ac0",
@@ -66,7 +66,7 @@
     "i18n/vi.json": "3ce19678a4e1b2ec6a8d1af50db405a06b031591f2ef4653258437b63db1e3ed",
     "i18n/zh-CN.json": "6ebec7e772bc74efe38a49ed45baa1f03c95505e375a9d3cb1045c6874232054",
     "icons.mjs": "c04d40e691524952f6c091f8b30db54d4d210484c793779749000872a11bbdcf",
-    "kit.css": "243d68c8a5c79e8f0185c9dd1ab228fde2fb30a2950d7b3280f14f18dfc671dd",
+    "kit.css": "e3bfeffa73922a948ddd1b9ab6d990cb593e4348e4618a505e6079fe5183e229",
     "kit.js": "25e136732f17723ef3c6ec8c725ef7ac78293e96a6644aef0ab36cc920575bbc",
     "markdown.mjs": "9e8ccd6c50744e1fb1aa3685c20766212a5982bd3913a6bc4701050fd81925a9"
   }

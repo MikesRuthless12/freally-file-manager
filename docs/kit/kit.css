@@ -902,13 +902,12 @@ main {
   position: absolute;
   z-index: -1;
   bottom: -120px;
-  left: 50%;
-  width: min(1000px, 140vw);
+  /* Centred by equal insets, so it needs no direction: (100% − its width) / 2 a side. */
+  inset-inline: calc(50% - min(500px, 70vw));
   height: 520px;
   border-radius: 50%;
   filter: blur(40px);
   pointer-events: none;
-  transform: translateX(-50%);
   background: radial-gradient(
     ellipse at center bottom,
     rgba(110, 200, 30, 0.3) 0%,
@@ -1730,6 +1729,7 @@ main {
 
 .story__frame {
   position: relative;
+  container-type: inline-size;
   background: var(--bg-base);
 }
 
@@ -1739,27 +1739,39 @@ main {
   height: auto;
 }
 
-/* The START over the copier's own green key — dark ground, lime border. */
+/* ⛔ The copier's green START, labelled (Flipcopy's owner, 2026-09-26: "an
+ * angled 'Start' … over the green button"). Centred on the key where the
+ * renders draw it — (388, 266) of 640 × 360 — and turned to the touch panel's
+ * 11° tilt; the frame is always left to right, as the render is. The key is ten
+ * pixels across in the render, so the label is a readable lime tag over it, and
+ * it is the button: pressing it plays the story. Hidden while the story plays. */
 .story__start {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font: 700 15px/1 var(--font-mono);
+  inset-inline-start: 60.66%;
+  inset-block-start: 73.94%;
+  translate: -50% -50%;
+  rotate: 11deg;
+  padding: 0.18em 0.55em;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--bg-base);
+  font: 800 max(9px, 2.1cqi) / 1 var(--font-sans);
   letter-spacing: 0.12em;
-  color: var(--text-primary);
-  background: rgba(9, 12, 9, 0.82);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-md);
-  padding: 14px 26px;
+  text-transform: uppercase;
   cursor: pointer;
-  box-shadow: var(--glow-rest);
-  animation: btn-pulse 2.8s ease-in-out infinite;
+  box-shadow:
+    0 0 0 2px rgba(9, 12, 9, 0.7),
+    0 0 12px rgba(var(--accent-rgb), 0.55);
 }
 
 .story__start:hover {
-  animation: none;
-  box-shadow: var(--glow-hover);
+  background: var(--accent-bright);
+}
+
+.story__start:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
 }
 
 .story__start[hidden] {
