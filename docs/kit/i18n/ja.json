@@ -57,5 +57,7 @@
   "kit.label.products": "製品",
   "kit.label.about": "概要",
   "kit.label.formats": "フォーマット",
-  "kit.label.shortcuts": "ショートカット"
+  "kit.label.shortcuts": "ショートカット",
+  "kit.status.version": "バージョン {version}",
+  "kit.changelog.unreleased": "未リリース"
 }

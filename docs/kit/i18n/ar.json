@@ -57,5 +57,7 @@
   "kit.label.products": "المنتجات",
   "kit.label.about": "نبذة",
   "kit.label.formats": "الصيغ",
-  "kit.label.shortcuts": "الاختصارات"
+  "kit.label.shortcuts": "الاختصارات",
+  "kit.status.version": "الإصدار {version}",
+  "kit.changelog.unreleased": "غير منشور"
 }

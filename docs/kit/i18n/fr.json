@@ -57,5 +57,7 @@
   "kit.label.products": "Produits",
   "kit.label.about": "À propos",
   "kit.label.formats": "Formats",
-  "kit.label.shortcuts": "Raccourcis"
+  "kit.label.shortcuts": "Raccourcis",
+  "kit.status.version": "Version {version}",
+  "kit.changelog.unreleased": "Non publié"
 }

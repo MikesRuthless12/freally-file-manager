@@ -57,5 +57,7 @@
   "kit.label.products": "Ürünler",
   "kit.label.about": "Hakkında",
   "kit.label.formats": "Biçimler",
-  "kit.label.shortcuts": "Kısayollar"
+  "kit.label.shortcuts": "Kısayollar",
+  "kit.status.version": "Sürüm {version}",
+  "kit.changelog.unreleased": "Yayınlanmadı"
 }

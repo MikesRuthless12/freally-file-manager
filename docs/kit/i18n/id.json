@@ -57,5 +57,7 @@
   "kit.label.products": "Produk",
   "kit.label.about": "Tentang",
   "kit.label.formats": "Format",
-  "kit.label.shortcuts": "Pintasan"
+  "kit.label.shortcuts": "Pintasan",
+  "kit.status.version": "Versi {version}",
+  "kit.changelog.unreleased": "Belum dirilis"
 }

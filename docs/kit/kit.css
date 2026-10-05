@@ -843,13 +843,16 @@ main {
   text-shadow: 0 0 32px rgba(var(--accent-rgb), 0.35);
 }
 
+/* The cycling phrase: inline, so a long one wraps like the words around it,
+   with a lime underline that glows — never a box the width of the column. */
 .cycle {
-  display: inline-block;
+  display: inline;
   color: var(--text-primary);
-  background: rgba(var(--accent-rgb), 0.16);
-  box-shadow: inset 0 -2px 0 rgba(var(--accent-rgb), 0.55);
-  padding: 0 0.12em;
-  border-radius: 6px;
+  text-decoration-line: underline;
+  text-decoration-color: rgba(var(--accent-rgb), 0.7);
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.12em;
+  text-shadow: 0 0 28px rgba(var(--accent-rgb), 0.35);
 }
 
 .fineprint {
@@ -1410,14 +1413,20 @@ main {
   bottom: 8px;
   inset-inline-start: 7px;
   width: 2px;
-  background: linear-gradient(
-    180deg,
-    var(--accent) 0%,
-    var(--accent) var(--ladder-done, 0%),
-    var(--border-medium) var(--ladder-done, 0%),
-    var(--border-subtle) 100%
-  );
+  background: linear-gradient(180deg, var(--border-medium), var(--border-subtle));
   border-radius: 2px;
+}
+
+/* The lit part of the line: each done rung joins itself to the next. */
+.rung--done:not(.rung--last-done)::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 7px;
+  top: 27px;
+  bottom: -27px;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.6);
 }
 
 .rung {
@@ -1438,6 +1447,7 @@ main {
 
 .rung::before {
   content: '';
+  z-index: 1;
   position: absolute;
   inset-inline-start: 0;
   top: 19px;
@@ -1898,7 +1908,6 @@ td.price {
   font-family: var(--font-mono);
   font-size: 13.5px;
   color: var(--text-primary);
-  white-space: nowrap;
 }
 
 .legend {
@@ -2636,6 +2645,10 @@ td.price {
   gap: 40px;
   padding-bottom: 36px;
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.footer__top--home {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
 }
 
 @media (max-width: 860px) {

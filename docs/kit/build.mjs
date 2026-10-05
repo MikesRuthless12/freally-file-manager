@@ -60,6 +60,7 @@ import {
   escapeHtml,
   parseBlocks,
   renderInline,
+  parseRelease,
   renderReleaseHeading,
   slug,
   textOf,
@@ -155,9 +156,19 @@ function walk(dir) {
   return out;
 }
 
+/**
+ * ⚠ **Text is hashed with its CRLF line endings folded to LF**, so a checkout
+ * that turns LF into CRLF (Windows' `core.autocrlf`) is the same kit; a font or
+ * an image is hashed as it is.
+ */
+const TEXT = /\.(css|js|mjs|json|svg|txt|md|html)$/;
+export function kitHash(name, bytes) {
+  return sha(TEXT.test(name) ? bytes.toString('utf8').replace(/\r\n/g, '\n') : bytes);
+}
+
 function kitManifest() {
   const files = {};
-  for (const name of KIT_FILES()) files[name] = sha(readFileSync(join(KIT, name)));
+  for (const name of KIT_FILES()) files[name] = kitHash(name, readFileSync(join(KIT, name)));
   return files;
 }
 
@@ -213,11 +224,14 @@ const kitEnglish = kitStrings.en;
 const ladder = site.ladder && existsSync(join(SITE, site.ladder)) ? readJson(join(SITE, site.ladder)) : null;
 const doneRungs = ladder ? ladder.rungs.filter((r) => r.state === 'done') : [];
 const nextRung = ladder ? ladder.rungs.find((r) => r.state !== 'done') : undefined;
+// ⚠ The badge names the next rung that HAS a number: an unnumbered planned step
+// would read "rig is next".
+const nextNumbered = ladder ? ladder.rungs.find((r) => r.state !== 'done' && r.version) : undefined;
 const lastDone = doneRungs.length > 0 ? doneRungs[doneRungs.length - 1].version : null;
 const HOLES = {
   name: site.name,
   done: lastDone ?? '',
-  next: nextRung ? nextRung.version : '',
+  next: nextNumbered ? nextNumbered.version : '',
   version: site.version ?? lastDone ?? '',
 };
 
@@ -265,14 +279,19 @@ function head(page) {
   const description = siteText('site.description');
   return [
     '<!doctype html>',
-    `<html lang="en" dir="ltr" class="no-js" data-page="${page}" data-product="${escapeHtml(site.product)}">`,
+    `<html lang="en" dir="ltr" class="no-js" data-page="${page}" data-product="${escapeHtml(site.product)}" data-name="${escapeHtml(site.name)}" data-title-key="${page === 'index' ? 'site.tagline' : PAGE_KEY[page]}">`,
     '  <head>',
     '    <meta charset="utf-8" />',
     '    <meta name="viewport" content="width=device-width, initial-scale=1" />',
     '    <meta name="color-scheme" content="dark" />',
     '    <meta name="theme-color" content="#090c09" />',
+    // ⛔ Nothing from anywhere else, and no inline script: the site loads only its
+    // own files (data: only for the grain and the comparison marks' SVG masks).
+    "    <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'\" />",
     `    <title>${escapeHtml(pageTitle(page))}</title>`,
     `    <meta name="description" content="${escapeHtml(description)}" />`,
+    // a page the site asks search engines to leave out (MIDI Master's roster)
+    (site.noindex ?? []).includes(page) ? '    <meta name="robots" content="noindex" />' : '',
     `    <meta property="og:title" content="${escapeHtml(pageTitle(page))}" />`,
     `    <meta property="og:description" content="${escapeHtml(description)}" />`,
     '    <meta property="og:type" content="website" />',
@@ -283,7 +302,9 @@ function head(page) {
     '    <link rel="stylesheet" href="kit/kit.css" />',
     '    <script src="kit/kit.js"></script>',
     '  </head>',
-  ].join('\n');
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
 }
 
 function navItems() {
@@ -358,10 +379,10 @@ function footer() {
   return [
     '    <footer class="footer">',
     '      <div class="footer__panel">',
-    '        <div class="footer__top">',
+    `        <div class="footer__top${site.product === 'home' ? ' footer__top--home' : ''}">`,
     `          <div class="footer__about">${brand()}<p ${T('site.tagline')}>${escapeHtml(siteText('site.tagline'))}</p>`,
     `<p class="fineprint" ${T(site.price ?? 'kit.price')}>${escapeHtml(textFor(site.price ?? 'kit.price'))}</p></div>`,
-    `          ${own}`,
+    own === '' ? '' : `          ${own}`,
     '          <div>',
     `            <h2 ${T('kit.footer.family')}>${escapeHtml(kitText('kit.footer.family'))}</h2>`,
     `            <ul><li><a href="${DOMAIN}" ${T('kit.footer.home')}>${escapeHtml(kitText('kit.footer.home'))}</a></li>${familyLinks(site.product)}</ul>`,
@@ -432,7 +453,7 @@ function chips() {
 function heroBadge() {
   if (site.badge) return `<p class="badge"><span class="badge__dot"></span><span ${T(site.badge)}>${escapeHtml(siteText(site.badge))}</span></p>`;
   if (lastDone === null) return `<p class="badge"><span class="badge__dot"></span>${kt('kit.status.dev')}</p>`;
-  const key = nextRung ? 'kit.badge.progress' : 'kit.badge.done';
+  const key = nextNumbered ? 'kit.badge.progress' : 'kit.badge.done';
   return `<p class="badge"><span class="badge__dot"></span>${kt(key)}</p>`;
 }
 
@@ -579,7 +600,7 @@ function section(attrs, inner) {
   return `<section class="section${surface}"${id}>\n<div class="wrap">\n${label}\n${inner.trim()}\n</div>\n</section>`;
 }
 
-function stats(_attrs, inner) {
+function stats(attrs, inner) {
   // A field of hex behind the numbers: texture, not information (aria-hidden).
   const rows = [];
   let seed = 0x5eed ^ site.product.length;
@@ -592,14 +613,29 @@ function stats(_attrs, inner) {
     rows.push(row.trimEnd());
   }
   sectionCount += 1;
+  // ⚠ Anything before the first stat — a heading, a sentence — is the band's
+  // own head, under its [Label] (`label="kit.label.numbers"`).
+  const first = inner.search(/<div class="stat"/);
+  const lead = first > 0 ? inner.slice(0, first).trim() : '';
+  const items = first >= 0 ? inner.slice(first) : inner;
+  let label = '';
+  if (attrs.label) {
+    const [key, english] = attrs.label.split('|');
+    label = `<span class="label" ${T(key)}>${escapeHtml(english ?? kitText(key))}</span>`;
+  }
+  const head = label || lead ? `<div class="section-head">${label}${lead}</div>` : '';
+  const id = attrs.id ? ` id="${escapeHtml(attrs.id)}"` : '';
   return [
-    '<section class="section section--tight stats-band">',
+    `<section class="section section--tight stats-band"${id}>`,
     `<div class="stats-band__code" aria-hidden="true">${rows.join('\n')}</div>`,
     '<div class="wrap">',
-    `<div class="stats">${inner.trim()}</div>`,
+    head,
+    `<div class="stats">${items.trim()}</div>`,
     '</div>',
     '</section>',
-  ].join('\n');
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
 }
 
 const STATE_KEY = {
@@ -617,27 +653,35 @@ function ladderList() {
     problems.push('⛔ <kit-ladder> is used but site.json names no ladder file');
     return '';
   }
-  const total = ladder.rungs.length;
-  const doneShare = total === 0 ? 0 : Math.round(((doneRungs.length - 0.5) / total) * 1000) / 10;
   const rows = ladder.rungs.map((rung) => {
     const stateKey = STATE_KEY[rung.state];
+    const name = rung.id ?? rung.version;
     if (stateKey === undefined) {
-      problems.push(`⛔ ${rung.version} has the state "${rung.state}" (done, planned, goal or later)`);
+      problems.push(`⛔ ${name} has the state "${rung.state}" (done, planned, goal or later)`);
       return '';
     }
-    const isNext = nextRung !== undefined && rung.version === nextRung.version;
-    const textKey = `ladder.rung.${rung.version}`;
+    if (!name) {
+      problems.push('⛔ a ladder rung has neither an id nor a version');
+      return '';
+    }
+    const isNext = nextRung !== undefined && rung === nextRung;
+    // ⚠ A rung is keyed by its `id` when it has one: a planned step can have
+    // no number until it ships (Teleprompt's rule), and its key must not change
+    // the day it gets one.
+    const textKey = `ladder.rung.${name}`;
     dataStrings.set(textKey, rung.summary);
-    const cls = `rung rung--${rung.state}${isNext ? ' rung--next' : ''}`;
+    const cls = `rung rung--${rung.state}${isNext ? ' rung--next' : ''}${
+      doneRungs.length > 0 && rung === doneRungs[doneRungs.length - 1] ? ' rung--last-done' : ''
+    }`;
     return [
       `<li class="${cls}">`,
-      `<code class="rung__ver">${escapeHtml(rung.version)}</code>`,
+      `<code class="rung__ver">${rung.version ? escapeHtml(rung.version) : '—'}</code>`,
       `<span class="state state-${rung.state}" ${T(stateKey)}>${escapeHtml(kitText(stateKey))}</span>`,
       `<span class="rung__text" ${T(textKey)}>${escapeHtml(rung.summary)}</span>`,
       '</li>',
     ].join('');
   });
-  return `<ol class="ladder" style="--ladder-done: ${Math.max(doneShare, 0)}%">\n${rows.join('\n')}\n</ol>`;
+  return `<ol class="ladder">\n${rows.join('\n')}\n</ol>`;
 }
 
 /** A Markdown manual → `<section>`s, one per `##`, every block keyed `manual.*`. */
@@ -777,6 +821,13 @@ function changelog() {
   for (const block of blocks) {
     if (block.type === 'h' && block.level === 1) continue;
     if (block.type === 'h' && block.level === 2) {
+      // ⚠ Only a heading that reads as a release is one (`[1.2.0] — date`,
+      // `[Unreleased]`); a section like "How to update this file" is the
+      // file's own housekeeping, and the page leaves it out with its body.
+      if (parseRelease(block.text).version === '') {
+        current = null;
+        continue;
+      }
       current = { heading: block.text, blocks: [] };
       releases.push(current);
       continue;
@@ -793,12 +844,21 @@ function changelog() {
     return seen === 0 ? base : `${base}-${seen + 1}`;
   };
   const rail = [];
-  const cards = releases.map((release, index) => {
+  // ⚠ An empty release (an `## [Unreleased]` with nothing under it yet) is no
+  // card at all — an empty box wearing the "latest" glow says nothing.
+  const kept = releases.filter((release) => release.blocks.some((b) => b.type !== 'hr'));
+  const cards = kept.map((release, index) => {
     const key = changelogKey(release.heading);
     headingKeys.add(key);
     const id = unique(slug(release.heading) || `release-${index + 1}`);
     const version = /^\[([^\]]+)\]/.exec(release.heading)?.[1] ?? release.heading.split(/\s[—–-]\s/)[0];
-    rail.push(`<li><a href="#${escapeHtml(id)}">${escapeHtml(/^\d/.test(version) ? `v${version}` : version)}</a></li>`);
+    // ⚠ "Unreleased" is a word, and words are translated; a version is not
+    const unreleased = /^unreleased$/i.test(version.trim());
+    rail.push(
+      unreleased
+        ? `<li><a href="#${escapeHtml(id)}" ${T('kit.changelog.unreleased')}>${escapeHtml(kitText('kit.changelog.unreleased'))}</a></li>`
+        : `<li><a href="#${escapeHtml(id)}">${escapeHtml(/^\d/.test(version) ? `v${version}` : version)}</a></li>`,
+    );
     const body = [];
     for (const block of release.blocks) {
       if (block.type === 'h') {
@@ -1194,6 +1254,8 @@ for (const [page, html] of Object.entries(built)) {
     if (!existsSync(join(SITE, file))) problems.push(`⛔ ${page}.html points at ${file}, which is not on the site`);
   }
   if (/<script(?![^>]*\ssrc=)[^>]*>/.test(html)) problems.push(`⛔ ${page}.html has an inline script`);
+  // ⛔ The Content-Security-Policy refuses inline styles too: said here, not in a browser.
+  if (/\sstyle="/.test(html)) problems.push(`⛔ ${page}.html has an inline style attribute (the CSP blocks it)`);
 }
 
 // ── report ────────────────────────────────────────────────────────────────

@@ -57,5 +57,7 @@
   "kit.label.products": "제품",
   "kit.label.about": "소개",
   "kit.label.formats": "형식",
-  "kit.label.shortcuts": "단축키"
+  "kit.label.shortcuts": "단축키",
+  "kit.status.version": "버전 {version}",
+  "kit.changelog.unreleased": "미출시"
 }

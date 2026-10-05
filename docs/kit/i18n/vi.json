@@ -57,5 +57,7 @@
   "kit.label.products": "Sản phẩm",
   "kit.label.about": "Giới thiệu",
   "kit.label.formats": "Định dạng",
-  "kit.label.shortcuts": "Phím tắt"
+  "kit.label.shortcuts": "Phím tắt",
+  "kit.status.version": "Phiên bản {version}",
+  "kit.changelog.unreleased": "Chưa phát hành"
 }

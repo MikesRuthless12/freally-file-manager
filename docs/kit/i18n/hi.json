@@ -57,5 +57,7 @@
   "kit.label.products": "उत्पाद",
   "kit.label.about": "परिचय",
   "kit.label.formats": "फ़ॉर्मैट",
-  "kit.label.shortcuts": "शॉर्टकट"
+  "kit.label.shortcuts": "शॉर्टकट",
+  "kit.status.version": "संस्करण {version}",
+  "kit.changelog.unreleased": "अप्रकाशित"
 }

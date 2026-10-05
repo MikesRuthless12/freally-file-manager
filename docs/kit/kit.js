@@ -191,6 +191,7 @@
       if (locale.code === painted) return;
       translateWithin(document, locale.code);
       painted = locale.code;
+      retitle();
       restartCycles();
     });
   }
@@ -228,6 +229,23 @@
         if (typeof value === 'string' && value !== '') attributed[k].setAttribute(pairs[p][0], value);
       }
     }
+  }
+
+  /**
+   * The tab's title in the language on the page: `<name> — <tagline>` on the
+   * home page, `<page> — <name>` on the others — the builder's own order.
+   */
+  var englishTitle = document.title;
+  function retitle() {
+    var key = root.getAttribute('data-title-key');
+    var name = root.getAttribute('data-name') || '';
+    if (painted === 'en' || !key) {
+      document.title = englishTitle;
+      return;
+    }
+    var word = phrase(key, '');
+    if (word === '') return;
+    document.title = root.getAttribute('data-page') === 'index' ? name + ' — ' + word : word + ' — ' + name;
   }
 
   /** ⛔ The one way anything built later (the search results) gets translated. */
@@ -445,22 +463,20 @@
     for (var i = 0; i < items.length; i += 1) turnOne(items[i]);
   }
 
+  /**
+   * Out and in again, by opacity: the phrase is inline (it wraps with the
+   * headline), and an inline box does not take a transform.
+   */
   function turnOne(el) {
     var words = cycleWords(el);
     if (words.length < 2) return;
-    el.style.transition = 'opacity 300ms ease, transform 300ms ease';
+    el.style.transition = 'opacity 300ms ease';
     el.style.opacity = '0';
-    el.style.transform = 'translateY(-8px)';
     window.setTimeout(function () {
       el.textContent = words[cycleIndex % words.length];
-      el.style.transition = 'none';
-      el.style.transform = 'translateY(10px)';
       window.requestAnimationFrame(function () {
-        window.requestAnimationFrame(function () {
-          el.style.transition = 'opacity 350ms ease, transform 350ms ease';
-          el.style.opacity = '1';
-          el.style.transform = 'none';
-        });
+        el.style.transition = 'opacity 380ms ease';
+        el.style.opacity = '1';
       });
     }, 320);
   }

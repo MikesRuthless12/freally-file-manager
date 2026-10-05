@@ -57,5 +57,7 @@
   "kit.label.products": "产品",
   "kit.label.about": "关于",
   "kit.label.formats": "格式",
-  "kit.label.shortcuts": "快捷键"
+  "kit.label.shortcuts": "快捷键",
+  "kit.status.version": "版本 {version}",
+  "kit.changelog.unreleased": "未发布"
 }

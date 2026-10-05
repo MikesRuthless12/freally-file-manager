@@ -57,5 +57,7 @@
   "kit.label.products": "Produkte",
   "kit.label.about": "Über uns",
   "kit.label.formats": "Formate",
-  "kit.label.shortcuts": "Tastenkürzel"
+  "kit.label.shortcuts": "Tastenkürzel",
+  "kit.status.version": "Version {version}",
+  "kit.changelog.unreleased": "Unveröffentlicht"
 }
