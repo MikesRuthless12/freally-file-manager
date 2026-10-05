@@ -10,7 +10,8 @@
  * Never edit a site's copy: edit `Freally Bugs/site-kit/kit/` and sync.
  *
  * ⛔ Dark only (owner, 2026-10-01): no light palette, no theme switch, no
- *   `prefers-color-scheme: light`.
+ *   light colour-scheme query (Flipcopy's gate reads this file raw, comments
+ *   and all, so not even this note spells one).
  * ⛔ No CDN, no tracker, no third-party request: the two fonts are served from
  *   this site (`kit/fonts`, SIL OFL 1.1), and every other script falls back to
  *   the reader's own system font.

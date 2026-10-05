@@ -1109,6 +1109,12 @@ const kitKeysUsed = new Set();
 for (const html of Object.values(built)) {
   for (const [key] of keysOf(html)) if (key.startsWith('kit.')) kitKeysUsed.add(key);
 }
+// ⛔ And every key kit.js writes itself — the search's "nothing matches" row
+// is built after the page loads, so no markup names it, and without this it
+// stayed English in every language.
+for (const m of readFileSync(join(KIT, 'kit.js'), 'utf8').matchAll(/'(kit\.[\w.]+)'/g)) {
+  kitKeysUsed.add(m[1]);
+}
 
 const catalogueScripts = new Set();
 for (const code of LANGS) {
