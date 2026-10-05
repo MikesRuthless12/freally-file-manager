@@ -59,5 +59,12 @@
   "kit.label.formats": "Formats",
   "kit.label.shortcuts": "Shortcuts",
   "kit.status.version": "Version {version}",
-  "kit.changelog.unreleased": "Unreleased"
+  "kit.changelog.unreleased": "Unreleased",
+  "kit.numbers.lead": "Every figure is counted from the app itself. Nothing is estimated, and nothing is rounded up.",
+  "kit.states.title": "What the states mean",
+  "kit.states.done": "built and tagged, but not a download on this site",
+  "kit.states.planned": "still to be built",
+  "kit.states.goal": "the version the road leads to",
+  "kit.states.later": "after that, and not yet scheduled",
+  "kit.states.ladder": "See every rung of the road"
 }

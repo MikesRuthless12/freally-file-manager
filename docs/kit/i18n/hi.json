@@ -59,5 +59,12 @@
   "kit.label.formats": "फ़ॉर्मैट",
   "kit.label.shortcuts": "शॉर्टकट",
   "kit.status.version": "संस्करण {version}",
-  "kit.changelog.unreleased": "अप्रकाशित"
+  "kit.changelog.unreleased": "अप्रकाशित",
+  "kit.numbers.lead": "हर आँकड़ा ऐप से ही गिना गया है। कुछ भी अनुमानित नहीं है, और कुछ भी बढ़ाकर पूर्णांकित नहीं किया गया है।",
+  "kit.states.title": "स्थितियों का अर्थ",
+  "kit.states.done": "बना और टैग किया गया, पर इस साइट पर डाउनलोड नहीं",
+  "kit.states.planned": "अभी बनना बाकी है",
+  "kit.states.goal": "वह संस्करण जिस तक यह रास्ता जाता है",
+  "kit.states.later": "उसके बाद, और अभी तय नहीं",
+  "kit.states.ladder": "रास्ते का हर पड़ाव देखें"
 }

@@ -59,5 +59,12 @@
   "kit.label.formats": "Formatos",
   "kit.label.shortcuts": "Atalhos",
   "kit.status.version": "Versão {version}",
-  "kit.changelog.unreleased": "Não lançado"
+  "kit.changelog.unreleased": "Não lançado",
+  "kit.numbers.lead": "Cada número é contado a partir do próprio app. Nada é estimado e nada é arredondado para cima.",
+  "kit.states.title": "O que cada estado significa",
+  "kit.states.done": "compilada e marcada, mas não é um download neste site",
+  "kit.states.planned": "ainda a construir",
+  "kit.states.goal": "a versão a que o caminho leva",
+  "kit.states.later": "depois disso, e ainda sem data",
+  "kit.states.ladder": "Ver cada degrau do caminho"
 }

@@ -59,5 +59,12 @@
   "kit.label.formats": "Formatos",
   "kit.label.shortcuts": "Atajos",
   "kit.status.version": "Versión {version}",
-  "kit.changelog.unreleased": "Sin publicar"
+  "kit.changelog.unreleased": "Sin publicar",
+  "kit.numbers.lead": "Cada cifra se cuenta a partir de la propia aplicación. Nada es una estimación y nada se redondea al alza.",
+  "kit.states.title": "Qué significa cada estado",
+  "kit.states.done": "compilada y etiquetada, pero no es una descarga en este sitio",
+  "kit.states.planned": "aún por construir",
+  "kit.states.goal": "la versión a la que lleva el camino",
+  "kit.states.later": "después, y aún sin fecha",
+  "kit.states.ladder": "Ver cada peldaño del camino"
 }

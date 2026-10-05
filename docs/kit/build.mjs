@@ -613,18 +613,22 @@ function stats(attrs, inner) {
     rows.push(row.trimEnd());
   }
   sectionCount += 1;
-  // ⚠ Anything before the first stat — a heading, a sentence — is the band's
-  // own head, under its [Label] (`label="kit.label.numbers"`).
+  // ⛔ Every band has the same head on every site (owner, 2026-10-04: "no
+  // difference in any of them"): its [Label] — [By the numbers] unless the
+  // page names another — and one lead sentence: the page's own, written
+  // before the first stat as a single `<p class="lead">`, else the kit's.
   const first = inner.search(/<div class="stat"/);
-  const lead = first > 0 ? inner.slice(0, first).trim() : '';
-  const items = first >= 0 ? inner.slice(first) : inner;
-  let label = '';
-  if (attrs.label) {
-    const [key, english] = attrs.label.split('|');
-    label = `<span class="label" ${T(key)}>${escapeHtml(english ?? kitText(key))}</span>`;
+  const own = first > 0 ? inner.slice(0, first).trim() : '';
+  const oneLead = /^<p class="lead"[^>]*>[\s\S]*<\/p>$/.test(own) && own.match(/<p\b/g).length === 1;
+  if (own !== '' && !oneLead) {
+    problems.push(`⛔ a <kit-stats> head is one <p class="lead">, nothing more: ${own.slice(0, 60)}…`);
   }
-  const head = label || lead ? `<div class="section-head">${label}${lead}</div>` : '';
-  const id = attrs.id ? ` id="${escapeHtml(attrs.id)}"` : '';
+  const lead = own || `<p class="lead" ${T('kit.numbers.lead')}>${escapeHtml(kitText('kit.numbers.lead'))}</p>`;
+  const items = first >= 0 ? inner.slice(first) : inner;
+  const [key, english] = (attrs.label ?? 'kit.label.numbers').split('|');
+  const label = `<span class="label" ${T(key)}>${escapeHtml(english ?? kitText(key))}</span>`;
+  const head = `<div class="section-head">${label}${lead}</div>`;
+  const id = ` id="${escapeHtml(attrs.id ?? 'numbers')}"`;
   return [
     `<section class="section section--tight stats-band"${id}>`,
     `<div class="stats-band__code" aria-hidden="true">${rows.join('\n')}</div>`,
@@ -682,6 +686,117 @@ function ladderList() {
     ].join('');
   });
   return `<ol class="ladder">\n${rows.join('\n')}\n</ol>`;
+}
+
+/**
+ * `<kit-states>`: the Limits section's first card — what each state on the
+ * road means, for the states this site's ladder uses — in the kit's words, so
+ * it reads the same on every site.
+ */
+function statesCard() {
+  if (ladder === null) {
+    problems.push('⛔ <kit-states> is used but site.json names no ladder file');
+    return '';
+  }
+  const rows = Object.keys(STATE_KEY)
+    .filter((state) => ladder.rungs.some((rung) => rung.state === state))
+    .map(
+      (state) =>
+        `<li><span class="state state-${state}" ${T(STATE_KEY[state])}>${escapeHtml(kitText(STATE_KEY[state]))}</span>` +
+        `<span ${T(`kit.states.${state}`)}>${escapeHtml(kitText(`kit.states.${state}`))}</span></li>`,
+    );
+  return [
+    '<article class="card"><div class="card__body">',
+    `<h3 ${T('kit.states.title')}>${escapeHtml(kitText('kit.states.title'))}</h3>`,
+    `<ul class="legend legend--states">${rows.join('')}</ul>`,
+    `<p><a href="index.html#ladder" ${T('kit.states.ladder')}>${escapeHtml(kitText('kit.states.ladder'))}</a></p>`,
+    '</div></article>',
+  ].join('\n');
+}
+
+/**
+ * ⛔⛔ ONE ORDER FOR EVERY SITE (owner, 2026-10-04: *"ensure all docs sites
+ * are the same across the board, no difference in any of them unless there is
+ * no changelog or no features or documentation page associated with that
+ * exact app"*). The home page and the Features page carry these sections, in
+ * this order, each section's top level built exactly the same way — only the
+ * words differ. `?` marks the one optional block: real media of the app (a
+ * story video or a screenshot), which a site without any simply leaves out.
+ *
+ * A section's shape is its top-level elements, by tag and first class, in
+ * order: `h2 p.lead div.cards p.fineprint`.
+ */
+const CANON = {
+  index: [
+    ['kit.label.overview', 'div.split'],
+    ['kit.label.inAction?', /^h2 p\.lead div\.(?:stories|shots)$/],
+    ['kit.label.inside', 'h2 div.cards'],
+    ['kit.label.roadmap', 'h2 p.lead ol.ladder p.fineprint'],
+    ['kit.label.honesty', 'h2 div.notes'],
+  ],
+  features: [
+    ['kit.label.numbers', /^(?:p\.lead )?div\.stat$/],
+    ['kit.label.free', 'div.callout-band'],
+    ['kit.label.inside', 'h2 div.cards'],
+    ['kit.label.compare', 'h2 p.lead div.table-wrap ul.legend div.notes p.fineprint'],
+    ['kit.label.principles', 'h2 div.notes'],
+    ['kit.label.limits', 'h2 p.lead div.cards p.fineprint'],
+  ],
+};
+
+/** `inner`'s top-level elements as `tag.firstClass`, repeats folded into one. */
+function topLevel(inner) {
+  const tops = [];
+  let depth = 0;
+  for (const t of inner.matchAll(/<(\/?)([a-z][\w-]*)\b([^>]*?)(\/?)>/g)) {
+    if (t[1]) {
+      depth -= 1;
+      continue;
+    }
+    if (depth === 0) {
+      const cls = /\sclass="([^"\s]+)/.exec(t[3])?.[1];
+      const one = cls ? `${t[2]}.${cls}` : t[2];
+      if (tops[tops.length - 1] !== one) tops.push(one);
+    }
+    if (!/^(?:img|br|hr|input|source|meta|link|wbr)$/.test(t[2]) && t[4] !== '/') depth += 1;
+  }
+  return tops.join(' ');
+}
+
+function checkCanon(page, found) {
+  const canon = CANON[page];
+  if (canon === undefined || site.product === 'home') return;
+  const got = found.map((f) => f.label).join(' → ');
+  let at = 0;
+  for (const [want, shape] of canon) {
+    const optional = want.endsWith('?');
+    const label = want.replace(/\?$/, '');
+    if (found[at]?.label !== label) {
+      if (optional) continue;
+      problems.push(`⛔ src/${page}.html: the sections must run ${canon.map((c) => c[0].replace('kit.label.', '')).join(' → ')}; they run ${got.replaceAll('kit.label.', '')}`);
+      return;
+    }
+    const tops = topLevel(found[at].inner);
+    if (typeof shape === 'string' ? tops !== shape : !shape.test(tops)) {
+      problems.push(`⛔ src/${page}.html: its ${label.replace('kit.label.', '')} section is "${tops}", and on every site it is "${shape.toString()}"`);
+    }
+    // Every note is a title — an icon and its words — and one paragraph.
+    for (const n of found[at].inner.matchAll(/<article class="note">([\s\S]*?)<\/article>/g)) {
+      const titled = /^\s*<h3><svg\b[\s\S]*?<\/svg><span\b[^>]*>[^<]+<\/span><\/h3>\s*<p\b[\s\S]*<\/p>\s*$/.test(n[1]);
+      if (!titled || n[1].match(/<p\b/g).length !== 1) {
+        problems.push(`⛔ src/${page}.html: a note in its ${label.replace('kit.label.', '')} section is not an <h3> (an icon and a title) and one <p>: "${textOf(n[1]).slice(0, 50)}…"`);
+      }
+    }
+    // The Limits pair: what the states mean (the kit's), then what it does not do.
+    const pair = /<div class="cards cards--2">\s*<kit-states><\/kit-states>\s*<article class="card"><div class="card__body">\s*<h3\b[^>]*>[^<]+<\/h3>\s*<ul>[\s\S]*<\/ul>\s*<\/div><\/article>\s*<\/div>/;
+    if (label === 'kit.label.limits' && !pair.test(found[at].inner)) {
+      problems.push(`⛔ src/${page}.html: its limits cards are <kit-states>, then one card — an <h3> and a <ul> of what it does not do`);
+    }
+    at += 1;
+  }
+  if (at !== found.length) {
+    problems.push(`⛔ src/${page}.html: the sections must run ${canon.map((c) => c[0].replace('kit.label.', '')).join(' → ')}; they run ${got.replaceAll('kit.label.', '')}`);
+  }
 }
 
 /** A Markdown manual → `<section>`s, one per `##`, every block keyed `manual.*`. */
@@ -950,6 +1065,8 @@ function buildPage(page) {
   body = expand(body, 'kit-icon', iconTag);
   body = expand(body, 'kit-art', art);
   body = expand(body, 'kit-ladder', () => ladderList());
+  // ⚠ Kept as a marker until the order is checked, then built.
+  const STATES = '<kit-states></kit-states>';
 
   let top = '';
   if (page === 'index') {
@@ -969,6 +1086,7 @@ function buildPage(page) {
 
   // Sections in source order, so the grounds alternate the same way everywhere.
   const pieces = [];
+  const found = [];
   const pattern = /<(kit-section|kit-stats|kit-manual)(\s[^>]*)?>([\s\S]*?)<\/\1>/g;
   let last = 0;
   let match = pattern.exec(body);
@@ -976,14 +1094,20 @@ function buildPage(page) {
     const loose = body.slice(last, match.index).trim();
     if (loose !== '') problems.push(`⛔ src/${page}.html has markup outside a kit section: "${textOf(loose).slice(0, 60)}"`);
     const attrs = parseAttrs(match[2] ?? '');
-    if (match[1] === 'kit-section') pieces.push(section(attrs, match[3]));
-    else if (match[1] === 'kit-stats') pieces.push(stats(attrs, match[3]));
-    else pieces.push(manual(attrs, match[3]));
+    const inner = match[3].replaceAll(STATES, () => statesCard());
+    found.push({
+      label: (attrs.label ?? (match[1] === 'kit-stats' ? 'kit.label.numbers' : '')).split('|')[0],
+      inner: match[3],
+    });
+    if (match[1] === 'kit-section') pieces.push(section(attrs, inner));
+    else if (match[1] === 'kit-stats') pieces.push(stats(attrs, inner));
+    else pieces.push(manual(attrs, inner));
     last = pattern.lastIndex;
     match = pattern.exec(body);
   }
   const tail = body.slice(last).trim();
   if (tail !== '') problems.push(`⛔ src/${page}.html has markup outside a kit section: "${textOf(tail).slice(0, 60)}"`);
+  checkCanon(page, found);
 
   if (page === 'changelog') pieces.push(changelog());
   // The main site lists the family itself and has no changelog to point at.

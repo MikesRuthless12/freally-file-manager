@@ -59,5 +59,12 @@
   "kit.label.formats": "フォーマット",
   "kit.label.shortcuts": "ショートカット",
   "kit.status.version": "バージョン {version}",
-  "kit.changelog.unreleased": "未リリース"
+  "kit.changelog.unreleased": "未リリース",
+  "kit.numbers.lead": "どの数字もアプリそのものから数えたものです。推定も切り上げもしていません。",
+  "kit.states.title": "各状態の意味",
+  "kit.states.done": "ビルドしてタグ付け済み。ただし、このサイトからのダウンロードではありません",
+  "kit.states.planned": "これから作ります",
+  "kit.states.goal": "この道の行き着く先のバージョン",
+  "kit.states.later": "その後。まだ予定は決まっていません",
+  "kit.states.ladder": "道のりのすべての段階を見る"
 }

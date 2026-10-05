@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">Vos fichiers, octet par octet.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Copiés.</span>",
   "hero.cycle": "Copiés.|Déplacés.|Synchronisés.|Vérifiés.",
   "site.tagline": "Copiez, déplacez, synchronisez et vérifiez vos fichiers, octet par octet.",
-  "featuresPage.label.speed": "Vitesse",
   "featuresPage.compare.summaryTitle": "En bref",
-  "featuresPage.compare.theyWinTitle": "Là où ils l'emportent"
+  "featuresPage.compare.theyWinTitle": "Là où ils l'emportent",
+  "featuresPage.limits.heading": "Les limites, sans détour",
+  "featuresPage.limits.intro": "Une liste de fonctionnalités qui cache ses lacunes ne vaut pas la peine d’être lue. Tout ce qui précède est dans la version 1.0.0, et voici ce qu’elle ne fait pas."
 }

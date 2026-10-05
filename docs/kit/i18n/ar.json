@@ -59,5 +59,12 @@
   "kit.label.formats": "الصيغ",
   "kit.label.shortcuts": "الاختصارات",
   "kit.status.version": "الإصدار {version}",
-  "kit.changelog.unreleased": "غير منشور"
+  "kit.changelog.unreleased": "غير منشور",
+  "kit.numbers.lead": "كل رقم محسوب من التطبيق نفسه. لا شيء مُقدَّر، ولا شيء مُقرَّب إلى الأعلى.",
+  "kit.states.title": "ماذا تعني الحالات",
+  "kit.states.done": "مبنيّ وموسوم، لكنه ليس تنزيلًا على هذا الموقع",
+  "kit.states.planned": "لم يُبنَ بعد",
+  "kit.states.goal": "الإصدار الذي يقود إليه الطريق",
+  "kit.states.later": "بعد ذلك، ولم يُجدوَل بعد",
+  "kit.states.ladder": "شاهد كل درجة على الطريق"
 }

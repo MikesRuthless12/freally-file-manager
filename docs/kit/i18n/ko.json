@@ -59,5 +59,12 @@
   "kit.label.formats": "형식",
   "kit.label.shortcuts": "단축키",
   "kit.status.version": "버전 {version}",
-  "kit.changelog.unreleased": "미출시"
+  "kit.changelog.unreleased": "미출시",
+  "kit.numbers.lead": "모든 수치는 앱 자체에서 센 것입니다. 추정한 것도, 올려 잡은 것도 없습니다.",
+  "kit.states.title": "상태의 의미",
+  "kit.states.done": "빌드하고 태그까지 달았지만, 이 사이트에서 내려받을 수는 없음",
+  "kit.states.planned": "아직 만들어야 함",
+  "kit.states.goal": "이 길이 향하는 버전",
+  "kit.states.later": "그 이후, 아직 일정 없음",
+  "kit.states.ladder": "길의 모든 단계 보기"
 }

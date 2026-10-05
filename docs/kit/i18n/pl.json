@@ -59,5 +59,12 @@
   "kit.label.formats": "Formaty",
   "kit.label.shortcuts": "Skróty",
   "kit.status.version": "Wersja {version}",
-  "kit.changelog.unreleased": "Niewydane"
+  "kit.changelog.unreleased": "Niewydane",
+  "kit.numbers.lead": "Każda liczba jest policzona w samej aplikacji. Nic nie jest szacowane ani zaokrąglane w górę.",
+  "kit.states.title": "Co oznaczają stany",
+  "kit.states.done": "zbudowana i otagowana, ale nie do pobrania z tej strony",
+  "kit.states.planned": "jeszcze do zbudowania",
+  "kit.states.goal": "wersja, do której prowadzi ta droga",
+  "kit.states.later": "później, jeszcze bez terminu",
+  "kit.states.ladder": "Zobacz każdy szczebel drogi"
 }

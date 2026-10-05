@@ -59,5 +59,12 @@
   "kit.label.formats": "Formati",
   "kit.label.shortcuts": "Scorciatoie",
   "kit.status.version": "Versione {version}",
-  "kit.changelog.unreleased": "Non pubblicato"
+  "kit.changelog.unreleased": "Non pubblicato",
+  "kit.numbers.lead": "Ogni cifra è contata dall’app stessa. Niente è stimato e niente è arrotondato per eccesso.",
+  "kit.states.title": "Cosa significano gli stati",
+  "kit.states.done": "compilata ed etichettata, ma non un download su questo sito",
+  "kit.states.planned": "ancora da costruire",
+  "kit.states.goal": "la versione a cui porta la strada",
+  "kit.states.later": "dopo, e non ancora in programma",
+  "kit.states.ladder": "Vedi ogni gradino della strada"
 }

@@ -59,5 +59,12 @@
   "kit.label.formats": "格式",
   "kit.label.shortcuts": "快捷键",
   "kit.status.version": "版本 {version}",
-  "kit.changelog.unreleased": "未发布"
+  "kit.changelog.unreleased": "未发布",
+  "kit.numbers.lead": "每个数字都是从应用本身数出来的。没有估算，也没有向上取整。",
+  "kit.states.title": "各状态的含义",
+  "kit.states.done": "已构建并打上标签，但本站不提供下载",
+  "kit.states.planned": "尚待构建",
+  "kit.states.goal": "这条路通往的版本",
+  "kit.states.later": "之后，尚未排期",
+  "kit.states.ladder": "查看这条路的每一级"
 }

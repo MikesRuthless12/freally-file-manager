@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">你的文件，逐字节一致。</span><span class=\"cycle\" data-cycle=\"hero.cycle\">已复制。</span>",
   "hero.cycle": "已复制。|已移动。|已同步。|已校验。",
   "site.tagline": "复制、移动、同步和校验你的文件，逐字节一致。",
-  "featuresPage.label.speed": "速度",
   "featuresPage.compare.summaryTitle": "简而言之",
-  "featuresPage.compare.theyWinTitle": "它们的强项"
+  "featuresPage.compare.theyWinTitle": "它们的强项",
+  "featuresPage.limits.heading": "坦白说明的局限",
+  "featuresPage.limits.intro": "隐瞒自身不足的功能列表不值一读。以上所有内容都在 1.0.0 版本中，以下是它做不到的事。"
 }

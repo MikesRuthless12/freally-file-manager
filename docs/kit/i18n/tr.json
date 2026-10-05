@@ -59,5 +59,12 @@
   "kit.label.formats": "Biçimler",
   "kit.label.shortcuts": "Kısayollar",
   "kit.status.version": "Sürüm {version}",
-  "kit.changelog.unreleased": "Yayınlanmadı"
+  "kit.changelog.unreleased": "Yayınlanmadı",
+  "kit.numbers.lead": "Her rakam uygulamanın kendisinden sayılmıştır. Hiçbir şey tahmin edilmemiş, hiçbir şey yukarı yuvarlanmamıştır.",
+  "kit.states.title": "Durumların anlamı",
+  "kit.states.done": "derlendi ve etiketlendi, ama bu sitede indirilebilir değil",
+  "kit.states.planned": "henüz yapılacak",
+  "kit.states.goal": "yolun vardığı sürüm",
+  "kit.states.later": "sonrası, henüz planlanmadı",
+  "kit.states.ladder": "Yolun her basamağını gör"
 }

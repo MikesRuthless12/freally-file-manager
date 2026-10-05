@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">Ваши файлы — байт в байт.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Скопированы.</span>",
   "hero.cycle": "Скопированы.|Перемещены.|Синхронизированы.|Проверены.",
   "site.tagline": "Копируйте, перемещайте, синхронизируйте и проверяйте файлы — байт в байт.",
-  "featuresPage.label.speed": "Скорость",
   "featuresPage.compare.summaryTitle": "Если коротко",
-  "featuresPage.compare.theyWinTitle": "В чём они сильнее"
+  "featuresPage.compare.theyWinTitle": "В чём они сильнее",
+  "featuresPage.limits.heading": "Ограничения — прямо",
+  "featuresPage.limits.intro": "Список возможностей, который прячет свои пробелы, не стоит читать. Всё, что выше, есть в версии 1.0.0, а вот чего она не делает."
 }

@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">Tệp của bạn, chính xác đến từng byte.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Đã sao chép.</span>",
   "hero.cycle": "Đã sao chép.|Đã di chuyển.|Đã đồng bộ.|Đã xác minh.",
   "site.tagline": "Sao chép, di chuyển, đồng bộ và xác minh tệp của bạn, chính xác đến từng byte.",
-  "featuresPage.label.speed": "Tốc độ",
   "featuresPage.compare.summaryTitle": "Tóm lại",
-  "featuresPage.compare.theyWinTitle": "Chỗ họ hơn"
+  "featuresPage.compare.theyWinTitle": "Chỗ họ hơn",
+  "featuresPage.limits.heading": "Những giới hạn, nói thẳng",
+  "featuresPage.limits.intro": "Một danh sách tính năng giấu đi những thiếu sót của nó thì không đáng đọc. Mọi thứ ở trên đều có trong phiên bản 1.0.0, và đây là những gì nó không làm."
 }

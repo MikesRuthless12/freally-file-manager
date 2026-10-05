@@ -60,7 +60,7 @@
 <div class="wrap manual">
 <nav class="manual-toc" data-spy aria-label="Contents" data-i18n-attr="aria-label:kit.docs.contents">
 <span class="label" data-i18n="kit.docs.contents">Contents</span>
-<ol><li><a href="#start" data-i18n="docs.start.title">Getting started</a></li><li><a href="#copy" data-i18n="docs.copy.title">Copy files</a></li><li><a href="#move" data-i18n="docs.move.title">Move files</a></li><li><a href="#verify" data-i18n="docs.verify.title">Verify a copy</a></li><li><a href="#history" data-i18n="docs.history.title">History, re-runs and undo</a></li><li><a href="#checks" data-i18n="docs.checks.title">Hash, re-verify and checksum files</a></li><li><a href="#sync" data-i18n="docs.sync.title">Sync two folders</a></li><li><a href="#filters" data-i18n="docs.filters.title">Choose what gets copied</a></li><li><a href="#shell" data-i18n="docs.shell.title">Right-click menus and the paste shortcut</a></li><li><a href="#library" data-i18n="docs.library.title">Snapshots and backups</a></li><li><a href="#salvage" data-i18n="docs.salvage.title">Rescue a file from a failing drive</a></li><li><a href="#server" data-i18n="docs.server.title">Run it as a file server</a></li><li><a href="#migrate" data-i18n="docs.migrate.title">Bring in a restic, Borg or Kopia repository</a></li><li><a href="#settings" data-i18n="docs.settings.title">Settings</a></li><li><a href="#shortcuts" data-i18n="docs.shortcuts.title">Keyboard shortcuts</a></li><li><a href="#troubleshooting" data-i18n="docs.trouble.title">Tips and troubleshooting</a></li><li><a href="#report" data-i18n="docs.report.title">Reporting a problem</a></li><li><a href="#privacy" data-i18n="docs.privacy.title">Privacy and the network</a></li></ol>
+<ol><li><a href="#start" data-i18n="docs.start.title">Getting started</a></li><li><a href="#copy" data-i18n="docs.copy.title">Copy files</a></li><li><a href="#move" data-i18n="docs.move.title">Move files</a></li><li><a href="#verify" data-i18n="docs.verify.title">Verify a copy</a></li><li><a href="#history" data-i18n="docs.history.title">History, re-runs and undo</a></li><li><a href="#checks" data-i18n="docs.checks.title">Hash, re-verify and checksum files</a></li><li><a href="#sync" data-i18n="docs.sync.title">Sync two folders</a></li><li><a href="#filters" data-i18n="docs.filters.title">Choose what gets copied</a></li><li><a href="#shell" data-i18n="docs.shell.title">Right-click menus and the paste shortcut</a></li><li><a href="#library" data-i18n="docs.library.title">Snapshots and backups</a></li><li><a href="#salvage" data-i18n="docs.salvage.title">Rescue a file from a failing drive</a></li><li><a href="#server" data-i18n="docs.server.title">Run it as a file server</a></li><li><a href="#migrate" data-i18n="docs.migrate.title">Bring in a restic, Borg or Kopia repository</a></li><li><a href="#settings" data-i18n="docs.settings.title">Settings</a></li><li><a href="#shortcuts" data-i18n="docs.shortcuts.title">Keyboard shortcuts</a></li><li><a href="#speed" data-i18n="featuresPage.speed.title">How fast it is</a></li><li><a href="#troubleshooting" data-i18n="docs.trouble.title">Tips and troubleshooting</a></li><li><a href="#report" data-i18n="docs.report.title">Reporting a problem</a></li><li><a href="#privacy" data-i18n="docs.privacy.title">Privacy and the network</a></li></ol>
 </nav>
 <div class="manual-body"><section>
     <h2 id="start" data-i18n="docs.start.title">Getting started</h2>
@@ -249,6 +249,61 @@ freally migrate kopia  /path/to/kopia-repo  /path/to/new-repo --password &lt;pas
         </tbody>
       </table>
     </div>
+  </section>
+
+  <section>
+    <h2 id="speed" data-i18n="featuresPage.speed.title">How fast it is</h2>
+    <p class="lead" data-i18n="featuresPage.speed.intro">Measured on 30 April 2026 on one Windows 11 laptop (Intel Core i9-13900HX, 32 GB of memory, a PCIe 4.0 NVMe drive), copying within the same NTFS drive. Each figure is the median of several runs, in MiB per second: higher is faster.</p>
+    <div class="table-wrap" role="region" tabindex="0" aria-labelledby="speed">
+      <table class="compare" id="speed-table">
+        <thead>
+          <tr>
+            <th scope="col" data-i18n="featuresPage.speed.workload">What was copied</th>
+            <th scope="col" class="ours">Freally File Manager</th>
+            <th scope="col">Robocopy</th>
+            <th scope="col" data-i18n="featuresPage.speed.cmd">Windows copy command</th>
+            <th scope="col">FastCopy</th>
+            <th scope="col">TeraCopy</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row" data-i18n="featuresPage.speed.mixed">A folder of 100 files, 100 KB to 150 MB</th>
+            <td class="ours price"><strong>4,308</strong></td>
+            <td class="price">3,424</td>
+            <td class="price">3,172</td>
+            <td class="price">1,769</td>
+            <td class="price">496</td>
+          </tr>
+          <tr>
+            <th scope="row" data-i18n="featuresPage.speed.file512">One 512 MB file</th>
+            <td class="ours price"><strong>3,605</strong></td>
+            <td class="price">3,220</td>
+            <td class="price">3,122</td>
+            <td class="price">1,208</td>
+            <td class="price">174</td>
+          </tr>
+          <tr>
+            <th scope="row" data-i18n="featuresPage.speed.file256">One 256 MB file</th>
+            <td class="ours price">3,200</td>
+            <td class="price">3,460</td>
+            <td class="price"><strong>3,765</strong></td>
+            <td class="price">1,000</td>
+            <td class="price">102</td>
+          </tr>
+          <tr>
+            <th scope="row" data-i18n="featuresPage.speed.file10g">One 10 GB file</th>
+            <td class="ours price">1,988</td>
+            <td class="price">2,064</td>
+            <td class="price"><strong>2,095</strong></td>
+            <td class="price">1,591</td>
+            <td class="price">1,134</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p data-i18n="featuresPage.speed.result">It was the fastest on the folder of files and on the 512 MB file, and a little slower than Robocopy and the Windows copy command on the 256 MB and 10 GB files. It was faster than FastCopy and TeraCopy in every test.</p>
+    <p class="fineprint" data-i18n="featuresPage.speed.caveat">One machine and one drive, measured with a build from before 1.0.0, and each tool run from its own command line, start-up included. Your numbers will differ, and when the destination drive is the slowest part, every tool runs at its speed.</p>
   </section>
 
   <section>

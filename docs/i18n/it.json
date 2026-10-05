@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">I tuoi file, byte per byte.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Copiati.</span>",
   "hero.cycle": "Copiati.|Spostati.|Sincronizzati.|Verificati.",
   "site.tagline": "Copia, sposta, sincronizza e verifica i tuoi file, byte per byte.",
-  "featuresPage.label.speed": "Velocità",
   "featuresPage.compare.summaryTitle": "In breve",
-  "featuresPage.compare.theyWinTitle": "Dove vincono loro"
+  "featuresPage.compare.theyWinTitle": "Dove vincono loro",
+  "featuresPage.limits.heading": "I limiti, detti chiaramente",
+  "featuresPage.limits.intro": "Un elenco di funzioni che nasconde le sue lacune non vale la pena di essere letto. Tutto ciò che è sopra è nella versione 1.0.0, e questo è ciò che non fa."
 }

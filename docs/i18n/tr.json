@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">Dosyalarınız, bayt bayt.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Kopyalandı.</span>",
   "hero.cycle": "Kopyalandı.|Taşındı.|Eşitlendi.|Doğrulandı.",
   "site.tagline": "Dosyalarınızı kopyalayın, taşıyın, eşitleyin ve doğrulayın; bayt bayt.",
-  "featuresPage.label.speed": "Hız",
   "featuresPage.compare.summaryTitle": "Kısacası",
-  "featuresPage.compare.theyWinTitle": "Üstün oldukları yerler"
+  "featuresPage.compare.theyWinTitle": "Üstün oldukları yerler",
+  "featuresPage.limits.heading": "Sınırlar, açıkça",
+  "featuresPage.limits.intro": "Eksiklerini saklayan bir özellik listesi okunmaya değmez. Yukarıdakilerin hepsi 1.0.0 sürümünde var; yapmadıkları da şunlar."
 }

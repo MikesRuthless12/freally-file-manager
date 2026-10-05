@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">Je bestanden, byte voor byte.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Gekopieerd.</span>",
   "hero.cycle": "Gekopieerd.|Verplaatst.|Gesynchroniseerd.|Gecontroleerd.",
   "site.tagline": "Kopieer, verplaats, synchroniseer en controleer je bestanden, byte voor byte.",
-  "featuresPage.label.speed": "Snelheid",
   "featuresPage.compare.summaryTitle": "Kort gezegd",
-  "featuresPage.compare.theyWinTitle": "Waar zij winnen"
+  "featuresPage.compare.theyWinTitle": "Waar zij winnen",
+  "featuresPage.limits.heading": "De grenzen, eerlijk gezegd",
+  "featuresPage.limits.intro": "Een functielijst die zijn gaten verzwijgt, is het lezen niet waard. Alles hierboven zit in versie 1.0.0, en dit is wat die niet doet."
 }

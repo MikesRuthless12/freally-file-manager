@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">आपकी फ़ाइलें, बाइट-दर-बाइट।</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">कॉपी की गईं।</span>",
   "hero.cycle": "कॉपी की गईं।|मूव की गईं।|सिंक की गईं।|सत्यापित की गईं।",
   "site.tagline": "अपनी फ़ाइलें कॉपी करें, मूव करें, सिंक करें और सत्यापित करें, बाइट-दर-बाइट।",
-  "featuresPage.label.speed": "गति",
   "featuresPage.compare.summaryTitle": "संक्षेप में",
-  "featuresPage.compare.theyWinTitle": "जहाँ वे आगे हैं"
+  "featuresPage.compare.theyWinTitle": "जहाँ वे आगे हैं",
+  "featuresPage.limits.heading": "सीमाएँ, साफ़-साफ़",
+  "featuresPage.limits.intro": "जो फ़ीचर सूची अपनी कमियाँ छिपाए, वह पढ़ने लायक नहीं। ऊपर का सब कुछ संस्करण 1.0.0 में है, और यह वह है जो यह नहीं करता।"
 }

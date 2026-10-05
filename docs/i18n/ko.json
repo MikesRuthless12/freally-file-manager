@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">파일을 바이트 하나까지 그대로.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">복사합니다.</span>",
   "hero.cycle": "복사합니다.|옮깁니다.|동기화합니다.|검증합니다.",
   "site.tagline": "파일을 바이트 하나까지 그대로 복사하고, 옮기고, 동기화하고, 검증합니다.",
-  "featuresPage.label.speed": "속도",
   "featuresPage.compare.summaryTitle": "요약하면",
-  "featuresPage.compare.theyWinTitle": "다른 도구가 앞서는 점"
+  "featuresPage.compare.theyWinTitle": "다른 도구가 앞서는 점",
+  "featuresPage.limits.heading": "한계를 솔직하게",
+  "featuresPage.limits.intro": "빈틈을 숨기는 기능 목록은 읽을 가치가 없습니다. 위의 모든 것은 버전 1.0.0에 있으며, 아래는 이 버전이 하지 못하는 것입니다."
 }

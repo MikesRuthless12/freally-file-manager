@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">Ваші файли — байт у байт.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Скопійовано.</span>",
   "hero.cycle": "Скопійовано.|Переміщено.|Синхронізовано.|Перевірено.",
   "site.tagline": "Копіюйте, переміщуйте, синхронізуйте й перевіряйте свої файли — байт у байт.",
-  "featuresPage.label.speed": "Швидкість",
   "featuresPage.compare.summaryTitle": "Коротко",
-  "featuresPage.compare.theyWinTitle": "У чому вони сильніші"
+  "featuresPage.compare.theyWinTitle": "У чому вони сильніші",
+  "featuresPage.limits.heading": "Обмеження — прямо",
+  "featuresPage.limits.intro": "Список можливостей, що приховує свої прогалини, не варто читати. Усе, що вище, є у версії 1.0.0, а ось чого вона не робить."
 }

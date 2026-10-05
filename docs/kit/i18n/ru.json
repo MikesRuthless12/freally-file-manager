@@ -59,5 +59,12 @@
   "kit.label.formats": "Форматы",
   "kit.label.shortcuts": "Сочетания клавиш",
   "kit.status.version": "Версия {version}",
-  "kit.changelog.unreleased": "Не выпущено"
+  "kit.changelog.unreleased": "Не выпущено",
+  "kit.numbers.lead": "Каждая цифра подсчитана по самому приложению. Ничего не оценено на глаз и ничего не округлено в большую сторону.",
+  "kit.states.title": "Что означают состояния",
+  "kit.states.done": "собрана и помечена тегом, но не скачивается с этого сайта",
+  "kit.states.planned": "ещё предстоит сделать",
+  "kit.states.goal": "версия, к которой ведёт этот путь",
+  "kit.states.later": "потом, и ещё не запланировано",
+  "kit.states.ladder": "Посмотреть все ступени пути"
 }

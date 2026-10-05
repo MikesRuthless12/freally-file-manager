@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">Twoje pliki, bajt po bajcie.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Skopiowane.</span>",
   "hero.cycle": "Skopiowane.|Przeniesione.|Zsynchronizowane.|Zweryfikowane.",
   "site.tagline": "Kopiuj, przenoś, synchronizuj i weryfikuj swoje pliki, bajt po bajcie.",
-  "featuresPage.label.speed": "Szybkość",
   "featuresPage.compare.summaryTitle": "W skrócie",
-  "featuresPage.compare.theyWinTitle": "Gdzie wygrywają"
+  "featuresPage.compare.theyWinTitle": "Gdzie wygrywają",
+  "featuresPage.limits.heading": "Ograniczenia, bez owijania w bawełnę",
+  "featuresPage.limits.intro": "Lista funkcji, która ukrywa swoje braki, nie jest warta czytania. Wszystko powyżej jest w wersji 1.0.0, a oto czego ona nie robi."
 }

@@ -50,13 +50,7 @@
 <p class="fineprint" data-i18n="featuresPage.version">This page describes Freally File Manager version 1.0.0, the current version: everything on it is in 1.0.0.</p>
 </div>
 </section>
-<section class="section" id="numbers">
-<div class="wrap">
-<span class="label" data-i18n="kit.label.numbers">By the numbers</span>
-<p class="lead" data-i18n="featuresPage.numbers.intro">Each figure is counted from version 1.0.0's own code. Nothing is rounded up.</p>
-</div>
-</section>
-<section class="section section--tight stats-band">
+<section class="section section--tight stats-band" id="numbers">
 <div class="stats-band__code" aria-hidden="true">24 5A B8 59 0E 5C 5C 5C 5C 5C 5C 5C F7 5B EF 8E A6 DE B6 AE 46 FE 56 69 1B E5
 83 F7 F6 EE 21 3D 29 A5 71 E8 F8 C8 58 A8 B8 23 17 FB 0F 93 C7 EB 3F 9E 76 6E
 06 BE 16 8E A6 DE B6 49 45 90 80 B0 20 D0 C0 F0 60 10 00 30 A0 50 40 70 E0 2B
@@ -76,6 +70,7 @@ B6 AE 46 FE 56 69 1C 1C 1C 1C 1C 1C 1C 1C 1C 1C B7 51 E3 A9 25 8C CC A7 82 8A
 F2 3A E2 05 51 AD D9 95 3C BC 3C BC 3C BC D7 F2 3A E2 6A 52 1A 42 4A B2 95 A1
 BD A9 25 F1 CD 79 B5 69 E5 B1 8D 39 75 01 9D 09 A0 50 40 70 E0 2B 7F 43 B8 88</div>
 <div class="wrap">
+<div class="section-head"><span class="label" data-i18n="kit.label.numbers">By the numbers</span><p class="lead" data-i18n="featuresPage.numbers.intro">Each figure is counted from version 1.0.0's own code. Nothing is rounded up.</p></div>
 <div class="stats"><div class="stat"><span class="stat__num" data-countup="8">8</span><span class="stat__label" data-i18n="featuresPage.numbers.hashes">checksums to verify a copy with</span></div>
   <div class="stat"><span class="stat__num" data-countup="7">7</span><span class="stat__label" data-i18n="featuresPage.numbers.collisions">choices for a file that already exists</span></div>
   <div class="stat"><span class="stat__num" data-countup="6">6</span><span class="stat__label" data-i18n="featuresPage.numbers.sidecars">checksum-file formats it writes and checks</span></div>
@@ -86,7 +81,7 @@ BD A9 25 F1 CD 79 B5 69 E5 B1 8D 39 75 01 9D 09 A0 50 40 70 E0 2B 7F 43 B8 88</d
   <div class="stat"><span class="stat__num">$0</span><span class="stat__label" data-i18n="featuresPage.numbers.price">price today</span></div></div>
 </div>
 </section>
-<section class="section" id="free">
+<section class="section section--surface" id="free">
 <div class="wrap">
 <span class="label" data-i18n="kit.label.free">Free today</span>
 <div class="callout-band">
@@ -95,7 +90,7 @@ BD A9 25 F1 CD 79 B5 69 E5 B1 8D 39 75 01 9D 09 A0 50 40 70 E0 2B 7F 43 B8 88</d
   </div>
 </div>
 </section>
-<section class="section section--surface" id="inside">
+<section class="section" id="inside">
 <div class="wrap">
 <span class="label" data-i18n="kit.label.inside">Inside</span>
 <h2 data-i18n="featuresPage.cards.title">What version 1.0 does</h2>
@@ -149,63 +144,6 @@ BD A9 25 F1 CD 79 B5 69 E5 B1 8D 39 75 01 9D 09 A0 50 40 70 E0 2B 7F 43 B8 88</d
       <p data-i18n="featuresPage.cards.cli.body">The freally command copies, moves and verifies, plans a job before running it, serves folders and imports backups, and reports in JSON lines with documented exit codes.</p>
     </div></article>
   </div>
-</div>
-</section>
-<section class="section" id="speed">
-<div class="wrap">
-<span class="label" data-i18n="featuresPage.label.speed">Speed</span>
-<h2 id="speed-title" data-i18n="featuresPage.speed.title">How fast it is</h2>
-  <p class="lead" data-i18n="featuresPage.speed.intro">Measured on 30 April 2026 on one Windows 11 laptop (Intel Core i9-13900HX, 32 GB of memory, a PCIe 4.0 NVMe drive), copying within the same NTFS drive. Each figure is the median of several runs, in MiB per second: higher is faster.</p>
-  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="speed-title">
-    <table class="compare" id="speed-table">
-      <thead>
-        <tr>
-          <th scope="col" data-i18n="featuresPage.speed.workload">What was copied</th>
-          <th scope="col" class="ours">Freally File Manager</th>
-          <th scope="col">Robocopy</th>
-          <th scope="col" data-i18n="featuresPage.speed.cmd">Windows copy command</th>
-          <th scope="col">FastCopy</th>
-          <th scope="col">TeraCopy</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row" data-i18n="featuresPage.speed.mixed">A folder of 100 files, 100 KB to 150 MB</th>
-          <td class="ours price"><strong>4,308</strong></td>
-          <td class="price">3,424</td>
-          <td class="price">3,172</td>
-          <td class="price">1,769</td>
-          <td class="price">496</td>
-        </tr>
-        <tr>
-          <th scope="row" data-i18n="featuresPage.speed.file512">One 512 MB file</th>
-          <td class="ours price"><strong>3,605</strong></td>
-          <td class="price">3,220</td>
-          <td class="price">3,122</td>
-          <td class="price">1,208</td>
-          <td class="price">174</td>
-        </tr>
-        <tr>
-          <th scope="row" data-i18n="featuresPage.speed.file256">One 256 MB file</th>
-          <td class="ours price">3,200</td>
-          <td class="price">3,460</td>
-          <td class="price"><strong>3,765</strong></td>
-          <td class="price">1,000</td>
-          <td class="price">102</td>
-        </tr>
-        <tr>
-          <th scope="row" data-i18n="featuresPage.speed.file10g">One 10 GB file</th>
-          <td class="ours price">1,988</td>
-          <td class="price">2,064</td>
-          <td class="price"><strong>2,095</strong></td>
-          <td class="price">1,591</td>
-          <td class="price">1,134</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p data-i18n="featuresPage.speed.result">It was the fastest on the folder of files and on the 512 MB file, and a little slower than Robocopy and the Windows copy command on the 256 MB and 10 GB files. It was faster than FastCopy and TeraCopy in every test.</p>
-  <p class="fineprint" data-i18n="featuresPage.speed.caveat">One machine and one drive, measured with a build from before 1.0.0, and each tool run from its own command line, start-up included. Your numbers will differ, and when the destination drive is the slowest part, every tool runs at its speed.</p>
 </div>
 </section>
 <section class="section section--surface" id="compare">
@@ -361,14 +299,25 @@ BD A9 25 F1 CD 79 B5 69 E5 B1 8D 39 75 01 9D 09 A0 50 40 70 E0 2B 7F 43 B8 88</d
 <section class="section section--surface" id="limits">
 <div class="wrap">
 <span class="label" data-i18n="kit.label.limits">Limits</span>
-<h2 data-i18n="featuresPage.limits.title">What 1.0 does not do</h2>
-  <ul>
-    <li data-i18n="featuresPage.limits.verify">It does not verify a copy until you switch verification on in Settings → Transfer.</li>
-    <li data-i18n="featuresPage.limits.queue">Jobs cannot be reordered in the queue: each one starts as soon as it is added.</li>
-    <li data-i18n="featuresPage.limits.portable">Portable mode keeps settings and profiles beside the app, but history, the resume journal and saved cloud passwords stay on the computer it runs on.</li>
-    <li data-i18n="featuresPage.limits.shred">It cannot securely shred files: Settings → Secure delete is there, but nothing in 1.0.0 deletes through it.</li>
-    <li data-i18n="featuresPage.limits.cloud">It cannot copy to cloud storage: you can add and test cloud accounts in Settings → Remotes, but no copy goes to them yet.</li>
-  </ul>
+<h2 data-i18n="featuresPage.limits.heading">The limits, stated plainly</h2>
+  <p class="lead" data-i18n="featuresPage.limits.intro">A feature list that hides its gaps is not worth reading. Everything above is in version 1.0.0, and this is what it does not do.</p>
+  <div class="cards cards--2">
+    <article class="card"><div class="card__body">
+<h3 data-i18n="kit.states.title">What the states mean</h3>
+<ul class="legend legend--states"><li><span class="state state-done" data-i18n="kit.ladder.done">Done</span><span data-i18n="kit.states.done">built and tagged, but not a download on this site</span></li></ul>
+<p><a href="index.html#ladder" data-i18n="kit.states.ladder">See every rung of the road</a></p>
+</div></article>
+    <article class="card"><div class="card__body">
+      <h3 data-i18n="featuresPage.limits.title">What 1.0 does not do</h3>
+      <ul>
+        <li data-i18n="featuresPage.limits.verify">It does not verify a copy until you switch verification on in Settings → Transfer.</li>
+        <li data-i18n="featuresPage.limits.queue">Jobs cannot be reordered in the queue: each one starts as soon as it is added.</li>
+        <li data-i18n="featuresPage.limits.portable">Portable mode keeps settings and profiles beside the app, but history, the resume journal and saved cloud passwords stay on the computer it runs on.</li>
+        <li data-i18n="featuresPage.limits.shred">It cannot securely shred files: Settings → Secure delete is there, but nothing in 1.0.0 deletes through it.</li>
+        <li data-i18n="featuresPage.limits.cloud">It cannot copy to cloud storage: you can add and test cloud accounts in Settings → Remotes, but no copy goes to them yet.</li>
+      </ul>
+    </div></article>
+  </div>
   <p class="fineprint" data-i18n="featuresPage.limits.downloads">There are no downloads on this site yet, and none on this page.</p>
 </div>
 </section>

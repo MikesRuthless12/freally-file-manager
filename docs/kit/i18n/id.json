@@ -59,5 +59,12 @@
   "kit.label.formats": "Format",
   "kit.label.shortcuts": "Pintasan",
   "kit.status.version": "Versi {version}",
-  "kit.changelog.unreleased": "Belum dirilis"
+  "kit.changelog.unreleased": "Belum dirilis",
+  "kit.numbers.lead": "Setiap angka dihitung dari aplikasinya sendiri. Tidak ada yang diperkirakan, dan tidak ada yang dibulatkan ke atas.",
+  "kit.states.title": "Arti setiap status",
+  "kit.states.done": "sudah dibangun dan diberi tag, tetapi bukan unduhan di situs ini",
+  "kit.states.planned": "masih akan dibangun",
+  "kit.states.goal": "versi yang menjadi tujuan jalan ini",
+  "kit.states.later": "setelah itu, dan belum dijadwalkan",
+  "kit.states.ladder": "Lihat setiap anak tangga di jalan ini"
 }

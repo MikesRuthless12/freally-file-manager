@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">ファイルを、1 バイトも違えずに。</span><span class=\"cycle\" data-cycle=\"hero.cycle\">コピーする。</span>",
   "hero.cycle": "コピーする。|移動する。|同期する。|検証する。",
   "site.tagline": "ファイルのコピー、移動、同期、検証を、1 バイトも違えずに。",
-  "featuresPage.label.speed": "速度",
   "featuresPage.compare.summaryTitle": "要するに",
-  "featuresPage.compare.theyWinTitle": "他社製品が勝る点"
+  "featuresPage.compare.theyWinTitle": "他社製品が勝る点",
+  "featuresPage.limits.heading": "限界を、はっきりと",
+  "featuresPage.limits.intro": "欠点を隠す機能一覧は読む価値がありません。上記はすべてバージョン 1.0.0 にあり、以下はそれができないことです。"
 }

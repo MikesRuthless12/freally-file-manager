@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">Berkas Anda, byte demi byte.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">Disalin.</span>",
   "hero.cycle": "Disalin.|Dipindahkan.|Disinkronkan.|Diverifikasi.",
   "site.tagline": "Salin, pindahkan, sinkronkan, dan verifikasi berkas Anda, byte demi byte.",
-  "featuresPage.label.speed": "Kecepatan",
   "featuresPage.compare.summaryTitle": "Singkatnya",
-  "featuresPage.compare.theyWinTitle": "Di mana mereka unggul"
+  "featuresPage.compare.theyWinTitle": "Di mana mereka unggul",
+  "featuresPage.limits.heading": "Batasannya, terus terang",
+  "featuresPage.limits.intro": "Daftar fitur yang menyembunyikan kekurangannya tidak layak dibaca. Semua di atas ada di versi 1.0.0, dan inilah yang tidak dilakukannya."
 }

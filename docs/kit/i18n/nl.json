@@ -59,5 +59,12 @@
   "kit.label.formats": "Formaten",
   "kit.label.shortcuts": "Sneltoetsen",
   "kit.status.version": "Versie {version}",
-  "kit.changelog.unreleased": "Niet uitgebracht"
+  "kit.changelog.unreleased": "Niet uitgebracht",
+  "kit.numbers.lead": "Elk getal is geteld uit de app zelf. Niets is geschat en niets is naar boven afgerond.",
+  "kit.states.title": "Wat de statussen betekenen",
+  "kit.states.done": "gebouwd en getagd, maar geen download op deze site",
+  "kit.states.planned": "nog te bouwen",
+  "kit.states.goal": "de versie waar de weg naartoe leidt",
+  "kit.states.later": "daarna, en nog niet ingepland",
+  "kit.states.ladder": "Bekijk elke trede van de weg"
 }

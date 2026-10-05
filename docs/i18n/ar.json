@@ -261,7 +261,8 @@
   "hero.headline": "<span class=\"hl-muted\">ملفاتك، بايتًا ببايت.</span> <span class=\"cycle\" data-cycle=\"hero.cycle\">منسوخة.</span>",
   "hero.cycle": "منسوخة.|منقولة.|متزامنة.|مُتحقَّق منها.",
   "site.tagline": "انسخ ملفاتك وانقلها وزامنها وتحقّق منها، بايتًا ببايت.",
-  "featuresPage.label.speed": "السرعة",
   "featuresPage.compare.summaryTitle": "باختصار",
-  "featuresPage.compare.theyWinTitle": "أين تتفوق هي"
+  "featuresPage.compare.theyWinTitle": "أين تتفوق هي",
+  "featuresPage.limits.heading": "الحدود، بوضوح",
+  "featuresPage.limits.intro": "قائمة ميزات تُخفي ثغراتها لا تستحق القراءة. كل ما سبق موجود في الإصدار 1.0.0، وهذا ما لا يفعله."
 }

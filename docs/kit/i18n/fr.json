@@ -59,5 +59,12 @@
   "kit.label.formats": "Formats",
   "kit.label.shortcuts": "Raccourcis",
   "kit.status.version": "Version {version}",
-  "kit.changelog.unreleased": "Non publié"
+  "kit.changelog.unreleased": "Non publié",
+  "kit.numbers.lead": "Chaque chiffre est compté à partir de l’application elle-même. Rien n’est estimé, rien n’est arrondi à la hausse.",
+  "kit.states.title": "Ce que signifient les états",
+  "kit.states.done": "construite et étiquetée, mais pas un téléchargement sur ce site",
+  "kit.states.planned": "encore à construire",
+  "kit.states.goal": "la version à laquelle mène la route",
+  "kit.states.later": "ensuite, et pas encore planifié",
+  "kit.states.ladder": "Voir chaque échelon de la route"
 }

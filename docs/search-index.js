@@ -59,12 +59,7 @@ window.FREALLY_SEARCH_INDEX = [
  {
   "url": "features.html#cli",
   "heading": "A command line for scripts",
-  "text": "The freally command copies, moves and verifies, plans a job before running it, serves folders and imports backups, and reports in JSON lines with documented exit codes. Speed"
- },
- {
-  "url": "features.html#speed-title",
-  "heading": "How fast it is",
-  "text": "Measured on 30 April 2026 on one Windows 11 laptop (Intel Core i9-13900HX, 32 GB of memory, a PCIe 4.0 NVMe drive), copying within the same NTFS drive. Each figure is the median of several runs, in MiB per second: higher is faster. What was copied Freally File Manager Robocopy Windows copy command FastCopy TeraCopy A folder of 100 files, 100 KB to 150 MB 4,308 3,424 3,172 1,769 496 One 512 MB file 3,605 3,220 3,122 1,208 174 One 256 MB file 3,200 3,460 3,765 1,000 102 One 10 GB file 1,988 2,064 2,095 1,591 1,134 It was the fastest on the folder of files and on the 512 MB file, and a little slower than Robocopy and the Windows copy command on the 256 MB and 10 GB files. It was faster than FastCopy and TeraCopy in every test. One machine and one drive, measured with a build from before 1.0.0, and each tool run from its own command line, start-up included. Your numbers will differ, and when the destination drive is the slowest part, every tool runs at its speed. Compare Side by side with the commercial tools Freally File Manager 1.0.0 next to six commercial tools people buy to copy, check, sync and manage their files. Every cell for another product comes from its maker's own pages, ch"
+  "text": "The freally command copies, moves and verifies, plans a job before running it, serves folders and imports backups, and reports in JSON lines with documented exit codes. Compare Side by side with the commercial tools Freally File Manager 1.0.0 next to six commercial tools people buy to copy, check, sync and manage their files. Every cell for another product comes from its maker's own pages, checked on 2 October 2026, and prices are US list prices as of October 2026. Feature Freally File Manager 1.0.0 TeraCopy Pro 4 Directory Opus 13 Total Commander 11 ForkLift 4 Beyond Compare 5 Pro GoodSync Personal Price (USD, October 2026) Free today $49.95 not verified sold in Australian dollars not verified sold in euros $19.95 one year of updates $70 $29.95 a year, up to five devices Checks each copy against a checksum has it optional, eight checksums has it not verified has it partly a checksum tool, not after each copy not verified has it Windows, macOS and Linux has it Windows · macOS · Linux partly Windows · macOS the Mac app is older partly Windows partly Windows partly macOS has it Windows · macOS · Linux partly Windows · macOS Linux: web interface only Resumes a copy after a crash or a "
  },
  {
   "url": "documentation.html#start",
@@ -140,6 +135,11 @@ window.FREALLY_SEARCH_INDEX = [
   "url": "documentation.html#shortcuts",
   "heading": "Keyboard shortcuts",
   "text": "Keys What it does Ctrl / Cmd + Shift + V Paste copied files through Freally File Manager, from anywhere Ctrl / Cmd + Z Undo the newest copy or move Space Pause or resume the focused job Esc Close the topmost dialog or drawer"
+ },
+ {
+  "url": "documentation.html#speed",
+  "heading": "How fast it is",
+  "text": "Measured on 30 April 2026 on one Windows 11 laptop (Intel Core i9-13900HX, 32 GB of memory, a PCIe 4.0 NVMe drive), copying within the same NTFS drive. Each figure is the median of several runs, in MiB per second: higher is faster. What was copied Freally File Manager Robocopy Windows copy command FastCopy TeraCopy A folder of 100 files, 100 KB to 150 MB 4,308 3,424 3,172 1,769 496 One 512 MB file 3,605 3,220 3,122 1,208 174 One 256 MB file 3,200 3,460 3,765 1,000 102 One 10 GB file 1,988 2,064 2,095 1,591 1,134 It was the fastest on the folder of files and on the 512 MB file, and a little slower than Robocopy and the Windows copy command on the 256 MB and 10 GB files. It was faster than FastCopy and TeraCopy in every test. One machine and one drive, measured with a build from before 1.0.0, and each tool run from its own command line, start-up included. Your numbers will differ, and when the destination drive is the slowest part, every tool runs at its speed."
  },
  {
   "url": "documentation.html#troubleshooting",

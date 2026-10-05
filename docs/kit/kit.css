@@ -1674,6 +1674,16 @@ main {
   margin: 0;
 }
 
+/* <kit-states>: its link keeps the legend's distance, inside a card too. */
+.card__body .legend--states {
+  margin-bottom: 18px;
+}
+
+/* A section's closing fine print stands clear of the cards above it. */
+.cards + .fineprint {
+  margin-top: 24px;
+}
+
 .split h2 {
   font-size: var(--text-h2);
   margin-bottom: 20px;
@@ -1708,16 +1718,25 @@ main {
   border-top: 1px solid var(--border-subtle);
 }
 
-.stories {
+/* The In action block: the copier stories, or an app's screenshots — one
+ * grid and one frame, so the block reads the same on every site. */
+.stories,
+.shots {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
 
 @media (max-width: 860px) {
-  .stories {
+  .stories,
+  .shots {
     grid-template-columns: 1fr;
   }
+}
+
+.shots .shot {
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
 }
 
 .story {

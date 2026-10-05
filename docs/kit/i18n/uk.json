@@ -59,5 +59,12 @@
   "kit.label.formats": "Формати",
   "kit.label.shortcuts": "Комбінації клавіш",
   "kit.status.version": "Версія {version}",
-  "kit.changelog.unreleased": "Не випущено"
+  "kit.changelog.unreleased": "Не випущено",
+  "kit.numbers.lead": "Кожну цифру пораховано за самим застосунком. Нічого не оцінено на око і нічого не округлено в більший бік.",
+  "kit.states.title": "Що означають стани",
+  "kit.states.done": "зібрана й позначена тегом, але не завантажується з цього сайту",
+  "kit.states.planned": "ще треба зробити",
+  "kit.states.goal": "версія, до якої веде цей шлях",
+  "kit.states.later": "потім, і ще не заплановано",
+  "kit.states.ladder": "Переглянути всі щаблі шляху"
 }

@@ -59,5 +59,12 @@
   "kit.label.formats": "Formate",
   "kit.label.shortcuts": "Tastenkürzel",
   "kit.status.version": "Version {version}",
-  "kit.changelog.unreleased": "Unveröffentlicht"
+  "kit.changelog.unreleased": "Unveröffentlicht",
+  "kit.numbers.lead": "Jede Zahl ist aus der App selbst gezählt. Nichts ist geschätzt, nichts aufgerundet.",
+  "kit.states.title": "Was die Zustände bedeuten",
+  "kit.states.done": "gebaut und getaggt, aber kein Download auf dieser Website",
+  "kit.states.planned": "noch zu bauen",
+  "kit.states.goal": "die Version, zu der der Weg führt",
+  "kit.states.later": "danach, und noch nicht eingeplant",
+  "kit.states.ladder": "Alle Stufen des Wegs ansehen"
 }

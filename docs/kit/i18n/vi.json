@@ -59,5 +59,12 @@
   "kit.label.formats": "Định dạng",
   "kit.label.shortcuts": "Phím tắt",
   "kit.status.version": "Phiên bản {version}",
-  "kit.changelog.unreleased": "Chưa phát hành"
+  "kit.changelog.unreleased": "Chưa phát hành",
+  "kit.numbers.lead": "Mỗi con số đều được đếm từ chính ứng dụng. Không có gì là ước tính, và không có gì được làm tròn lên.",
+  "kit.states.title": "Ý nghĩa của các trạng thái",
+  "kit.states.done": "đã dựng và gắn thẻ, nhưng không phải bản tải xuống trên trang này",
+  "kit.states.planned": "vẫn chưa được xây dựng",
+  "kit.states.goal": "phiên bản mà con đường này hướng tới",
+  "kit.states.later": "sau đó, và chưa được lên lịch",
+  "kit.states.ladder": "Xem mọi nấc trên con đường"
 }
