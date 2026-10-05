@@ -4,10 +4,14 @@
 # files keep the repo's existing per-file line endings.
 *.sh text eol=lf
 
-# The docs site (Freally Flipcopy's design, 2026-10-02): its generated parts
-# are compared byte for byte by `node scripts/build-docs-site.mjs --check`, so
-# the site's own files and their sources stay LF on every checkout. The phone
+# The docs site (the Freally site kit, 2026-10-04): its pages are compared byte
+# for byte by `node scripts/build-docs-site.mjs --check` (docs/kit/build.mjs),
+# so the site's own files and their sources stay LF on every checkout. The phone
 # app's built bundle (docs/mobile/) and the spec (docs/spec/) are not listed.
+# ⛔ docs/kit/ is the kit copied whole from Freally Bugs/site-kit/kit and sealed
+# by the SHA-256 of every byte (kit/manifest.json): never converted, either way.
+/docs/kit/** -text
+/docs/src/** text eol=lf
 /docs/*.html text eol=lf
 /docs/*.js text eol=lf
 /docs/*.css text eol=lf

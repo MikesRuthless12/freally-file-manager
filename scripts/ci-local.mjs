@@ -16,7 +16,7 @@
 //   UI (apps/freally-ui, pnpm):
 //     tauri build · pnpm tauri build --debug --no-bundle            (job: tauri-build)
 //   Docs site (docs/, plain Node — local only, no CI job):
-//     site check  · node scripts/build-docs-site.mjs --check
+//     site check  · node scripts/build-docs-site.mjs --check  (docs/kit/build.mjs)
 //     no downloads· node scripts/check-no-downloads.mjs
 //     site tests  · node --test scripts/site.test.mjs
 //
@@ -174,9 +174,10 @@ if (!rustOnly && hasUi) {
   step("ui: tauri build", "pnpm tauri build --debug --no-bundle", uiDir);
 }
 
-// The docs site (docs/, Freally Flipcopy's design): plain Node, no build lock,
-// so they overlap the compile chain. The generated parts must be current, no
-// page may offer a download, and the 18 languages must be whole.
+// The docs site (docs/, built by the Freally site kit in docs/kit): plain Node,
+// no build lock, so they overlap the compile chain. The pages must be what the
+// kit builds from docs/src, the kit must be the kit byte for byte, no page may
+// offer a download, and the 18 languages must be whole.
 if (!rustOnly && !uiOnly && existsSync(join(repoRoot, "docs", "index.html"))) {
   bgStep("site: generated parts", "node scripts/build-docs-site.mjs --check", repoRoot);
   bgStep("site: no downloads", "node scripts/check-no-downloads.mjs", repoRoot);
