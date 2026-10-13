@@ -82,6 +82,8 @@ export const FAMILY = [
   { slug: 'flipcopy', name: 'Freally Flipcopy' },
   { slug: 'oscillate', name: 'Freally Oscillate' },
   { slug: 'unloop', name: 'Freally Unloop' },
+  { slug: 'handscore', name: 'Freally Handscore' },
+  { slug: 'takelight', name: 'Freally Takelight' },
   { slug: 'sourcerer', name: 'Freally Sourcerer' },
   { slug: 'teleprompt', name: 'Freally Teleprompt' },
   { slug: 'file-manager', name: 'Freally File Manager' },
@@ -385,7 +387,7 @@ function footer() {
     own === '' ? '' : `          ${own}`,
     '          <div>',
     `            <h2 ${T('kit.footer.family')}>${escapeHtml(kitText('kit.footer.family'))}</h2>`,
-    // the eight apps only, in two columns of four (owner, 2026-10-05: no
+    // the ten apps only, in two columns of five (owner, 2026-10-05: no
     // "Freally Products" here, and no tall column)
     `            <ul class="footer__family">${familyLinks(site.product)}</ul>`,
     '          </div>',
