@@ -258,6 +258,9 @@ totals-card-jobs = 작업
 totals-card-avg-rate = 평균 처리량
 totals-errors = 오류
 totals-spark-title = 최근 30일
+# MT
+totals-window-bytes = 복사됨
+totals-window-busiest = 가장 많았던 날
 totals-kinds-title = 종류별
 totals-saved-title = 절약한 시간 (예상)
 totals-saved-note = 동일한 작업량을 기준 파일 관리자로 복사한 경우와 비교한 예상치입니다.

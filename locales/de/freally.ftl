@@ -258,6 +258,9 @@ totals-card-jobs = Aufträge
 totals-card-avg-rate = Durchschnittlicher Durchsatz
 totals-errors = Fehler
 totals-spark-title = Letzte 30 Tage
+# MT
+totals-window-bytes = Kopiert
+totals-window-busiest = Stärkster Tag
 totals-kinds-title = Nach Art
 totals-saved-title = Gesparte Zeit (geschätzt)
 totals-saved-note = Geschätzt im Vergleich zu einem Standard-Dateimanager bei gleicher Arbeitslast.

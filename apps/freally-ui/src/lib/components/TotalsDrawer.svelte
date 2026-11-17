@@ -6,9 +6,8 @@
   `history_daily`, then renders:
 
   - Four big-number cards: bytes, files, jobs, avg throughput.
-  - A compact SVG line-sparkline of bytes/day over the last 30
-    days. Zero-activity days show as gaps rather than false flat
-    lines.
+  - The last 30 days on the fleet's display (`TotalsChart`, the plot
+    kit's pen): a lit bar for each day that copied, a quiet day none.
   - A stacked horizontal bar of the by-kind breakdown (copy / move
     today; the enum will grow in later phases).
   - A "time saved" estimate card. Applies a conservative per-OS
@@ -22,6 +21,7 @@
 -->
 <script lang="ts">
   import Icon from "../icons/Icon.svelte";
+  import TotalsChart from "./TotalsChart.svelte";
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
   import { formatBytes } from "../format";
@@ -146,25 +146,6 @@
     return out;
   });
 
-  const sparkMax = $derived(
-    denseDaily.reduce((m, d) => Math.max(m, d.bytes), 1),
-  );
-
-  // Polyline points in SVG-coord space (280×60 viewport).
-  const sparklinePoints = $derived.by(() => {
-    const W = 280;
-    const H = 60;
-    if (denseDaily.length === 0) return "";
-    const step = W / Math.max(denseDaily.length - 1, 1);
-    return denseDaily
-      .map((d, i) => {
-        const x = i * step;
-        const y = H - (d.bytes / sparkMax) * H;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(" ");
-  });
-
   // Stacked-bar segments for the by-kind breakdown.
   const byKindBars = $derived.by<
     { kind: string; widthPct: number; bytes: number }[]
@@ -248,27 +229,9 @@
         </section>
       </div>
 
-      <!-- 30-day sparkline -->
+      <!-- The last thirty days, on the fleet's display (TotalsChart). -->
       <section class="spark">
-        <header>
-          <h3>{t("totals-spark-title")}</h3>
-          <span class="axis">
-            0 – {formatBytes(sparkMax)}
-          </span>
-        </header>
-        <svg viewBox="0 0 280 60" preserveAspectRatio="none" role="img" aria-label={t("totals-spark-title")}>
-          <polyline fill="none" stroke="currentColor" stroke-width="1.5" points={sparklinePoints} />
-        </svg>
-        <footer class="axis-dates">
-          <span>
-            {new Date(denseDaily[0]?.dateMs ?? 0).toLocaleDateString()}
-          </span>
-          <span>
-            {new Date(
-              denseDaily[denseDaily.length - 1]?.dateMs ?? 0,
-            ).toLocaleDateString()}
-          </span>
-        </footer>
+        <TotalsChart days={denseDaily} />
       </section>
 
       <!-- By-kind breakdown -->
@@ -421,36 +384,8 @@
   }
 
   .spark {
-    padding: 8px 16px 12px;
+    padding: 10px 16px 14px;
     border-top: 1px solid var(--border, rgba(128, 128, 128, 0.15));
-  }
-
-  .spark header {
-    padding: 0;
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 4px;
-  }
-
-  .spark .axis {
-    font-size: 10.5px;
-    color: var(--muted, #6a6a6a);
-  }
-
-  .spark svg {
-    width: 100%;
-    height: 60px;
-    color: var(--accent, #4f8cff);
-  }
-
-  .axis-dates {
-    display: flex;
-    justify-content: space-between;
-    font-size: 10.5px;
-    color: var(--muted, #6a6a6a);
-    margin-top: 2px;
   }
 
   .kinds {

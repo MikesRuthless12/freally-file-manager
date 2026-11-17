@@ -258,6 +258,9 @@ totals-card-jobs = Trabajos
 totals-card-avg-rate = Rendimiento medio
 totals-errors = errores
 totals-spark-title = Últimos 30 días
+# MT
+totals-window-bytes = Copiado
+totals-window-busiest = Día con más actividad
 totals-kinds-title = Por tipo
 totals-saved-title = Tiempo ahorrado (estimado)
 totals-saved-note = Estimación frente a una copia con un gestor de archivos convencional para la misma carga.

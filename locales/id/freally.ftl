@@ -258,6 +258,9 @@ totals-card-jobs = Tugas
 totals-card-avg-rate = Throughput rata-rata
 totals-errors = galat
 totals-spark-title = 30 hari terakhir
+# MT
+totals-window-bytes = Disalin
+totals-window-busiest = Hari tersibuk
 totals-kinds-title = Menurut jenis
 totals-saved-title = Waktu dihemat (perkiraan)
 totals-saved-note = Perkiraan dibanding penyalinan baku oleh pengelola berkas untuk beban kerja yang sama.

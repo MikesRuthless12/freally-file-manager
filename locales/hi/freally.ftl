@@ -258,6 +258,9 @@ totals-card-jobs = कार्य
 totals-card-avg-rate = औसत थ्रूपुट
 totals-errors = त्रुटियाँ
 totals-spark-title = पिछले 30 दिन
+# MT
+totals-window-bytes = कॉपी किया गया
+totals-window-busiest = सबसे व्यस्त दिन
 totals-kinds-title = प्रकार के अनुसार
 totals-saved-title = बचाया गया समय (अनुमानित)
 totals-saved-note = उसी कार्यभार की एक बेसलाइन फ़ाइल-मैनेजर कॉपी की तुलना में अनुमानित।

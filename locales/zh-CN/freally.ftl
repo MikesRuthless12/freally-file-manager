@@ -258,6 +258,9 @@ totals-card-jobs = 任务
 totals-card-avg-rate = 平均吞吐量
 totals-errors = 个错误
 totals-spark-title = 最近 30 天
+# MT
+totals-window-bytes = 已复制
+totals-window-busiest = 最忙的一天
 totals-kinds-title = 按类型
 totals-saved-title = 节省的时间（估算）
 totals-saved-note = 相对于以基准文件管理器复制相同工作量的估算值。

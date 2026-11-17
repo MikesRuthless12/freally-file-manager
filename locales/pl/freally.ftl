@@ -258,6 +258,9 @@ totals-card-jobs = Zadania
 totals-card-avg-rate = Średnia przepustowość
 totals-errors = błędy
 totals-spark-title = Ostatnie 30 dni
+# MT
+totals-window-bytes = Skopiowano
+totals-window-busiest = Najbardziej pracowity dzień
 totals-kinds-title = Według rodzaju
 totals-saved-title = Zaoszczędzony czas (szacunkowo)
 totals-saved-note = Szacunek względem kopiowania tego samego zestawu w standardowym menedżerze plików.

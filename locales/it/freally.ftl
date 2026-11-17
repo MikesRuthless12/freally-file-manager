@@ -258,6 +258,9 @@ totals-card-jobs = Processi
 totals-card-avg-rate = Velocità media
 totals-errors = errori
 totals-spark-title = Ultimi 30 giorni
+# MT
+totals-window-bytes = Copiato
+totals-window-busiest = Giorno più intenso
 totals-kinds-title = Per tipo
 totals-saved-title = Tempo risparmiato (stimato)
 totals-saved-note = Stima rispetto a una copia dello stesso carico con un file manager di base.

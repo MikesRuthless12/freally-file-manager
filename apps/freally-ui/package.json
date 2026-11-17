@@ -13,6 +13,7 @@
     "test:unit": "vitest run",
     "check:ui-kit": "node scripts/check-ui-kit.mjs",
     "check:cursor-kit": "node scripts/check-cursor-kit.mjs",
+    "check:plot-kit": "node scripts/check-plot-kit.mjs",
     "bench:app": "node scripts/bench-app.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",

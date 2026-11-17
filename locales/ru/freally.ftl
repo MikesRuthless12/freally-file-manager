@@ -258,6 +258,9 @@ totals-card-jobs = Задания
 totals-card-avg-rate = Средняя пропускная способность
 totals-errors = ошибок
 totals-spark-title = Последние 30 дней
+# MT
+totals-window-bytes = Скопировано
+totals-window-busiest = Самый загруженный день
 totals-kinds-title = По типу
 totals-saved-title = Сэкономлено времени (оценка)
 totals-saved-note = Оценка относительно базового копирования тем же файловым менеджером для той же нагрузки.

@@ -18,6 +18,7 @@
 //     unit tests  · pnpm test:unit  (vitest; local only, no CI job)
 //     UI kit      · node scripts/check-ui-kit.mjs      (the fleet's themes, byte for byte)
 //     cursor kit  · node scripts/check-cursor-kit.mjs  (the fleet's cursor, byte for byte)
+//     plot kit    · node scripts/check-plot-kit.mjs    (the fleet's display, byte for byte)
 //   Docs site (docs/, plain Node — local only, no CI job):
 //     site check  · node scripts/build-docs-site.mjs --check  (docs/kit/build.mjs)
 //     no downloads· node scripts/check-no-downloads.mjs
@@ -181,6 +182,7 @@ if (!rustOnly && hasUi) {
   // The fleet's kits in the app are the kits, byte for byte.
   bgStep("ui: UI kit", "node scripts/check-ui-kit.mjs", uiDir);
   bgStep("ui: cursor kit", "node scripts/check-cursor-kit.mjs", uiDir);
+  bgStep("ui: plot kit", "node scripts/check-plot-kit.mjs", uiDir);
 }
 
 // The docs site (docs/, built by the Freally site kit in docs/kit): plain Node,

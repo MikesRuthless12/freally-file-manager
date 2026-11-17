@@ -1,0 +1,690 @@
+/*
+ * ⛔⛔ THE FREALLY PLOT KIT — ITS STYLESHEET (the owner, 2026-11-16, on Freally Oscillate's
+ * plugin display: "can you ensure that all my apps … have this look and feel, this is
+ * PHENOMENAL!"; "can you have my whole app look that good … and all my lines that crisp and
+ * clean for my entire UI?").
+ *
+ * The pen every Freally drawing is made with: a glass screen sunk in the chassis, a calibrated
+ * grid with its figures in the mono face, shapes filled with light, lines lit and crisp.
+ *
+ * ⚠ HOW AN APP WEARS IT
+ *
+ * - Every colour, glow and face is a custom property (`--plot-*`, below). An SVG takes the
+ *   classes; a canvas reads the same properties (`readInks` in `core/plot.js`), so both follow
+ *   the theme and a screen's own accent.
+ * - A screen's accent is `--plot-accent`: set it on the screen (or any element around it) for a
+ *   family's or a kind's own colour. It is the picture's ink only, never a control's.
+ * - Two themes, no skins: the app writes `data-theme` on `<html>` (the fleet's rule). An app with
+ *   the fleet's tokens (`ui-kit`'s `theme.css`, or its own of the same names) is followed
+ *   as it is; an app without them gets the defaults written here, in both themes.
+ * - The glow is the dark theme's: `--plot-glow` is 0% in the light, where an LCD does not glow.
+ *
+ * ⛔ Synced, never edited: an app's `src/plot-kit/` is a copy of `Freally Bugs/plot-kit/kit/`,
+ * held byte for byte by `check-plot-kit.mjs`. ⛔ No cursor is set here and no toggle is styled:
+ * the fleet's cursor and the toggles' four looks are theirs.
+ */
+
+/* ── The pen's properties ───────────────────────────────────────────────── */
+
+:root {
+  /* The picture's ink: a shape's light and its lit line. ⚠ The fleet's green AS A LINE
+     (`--color-primary-ink`), before its green as a fill (`--color-primary`, the same bright
+     green in both themes, made to sit under dark words): a line drawn in the fill's green is
+     pale on the light screen. */
+  --plot-accent: var(--color-primary-ink, var(--color-primary, #79d920));
+  /* The display's own ink: figures in the screen's bar, a live dot, a meter's lit cells. */
+  --plot-ink: var(--color-display-ink, var(--color-primary-ink, var(--color-primary, #79d920)));
+  /* The grid's, the rulers' and the labels' tone. */
+  --plot-label: var(--color-display-label, var(--color-text-2, #a4ad9f));
+  /* The screen's ground. */
+  --plot-ground: var(--color-display-bg, #040604);
+  /* The screen's border. */
+  --plot-border: var(--color-ctl-line, #636e66);
+  /* A meter's top cells, and anything that warns. */
+  --plot-warn: var(--color-warning, #f2a93b);
+  /* How much a lit line glows: a share of its own colour. */
+  --plot-glow: 55%;
+  /* The screen sunk in the chassis, and the lit edge under it. */
+  --plot-well: var(--kit-well-shadow, inset 0 1px 3px rgb(0 0 0 / 75%), inset 0 0 0 1px rgb(0 0 0 / 25%));
+  --plot-edge: var(--kit-lit-edge, rgb(255 255 255 / 7.5%));
+  /* A figure's own glow in the screen's bar. */
+  --plot-figure-glow: var(--kit-display-glow, 0 0 6px rgb(121 217 32 / 45%));
+  /* The words' face and the figures' face. */
+  --plot-face: var(
+    --font-ui,
+    system-ui,
+    -apple-system,
+    'Segoe UI Variable Text',
+    'Segoe UI',
+    roboto,
+    'Noto Sans',
+    'Helvetica Neue',
+    arial,
+    sans-serif
+  );
+  --plot-mono: var(
+    --font-mono,
+    ui-monospace,
+    'Cascadia Mono',
+    'SF Mono',
+    'DejaVu Sans Mono',
+    consolas,
+    'Liberation Mono',
+    monospace
+  );
+}
+
+:root[data-theme='light'] {
+  --plot-accent: var(--color-primary-ink, #2f6b0a);
+  --plot-ink: var(--color-display-ink, var(--color-primary-ink, #1c4204));
+  --plot-label: var(--color-display-label, #3c4639);
+  --plot-ground: var(--color-display-bg, #cdd6c1);
+  --plot-border: var(--color-ctl-line, #7a8479);
+  --plot-warn: var(--color-warning, #8a5200);
+  --plot-glow: 0%;
+  --plot-well: var(--kit-well-shadow, inset 0 1px 3px rgb(40 52 38 / 32%), inset 0 0 0 1px rgb(40 52 38 / 6%));
+  --plot-edge: var(--kit-lit-edge, rgb(255 255 255 / 95%));
+  --plot-figure-glow: var(--kit-display-glow, none);
+}
+
+/* ── The screen: glass, sunk in the chassis ─────────────────────────────── */
+
+.plot-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--plot-border);
+  border-radius: 10px;
+  background:
+    radial-gradient(
+      120% 150% at 28% 0%,
+      color-mix(in srgb, var(--plot-accent) 9%, transparent),
+      transparent 62%
+    ),
+    var(--plot-ground);
+  box-shadow:
+    var(--plot-well),
+    0 1px 0 var(--plot-edge);
+}
+
+/* A small screen: a card's, a list row's. */
+.plot-screen[data-size='small'] {
+  border-radius: 7px;
+}
+
+/* ⛔ The display is glass: a sheen across its top third and a shade gathering at its foot, over
+   everything drawn, so the screen reads as a lit window and not a flat panel. ⚠ Paint only: it
+   takes no pointer and no room. */
+.plot-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--plot-label) 9%, transparent) 0%,
+      transparent 30%
+    ),
+    /* ⚠ Held to 28 px at most: on a tall screen a share of its height dimmed the last rows'
+       figures, which are data to read (found by Freally Sourcerer's statistics). */
+    linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--plot-ground) 55%, transparent) 0%,
+      transparent min(26%, 28px)
+    );
+}
+
+/* The screen's head: its title at the start, its live figures at the end. */
+.plot-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-block-size: 28px;
+  padding: 4px 12px;
+  border-block-end: 1px solid color-mix(in srgb, var(--plot-label) 22%, transparent);
+}
+
+.plot-title {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--plot-label);
+  font-family: var(--plot-face);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The lamp before the title, in the screen's accent. */
+.plot-led {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--plot-accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--plot-accent) var(--plot-glow), transparent);
+}
+
+.plot-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 16px;
+  margin: 0;
+  margin-inline-start: auto;
+  min-inline-size: 0;
+}
+
+.plot-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.plot-readout dt {
+  color: var(--plot-label);
+  font-family: var(--plot-face);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ⛔ A figure reads sign first in every language: its own direction, isolated. */
+.plot-readout dd {
+  direction: ltr;
+  unicode-bidi: isolate;
+  min-inline-size: 5.5em;
+  margin: 0;
+  color: var(--plot-ink);
+  font-family: var(--plot-mono);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  text-shadow: var(--plot-figure-glow);
+  white-space: nowrap;
+}
+
+/* ⚠ A narrow screen's head (`data-fit="tight"`): each figure as wide as its own digits, so a
+   third one keeps to the head's line (found by Freally Sourcerer's 334 px preview). */
+.plot-screen[data-fit='tight'] .plot-head {
+  gap: 8px;
+  padding-inline: 8px;
+}
+
+.plot-screen[data-fit='tight'] .plot-readouts {
+  gap: 4px 8px;
+}
+
+.plot-screen[data-fit='tight'] .plot-readout dd {
+  min-inline-size: 0;
+}
+
+/* A key to the shapes: a swatch drawn as each is drawn, and its word. */
+.plot-legend {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  color: var(--plot-label);
+  font-family: var(--plot-face);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.plot-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plot-swatch {
+  inline-size: 16px;
+  block-size: 8px;
+}
+
+.plot-swatch line {
+  stroke: var(--plot-accent);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+
+.plot-swatch[data-kind='soft'] line {
+  stroke-opacity: 0.38;
+  stroke-width: 6;
+}
+
+.plot-swatch[data-kind='dotted'] line {
+  stroke-dasharray: 3 2;
+  stroke-width: 2;
+}
+
+/* ── The plot ───────────────────────────────────────────────────────────── */
+
+/* ⛔ A picture's scale runs left to right in every language, and its figures read sign first. */
+.plot {
+  direction: ltr;
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: auto;
+  padding: 8px 8px 4px;
+}
+
+.plot-screen[data-size='small'] .plot {
+  padding: 4px;
+}
+
+/* A screen that shows a held moment (frozen, paused): its drawing dimmed, its figures not. */
+.plot-screen[data-held='true'] .plot {
+  opacity: 0.5;
+}
+
+/* ⛔ THE CALIBRATED GRID: one faint row for each figure of the scale, the row at 0 solid.
+   ⚠ 1 px on whole device pixels, however the plot is scaled: a grid that blurs is not a grid. */
+.plot-grid line {
+  stroke: var(--plot-label);
+  stroke-dasharray: 2 4;
+  stroke-opacity: 0.2;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+}
+
+.plot-grid line[data-zero='true'] {
+  stroke-dasharray: none;
+  stroke-opacity: 0.3;
+}
+
+/* The uprights: a faint line up from each mark the ruler names, so the plot reads as a graph. */
+.plot-grid[data-axis='across'] line {
+  stroke-dasharray: none;
+  stroke-opacity: 0.1;
+}
+
+/* ⛔ The scale's figures: the mono face, tabular. */
+.plot-grid-text,
+.plot-ruler-text,
+.plot-corner-text {
+  fill: var(--plot-label);
+  font-family: var(--plot-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ⚠ A corner figure on a plot with no ruler wears the screen's own ground as a halo: it stands
+   over a shape's fill and stays read. */
+.plot-corner-text {
+  paint-order: stroke;
+  stroke: var(--plot-ground);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
+/* A word on the plot itself (an axis's name, a zone's). */
+.plot-word {
+  fill: var(--plot-label);
+  font-family: var(--plot-face);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* A zone of the plot told apart (an early window, a selected span). */
+.plot-zone {
+  fill: var(--plot-accent);
+  fill-opacity: 0.06;
+}
+
+.plot-split {
+  stroke: var(--plot-label);
+  stroke-dasharray: 3 3;
+  stroke-opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+}
+
+.plot-ruler-base {
+  stroke: var(--plot-label);
+  stroke-opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+}
+
+.plot-ruler-tick {
+  stroke: var(--plot-label);
+  stroke-opacity: 0.6;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+}
+
+/* A centre line (a waveform's, a two-sided picture's). */
+.plot-centre {
+  stroke: var(--plot-label);
+  stroke-opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+}
+
+/* What the screen says in place of a drawing: that it waits, or that there is nothing yet. */
+.plot-waiting {
+  fill: var(--plot-label);
+  font-family: var(--plot-face);
+  font-size: 12px;
+}
+
+/* ── The inks: shapes filled with light ─────────────────────────────────── */
+
+/* ⛔ The accent as light: strong where the value is high, gone by the plot's foot. Each gradient
+   runs over the plot's own height (user space), so a shape's tone says how high it stands.
+   ⚠ `core/plot.js`'s `INK_STOPS` carries these same figures for a canvas; the kit's test holds
+   the two equal. */
+.plot-fade {
+  stop-color: var(--plot-accent);
+}
+
+/* `body`: the main shapes. */
+.plot-fade[data-at='top'] {
+  stop-opacity: 0.72;
+}
+
+.plot-fade[data-at='mid'] {
+  stop-opacity: 0.4;
+}
+
+.plot-fade[data-at='foot'] {
+  stop-opacity: 0.1;
+}
+
+/* `soft`: a shape under the main ones. */
+.plot-fade[data-kind='soft'][data-at='top'] {
+  stop-opacity: 0.36;
+}
+
+.plot-fade[data-kind='soft'][data-at='mid'] {
+  stop-opacity: 0.2;
+}
+
+.plot-fade[data-kind='soft'][data-at='foot'] {
+  stop-opacity: 0.05;
+}
+
+/* `up` and `down`: two halves, from a centre line outwards. */
+.plot-fade[data-kind='up'][data-at='top'],
+.plot-fade[data-kind='down'][data-at='top'] {
+  stop-opacity: 0.2;
+}
+
+.plot-fade[data-kind='up'][data-at='mid'],
+.plot-fade[data-kind='down'][data-at='mid'] {
+  stop-opacity: 0.08;
+}
+
+.plot-fade[data-kind='up'][data-at='foot'],
+.plot-fade[data-kind='down'][data-at='foot'] {
+  stop-opacity: 0;
+}
+
+/* `swing`: light that grows away from a line of no change, both ways; nothing at the line. */
+.plot-fade[data-kind='swing'][data-at='top'] {
+  stop-opacity: 0.66;
+}
+
+.plot-fade[data-kind='swing'][data-at='zero'] {
+  stop-opacity: 0.04;
+}
+
+/* `sway`: the soft swing, a shape's own mass under the light of what changes. */
+.plot-fade[data-kind='sway'][data-at='top'] {
+  stop-opacity: 0.2;
+}
+
+.plot-fade[data-kind='sway'][data-at='zero'] {
+  stop-opacity: 0.02;
+}
+
+/* `core`: the other way about, brightest AT a centre line: the light inside a waveform. */
+.plot-fade[data-kind='core'][data-at='top'] {
+  stop-opacity: 0.34;
+}
+
+.plot-fade[data-kind='core'][data-at='zero'] {
+  stop-opacity: 0.96;
+}
+
+/* ⚠ A filled shape's colour is its gradient's (the element names it: `fill="url(#…)"`). */
+.plot-fill {
+  stroke: none;
+}
+
+/* A flat fill of the accent, by opacity: a wedge of what was taken, a selected part. */
+.plot-flat {
+  fill: var(--plot-accent);
+  fill-opacity: 0.34;
+  stroke: none;
+}
+
+/* What lies BEHIND the picture (what is sounding behind a curve, an unplayed part): faint, in
+   the label's tone, so the picture's own shape is the one that is lit. */
+.plot-behind {
+  fill: var(--plot-label);
+  fill-opacity: 0.18;
+  stroke: none;
+}
+
+.plot-behind[data-weight='faint'] {
+  fill-opacity: 0.09;
+}
+
+/* ── Lines lit and crisp ────────────────────────────────────────────────── */
+
+/* ⛔ A shape's top is a lit line: round joins and caps, a tight glow and a wide one in the dark
+   theme (`--plot-glow` is nothing in the light). */
+.plot-line {
+  fill: none;
+  stroke: var(--plot-accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--plot-accent) var(--plot-glow), transparent))
+    drop-shadow(0 0 7px color-mix(in srgb, var(--plot-accent) calc(var(--plot-glow) * 0.6), transparent));
+}
+
+.plot-screen[data-size='small'] .plot-line,
+.plot-line[data-weight='fine'] {
+  stroke-width: 1.5;
+}
+
+/* A second line told from the first by SHAPE (dotted), never by tint alone. */
+.plot-line[data-kind='dotted'] {
+  stroke: color-mix(in srgb, var(--plot-accent) 62%, var(--plot-label));
+  stroke-dasharray: 0.5 4;
+  stroke-width: 1.75;
+}
+
+/* ⛔ The line of no change: what would be drawn if nothing changed. Dashed, in the label's tone,
+   so the picture's own line is the one that is lit. */
+.plot-unity {
+  fill: none;
+  stroke: var(--plot-label);
+  stroke-dasharray: 4 4;
+  stroke-linecap: round;
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+}
+
+/* A quiet line in the label's tone (a fall through tips, a trend). */
+.plot-trend {
+  fill: none;
+  stroke: var(--plot-label);
+  stroke-dasharray: 2 3;
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+}
+
+/* ⛔ The value NOW, riding a curve or standing on a scale: the display's own ink, lit. */
+.plot-now {
+  fill: var(--plot-ink);
+  stroke: var(--plot-ground);
+  stroke-width: 1;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--plot-ink) var(--plot-glow), transparent));
+}
+
+/* A cloud of points (a goniometer's, a scatter's): each a round dot, lit in the dark theme. */
+.plot-dots {
+  fill: none;
+  stroke: var(--plot-ink);
+  stroke-linecap: round;
+  stroke-opacity: 0.8;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--plot-ink) var(--plot-glow), transparent));
+}
+
+/* A marker dropped on the plot (a moment, a threshold) and its word. */
+.plot-marker line {
+  stroke: var(--plot-ink);
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.plot-marker-text {
+  fill: var(--plot-ink);
+  font-family: var(--plot-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── A waveform ─────────────────────────────────────────────────────────── */
+
+/* ⛔ A WAVEFORM IN DEPTH (the owner, 2026-11-16: "the waveforms need to look ultra-realistic
+   too though not just filled in lines"). Three layers, as a real one is seen (`waveLayers`):
+   its peaks a soft halo, the loudness inside them a bright body lit from the centre line
+   (`fill="url(#…-core)"`), and a fine lit edge along its top and its foot. The part not yet
+   played wears the same three, matte, in the label's tone: told by light, and by the playhead. */
+.plot-wave-peak {
+  fill: var(--plot-accent);
+  fill-opacity: 0.3;
+  stroke: none;
+}
+
+.plot-wave-body {
+  stroke: none;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--plot-accent) var(--plot-glow), transparent));
+}
+
+/* ⚠ 1 px however the plot is stretched: a slow wave's band is a hair thick (an 808's tail, a
+   sub), and its edge is then the wave's own trace. A fill alone lost it. */
+.plot-wave-edge {
+  fill: none;
+  stroke: var(--plot-accent);
+  stroke-linejoin: round;
+  stroke-opacity: 0.9;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--plot-accent) var(--plot-glow), transparent));
+}
+
+.plot-wave-peak[data-part='rest'] {
+  fill: var(--plot-label);
+  fill-opacity: 0.2;
+}
+
+.plot-wave-body[data-part='rest'] {
+  fill: var(--plot-label);
+  fill-opacity: 0.34;
+  filter: none;
+}
+
+.plot-wave-edge[data-part='rest'] {
+  stroke: var(--plot-label);
+  stroke-opacity: 0.5;
+  filter: none;
+}
+
+/* A waveform with one layer only (its outline, where nothing more is known of it). */
+.plot-wave {
+  fill: var(--plot-label);
+  fill-opacity: 0.32;
+  stroke: none;
+}
+
+.plot-playhead {
+  stroke: var(--plot-ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--plot-ink) var(--plot-glow), transparent));
+}
+
+/* ── Bars, a ladder, a ring ─────────────────────────────────────────────── */
+
+/* A standing bar: the accent's light (`fill="url(#…-body)"`), its top edge a lit line. */
+.plot-column {
+  stroke: none;
+}
+
+.plot-column-top {
+  fill: none;
+  stroke: var(--plot-accent);
+  stroke-linecap: round;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--plot-accent) var(--plot-glow), transparent));
+}
+
+/* A lying bar or a progress bar: its unlit track, and its lit run over it. */
+.plot-track {
+  fill: var(--plot-label);
+  fill-opacity: 0.16;
+  stroke: none;
+}
+
+.plot-run {
+  fill: var(--plot-accent);
+  stroke: none;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--plot-accent) var(--plot-glow), transparent));
+}
+
+/* A ladder of cells lit from the foot (a meter's, a count's); its top cells warn. */
+.plot-cell {
+  fill: var(--plot-label);
+  fill-opacity: 0.16;
+}
+
+.plot-cell[data-lit='true'] {
+  fill: var(--plot-ink);
+  fill-opacity: 1;
+}
+
+.plot-cell[data-lit='true'][data-hot='true'] {
+  fill: var(--plot-warn);
+}
+
+/* A progress ring: its unlit circle, and its lit arc over it, round at both ends. */
+.plot-ring-track {
+  fill: none;
+  stroke: var(--plot-label);
+  stroke-opacity: 0.16;
+}
+
+.plot-ring {
+  fill: none;
+  stroke: var(--plot-accent);
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--plot-accent) var(--plot-glow), transparent));
+}
+
+/* A figure standing in the plot (a ring's share at its heart): the display's ink, mono. */
+.plot-figure {
+  fill: var(--plot-ink);
+  font-family: var(--plot-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

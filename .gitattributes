@@ -29,4 +29,6 @@
 # never converted, either way.
 /apps/freally-ui/src/ui-kit/** -text
 /apps/freally-ui/src/cursor-kit/** -text
+/apps/freally-ui/src/plot-kit/** -text
+/apps/freally-ui/scripts/check-plot-kit.mjs -text
 /apps/freally-ui/scripts/check-cursor-kit.mjs -text

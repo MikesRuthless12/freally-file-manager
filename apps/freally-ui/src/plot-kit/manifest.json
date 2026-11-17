@@ -1,0 +1,29 @@
+{
+  "version": "fabe12902c5f",
+  "layers": {
+    "core": "b1935af5beed",
+    "css": "6025d1789ff6",
+    "svelte": "073bcfbcf8df"
+  },
+  "files": {
+    "core/plot.d.ts": "a8be97b498150d476ade2cafb88ea7df4b0a7caae9c4e31436f0c52c99680b86",
+    "core/plot.js": "53fbb2c9ead83686f68c6cf2af9de439bde6b3d54b03532aaff4803aaec0e894",
+    "css/plot.css": "2747c8e357ac87c608d7984146036545d00a41ac330b6278813d4503d31e742c",
+    "svelte/BarsAcross.svelte": "fabc132a45659afd6308817950c75bfd9b273c1dd270fe97e8e98eeb58335ba2",
+    "svelte/BarsUp.svelte": "7ee11a87eba45bf97ff93eab33e2d8720f48cb57ad3e60c73b1b048fca390f2c",
+    "svelte/Inks.svelte": "cff0024533c97dfaa07ffb734023b28767545468410601da2aed061fc830567b",
+    "svelte/Ladder.svelte": "d5acf58ac5dc092ad6f55c36f7b7c7a6ac7133244160cd5d2370c1abf58a5c71",
+    "svelte/Now.svelte": "a8daa9497fb97dd529be13d09b625775d43e27b97842e98ae39209d208d42358",
+    "svelte/Plot.svelte": "0cdc8984dc5ebc9d2f55649c7a4fb002a0c5bd6ad706e09d271de9934b2ee957",
+    "svelte/Ring.svelte": "0cd26d0a8c0eb9d524a1bcb54b61a3b2c675c486eb8675999d0575250a04d4a2",
+    "svelte/Rows.svelte": "2c4b1ab205a9866eb92bbf9d16ee8e8d48666f23a2863943a05b56a13241333d",
+    "svelte/Ruler.svelte": "3176d0a0f2605648325c9a272d8a96bb9f9eae340ce352c90a05350e3cfe42f8",
+    "svelte/Screen.svelte": "60b99160dcd81707ee5fa56ab901e601aa349c1a475fcd69dedddc87b12e52fa",
+    "svelte/Shape.svelte": "816defa23359463137cabffc06aa1de2fe10493cce195c60463b69346f7760c8",
+    "svelte/Uprights.svelte": "77c2084113089b40175c6206dee1ed26938fddb0bade07517054595db0b94d5c",
+    "svelte/Waiting.svelte": "2b8e0c30918d880fd9fffbb8337e7af15df277507054d74bf7bfb4198429946e",
+    "svelte/Wave.svelte": "8db57c27cf0ab1837d7c43d98bec3998ac48cf5382f70eeccdd27fea4fb66f13",
+    "svelte/index.d.ts": "b6d6948ac63f1113c818c30fe5dd7324674aa0115ad3e9ccdf5f73884cb1f8a3",
+    "svelte/index.js": "bfd9e5403fb81f776c1c1d23e241d4280747e8eb7e834ab26107536e028cd32a"
+  }
+}

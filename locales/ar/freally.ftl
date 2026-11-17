@@ -258,6 +258,9 @@ totals-card-jobs = المهام
 totals-card-avg-rate = متوسط معدّل النقل
 totals-errors = أخطاء
 totals-spark-title = آخر 30 يومًا
+# MT
+totals-window-bytes = تم النسخ
+totals-window-busiest = أكثر الأيام نشاطًا
 totals-kinds-title = حسب النوع
 totals-saved-title = الوقت الموفَّر (تقديري)
 totals-saved-note = تقديري مقارنةً بنسخ مدير ملفات أساسي لنفس حجم العمل.

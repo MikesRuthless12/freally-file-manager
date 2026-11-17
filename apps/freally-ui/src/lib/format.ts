@@ -48,6 +48,21 @@ export function formatBytes(bytes: number, loc?: string): string {
   return `${formatNumber(value, loc ?? currentLocale(), fractionDigits)} ${BINARY_UNITS[unit]}`;
 }
 
+/**
+ * The binary unit a set of sizes is best told in, by its largest: a grid
+ * whose rows are round in that unit (2, 4, 6, 8 GiB) rather than round in
+ * bytes (1.86, 3.73, 5.59 GiB).
+ */
+export function byteUnitFor(most: number): { size: number; name: string } {
+  let at = 0;
+  let value = Number.isFinite(most) && most > 0 ? most : 0;
+  while (value >= 1024 && at < BINARY_UNITS.length - 1) {
+    value /= 1024;
+    at += 1;
+  }
+  return { size: 1024 ** at, name: BINARY_UNITS[at] };
+}
+
 export function formatRate(bytesPerSecond: number, loc?: string): string {
   if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return "—";
   return `${formatBytes(bytesPerSecond, loc)}/s`;

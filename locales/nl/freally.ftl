@@ -258,6 +258,9 @@ totals-card-jobs = Taken
 totals-card-avg-rate = Gemiddelde doorvoer
 totals-errors = fouten
 totals-spark-title = Laatste 30 dagen
+# MT
+totals-window-bytes = Gekopieerd
+totals-window-busiest = Drukste dag
 totals-kinds-title = Op soort
 totals-saved-title = Bespaarde tijd (geschat)
 totals-saved-note = Geschat ten opzichte van een standaard bestandsbeheerder die dezelfde werklast kopieert.

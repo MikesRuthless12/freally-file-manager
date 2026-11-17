@@ -258,6 +258,9 @@ totals-card-jobs = İş
 totals-card-avg-rate = Ortalama verim
 totals-errors = hata
 totals-spark-title = Son 30 gün
+# MT
+totals-window-bytes = Kopyalanan
+totals-window-busiest = En yoğun gün
 totals-kinds-title = Türe göre
 totals-saved-title = Kazanılan süre (tahmini)
 totals-saved-note = Aynı iş yükünün temel bir dosya yöneticisi kopyalamasına kıyasla tahmini.

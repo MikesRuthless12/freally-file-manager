@@ -6,6 +6,9 @@ import "./ui-kit/theme.css";
 // ⛔ The fleet's cursor, the ring and its dot (`src/cursor-kit`, synced from
 // `Freally Bugs/cursor-kit`). Its ink is the kit's `--color-primary-ink`.
 import "./cursor-kit/cursor.css";
+// ⛔ The fleet's display (`src/plot-kit`, synced from `Freally Bugs/plot-kit`):
+// every drawing from data wears its pen. After the tokens, which it follows.
+import "./plot-kit/css/plot.css";
 
 import App from "./App.svelte";
 import { mountCursor } from "./cursor-kit/cursor.js";

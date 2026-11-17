@@ -258,6 +258,9 @@ totals-card-jobs = ジョブ数
 totals-card-avg-rate = 平均スループット
 totals-errors = エラー
 totals-spark-title = 過去 30 日間
+# MT
+totals-window-bytes = コピー済み
+totals-window-busiest = 最も多かった日
 totals-kinds-title = 種類別
 totals-saved-title = 節約時間（推定）
 totals-saved-note = 同じ作業を標準のファイルマネージャーでコピーした場合との推定比較です。

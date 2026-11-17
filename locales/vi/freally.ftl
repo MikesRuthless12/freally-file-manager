@@ -258,6 +258,9 @@ totals-card-jobs = Tác vụ
 totals-card-avg-rate = Thông lượng trung bình
 totals-errors = lỗi
 totals-spark-title = 30 ngày qua
+# MT
+totals-window-bytes = Đã sao chép
+totals-window-busiest = Ngày nhiều nhất
 totals-kinds-title = Theo loại
 totals-saved-title = Thời gian tiết kiệm (ước tính)
 totals-saved-note = Ước tính so với việc sao chép cùng khối lượng bằng trình quản lý tệp thông thường.
