@@ -1,0 +1,666 @@
+{
+  "$comment": "THE RELEASE APP, END TO END (roadmap 17.5k): every feature of the app, its spec in e2e/app/ and the bridge commands its tests call (filled from the run's ledger, worked.jsonl). notDriven: every command no feature drives yet, with why; 'never:' marks what no browser can drive (a Live-To-Do row), every other entry is a hole the leg has not closed. Held by scripts/check-app-coverage.mjs.",
+  "features": [
+    {
+      "id": "shell.licence",
+      "name": "The licence gate on a first run: read, I Agree, the app opens",
+      "specs": [
+        "licence.spec.ts"
+      ],
+      "commands": [
+        "active_cloud_transfer_count",
+        "bug_report_context",
+        "caption_set",
+        "current_shape_rate",
+        "error_log",
+        "eula_accept",
+        "eula_status",
+        "get_settings",
+        "globals",
+        "list_jobs",
+        "mobile_onboarding_qr",
+        "queue_list"
+      ]
+    },
+    {
+      "id": "shell.when-done",
+      "name": "The footer's When done choice, every option kept",
+      "specs": [
+        "10-when-done.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context"
+      ]
+    },
+    {
+      "id": "copy.drop",
+      "name": "Copy: a dropped folder, a picked destination, every byte landed",
+      "specs": [
+        "20-copy.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy"
+      ]
+    },
+    {
+      "id": "copy.move",
+      "name": "Move: a dropped folder lands whole and leaves its source",
+      "specs": [
+        "21-move.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_move"
+      ]
+    },
+    {
+      "id": "history.list",
+      "name": "History: every job a row, its numbers right",
+      "specs": [
+        "30-history.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "history_search"
+      ]
+    },
+    {
+      "id": "history.search",
+      "name": "History: the kind and status filters and the search",
+      "specs": [
+        "30-history.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "history_search"
+      ]
+    },
+    {
+      "id": "history.details",
+      "name": "History: a job's details list its files",
+      "specs": [
+        "30-history.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "history_items",
+        "history_search"
+      ]
+    },
+    {
+      "id": "history.export",
+      "name": "History: Export CSV",
+      "specs": [
+        "30-history.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "history_export_csv",
+        "history_search"
+      ]
+    },
+    {
+      "id": "history.certificate",
+      "name": "History: a job's verification certificate",
+      "specs": [
+        "30-history.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "export_job_certificate",
+        "history_search"
+      ]
+    },
+    {
+      "id": "history.reverify",
+      "name": "History: a verify-only re-audit of a job",
+      "specs": [
+        "30-history.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "history_search",
+        "reaudit_run"
+      ]
+    },
+    {
+      "id": "header.add",
+      "name": "Add files and Add folders: what was picked is staged",
+      "specs": [
+        "25-header.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "path_metadata"
+      ]
+    },
+    {
+      "id": "header.import-list",
+      "name": "Import list: a TXT list's files copied with their folders",
+      "specs": [
+        "25-header.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "enumerate_tree_files",
+        "file_icon",
+        "filelist_import",
+        "filelist_plan",
+        "filelist_prepare_dirs",
+        "queue_list",
+        "start_copy"
+      ]
+    },
+    {
+      "id": "header.queue",
+      "name": "Pause all, Resume all, Cancel all on a running job",
+      "specs": [
+        "25-header.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "cancel_all",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "pause_all",
+        "queue_list",
+        "resume_all",
+        "start_copy"
+      ]
+    },
+    {
+      "id": "footer.totals",
+      "name": "Totals: the run's jobs counted, the 30 days and the kinds drawn",
+      "specs": [
+        "40-footer-tools.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "footer.hash",
+      "name": "Hash inspector: a file's digest, compared",
+      "specs": [
+        "40-footer-tools.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "hash_inspect",
+        "hash_parse_digest"
+      ]
+    },
+    {
+      "id": "footer.reaudit",
+      "name": "Re-verify: a copied tree against its source",
+      "specs": [
+        "40-footer-tools.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "reaudit_run"
+      ]
+    },
+    {
+      "id": "footer.salvage",
+      "name": "Salvage: a readable file salvaged whole",
+      "specs": [
+        "40-footer-tools.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "salvage_copy"
+      ]
+    },
+    {
+      "id": "footer.tasks",
+      "name": "The Task Center opens and closes",
+      "specs": [
+        "40-footer-tools.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context"
+      ]
+    },
+    {
+      "id": "settings.tabs",
+      "name": "Settings: every tab opens its pane",
+      "specs": [
+        "50-settings.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "collab_roster",
+        "favorites_list",
+        "favorites_recent_pairs",
+        "get_settings",
+        "list_backends",
+        "list_profiles",
+        "merge_ffmpeg_prefs_get",
+        "merge_ffmpeg_status",
+        "mobile_onboarding_qr",
+        "mobile_pair_status",
+        "mobile_validate_broker",
+        "plugin_list",
+        "portable_credentials_status",
+        "portable_status",
+        "queue_get_affinity",
+        "sanitize_list_devices",
+        "schedule_list",
+        "server_status",
+        "shell_copy_intercept_status"
+      ]
+    },
+    {
+      "id": "settings.sweep",
+      "name": "Settings: every checkbox and select both ways, read back from the store",
+      "specs": [
+        "50-settings.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "caption_set",
+        "favorites_list",
+        "favorites_recent_pairs",
+        "get_settings",
+        "list_backends",
+        "merge_ffmpeg_prefs_get",
+        "merge_ffmpeg_prefs_set",
+        "merge_ffmpeg_status",
+        "mobile_onboarding_qr",
+        "mobile_pair_status",
+        "mobile_validate_broker",
+        "plugin_list",
+        "portable_credentials_status",
+        "queue_get_affinity",
+        "schedule_list",
+        "update_settings"
+      ]
+    },
+    {
+      "id": "settings.language",
+      "name": "Settings: the language changes every word, and back",
+      "specs": [
+        "50-settings.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "look.cursor",
+      "name": "The fleet cursor in the release window",
+      "specs": [
+        "60-look.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context"
+      ]
+    },
+    {
+      "id": "look.toggles",
+      "name": "The toggles' four looks in the release window",
+      "specs": [
+        "60-look.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "look.display",
+      "name": "The fleet display's drawings in the release window",
+      "specs": [
+        "60-look.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "bench.many-files",
+      "name": "2 000 small files above the floor, every history row",
+      "specs": [
+        "70-bench.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "footer.error-log",
+      "name": "The Error log drawer",
+      "specs": [
+        "45-drawers.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "error_log"
+      ]
+    },
+    {
+      "id": "footer.sync",
+      "name": "The two-way Sync drawer",
+      "specs": [
+        "45-drawers.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "list_sync_pairs"
+      ]
+    },
+    {
+      "id": "footer.library",
+      "name": "The Library drawer and its tabs",
+      "specs": [
+        "45-drawers.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "list_backends",
+        "repository_compression_get",
+        "repository_remote_get",
+        "repository_snapshots",
+        "repository_sources",
+        "repository_stats"
+      ]
+    },
+    {
+      "id": "footer.more-apps",
+      "name": "The More Freally apps panel",
+      "specs": [
+        "45-drawers.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "job.menu",
+      "name": "A job's menu: pause, resume, prioritize and cancel one job",
+      "specs": [
+        "26-job-menu.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "job.checksums",
+      "name": "A job's menu: SHA-256 checksums beside a finished copy; Remove from queue",
+      "specs": [
+        "26-job-menu.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "list_jobs",
+        "remove_job",
+        "sidecar_create"
+      ]
+    },
+    {
+      "id": "activity.list",
+      "name": "The activity list: its orders, its fold, Clear",
+      "specs": [
+        "27-activity.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context"
+      ]
+    },
+    {
+      "id": "history.clear",
+      "name": "History: Purge > 30 days and Clear all (asked twice)",
+      "specs": [
+        "90-history-clear.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "look.sounds",
+      "name": "A drawer moves by the timing table; its sounds load from the app",
+      "specs": [
+        "60-look.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "look.caption",
+      "name": "The caption follows the theme chosen in Settings",
+      "specs": [
+        "60-look.spec.ts"
+      ],
+      "commands": []
+    }
+  ],
+  "notDriven": {
+    "add_backend": "not yet driven: no app-leg spec yet (17.5k open, the add area)",
+    "add_conflict_rule": "not yet driven: no app-leg spec yet (17.5k open, the add area)",
+    "add_sync_pair": "not yet driven: no app-leg spec yet (17.5k open, the add area)",
+    "audit_status": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
+    "audit_test_write": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
+    "audit_verify": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
+    "audit_verify_file": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
+    "autostart_set": "never: writes the machine's own login items (HKCU Run), outside the scratch profile; a Live-To-Do row",
+    "available_locales": "not yet driven: no app-leg spec yet (17.5k open, the available area)",
+    "backup_now": "not yet driven: no app-leg spec yet (17.5k open, the backup area)",
+    "backup_sources_status": "not yet driven: no app-leg spec yet (17.5k open, the backup area)",
+    "bug_report_clear_crash": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
+    "bug_report_preview": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
+    "bug_report_simulate": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
+    "bug_report_submit": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
+    "cancel_cloud_transfer": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
+    "cancel_job": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
+    "cancel_sync": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
+    "clear_error_log": "not yet driven: no app-leg spec yet (17.5k open, the clear area)",
+    "collab_add_member": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
+    "collab_decrypt": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
+    "collab_encrypt": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
+    "collab_generate_identity": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
+    "collab_remove_member": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
+    "collab_sas": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
+    "compute_tree_diff": "not yet driven: no app-leg spec yet (17.5k open, the compute area)",
+    "copy_backend_to_local": "not yet driven: no app-leg spec yet (17.5k open, the copy area)",
+    "copy_local_to_backend": "not yet driven: no app-leg spec yet (17.5k open, the copy area)",
+    "crypt_status": "not yet driven: no app-leg spec yet (17.5k open, the crypt area)",
+    "current_conflict_rules": "not yet driven: no app-leg spec yet (17.5k open, the current area)",
+    "delete_conflict_profile": "not yet driven: no app-leg spec yet (17.5k open, the delete area)",
+    "delete_profile": "not yet driven: no app-leg spec yet (17.5k open, the delete area)",
+    "discard_all_resumes": "not yet driven: no app-leg spec yet (17.5k open, the discard area)",
+    "discard_resume": "not yet driven: no app-leg spec yet (17.5k open, the discard area)",
+    "drag_out_stage": "not yet driven: no app-leg spec yet (17.5k open, the drag area)",
+    "dropstack_add": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
+    "dropstack_clear": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
+    "dropstack_copy_all_to": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
+    "dropstack_list": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
+    "dropstack_move_all_to": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
+    "dropstack_remove": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
+    "dropstack_toggle_window": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
+    "effective_buffer_size": "not yet driven: no app-leg spec yet (17.5k open, the effective area)",
+    "eject_volume": "never: ejects a real removable drive; a Live-To-Do row (needs a USB drive)",
+    "elevate_batch_apply": "never: raises a UAC consent the owner must answer; a Live-To-Do row",
+    "elevate_batch_ledger": "not yet driven: no app-leg spec yet (17.5k open, the elevate area)",
+    "error_log_export": "not yet driven: no app-leg spec yet (17.5k open, the error area)",
+    "eula_decline_quit": "never: Decline & Quit ends the app the leg drives; a Live-To-Do row",
+    "export_failed_items": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
+    "export_preflight_report": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
+    "export_profile": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
+    "favorites_record_pair": "not yet driven: no app-leg spec yet (17.5k open, the favorites area)",
+    "favorites_remove": "not yet driven: no app-leg spec yet (17.5k open, the favorites area)",
+    "favorites_save": "not yet driven: no app-leg spec yet (17.5k open, the favorites area)",
+    "filename_doctor_apply": "not yet driven: no app-leg spec yet (17.5k open, the filename area)",
+    "history_clear_all": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
+    "history_daily": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
+    "history_purge": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
+    "history_rerun": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
+    "history_totals": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
+    "import_profile": "not yet driven: no app-leg spec yet (17.5k open, the import area)",
+    "inject_power_event": "never: a test door for the power probes, compiled for their unit tests",
+    "job_failed_items": "not yet driven: no app-leg spec yet (17.5k open, the job area)",
+    "list_conflict_profiles": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
+    "list_directory": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
+    "list_live_mirrors": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
+    "list_mounts": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
+    "list_roots": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
+    "list_versions": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
+    "load_profile": "not yet driven: no app-leg spec yet (17.5k open, the load area)",
+    "merge_audio_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_detect": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_handoff": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_image_blend": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_image_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_pdf_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_psd_layers": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_video_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_video_thumbnails": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "mobile_handle_remote_command": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_onboarding_dismiss": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_pair_commit": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_pair_sas": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_pair_start": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_pair_stop": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_revoke": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_send_test_push": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mount_backend_name": "not yet driven: no app-leg spec yet (17.5k open, the mount area)",
+    "mount_repo_snapshot": "not yet driven: no app-leg spec yet (17.5k open, the mount area)",
+    "mount_snapshot": "not yet driven: no app-leg spec yet (17.5k open, the mount area)",
+    "notifications_get": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
+    "notifications_set": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
+    "notifications_test": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
+    "path_sizes_individual": "not yet driven: no app-leg spec yet (17.5k open, the path area)",
+    "pause_job": "not yet driven: no app-leg spec yet (17.5k open, the pause area)",
+    "pause_sync": "not yet driven: no app-leg spec yet (17.5k open, the pause area)",
+    "pending_resumes": "not yet driven: no app-leg spec yet (17.5k open, the pending area)",
+    "plugin_disable": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
+    "plugin_enable": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
+    "plugin_grant_capability": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
+    "plugin_install_from_file": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
+    "plugin_install_from_url": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
+    "plugin_revoke_capability": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
+    "portable_credentials_lock": "not yet driven: no app-leg spec yet (17.5k open, the portable area)",
+    "portable_credentials_unlock": "not yet driven: no app-leg spec yet (17.5k open, the portable area)",
+    "post_completion_action": "never: shut down, log off and sleep act on the machine itself; the choice is driven (shell.when-done), its effect is a Live-To-Do row",
+    "prune_versions": "not yet driven: no app-leg spec yet (17.5k open, the prune area)",
+    "queue_boost_job": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_clear_boost": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_get_pinned": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_merge": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_move_job": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_pin_destination": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_route_job": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_set_affinity": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_set_f2_mode": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "queue_unpin_destination": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
+    "quick_hash_for_collision": "not yet driven: no app-leg spec yet (17.5k open, the quick area)",
+    "recovery_apply": "not yet driven: no app-leg spec yet (17.5k open, the recovery area)",
+    "recovery_rotate_token": "not yet driven: no app-leg spec yet (17.5k open, the recovery area)",
+    "recovery_status": "not yet driven: no app-leg spec yet (17.5k open, the recovery area)",
+    "register_progress_channel": "not yet driven: no app-leg spec yet (17.5k open, the register area)",
+    "remove_backend": "not yet driven: no app-leg spec yet (17.5k open, the remove area)",
+    "remove_sync_pair": "not yet driven: no app-leg spec yet (17.5k open, the remove area)",
+    "render_offload_template": "not yet driven: no app-leg spec yet (17.5k open, the render area)",
+    "repository_active": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_add_key": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_change_password": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_compact": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_compression_set": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_connect": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_create": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_diff": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_disconnect": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_export_report": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_forget": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_gc": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_generate_recovery_key": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_list": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_list_keys": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_prune": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_prune_policy": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_prune_preview": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_remote_set": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_remove_key": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_repair": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_replicate": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_report": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_set_active": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_set_description": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_set_label": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_set_pinned": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_set_tags": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "repository_verify": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
+    "reset_settings": "not yet driven: no app-leg spec yet (17.5k open, the reset area)",
+    "resolve_collision": "not yet driven: no app-leg spec yet (17.5k open, the resolve area)",
+    "resolve_error": "not yet driven: no app-leg spec yet (17.5k open, the resolve area)",
+    "restore_paths": "not yet driven: no app-leg spec yet (17.5k open, the restore area)",
+    "restore_preview": "not yet driven: no app-leg spec yet (17.5k open, the restore area)",
+    "resume_job": "not yet driven: no app-leg spec yet (17.5k open, the resume area)",
+    "resume_sync": "not yet driven: no app-leg spec yet (17.5k open, the resume area)",
+    "retry_elevated": "never: raises a UAC consent the owner must answer; a Live-To-Do row",
+    "reveal_in_folder": "never: opens an Explorer window on the owner's desktop; a Live-To-Do row (needs you watching)",
+    "sanitize_capabilities_cmd": "not yet driven: no app-leg spec yet (17.5k open, the sanitize area)",
+    "sanitize_free_space_trim": "never: TRIMs a real drive's free space; a Live-To-Do row",
+    "sanitize_run": "never: overwrites a whole real drive; a Live-To-Do row (needs a spare drive)",
+    "save_conflict_profile": "not yet driven: no app-leg spec yet (17.5k open, the save area)",
+    "save_profile": "not yet driven: no app-leg spec yet (17.5k open, the save area)",
+    "scan_cancel": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
+    "scan_list_unfinished": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
+    "scan_pause": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
+    "scan_resume": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
+    "scan_start": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
+    "schedule_remove": "not yet driven: no app-leg spec yet (17.5k open, the schedule area)",
+    "schedule_save": "not yet driven: no app-leg spec yet (17.5k open, the schedule area)",
+    "select_versions_to_prune": "not yet driven: no app-leg spec yet (17.5k open, the select area)",
+    "server_start": "not yet driven: no app-leg spec yet (17.5k open, the server area)",
+    "server_stop": "not yet driven: no app-leg spec yet (17.5k open, the server area)",
+    "set_active_conflict_profile": "not yet driven: no app-leg spec yet (17.5k open, the set area)",
+    "shell_revert_os_copy_handler": "never: rewrites Explorer's own copy handler in the machine's registry; a Live-To-Do row",
+    "sidecar_verify": "not yet driven: no app-leg spec yet (17.5k open, the sidecar area)",
+    "smb_compression_state": "not yet driven: no app-leg spec yet (17.5k open, the smb area)",
+    "snapshot_tree": "not yet driven: no app-leg spec yet (17.5k open, the snapshot area)",
+    "sources_add": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
+    "sources_list": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
+    "sources_remove": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
+    "sources_set_retention": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
+    "sources_set_schedule": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
+    "sources_update": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
+    "start_live_mirror": "not yet driven: no app-leg spec yet (17.5k open, the start area)",
+    "start_sync": "not yet driven: no app-leg spec yet (17.5k open, the start area)",
+    "stop_live_mirror": "not yet driven: no app-leg spec yet (17.5k open, the stop area)",
+    "sync_engine_get": "not yet driven: no app-leg spec yet (17.5k open, the sync area)",
+    "sync_engine_set": "not yet driven: no app-leg spec yet (17.5k open, the sync area)",
+    "system_locale": "not yet driven: no app-leg spec yet (17.5k open, the system area)",
+    "system_paste": "not yet driven: no app-leg spec yet (17.5k open, the system area)",
+    "task_cancel": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
+    "task_get": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
+    "tasks_list": "not yet driven: no app-leg spec yet (17.5k open, the tasks area)",
+    "test_backend_connection": "not yet driven: no app-leg spec yet (17.5k open, the test area)",
+    "thumbnail_for": "not yet driven: no app-leg spec yet (17.5k open, the thumbnail area)",
+    "translations": "not yet driven: no app-leg spec yet (17.5k open, the translations area)",
+    "trash_delete": "never: moves files into the machine's own Recycle Bin; a Live-To-Do row",
+    "undo_apply": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
+    "undo_last_candidate": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
+    "undo_plan": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
+    "unmount_repo_snapshot": "not yet driven: no app-leg spec yet (17.5k open, the unmount area)",
+    "unmount_snapshot": "not yet driven: no app-leg spec yet (17.5k open, the unmount area)",
+    "update_backend": "not yet driven: no app-leg spec yet (17.5k open, the update area)",
+    "updater_check_now": "not yet driven: no app-leg spec yet (17.5k open, the updater area)",
+    "updater_dismiss_version": "not yet driven: no app-leg spec yet (17.5k open, the updater area)",
+    "validate_schedule_spec": "not yet driven: no app-leg spec yet (17.5k open, the validate area)",
+    "central_start_download": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
+    "central_cancel_download": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
+    "central_install_apps": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
+    "central_cancel_installs": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
+    "central_launch_app": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
+    "central_platform": "not yet driven: the More Freally apps spec claims it once it passes (17.5k open, the central area)",
+    "central_detect_installed": "not yet driven: the More Freally apps spec claims it once it passes (17.5k open, the central area)"
+  }
+}

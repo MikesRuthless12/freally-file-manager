@@ -1,0 +1,308 @@
+/**
+ * The app leg's one fixture (roadmap 17.5k): the release app's own window,
+ * reached over its DevTools endpoint (`FREALLY_APP_CDP`, set by
+ * `scripts/e2e-app.mjs`), and THE GUARD around every test.
+ *
+ * ⛔ Nothing here is mocked but what no browser can drive: the OS's own file
+ * and folder pickers and message boxes. Every bridge call travels as a
+ * request to `http://ipc.localhost/<command>`; a `plugin:dialog|*` request is
+ * ALWAYS answered here over CDP, from the answers a test queued
+ * (`pickers.answer(...)`), and never reaches the OS, so no real dialog can
+ * open on the desktop the leg runs on (found 2026-11-16: the page's
+ * `__TAURI_INTERNALS__.invoke` is read-only, so a wrapper there let the real
+ * folder picker open). Every other request reaches the app's real bridge.
+ * The pickers themselves are `Live-To-Do-List.md` rows. An OS drop is the
+ * app's own `drop-received` event, emitted on its real event bus (`drop`);
+ * the drag from Explorer is a row too.
+ *
+ * ⛔ THE GUARD (THE RC MARK, *the sweep and the guard*): after every test it
+ * fails the test on any console error, uncaught exception, unhandled
+ * rejection, failed bridge call (a reply marked `Tauri-Response: error`),
+ * error toast or picker no test answered, and on any crash the app itself
+ * recorded (`bug_report_context`'s pending crash) since the test began. A
+ * test that means to fail a call says so first (`guard.expect(...)`).
+ */
+
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { chromium, expect, test as base, type Browser, type Page, type Request, type Response } from "@playwright/test";
+
+/** Where the leg's launcher put everything. */
+export const ENV = {
+  cdp: process.env.FREALLY_APP_CDP ?? "",
+  trees: process.env.FREALLY_APP_TREES ?? "",
+  dest: process.env.FREALLY_APP_DEST ?? "",
+  data: process.env.FREALLY_APP_DATA ?? "",
+  home: process.env.FREALLY_APP_HOME ?? "",
+  partial: process.env.FREALLY_APP_PARTIAL === "1",
+};
+
+/** The file every test's worked commands and controls are added to (the inventory reads it). */
+export const WORKED = join(ENV.home || ".", "..", "worked.jsonl");
+
+const IPC = /^https?:\/\/ipc\.localhost\/([^?]+)/;
+/** The bridge command a request carries, or null. */
+const commandOf = (url: string) => {
+  const m = url.match(IPC);
+  return m ? decodeURIComponent(m[1]) : null;
+};
+
+/** Installed in the page once, and again on any reload: the ledger of controls worked. */
+function doors() {
+  const w = window as unknown as { __e2eLedger?: { worked: string[]; rejections: string[] } };
+  if (w.__e2eLedger) return;
+  const ledger = { worked: [] as string[], rejections: [] as string[] };
+  w.__e2eLedger = ledger;
+  const name = (el: Element) =>
+    (el.getAttribute("aria-label") || el.getAttribute("title") || (el as HTMLElement).innerText || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .slice(0, 60);
+  const note = (event: Event) => {
+    const el = (event.target as Element | null)?.closest?.(
+      "button, [role=button], [role=tab], [role=switch], [role=menuitem], input, select, textarea, a[href]",
+    );
+    if (!el) return;
+    const kind = el.getAttribute("role") || el.tagName.toLowerCase();
+    ledger.worked.push(`${kind}:${name(el)}`);
+  };
+  document.addEventListener("click", note, true);
+  document.addEventListener("change", note, true);
+  window.addEventListener("unhandledrejection", (e) => {
+    ledger.rejections.push(String((e.reason as Error)?.message ?? e.reason));
+  });
+}
+
+async function mainWindow(browser: Browser): Promise<Page> {
+  const started = Date.now();
+  while (Date.now() - started < 30_000) {
+    const page = browser
+      .contexts()
+      .flatMap((c) => c.pages())
+      .find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack/.test(p.url()));
+    if (page) {
+      await page.waitForFunction(
+        () => Boolean((window as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke),
+        null,
+        { timeout: 30_000 },
+      );
+      return page;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error("the release app opened no main window");
+}
+
+/** One command of the app's real bridge, called from its own page. */
+export function invoke<T = unknown>(page: Page, command: string, args: Record<string, unknown> = {}): Promise<T> {
+  return page.evaluate(
+    ([c, a]) =>
+      (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke(c, a),
+    [command, args] as const,
+  ) as Promise<T>;
+}
+
+/** An OS drop of `paths` on the window: the app's own `drop-received` event on its real bus. */
+export function drop(page: Page, paths: string[]): Promise<unknown> {
+  return invoke(page, "plugin:event|emit", { event: "drop-received", payload: { paths } });
+}
+
+interface Guard {
+  /** A bridge call this test means to fail (its command, or a pattern of its message). */
+  expect(failure: string | RegExp): void;
+  /** A console line this test means to cause. */
+  allowConsole(line: RegExp): void;
+  /** An error toast this test means to raise. */
+  allowToast(text: RegExp): void;
+}
+
+interface Pickers {
+  /** What the next OS picker returns: a folder, a list of paths, or null (cancelled). */
+  answer(...answers: unknown[]): Promise<void>;
+}
+
+/** The run's one window and what its traffic says, shared by every test of the worker. */
+interface App {
+  browser: Browser;
+  page: Page;
+  answers: unknown[];
+  unanswered: string[];
+  calls: Set<string>;
+  failed: { cmd: string; error: string }[];
+}
+
+export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }>({
+  app: [
+    async ({}, use) => {
+      if (!ENV.cdp) throw new Error("FREALLY_APP_CDP is not set: run the app leg with `pnpm test:e2e:app`");
+      const browser = await chromium.connectOverCDP(ENV.cdp);
+      const page = await mainWindow(browser);
+      const app: App = { browser, page, answers: [], unanswered: [], calls: new Set(), failed: [] };
+      // ⛔ Every OS dialog answered here, never the OS's: a queued answer, or
+      // a cancel, said to the guard as a picker no test answered.
+      await page.route(/^https?:\/\/ipc\.localhost\/plugin(%3A|:)dialog(%7C|\|)/i, async (route) => {
+        const cmd = commandOf(route.request().url()) ?? "plugin:dialog";
+        let answer: unknown = null;
+        if (app.answers.length > 0) answer = app.answers.shift();
+        else app.unanswered.push(cmd);
+        await route.fulfill({
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "Tauri-Response": "ok",
+            "Access-Control-Expose-Headers": "Tauri-Response",
+            "Access-Control-Allow-Origin": "*",
+          },
+          body: JSON.stringify(answer),
+        });
+      });
+      page.on("request", (r: Request) => {
+        const cmd = commandOf(r.url());
+        if (cmd) app.calls.add(cmd);
+      });
+      page.on("response", async (r: Response) => {
+        const cmd = commandOf(r.url());
+        if (!cmd) return;
+        const headers = await r.allHeaders().catch(() => ({}) as Record<string, string>);
+        if (headers["tauri-response"] === "error") {
+          const error = await r.text().catch(() => "");
+          app.failed.push({ cmd, error: error.slice(0, 300) });
+        }
+      });
+      await page.context().addInitScript(doors);
+      await page.evaluate(doors);
+      await use(app);
+      await browser.close().catch(() => {});
+    },
+    { scope: "worker" },
+  ],
+
+  page: async ({ app }, use) => {
+    await app.page.evaluate(doors);
+    await use(app.page);
+  },
+
+  pickers: async ({ app }, use) => {
+    await use({
+      answer: async (...answers) => {
+        app.answers.push(...answers);
+      },
+    });
+  },
+
+  guard: [
+    async ({ app, page }, use, info) => {
+      const consoleErrors: string[] = [];
+      const pageErrors: string[] = [];
+      const allowedConsole: RegExp[] = [];
+      const allowedToasts: RegExp[] = [];
+      const expected: (string | RegExp)[] = [];
+      const onConsole = (m: { type(): string; text(): string }) => {
+        if (m.type() === "error") consoleErrors.push(m.text());
+      };
+      const onPageError = (e: Error) => pageErrors.push(e.message);
+      page.on("console", onConsole);
+      page.on("pageerror", onPageError);
+      app.answers.length = 0;
+      app.unanswered.length = 0;
+      app.failed.length = 0;
+      app.calls.clear();
+      await page.evaluate(() => {
+        const l = (window as unknown as { __e2eLedger: { worked: string[]; rejections: string[] } }).__e2eLedger;
+        l.worked = [];
+        l.rejections = [];
+      });
+      const crashBefore = await invoke<{ pendingCrash: string | null }>(page, "bug_report_context")
+        .then((c) => c.pendingCrash)
+        .catch(() => null);
+
+      await use({
+        expect: (f) => expected.push(f),
+        allowConsole: (l) => allowedConsole.push(l),
+        allowToast: (t) => allowedToasts.push(t),
+      });
+
+      page.off("console", onConsole);
+      page.off("pageerror", onPageError);
+      const ledger = await page
+        .evaluate(() => (window as unknown as { __e2eLedger: { worked: string[]; rejections: string[] } }).__e2eLedger)
+        .catch(() => ({ worked: [] as string[], rejections: [] as string[] }));
+      // What this test worked, for the inventory and the coverage check.
+      mkdirSync(join(WORKED, ".."), { recursive: true });
+      appendFileSync(
+        WORKED,
+        JSON.stringify({ test: info.title, calls: [...app.calls], worked: [...new Set(ledger.worked)] }) + "\n",
+      );
+      const toasts = await page
+        .locator('.toast[data-kind="error"]')
+        .allInnerTexts()
+        .catch(() => [] as string[]);
+      const crashAfter = await invoke<{ pendingCrash: string | null }>(page, "bug_report_context")
+        .then((c) => c.pendingCrash)
+        .catch(() => null);
+
+      const meant = (f: { cmd: string; error: string }) =>
+        expected.some((e) => (typeof e === "string" ? e === f.cmd : e.test(f.error) || e.test(f.cmd)));
+      const failed = [...app.failed];
+      const faults = [
+        ...failed.filter((f) => !meant(f)).map((f) => `a bridge call failed: ${f.cmd}: ${f.error}`),
+        ...app.unanswered.map((c) => `an OS dialog opened that no test answered (cancelled here): ${c}`),
+        ...ledger.rejections
+          .filter((r) => !failed.some((f) => meant(f) && r.includes(f.error.replace(/^"|"$/g, ""))))
+          .map((r) => `an unhandled rejection: ${r}`),
+        ...pageErrors.map((e) => `an uncaught exception: ${e}`),
+        ...consoleErrors
+          .filter((l) => !allowedConsole.some((a) => a.test(l)))
+          .filter((l) => !failed.some((f) => meant(f) && l.includes(f.error.replace(/^"|"$/g, ""))))
+          .map((l) => `a console error: ${l}`),
+        ...toasts.filter((t) => !allowedToasts.some((a) => a.test(t))).map((t) => `an error toast: ${t}`),
+        ...(crashAfter && crashAfter !== crashBefore ? [`the app recorded a crash: ${crashAfter.slice(0, 400)}`] : []),
+      ];
+      // Dismiss what this test left open, so the next starts at rest: a
+      // drawer over a modal needs more than one Escape, and each waits out
+      // its move (the longest, a panel's, is 320 ms).
+      for (let i = 0; i < 3; i += 1) {
+        const open = await page
+          .locator("aside.drawer, [role=dialog]")
+          .count()
+          .catch(() => 0);
+        if (open === 0) break;
+        await page.keyboard.press("Escape").catch(() => {});
+        await page.waitForTimeout(400);
+      }
+      expect(faults, "THE GUARD: what went wrong in the app during this test").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
+
+/**
+ * The leg's own trees and a destination for one spec. The destination
+ * exists, as anything the OS's folder picker returns does.
+ */
+export function paths(spec: string) {
+  mkdirSync(join(ENV.dest, spec), { recursive: true });
+  return {
+    photos: join(ENV.trees, "Photos"),
+    moveMe: join(ENV.trees, "MoveMe"),
+    shredMe: join(ENV.trees, "ShredMe"),
+    many: join(ENV.trees, "Many"),
+    queue: join(ENV.trees, "Queue"),
+    dest: join(ENV.dest, spec),
+  };
+}
+
+/** Read one JSON line file (`worked.jsonl`). */
+export function readLines<T>(file: string): T[] {
+  try {
+    return readFileSync(file, "utf8")
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as T);
+  } catch {
+    return [];
+  }
+}

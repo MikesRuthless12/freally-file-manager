@@ -1,0 +1,41 @@
+import { defineConfig } from "@playwright/test";
+
+/**
+ * ⛔ THE RELEASE APP, END TO END (roadmap 17.5k; `pnpm test:e2e:app`): the
+ * release app's own window, driven over WebView2's DevTools.
+ * `scripts/e2e-app.mjs` builds it, starts it on a scratch profile and
+ * points these specs at it (`FREALLY_APP_CDP`). The mocked-bridge browser
+ * leg is `playwright.config.ts`; nothing here is mocked but the OS's own
+ * file pickers (`e2e/app/fixtures.ts`).
+ *
+ * One window, one state: the specs run in file order, one at a time. The
+ * licence is answered first; the inventory, which judges the whole run,
+ * runs last, even after a red spec.
+ */
+export default defineConfig({
+  testDir: "./e2e/app",
+  testMatch: "**/*.spec.ts",
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
+  // A click on a control that is not there fails in 15 s, not at the
+  // test's 90 s (a long copy waits with its own timeout).
+  use: { actionTimeout: 15_000 },
+  reporter: [
+    ["list"],
+    ["json", { outputFile: process.env.FREALLY_APP_REPORT ?? "../../target/e2e-app/report.json" }],
+  ],
+  outputDir: "../../target/e2e-app/results",
+  projects: [
+    { name: "licence", testMatch: /licence\.spec\.ts$/, teardown: "inventory" },
+    {
+      name: "window",
+      testIgnore: /(licence|inventory)\.spec\.ts$/,
+      dependencies: ["licence"],
+    },
+    { name: "inventory", testMatch: /inventory\.spec\.ts$/ },
+  ],
+});

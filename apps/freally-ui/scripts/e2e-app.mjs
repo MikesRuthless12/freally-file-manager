@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/**
+ * ⛔ THE RELEASE APP, END TO END (roadmap 17.5k; `pnpm test:e2e:app`): the
+ * release app a user runs, its WebView2 window and its real bridge, driven
+ * by Playwright over the Chrome DevTools Protocol, one spec per feature
+ * (`e2e/app/`, held by `e2e/app/coverage.json` and
+ * `scripts/check-app-coverage.mjs`).
+ *
+ *  1. builds the release app (`pnpm tauri build --target <triple>
+ *     --no-bundle`, the real bridge, never the mock), unless `--no-build`
+ *     names one already built;
+ *  2. lays out fixture trees in a scratch folder (never the user's files);
+ *  3. starts the app with `--portable` from a copy of its own, so every
+ *     store (settings, history, the resume journal) and the WebView2
+ *     profile live in that scratch folder (`scripts/lib/app.mjs`), with
+ *     WebView2's DevTools port in that one process's environment;
+ *  4. runs `playwright.app.config.ts` against it, then checks the coverage
+ *     list against the run's report (every feature passed at least once);
+ *  5. closes the app whatever happened, and exits with the run's status.
+ *
+ * It takes over the window, so it runs alone, never inside `ci:local`.
+ * Windows only: WebView2 speaks CDP; WKWebView and WebKitGTK do not (their
+ * windows are `Live-To-Do-List.md` rows, and the WebKit leg runs the
+ * interface in the Linux container). Elsewhere it prints SKIPPED, with why.
+ *
+ * Usage: node scripts/e2e-app.mjs [--no-build] [--exe <path>] [-- playwright args]
+ */
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { argv, env, exit, platform } from 'node:process';
+
+import { appExe, emptied, REPO_ROOT, scratchDir, startApp, TRIPLE, UI_ROOT } from './lib/app.mjs';
+
+if (platform !== 'win32') {
+  console.log(
+    `e2e-app: SKIPPED — the app leg drives the release app over WebView2's DevTools, on Windows only (this is ${platform}); ` +
+      'the macOS and Linux windows are Live-To-Do-List.md rows, and the WebKit leg covers the interface there',
+  );
+  exit(0);
+}
+
+const args = argv.slice(2);
+const flag = (name) => args.includes(name);
+const value = (name) => {
+  const at = args.indexOf(name);
+  return at >= 0 ? args[at + 1] : undefined;
+};
+const dashdash = args.indexOf('--');
+const extra = dashdash >= 0 ? args.slice(dashdash + 1) : [];
+const pnpm = platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+
+function run(label, cmd, cmdArgs, opts = {}) {
+  console.log(`▶ ${label}: ${cmd} ${cmdArgs.join(' ')}`);
+  const out = spawnSync(cmd, cmdArgs, { stdio: 'inherit', shell: platform === 'win32', ...opts });
+  if (out.status !== 0) {
+    console.error(`e2e-app: ${label} failed (${out.status ?? out.signal})`);
+    exit(out.status ?? 1);
+  }
+}
+
+const exe = value('--exe') ?? appExe();
+if (!flag('--no-build')) {
+  run('the release app', pnpm, ['tauri', 'build', '--target', TRIPLE, '--no-bundle'], { cwd: UI_ROOT });
+}
+if (!existsSync(exe)) {
+  console.error(`e2e-app: no release app at ${exe}`);
+  exit(1);
+}
+
+/**
+ * The fixture trees every spec copies from: nested folders, small and
+ * larger files, a name in another script, an empty folder. Written fresh
+ * each run, byte for byte the same (a seeded pattern), so a spec can
+ * compare what landed against what it wrote.
+ */
+function layTrees(root) {
+  emptied(root);
+  const write = (rel, bytes, seed) => {
+    const path = join(root, rel);
+    mkdirSync(join(path, '..'), { recursive: true });
+    const buf = Buffer.alloc(bytes);
+    let x = seed >>> 0 || 1;
+    for (let i = 0; i < bytes; i += 1) {
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      buf[i] = x & 0xff;
+    }
+    writeFileSync(path, buf);
+  };
+  // The photo folder the golden path copies: 24 files, three folders.
+  for (let i = 0; i < 12; i += 1) write(`Photos/2026/IMG_${String(400 + i).padStart(4, '0')}.CR3`, 48 * 1024 + i * 512, 11 + i);
+  for (let i = 0; i < 8; i += 1) write(`Photos/2026/Edits/edit-${i}.tif`, 96 * 1024, 101 + i);
+  write('Photos/2026/Edits/Ελληνικά-σημειώσεις.txt', 2_048, 7);
+  write('Photos/2026/Edits/日本語メモ.txt', 1_024, 8);
+  write('Photos/readme.txt', 512, 9);
+  write('Photos/2026/big-scan.tif', 24 * 1024 * 1024, 31);
+  mkdirSync(join(root, 'Photos', 'Empty'), { recursive: true });
+  // The move tree: moved away by its spec, so a tree of its own.
+  for (let i = 0; i < 6; i += 1) write(`MoveMe/part-${i}.bin`, 32 * 1024, 201 + i);
+  // The delete tree: secure-deleted by its spec.
+  for (let i = 0; i < 4; i += 1) write(`ShredMe/secret-${i}.txt`, 4 * 1024, 301 + i);
+  // A tree of many small files, for the many-file benchmark.
+  for (let i = 0; i < 2_000; i += 1) write(`Many/d${Math.floor(i / 100)}/f${i}.txt`, 1_024, 1_000 + i);
+  // The queue's tree: long enough to pause, resume and cancel while it runs.
+  for (let i = 0; i < 3_000; i += 1) write(`Queue/d${Math.floor(i / 100)}/q${i}.bin`, 8_192, 5_000 + i);
+}
+
+const home = scratchDir('e2e-app');
+const trees = join(home, 'trees');
+const dest = join(home, 'dest');
+layTrees(trees);
+emptied(dest);
+// The run's ledger of worked commands and controls (`e2e/app/fixtures.ts`), read by the inventory.
+rmSync(join(home, 'worked.jsonl'), { force: true });
+console.log(`▶ fixture trees in ${trees}`);
+
+const report = join(REPO_ROOT, 'target', 'e2e-app', 'report.json');
+let status = 1;
+let app;
+try {
+  app = await startApp({ tool: 'e2e-app', exe });
+  // A run of some specs only (a re-run of the red ones): the inventory and
+  // the coverage report, which judge the whole leg, say SKIPPED and why.
+  const partial = extra.some((a) => /^(-g|--grep|--last-failed)/.test(a) || /\.spec\.ts/.test(a));
+  const out = spawnSync(
+    platform === 'win32' ? 'npx.cmd' : 'npx',
+    ['playwright', 'test', '-c', 'playwright.app.config.ts', ...extra],
+    {
+      cwd: UI_ROOT,
+      stdio: 'inherit',
+      shell: platform === 'win32',
+      env: {
+        ...env,
+        FREALLY_APP_CDP: app.endpoint,
+        FREALLY_APP_PID: String(app.pid),
+        FREALLY_APP_HOME: app.home,
+        FREALLY_APP_DATA: app.data,
+        FREALLY_APP_TREES: trees,
+        FREALLY_APP_DEST: dest,
+        FREALLY_APP_REPORT: report,
+        ...(partial ? { FREALLY_APP_PARTIAL: '1' } : {}),
+      },
+    },
+  );
+  status = out.status ?? 1;
+  if (!partial && existsSync(report)) {
+    const check = spawnSync(process.execPath, [join(UI_ROOT, 'scripts', 'check-app-coverage.mjs'), '--report', report], {
+      stdio: 'inherit',
+    });
+    if (check.status !== 0) status = status || 1;
+  } else if (partial) {
+    console.log('e2e-app: the coverage report: SKIPPED — a partial run judges no feature it did not run');
+  }
+} catch (error) {
+  console.error(`e2e-app: ${error.message ?? error}`);
+} finally {
+  app?.stop();
+}
+// What the last run left, for the closeout's report.
+try {
+  const json = JSON.parse(readFileSync(report, 'utf8'));
+  const s = json.stats ?? {};
+  console.log(
+    `e2e-app: ${s.expected ?? 0} passed, ${s.unexpected ?? 0} failed, ${s.skipped ?? 0} skipped, ${s.flaky ?? 0} flaky in ${((s.duration ?? 0) / 1000).toFixed(1)} s`,
+  );
+} catch {
+  // no report: the run never started
+}
+exit(status);

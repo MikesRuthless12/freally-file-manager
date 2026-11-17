@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/**
+ * ⛔ The app leg covers every feature (roadmap 17.5k; the owner, 2026-10-24:
+ * *"i want every single feature from phase 0 to whatever phase its on
+ * tested and proven to work e2e"*). The coverage list
+ * (`e2e/app/coverage.json`) held against the specs and the app's bridge.
+ * Freally Flipcopy's gate, ported. It fails when
+ *
+ *  - a feature has no spec, or its spec carries no test tagged `@<id>`;
+ *  - a spec carries a tag no feature has;
+ *  - a bridge command (every one `src-tauri/src/lib.rs` registers) is driven
+ *    by no feature and not named in `notDriven` with why, so a new command,
+ *    which is a new feature, cannot join the app unseen; or `notDriven` names
+ *    one that is not a command.
+ *
+ * After a whole run (`--report <report.json>`, `e2e-app.mjs`) it also fails
+ * when a feature has no passed test (a skipped one is a hole), and, with the
+ * run's ledger beside the report (`worked.jsonl`), when a feature claims a
+ * command no test of the run called.
+ *
+ * `notDriven` is not a pass: every command in it is printed, counted, as a
+ * hole the leg has not closed, unless its reason says why a browser never
+ * can (`"never: …"`).
+ *
+ * Usage: node scripts/check-app-coverage.mjs [--report <file>] [--worked <file>]
+ */
+
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { argv, exit } from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+const UI = join(dirname(fileURLToPath(import.meta.url)), '..');
+const TOOL = 'check-app-coverage';
+
+/** Every command the app's bridge registers. */
+export function bridgeCommands(root = UI) {
+  const lib = readFileSync(join(root, 'src-tauri', 'src', 'lib.rs'), 'utf8');
+  const start = lib.indexOf('generate_handler![');
+  const end = lib.indexOf('\n        ])', start);
+  const body = lib
+    .slice(start + 'generate_handler!['.length, end)
+    .replace(/\/\/[^\n]*/g, '')
+    .replace(/#\[cfg\([^\]]*\)\]/g, '');
+  return new Set(
+    body
+      .split(',')
+      .map((c) => c.trim().split('::').pop())
+      .filter((c) => /^[a-z_0-9]+$/.test(c ?? '')),
+  );
+}
+
+const TAG = /(?:^|\s)@([a-z][a-z0-9.-]*[a-z0-9])(?=\s|$)/g;
+
+/** Every problem, and the holes `notDriven` admits. */
+export function problemsOf(root = UI, report = null, worked = null) {
+  const coverage = JSON.parse(readFileSync(join(root, 'e2e', 'app', 'coverage.json'), 'utf8'));
+  const problems = [];
+  const ids = new Set(coverage.features.map((f) => f.id));
+  if (ids.size !== coverage.features.length) problems.push('two features share an id');
+  const specDir = join(root, 'e2e', 'app');
+  const specs = Object.fromEntries(
+    readdirSync(specDir)
+      .filter((f) => f.endsWith('.spec.ts'))
+      .map((f) => [f, readFileSync(join(specDir, f), 'utf8')]),
+  );
+  const tagsIn = (text) => {
+    const out = new Set();
+    for (const [, , body] of text.matchAll(/(['`"])((?:(?!\1)[^\n])*)\1/g))
+      for (const [, tag] of body.matchAll(TAG)) out.add(tag);
+    return out;
+  };
+
+  for (const feature of coverage.features) {
+    if (!feature.specs?.length) problems.push(`${feature.id}: no spec drives it`);
+    for (const spec of feature.specs ?? []) {
+      if (!specs[spec]) problems.push(`${feature.id}: its spec e2e/app/${spec} is missing`);
+      else if (!tagsIn(specs[spec]).has(feature.id))
+        problems.push(`${feature.id}: e2e/app/${spec} carries no @${feature.id} tag`);
+    }
+  }
+  for (const [file, text] of Object.entries(specs))
+    for (const tag of tagsIn(text)) if (!ids.has(tag)) problems.push(`e2e/app/${file}: @${tag} is no feature`);
+
+  const commands = bridgeCommands(root);
+  if (commands.size < 100) problems.push(`the bridge's commands were not read (${commands.size})`);
+  const driven = new Set(coverage.features.flatMap((f) => f.commands ?? []));
+  const notDriven = coverage.notDriven ?? {};
+  for (const command of commands)
+    if (!driven.has(command) && !(command in notDriven))
+      problems.push(`the ${command} command is driven by no feature, and notDriven says not why`);
+  for (const [command, why] of Object.entries(notDriven)) {
+    if (!commands.has(command)) problems.push(`notDriven names ${command}, no command`);
+    if (driven.has(command)) problems.push(`notDriven names ${command}, which a feature drives`);
+    if (typeof why !== 'string' || why.length < 20) problems.push(`notDriven: ${command} needs its reason`);
+  }
+  for (const command of driven)
+    if (!commands.has(command) && !command.startsWith('plugin:'))
+      problems.push(`a feature drives ${command}, no command`);
+
+  if (report) {
+    const passed = new Set();
+    const walk = (suite) => {
+      for (const spec of suite.specs ?? [])
+        if (spec.tests?.some((t) => t.results?.some((r) => r.status === 'passed')))
+          for (const [, tag] of `${spec.title} `.matchAll(TAG)) passed.add(tag);
+      for (const child of suite.suites ?? []) walk(child);
+    };
+    for (const suite of report.suites ?? []) walk(suite);
+    for (const id of ids) if (!passed.has(id)) problems.push(`${id}: no test of it passed`);
+  }
+  if (worked) {
+    const called = new Set(worked.flatMap((w) => w.calls ?? []));
+    for (const feature of coverage.features)
+      for (const command of feature.commands ?? [])
+        if (!called.has(command)) problems.push(`${feature.id} claims ${command}, which no test of the run called`);
+  }
+  const holes = Object.entries(notDriven).filter(([, why]) => !/^never:/.test(String(why)));
+  return { problems, holes, coverage, commands, driven };
+}
+
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (isMain) {
+  const at = argv.indexOf('--report');
+  const reportPath = at >= 0 ? argv[at + 1] : null;
+  const report = reportPath ? JSON.parse(readFileSync(reportPath, 'utf8')) : null;
+  const wAt = argv.indexOf('--worked');
+  const workedPath = wAt >= 0 ? argv[wAt + 1] : reportPath ? join(dirname(reportPath), 'e2e-app', 'worked.jsonl') : null;
+  const worked =
+    workedPath && existsSync(workedPath)
+      ? readFileSync(workedPath, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l))
+      : null;
+  const { problems, holes, coverage, commands, driven } = problemsOf(UI, report, worked);
+  console.log(
+    `${TOOL}: ${coverage.features.length} features; ${driven.size} of ${commands.size} bridge commands driven; ` +
+      `${holes.length} not yet driven (holes the leg has not closed)`,
+  );
+  for (const [command, why] of holes.slice(0, 400)) console.log(`  hole: ${command} — ${why}`);
+  if (problems.length) {
+    console.error(`${TOOL}: the app leg does not cover the app (${problems.length}):`);
+    for (const p of problems) console.error(`  - ${p}`);
+    exit(1);
+  }
+  console.log(`${TOOL}: every feature has its spec${report ? ' and a passed test' : ''}; every command driven or said why not`);
+}

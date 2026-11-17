@@ -27,6 +27,9 @@ const BASE = `http://localhost:${PORT}`;
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.spec.ts",
+  // The app leg's specs drive the release app, never the mocked page
+  // (`playwright.app.config.ts`, `pnpm test:e2e:app`).
+  testIgnore: ["app/**"],
   // Parallelism is fine — every test resets the IPC mock + opens
   // its own page, so cross-test bleed is bounded.
   fullyParallel: true,
