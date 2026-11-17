@@ -100,12 +100,14 @@ test("1. the first start: the licence, then Freally File Manager as the default 
   await page.evaluate(() => localStorage.setItem("freally-after-done", "keep-open"));
   await page.reload();
   const agree = page.getByRole("button", { name: "I Agree" });
-  if (await agree.isVisible().catch(() => false)) {
+  const question = page.getByRole("dialog", { name: "Who copies files in Explorer?" });
+  // The page draws one of them first: the licence (a fresh profile), or the question.
+  await expect(agree.or(question)).toBeVisible({ timeout: 30_000 });
+  if (await agree.isVisible()) {
     await page.getByLabel("End User License Agreement").last().focus();
     await page.keyboard.press("End");
     await agree.click();
   }
-  const question = page.getByRole("dialog", { name: "Who copies files in Explorer?" });
   await expect(question).toBeVisible();
   await question.getByRole("button", { name: /^\s*Freally File Manager/ }).click();
   await expect(question).toBeHidden();
@@ -256,6 +258,13 @@ test("5. Windows' own right-click Paste asks too", async ({ page }) => {
 test("5b. Windows 11's first menu: Freally's Paste is there, and asks who copies", async ({ page }) => {
   const status = await invoke<{ supported: boolean; installed: boolean; trusted: boolean }>(page, "shell_package_status");
   test.skip(!status.supported, "not Windows 11, or the menu package is not beside this build");
+  // Unattended (the owner away): Windows' prompt to trust the package's
+  // certificate would wait for a Yes no one can give. The step waits for
+  // him (a Live-To-Do row), unless the certificate is trusted already.
+  test.skip(
+    !status.trusted && !status.installed && process.env.FREALLY_PASS_UNATTENDED === "1",
+    "NEEDS YOU: Windows asks once to trust the menu's certificate; run again with the owner at the PC",
+  );
   if (!status.installed) {
     // Needs you, once: Windows asks permission to trust the package's
     // certificate (Yes). The package then installs for this account.

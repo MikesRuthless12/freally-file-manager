@@ -188,7 +188,11 @@ switch ($Command) {
     $src = [IntPtr][int64]$A; $dst = [IntPtr][int64]$C
     Focus $src
     $view = Items-View $src
-    $cond = New-Object System.Windows.Automation.PropertyCondition($UIA::NameProperty, $B)
+    # Explorer names an item without its extension when known extensions
+    # are hidden (found 2026-11-17: "drag-a.txt" shows as "drag-a").
+    $names = @($B, [System.IO.Path]::GetFileNameWithoutExtension($B)) | Select-Object -Unique
+    $conds = $names | ForEach-Object { New-Object System.Windows.Automation.PropertyCondition($UIA::NameProperty, $_) }
+    $cond = if ($conds.Count -gt 1) { New-Object System.Windows.Automation.OrCondition([System.Windows.Automation.Condition[]]$conds) } else { $conds[0] }
     $deadline = (Get-Date).AddSeconds(8)
     $item = $null
     while (-not $item -and (Get-Date) -lt $deadline) { $item = $view.FindFirst($Tree::Descendants, $cond); Start-Sleep -Milliseconds 200 }

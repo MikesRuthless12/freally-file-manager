@@ -22,7 +22,12 @@ step() {
 }
 
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
-export CI=1
+# Tauri's CLI reads CI as its --ci flag: true or false, never 1.
+export CI=true
+# The pnpm the lockfile was made with (Windows' own, 10.34.5): Corepack's
+# latest (12) no longer reads package.json's pnpm.overrides and refuses the
+# frozen lockfile (found 2026-11-17).
+step "pnpm 10.34.5" corepack prepare pnpm@10.34.5 --activate || exit 1
 step "front-end deps" bash -c "cd apps/freally-ui && pnpm install --frozen-lockfile" || exit 1
 step "stage-helper" cargo run --locked -q -p xtask -- stage-helper --target x86_64-unknown-linux-gnu || exit 1
 step "build the app (debug, its front end embedded)" bash -c "cd apps/freally-ui && pnpm tauri build --debug --no-bundle" || exit 1

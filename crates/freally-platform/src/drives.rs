@@ -16,7 +16,9 @@ pub struct DriveInfo {
     pub root: PathBuf,
     /// Its name (`Windows`, `Backup`); empty when it has none.
     pub label: String,
+    /// The bytes free for this user to write.
     pub free_bytes: u64,
+    /// The drive's whole size, in bytes.
     pub total_bytes: u64,
 }
 
