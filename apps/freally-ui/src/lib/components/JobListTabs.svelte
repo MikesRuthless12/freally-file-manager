@@ -265,7 +265,8 @@
     padding: 6px 10px;
     font: inherit;
     font-size: 12px;
-    color: var(--fg-dim, #5f5f5f);
+    /* Off: gray; under the pointer: white; on: Freally green (17.5j). */
+    color: var(--color-text-3);
     background: transparent;
     border: 1px solid transparent;
     border-bottom: none;
@@ -276,11 +277,12 @@
 
   .tab:hover {
     background: var(--hover, rgba(128, 128, 128, 0.08));
-    color: var(--fg, #1f1f1f);
+    color: var(--color-text);
   }
 
-  .tab.active {
-    color: var(--fg-strong, #1f1f1f);
+  .tab.active,
+  .tab.active:hover {
+    color: var(--color-primary-ink);
     background: var(--bg, #fafafa);
     border-color: var(--border, rgba(128, 128, 128, 0.18));
     /* Align with the row content below — pull down 1 px to cover the
@@ -311,8 +313,8 @@
   }
 
   .tab.active .badge {
-    background: var(--accent, #4f8cff);
-    color: #ffffff;
+    background: var(--color-primary);
+    color: var(--color-on-primary);
   }
 
   /* Phase 45.4 — drag-merge visual feedback. The native HTML5 drag

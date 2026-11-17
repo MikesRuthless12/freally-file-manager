@@ -2593,7 +2593,8 @@
     background: transparent;
     border: 1px solid transparent;
     border-radius: 4px;
-    color: inherit;
+    /* Off: gray; under the pointer: white; on: Freally green (17.5j). */
+    color: var(--color-text-3);
     font: inherit;
     font-size: 12px;
     cursor: pointer;
@@ -2601,11 +2602,13 @@
 
   .tabs button:hover:not(.active) {
     background: var(--hover, rgba(128, 128, 128, 0.12));
+    color: var(--color-text);
   }
 
-  .tabs button.active {
-    background: var(--row-selected, rgba(79, 140, 255, 0.12));
-    color: var(--accent, #4f8cff);
+  .tabs button.active,
+  .tabs button.active:hover {
+    background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+    color: var(--color-primary-ink);
     font-weight: 600;
   }
 

@@ -1,0 +1,81 @@
+/*
+  TOGGLES UNDER THE POINTER (roadmap 17.5j; owner, 2026-10-23): every
+  checkbox and radio in the app has four looks. Off: gray. Off under the
+  pointer: white (the theme's strongest ink). On: Freally green, with or
+  without the pointer; the on rule carries its own :hover selector, so no
+  hover outranks it. Held by tests/unit/toggles.test.ts.
+
+  Drawn by the page (appearance: none) so the four looks are the same in
+  WebView2, WKWebView and WebKitGTK; each stays a real input, with its keys,
+  its label and its state in the accessibility tree.
+*/
+
+input[type='checkbox'],
+input[type='radio'] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 14px;
+  block-size: 14px;
+  vertical-align: -2px;
+  border-width: 1.5px;
+  border-style: solid;
+  border-color: var(--color-text-3);
+  border-radius: 3px;
+  background-color: transparent;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+input[type='radio'] {
+  border-radius: 50%;
+}
+
+input[type='checkbox']:hover:not(:disabled),
+input[type='radio']:hover:not(:disabled) {
+  border-color: var(--color-text);
+}
+
+input[type='checkbox']:checked,
+input[type='checkbox']:checked:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+}
+
+/* The tick: two strokes in the ink that sits on the green. */
+input[type='checkbox']:checked::before {
+  content: '';
+  inline-size: 7px;
+  block-size: 4px;
+  border: solid var(--color-on-primary);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+input[type='radio']:checked,
+input[type='radio']:checked:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+input[type='radio']:checked::before {
+  content: '';
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background-color: var(--color-primary);
+}
+
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.45;
+}
+
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

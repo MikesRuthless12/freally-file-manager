@@ -243,7 +243,9 @@
     gap: 6px;
     background: transparent;
     border: 1px solid transparent;
-    color: inherit;
+    /* The fold, a toggle: folded gray; under the pointer white; open
+       Freally green (17.5j). */
+    color: var(--color-text-3);
     font: inherit;
     cursor: pointer;
     padding: 2px 6px;
@@ -252,11 +254,17 @@
 
   .toggle:hover {
     background: var(--hover, rgba(128, 128, 128, 0.14));
+    color: var(--color-text);
+  }
+
+  .toggle[aria-expanded="true"],
+  .toggle[aria-expanded="true"]:hover {
+    color: var(--color-primary-ink);
   }
 
   .title {
     font-weight: 600;
-    color: var(--fg-strong, #1f1f1f);
+    color: inherit;
     letter-spacing: 0.02em;
     text-transform: uppercase;
     font-size: 10.5px;

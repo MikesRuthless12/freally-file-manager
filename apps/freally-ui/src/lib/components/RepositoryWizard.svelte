@@ -348,13 +348,18 @@
     padding: 6px;
     background: var(--border, #2a2a2a);
     border: 0;
-    color: inherit;
+    /* Off: gray; under the pointer: white; on: Freally green (17.5j). */
+    color: var(--color-text-3);
     border-radius: 4px;
     cursor: pointer;
   }
-  .tabs button.active {
-    background: var(--accent, #4c8bf5);
-    color: #fff;
+  .tabs button:hover:not(.active) {
+    color: var(--color-text);
+  }
+  .tabs button.active,
+  .tabs button.active:hover {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
   }
   .form label,
   .change-pass label {

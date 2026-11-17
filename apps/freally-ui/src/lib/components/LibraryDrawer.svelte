@@ -831,12 +831,17 @@
     border: none;
     padding: 8px 12px;
     cursor: pointer;
-    color: var(--muted, #666666);
+    /* Off: gray; under the pointer: white; on: Freally green (17.5j). */
+    color: var(--color-text-3);
     border-bottom: 2px solid transparent;
   }
-  .tab.active {
-    color: var(--fg, #1f1f1f);
-    border-bottom-color: var(--accent, #3b82f6);
+  .tab:hover {
+    color: var(--color-text);
+  }
+  .tab.active,
+  .tab.active:hover {
+    color: var(--color-primary-ink);
+    border-bottom-color: var(--color-primary-ink);
   }
   .grid {
     display: grid;

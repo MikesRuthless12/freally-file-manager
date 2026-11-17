@@ -4,6 +4,8 @@ import { mount } from "svelte";
 // fleet's cursor (`src/cursor-kit`), as in the main window (`main.ts`).
 import "./ui-kit/theme.css";
 import "./cursor-kit/cursor.css";
+// Every checkbox and radio: off gray, under the pointer white, on green (17.5j).
+import "./styles/toggles.css";
 
 import { mountCursor } from "./cursor-kit/cursor.js";
 import DropStack from "./lib/components/DropStack.svelte";
