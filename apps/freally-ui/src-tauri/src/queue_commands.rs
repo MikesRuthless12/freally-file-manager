@@ -24,12 +24,15 @@
 
 use std::sync::atomic::Ordering;
 
-use freally_core::{JobKind, JobState, Queue, QueueId, QueueRegistry, QueueRegistryEvent};
+use freally_core::{
+    JobKind, JobState, Queue, QueueEvent, QueueId, QueueRegistry, QueueRegistryEvent,
+};
 use freally_settings::{AffinityGroupSetting, PinnedDestination};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tokio::sync::broadcast::error::RecvError;
 
+use crate::ipc::{EVENT_JOB_PAUSED, EVENT_JOB_RESUMED, JobIdDto};
 use crate::ipc_safety::{err_string, validate_ipc_path};
 use crate::state::AppState;
 
@@ -675,6 +678,9 @@ pub fn spawn_registry_event_pump(
         loop {
             match rx.recv().await {
                 Ok(QueueRegistryEvent::QueueAdded { id, name }) => {
+                    if let Some(queue) = registry.get(id) {
+                        spawn_queue_pause_pump(app.clone(), &queue);
+                    }
                     let _ = app.emit(
                         EVENT_QUEUE_ADDED,
                         QueueAddedEvent {
@@ -714,4 +720,93 @@ pub fn spawn_registry_event_pump(
             }
         }
     })
+}
+
+/// A queue's own word that a job paused or resumed, as the page's event
+/// (`job-paused` / `job-resumed`), with the job's id.
+fn job_pause_event(event: &QueueEvent) -> Option<(&'static str, u64)> {
+    match event {
+        QueueEvent::JobPaused(id) => Some((EVENT_JOB_PAUSED, id.as_u64())),
+        QueueEvent::JobResumed(id) => Some((EVENT_JOB_RESUMED, id.as_u64())),
+        _ => None,
+    }
+}
+
+/// Forward a queue's pauses and resumes to `emit` until the queue is gone.
+///
+/// The engine says `Paused` only from inside a file's chunk loop, so a
+/// tree of small files (which waits between files) or a job paused before
+/// it started never told the page: its row stayed "Running" and its menu
+/// offered Pause, never Resume. The queue says it the moment it changes
+/// the job's state, whoever asked: the menu, Pause all, the phone, the
+/// power rule. The runner's engine-level event may say it again; the page
+/// sets the same state twice. On `Lagged` it goes on: the next state the
+/// page reads (`list_jobs`, a progress tick) is the queue's.
+pub(crate) async fn forward_job_pauses(
+    mut rx: tokio::sync::broadcast::Receiver<QueueEvent>,
+    emit: impl Fn(&'static str, u64),
+) {
+    loop {
+        match rx.recv().await {
+            Ok(event) => {
+                if let Some((name, id)) = job_pause_event(&event) {
+                    emit(name, id);
+                }
+            }
+            Err(RecvError::Lagged(_)) => continue,
+            Err(RecvError::Closed) => break,
+        }
+    }
+}
+
+/// Start forwarding `queue`'s pauses and resumes to the page, and the
+/// header's global state with them. Called for the default queue at
+/// start-up and for each queue the registry adds.
+pub fn spawn_queue_pause_pump(app: AppHandle, queue: &Queue) {
+    let rx = queue.subscribe();
+    tauri::async_runtime::spawn(forward_job_pauses(rx, move |name, id| {
+        let _ = app.emit(name, JobIdDto { id });
+        if let Some(state) = app.try_state::<AppState>() {
+            crate::runner::emit_globals(&app, &state);
+        }
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use super::*;
+
+    /// The page learned of a pause only from the engine's chunk loop, so
+    /// a tree of small files (which waits between files) or a job paused
+    /// before it started stayed "Running" on its row while the queue said
+    /// paused, and its menu offered Pause, never Resume (the app leg's
+    /// `@job.menu`, 2026-11-17). The queue's own word reaches the page,
+    /// whoever pressed it: the menu, Pause all, the phone, the power rule.
+    #[tokio::test]
+    async fn a_queue_pause_and_resume_reach_the_page_whoever_pressed_them() {
+        let queue = Queue::new();
+        let rx = queue.subscribe();
+        let (id, _control) = queue.add(JobKind::Copy, "/s".into(), Some("/d".into()));
+        queue.pause_job(id);
+        queue.resume_job(id);
+        drop(queue);
+
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        let _ = tokio::time::timeout(
+            Duration::from_secs(2),
+            forward_job_pauses(rx, move |name, job| sink.lock().unwrap().push((name, job))),
+        )
+        .await;
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                (EVENT_JOB_PAUSED, id.as_u64()),
+                (EVENT_JOB_RESUMED, id.as_u64())
+            ]
+        );
+    }
 }

@@ -1236,11 +1236,21 @@ pub fn run() {
             // the spawned task keeps itself alive while AppState is
             // around, and the broadcast channel closes naturally on
             // app shutdown so the loop exits cleanly.
+            // ... and every queue's own pauses and resumes → `job-paused`
+            // / `job-resumed`, whoever pressed them (the registry's pump
+            // starts one for each queue it adds).
+            // The registry is subscribed before its queues are listed: a
+            // queue added in between gets two forwarders (the page sets
+            // the same state twice), never none.
             if let Some(state) = app.handle().try_state::<AppState>() {
                 let _pump = queue_commands::spawn_registry_event_pump(
                     app.handle().clone(),
                     state.queues.clone(),
                 );
+                queue_commands::spawn_queue_pause_pump(app.handle().clone(), &state.queue);
+                for queue in state.queues.queues() {
+                    queue_commands::spawn_queue_pause_pump(app.handle().clone(), &queue);
+                }
             }
 
             if let Some(action) = initial_action.lock().ok().and_then(|mut g| g.take()) {

@@ -1611,7 +1611,7 @@ fn overall_state(active: u64, paused: u64, failed: u64, jobs: &[Job]) -> &'stati
     }
 }
 
-fn emit_globals(app: &AppHandle, state: &AppState) {
+pub(crate) fn emit_globals(app: &AppHandle, state: &AppState) {
     let g = build_globals_for_state(state);
     state.globals.fetch_add(1, Ordering::Relaxed);
     let _ = app.emit(EVENT_GLOBALS_TICK, g);
