@@ -18,6 +18,7 @@
   on the next launch.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { invoke } from "@tauri-apps/api/core";
 
   import type { PendingResumeDto } from "../types";
@@ -110,7 +111,7 @@
       if (e.target === e.currentTarget) onClose();
     }}
   >
-    <div
+    <div in:modalIn out:modalOut
       class="modal"
       role="dialog"
       aria-labelledby="resume-title"

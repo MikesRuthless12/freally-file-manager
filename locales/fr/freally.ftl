@@ -395,7 +395,11 @@ bugreport-simulate = Simuler un rapport de plantage
 
 
 # General tab additions
-settings-section-theme = Thème
+settings-section-theme = Thème
+# MT
+settings-interface-sounds = Sons de l'interface
+# MT
+settings-interface-sounds-volume = Volume des sons de l'interface
 settings-theme-auto = Auto
 settings-theme-light = Clair
 settings-theme-dark = Sombre

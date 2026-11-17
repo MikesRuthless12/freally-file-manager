@@ -1316,6 +1316,16 @@ pub struct GeneralDto {
     /// first-launch mobile-onboarding modal?
     #[serde(default)]
     pub mobile_onboarding_dismissed: bool,
+    /// Roadmap 17.5e — the interface sounds' switch (on by default).
+    #[serde(default = "default_true")]
+    pub interface_sounds: bool,
+    /// Their volume, 0 to 100.
+    #[serde(default = "default_sound_volume")]
+    pub interface_sounds_volume: u8,
+}
+
+fn default_sound_volume() -> u8 {
+    70
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -1899,6 +1909,8 @@ impl From<&freally_settings::Settings> for SettingsDto {
                 clipboard_watcher_enabled: s.general.clipboard_watcher_enabled,
                 auto_resume_interrupted: s.general.auto_resume_interrupted,
                 mobile_onboarding_dismissed: s.general.mobile_onboarding_dismissed,
+                interface_sounds: s.general.interface_sounds,
+                interface_sounds_volume: s.general.interface_sounds_volume,
             },
             transfer: TransferDto {
                 buffer_size_bytes: s.transfer.buffer_size_bytes as u64,
@@ -2105,6 +2117,8 @@ impl SettingsDto {
         s.general.clipboard_watcher_enabled = self.general.clipboard_watcher_enabled;
         s.general.auto_resume_interrupted = self.general.auto_resume_interrupted;
         s.general.mobile_onboarding_dismissed = self.general.mobile_onboarding_dismissed;
+        s.general.interface_sounds = self.general.interface_sounds;
+        s.general.interface_sounds_volume = self.general.interface_sounds_volume.min(100);
 
         // Clamp at the IPC boundary so a hand-edited DTO (or a
         // future panel that forgets to clamp on the UI side) can't

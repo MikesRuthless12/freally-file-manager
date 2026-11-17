@@ -395,7 +395,11 @@ bugreport-simulate = Çökme raporu benzetimi yap
 
 
 # General tab additions
-settings-section-theme = Tema
+settings-section-theme = Tema
+# MT
+settings-interface-sounds = Arayüz sesleri
+# MT
+settings-interface-sounds-volume = Arayüz sesi düzeyi
 settings-theme-auto = Otomatik
 settings-theme-light = Açık
 settings-theme-dark = Koyu

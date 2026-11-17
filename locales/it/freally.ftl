@@ -395,7 +395,11 @@ bugreport-simulate = Simula un rapporto di arresto anomalo
 
 
 # General tab additions
-settings-section-theme = Tema
+settings-section-theme = Tema
+# MT
+settings-interface-sounds = Suoni dell'interfaccia
+# MT
+settings-interface-sounds-volume = Volume dei suoni dell'interfaccia
 settings-theme-auto = Automatico
 settings-theme-light = Chiaro
 settings-theme-dark = Scuro

@@ -395,7 +395,11 @@ bugreport-simulate = Simular un informe de fallo
 
 
 # General tab additions
-settings-section-theme = Tema
+settings-section-theme = Tema
+# MT
+settings-interface-sounds = Sonidos de la interfaz
+# MT
+settings-interface-sounds-volume = Volumen de los sonidos de la interfaz
 settings-theme-auto = Automático
 settings-theme-light = Claro
 settings-theme-dark = Oscuro

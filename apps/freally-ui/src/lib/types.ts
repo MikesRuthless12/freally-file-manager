@@ -450,6 +450,9 @@ export interface GeneralSettingsDto {
   /** Phase 20 — silent re-enqueue of unfinished jobs at startup. */
   autoResumeInterrupted: boolean;
   mobileOnboardingDismissed?: boolean;
+  /** Roadmap 17.5e — the interface sounds' switch and volume (0–100). */
+  interfaceSounds?: boolean;
+  interfaceSoundsVolume?: number;
 }
 
 /** Phase-post-12 — fired when the clipboard watcher sees new files land

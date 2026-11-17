@@ -52,6 +52,9 @@ fn make_phase_12_fixture() -> Settings {
             clipboard_watcher_enabled: true,
             auto_resume_interrupted: true,
             mobile_onboarding_dismissed: true,
+            // Non-default, so a round trip proves both are kept (17.5e).
+            interface_sounds: false,
+            interface_sounds_volume: 35,
         },
         transfer: freally_settings::TransferSettings {
             buffer_size_bytes: 4 * 1024 * 1024,

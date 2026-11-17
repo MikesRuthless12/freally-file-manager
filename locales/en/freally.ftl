@@ -390,7 +390,9 @@ bugreport-simulate = Simulate a crash report
 
 
 # General tab additions
-settings-section-theme = Theme
+settings-section-theme = Theme
+settings-interface-sounds = Interface sounds
+settings-interface-sounds-volume = Interface sound volume
 settings-theme-auto = Auto
 settings-theme-light = Light
 settings-theme-dark = Dark

@@ -175,12 +175,20 @@ fn hook_only(files: &[PathBuf], src: &Path, dst: &Path) -> Duration {
 #[cfg(windows)]
 fn raw_copyfile(files: &[PathBuf], src: &Path, dst: &Path, with_callback: bool) -> Duration {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{CopyFileExW, LPPROGRESS_ROUTINE_CALLBACK_REASON};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CopyFileExW, LPPROGRESS_ROUTINE_CALLBACK_REASON,
+    };
 
     unsafe extern "system" fn nothing(
-        _: i64, _: i64, _: i64, _: i64, _: u32,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: u32,
         _: LPPROGRESS_ROUTINE_CALLBACK_REASON,
-        _: *mut core::ffi::c_void, _: *mut core::ffi::c_void, _: *const core::ffi::c_void,
+        _: *mut core::ffi::c_void,
+        _: *mut core::ffi::c_void,
+        _: *const core::ffi::c_void,
     ) -> u32 {
         0
     }

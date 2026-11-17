@@ -395,7 +395,11 @@ bugreport-simulate = 크래시 보고서 시뮬레이션
 
 
 # General tab additions
-settings-section-theme = 테마
+settings-section-theme = 테마
+# MT
+settings-interface-sounds = 인터페이스 효과음
+# MT
+settings-interface-sounds-volume = 인터페이스 효과음 볼륨
 settings-theme-auto = 자동
 settings-theme-light = 라이트
 settings-theme-dark = 다크

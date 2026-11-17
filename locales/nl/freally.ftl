@@ -395,7 +395,11 @@ bugreport-simulate = Een crashrapport simuleren
 
 
 # General tab additions
-settings-section-theme = Thema
+settings-section-theme = Thema
+# MT
+settings-interface-sounds = Interfacegeluiden
+# MT
+settings-interface-sounds-volume = Volume van interfacegeluiden
 settings-theme-auto = Automatisch
 settings-theme-light = Licht
 settings-theme-dark = Donker

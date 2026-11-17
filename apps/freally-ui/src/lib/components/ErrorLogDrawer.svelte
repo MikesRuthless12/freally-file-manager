@@ -7,6 +7,7 @@
   plugin's save dialog.
 -->
 <script lang="ts">
+  import { panelIn, panelOut } from "../fx/transitions";
   import { onMount } from "svelte";
   import { escapeToClose } from "../a11y";
   import { save } from "@tauri-apps/plugin-dialog";
@@ -85,7 +86,9 @@
 </script>
 
 {#if $errorLogDrawerOpen}
-  <aside class="drawer" aria-label={t("error-log-title")} use:escapeToClose={closeErrorLogDrawer}>
+  <aside class="drawer"
+    in:panelIn
+    out:panelOut aria-label={t("error-log-title")} use:escapeToClose={closeErrorLogDrawer}>
     {#key $i18nVersion}
     <header>
       <h2>{t("error-log-title")}</h2>

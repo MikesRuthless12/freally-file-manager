@@ -12,6 +12,7 @@
   immediately.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { untrack } from "svelte";
 
   import Icon from "../icons/Icon.svelte";
@@ -128,7 +129,7 @@
   });
 </script>
 
-<div
+<div in:modalIn out:modalOut
   class="backdrop"
   role="dialog"
   aria-modal="true"

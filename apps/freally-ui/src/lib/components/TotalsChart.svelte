@@ -111,6 +111,10 @@
 >
   {#if days.length === 0}
     <Waiting width={W} height={H + RULER} words={t("totals-loading")} />
+  {:else if total === 0}
+    <!-- A month that copied nothing says so: a grid of 0.3 B steps would
+         draw a scale for data there is none of. -->
+    <Waiting width={W} height={H + RULER} words={t("history-empty")} />
   {:else}
     <Plot width={W} height={H + RULER}>
       <Inks {inks} top={PAD} foot={H} />

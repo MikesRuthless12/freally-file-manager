@@ -8,6 +8,7 @@
   sub-drawer showing the per-item rows.
 -->
 <script lang="ts">
+  import { panelIn, panelOut } from "../fx/transitions";
   import { save } from "@tauri-apps/plugin-dialog";
 
   import { escapeToClose } from "../a11y";
@@ -390,7 +391,9 @@
 </script>
 
 {#if $historyDrawerOpen}
-  <aside class="drawer" aria-label={t("history-title")} use:escapeToClose={closeHistoryDrawer}>
+  <aside class="drawer"
+    in:panelIn
+    out:panelOut aria-label={t("history-title")} use:escapeToClose={closeHistoryDrawer}>
     {#key $i18nVersion}
     <header>
       <h2>{t("history-title")}</h2>

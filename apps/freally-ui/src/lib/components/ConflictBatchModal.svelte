@@ -26,6 +26,7 @@
   - Save-as-profile calls `saveConflictProfile(name, profile)`.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { onDestroy, onMount, untrack } from "svelte";
 
   import { escapeToClose } from "../a11y";
@@ -379,7 +380,7 @@
 </script>
 
 {#if rows.length > 0}
-  <div class="backdrop" role="presentation">
+  <div in:modalIn out:modalOut class="backdrop" role="presentation">
     {#key $i18nVersion}
       <div
         class="modal"

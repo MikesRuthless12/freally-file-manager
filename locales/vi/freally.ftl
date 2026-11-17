@@ -395,7 +395,11 @@ bugreport-simulate = Mô phỏng một báo cáo sự cố
 
 
 # General tab additions
-settings-section-theme = Chủ đề
+settings-section-theme = Chủ đề
+# MT
+settings-interface-sounds = Âm thanh giao diện
+# MT
+settings-interface-sounds-volume = Âm lượng âm thanh giao diện
 settings-theme-auto = Tự động
 settings-theme-light = Sáng
 settings-theme-dark = Tối

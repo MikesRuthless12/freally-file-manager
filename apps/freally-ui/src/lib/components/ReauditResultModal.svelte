@@ -7,6 +7,7 @@
   list of files that drifted. Matching files are counted, never listed.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
   import { closeReauditResult } from "../stores";
@@ -38,7 +39,7 @@
   }
 </script>
 
-<div
+<div in:modalIn out:modalOut
   class="backdrop"
   role="dialog"
   aria-modal="true"

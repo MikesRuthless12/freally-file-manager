@@ -17,6 +17,7 @@
     />
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
   import { computeTreeDiff, type TreeDiffDto } from "../ipc";
@@ -103,7 +104,7 @@
   }
 </script>
 
-<div
+<div in:modalIn out:modalOut
   class="tree-diff-preview"
   role="dialog"
   aria-modal="true"

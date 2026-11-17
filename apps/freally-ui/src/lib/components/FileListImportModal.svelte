@@ -11,6 +11,7 @@
   the Rust side (`filelist_plan`) so the rule is tested in one place.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { untrack } from "svelte";
 
   import { escapeToClose } from "../a11y";
@@ -78,7 +79,7 @@
   }
 </script>
 
-<div
+<div in:modalIn out:modalOut
   class="backdrop"
   role="dialog"
   aria-modal="true"

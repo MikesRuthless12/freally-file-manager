@@ -20,6 +20,7 @@
   dependency that Phase 18 packaging will later fight to trim.
 -->
 <script lang="ts">
+  import { panelIn, panelOut } from "../fx/transitions";
   import Icon from "../icons/Icon.svelte";
   import KindsChart from "./KindsChart.svelte";
   import TotalsChart from "./TotalsChart.svelte";
@@ -117,7 +118,7 @@
   // ---------- derived ----------
 
   const avgRateBps = $derived.by(() => {
-    if (!totals || totals.durationMs === 0) return 0;
+    if (!totals || !(totals.durationMs > 0)) return 0;
     const secs = totals.durationMs / 1000;
     return Math.floor(totals.bytes / secs);
   });
@@ -126,7 +127,7 @@
 
   // Milliseconds saved = actual_duration * (speedup - 1).
   const savedMs = $derived.by(() => {
-    if (!totals) return 0;
+    if (!totals || !(totals.durationMs > 0)) return 0;
     return Math.floor(totals.durationMs * (speedup - 1));
   });
 
@@ -148,7 +149,8 @@
   });
 
   function fmtMs(ms: number): string {
-    if (ms <= 0) return t("duration-zero");
+    // Never "NaNh NaNm": anything that is not a duration is none.
+    if (!(ms > 0)) return t("duration-zero");
     const s = Math.floor(ms / 1000);
     if (s < 60) return t("duration-seconds", { s });
     const m = Math.floor(s / 60);
@@ -160,7 +162,7 @@
   }
 
   function fmtRate(bps: number): string {
-    return bps === 0 ? "—" : t("rate-unit-per-second", { size: formatBytes(bps) });
+    return !(bps > 0) ? "—" : t("rate-unit-per-second", { size: formatBytes(bps) });
   }
 
   // Localize a wire-format kind name; fall back to the raw kind for
@@ -173,7 +175,9 @@
 </script>
 
 {#if $totalsDrawerOpen}
-  <aside class="drawer" aria-label={t("totals-title")} use:escapeToClose={closeTotalsDrawer}>
+  <aside class="drawer"
+    in:panelIn
+    out:panelOut aria-label={t("totals-title")} use:escapeToClose={closeTotalsDrawer}>
     {#key $i18nVersion}
     <header>
       <h2>{t("totals-title")}</h2>
@@ -196,15 +200,17 @@
       <div class="cards">
         <section class="card">
           <h3>{t("totals-card-bytes")}</h3>
-          <strong>{formatBytes(totals.bytes)}</strong>
+          <!-- <bdi>: a figure and its unit keep their order in a
+               right-to-left language ("0 B", never "B 0"). -->
+          <strong><bdi>{formatBytes(totals.bytes)}</bdi></strong>
         </section>
         <section class="card">
           <h3>{t("totals-card-files")}</h3>
-          <strong>{totals.files.toLocaleString()}</strong>
+          <strong><bdi>{totals.files.toLocaleString()}</bdi></strong>
         </section>
         <section class="card">
           <h3>{t("totals-card-jobs")}</h3>
-          <strong>{totals.jobs.toLocaleString()}</strong>
+          <strong><bdi>{totals.jobs.toLocaleString()}</bdi></strong>
           {#if totals.errors > 0}
             <span class="sub">
               {totals.errors}
@@ -214,7 +220,7 @@
         </section>
         <section class="card">
           <h3>{t("totals-card-avg-rate")}</h3>
-          <strong>{fmtRate(avgRateBps)}</strong>
+          <strong><bdi>{fmtRate(avgRateBps)}</bdi></strong>
         </section>
       </div>
 
@@ -233,7 +239,7 @@
       <!-- Time saved -->
       <section class="saved">
         <h3>{t("totals-saved-title")}</h3>
-        <strong>{fmtMs(savedMs)}</strong>
+        <strong><bdi>{fmtMs(savedMs)}</bdi></strong>
         <p class="note">
           {t("totals-saved-note")}
           <span class="speedup">

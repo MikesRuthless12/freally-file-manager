@@ -7,6 +7,7 @@
   (overwrite / skip / keep-both) before writing anything.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { onMount } from "svelte";
   import { escapeToClose } from "../a11y";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -125,7 +126,7 @@
   }
 </script>
 
-<div class="overlay backdrop" role="dialog" aria-modal="true" aria-label={t("restore-title")}>
+<div in:modalIn out:modalOut class="overlay backdrop" role="dialog" aria-modal="true" aria-label={t("restore-title")}>
   <div class="modal" use:escapeToClose={onClose}>
     <header>
       <h3>{t("restore-title")}</h3>

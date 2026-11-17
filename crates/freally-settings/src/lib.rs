@@ -533,6 +533,12 @@ pub struct GeneralSettings {
     /// this to `true` so the modal doesn't reappear). Re-pairing
     /// from Settings → Mobile is always available regardless.
     pub mobile_onboarding_dismissed: bool,
+    /// Roadmap 17.5e — the family's interface sounds: a modal opening
+    /// and closing, a drawer shown and hidden, each exactly as long as
+    /// its move. On by default; only this switch silences them.
+    pub interface_sounds: bool,
+    /// Their volume, 0 to 100.
+    pub interface_sounds_volume: u8,
 }
 
 impl Default for GeneralSettings {
@@ -552,6 +558,8 @@ impl Default for GeneralSettings {
             // jobs at startup without prompting.
             auto_resume_interrupted: true,
             mobile_onboarding_dismissed: false,
+            interface_sounds: true,
+            interface_sounds_volume: 70,
         }
     }
 }
@@ -2955,6 +2963,29 @@ impl From<io::ErrorKind> for SettingsError {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    /// Roadmap 17.5e: the interface sounds are on by default, at 70, and a
+    /// settings file written before they existed loads with those defaults.
+    #[test]
+    fn interface_sounds_default_on_and_older_files_load() {
+        let g = GeneralSettings::default();
+        assert!(g.interface_sounds);
+        assert_eq!(g.interface_sounds_volume, 70);
+        let d = tempdir().unwrap();
+        let path = d.path().join("settings.toml");
+        std::fs::write(&path, "[general]\ntheme = \"dark\"\n").unwrap();
+        let s = Settings::load_from(&path).unwrap();
+        assert!(s.general.interface_sounds);
+        assert_eq!(s.general.interface_sounds_volume, 70);
+        std::fs::write(
+            &path,
+            "[general]\ninterface-sounds = false\ninterface-sounds-volume = 20\n",
+        )
+        .unwrap();
+        let s = Settings::load_from(&path).unwrap();
+        assert!(!s.general.interface_sounds);
+        assert_eq!(s.general.interface_sounds_volume, 20);
+    }
 
     #[test]
     fn defaults_round_trip_via_toml() {

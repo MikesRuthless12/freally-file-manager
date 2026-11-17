@@ -1,12 +1,19 @@
 import { defineConfig } from "vitest/config";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+
+// The build's version, as `vite.config.ts` defines it for the app.
+const pkgVersion: string = createRequire(import.meta.url)("./package.json").version;
 
 // Unit-test harness (File Manager ships only Playwright e2e otherwise). Used by
 // the "More Freally apps" embed smoke — proves the vendored panel renders and
 // localizes through the Fluent i18n bridge. Not wired into CI.
 export default defineConfig({
   plugins: [svelte({ hot: false })],
+  define: {
+    __APP_VERSION__: JSON.stringify(pkgVersion),
+  },
   server: {
     fs: {
       // The vendored panel is at repo-root `vendor/`, outside this

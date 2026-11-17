@@ -7,6 +7,7 @@
   rows; every removal goes to the OS trash, never a permanent unlink.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
   import { undoApply } from "../ipc";
@@ -58,7 +59,7 @@
   }
 </script>
 
-<div
+<div in:modalIn out:modalOut
   class="backdrop"
   role="dialog"
   aria-modal="true"

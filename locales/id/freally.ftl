@@ -395,7 +395,11 @@ bugreport-simulate = Simulasikan laporan kerusakan
 
 
 # General tab additions
-settings-section-theme = Tema
+settings-section-theme = Tema
+# MT
+settings-interface-sounds = Suara antarmuka
+# MT
+settings-interface-sounds-volume = Volume suara antarmuka
 settings-theme-auto = Otomatis
 settings-theme-light = Terang
 settings-theme-dark = Gelap

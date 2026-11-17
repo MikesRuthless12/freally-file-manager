@@ -15,6 +15,7 @@
   promise).
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { i18nVersion, t } from "../i18n";
   import { escapeToClose } from "../a11y";
   import { formatBytes } from "../format";
@@ -98,7 +99,7 @@
   }
 </script>
 
-<div class="backdrop" role="presentation">
+<div in:modalIn out:modalOut class="backdrop" role="presentation">
   {#key $i18nVersion}
     <div
       class="modal"

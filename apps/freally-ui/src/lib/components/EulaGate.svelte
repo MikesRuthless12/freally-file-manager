@@ -6,6 +6,7 @@
   when the embedded EULA version changes).
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { onMount } from "svelte";
 
   import { t } from "../i18n";
@@ -154,7 +155,7 @@
   {/each}
 {/snippet}
 
-<div class="gate" role="dialog" aria-modal="true" aria-labelledby="eula-title">
+<div in:modalIn out:modalOut class="gate" role="dialog" aria-modal="true" aria-labelledby="eula-title">
   <div class="panel">
     <div class="head">
       <h1 id="eula-title">{t("eula-title")}</h1>

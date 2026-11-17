@@ -5,6 +5,7 @@
   actions here.
 -->
 <script lang="ts">
+  import { panelIn, panelOut } from "../fx/transitions";
   import Icon from "../icons/Icon.svelte";
   import { i18nVersion, t } from "../i18n";
   import {
@@ -52,6 +53,8 @@
 
 <div
   class="drawer"
+    in:panelIn
+    out:panelOut
   role="dialog"
   tabindex="-1"
   aria-modal="true"

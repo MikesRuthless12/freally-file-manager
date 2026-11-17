@@ -395,7 +395,11 @@ bugreport-simulate = クラッシュレポートをシミュレート
 
 
 # General tab additions
-settings-section-theme = テーマ
+settings-section-theme = テーマ
+# MT
+settings-interface-sounds = インターフェイスの効果音
+# MT
+settings-interface-sounds-volume = インターフェイスの効果音の音量
 settings-theme-auto = 自動
 settings-theme-light = ライト
 settings-theme-dark = ダーク

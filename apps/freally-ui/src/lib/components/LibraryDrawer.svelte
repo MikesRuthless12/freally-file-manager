@@ -14,6 +14,7 @@
   empty/unavailable state rather than surfacing a toast.
 -->
 <script lang="ts">
+  import { panelIn, panelOut } from "../fx/transitions";
   import GrowthChart from "./GrowthChart.svelte";
   import Icon from "../icons/Icon.svelte";
   import { escapeToClose } from "../a11y";
@@ -404,7 +405,9 @@
 </script>
 
 {#if $libraryDrawerOpen}
-  <aside class="drawer" aria-label={t("library-title")} use:escapeToClose={closeLibraryDrawer}>
+  <aside class="drawer"
+    in:panelIn
+    out:panelOut aria-label={t("library-title")} use:escapeToClose={closeLibraryDrawer}>
     {#key $i18nVersion}
       <header>
         <h2>{t("library-title")}</h2>

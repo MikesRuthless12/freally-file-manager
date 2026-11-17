@@ -17,6 +17,7 @@
   on unmount so a closed drawer does no work.
 -->
 <script lang="ts">
+  import { panelIn, panelOut } from "../fx/transitions";
   import { onMount, onDestroy } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -258,6 +259,8 @@
 >
   <div
     class="drawer"
+    in:panelIn
+    out:panelOut
     role="dialog"
     aria-labelledby="sync-title"
     tabindex={-1}

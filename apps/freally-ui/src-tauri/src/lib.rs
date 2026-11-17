@@ -50,6 +50,7 @@ pub mod dropstack;
 // caller-side spawner + JSON-RPC handshake to the elevated
 // freally-helper, used by commands::retry_elevated.
 pub mod backup_commands;
+pub mod caption;
 pub mod eject;
 pub mod elevate;
 pub mod elevate_batch;
@@ -651,6 +652,8 @@ pub fn run() {
             eula::eula_status,
             eula::eula_accept,
             eula::eula_decline_quit,
+            // Roadmap 17.5f — the caption follows the theme, draws no title.
+            caption::caption_set,
             // FFM-M01 — Explorer copy-verb takeover status + revert,
             // and the paste chooser's plain "System copy / move".
             shell_commands::shell_copy_intercept_status,

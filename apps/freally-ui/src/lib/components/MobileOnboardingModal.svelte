@@ -15,6 +15,7 @@
        doesn't reappear.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { invoke } from "@tauri-apps/api/core";
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
@@ -73,7 +74,7 @@
 </script>
 
 {#if open}
-  <div
+  <div in:modalIn out:modalOut
     class="backdrop"
     role="dialog"
     aria-modal="true"

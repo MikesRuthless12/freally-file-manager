@@ -395,7 +395,11 @@ bugreport-simulate = Змоделювати звіт про збій
 
 
 # General tab additions
-settings-section-theme = Тема
+settings-section-theme = Тема
+# MT
+settings-interface-sounds = Звуки інтерфейсу
+# MT
+settings-interface-sounds-volume = Гучність звуків інтерфейсу
 settings-theme-auto = Авто
 settings-theme-light = Світла
 settings-theme-dark = Темна

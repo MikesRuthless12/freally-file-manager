@@ -395,7 +395,11 @@ bugreport-simulate = محاكاة تقرير تعطّل
 
 
 # General tab additions
-settings-section-theme = السمة
+settings-section-theme = السمة
+# MT
+settings-interface-sounds = أصوات الواجهة
+# MT
+settings-interface-sounds-volume = مستوى صوت الواجهة
 settings-theme-auto = تلقائي
 settings-theme-light = فاتح
 settings-theme-dark = داكن

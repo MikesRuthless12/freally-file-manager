@@ -395,7 +395,11 @@ bugreport-simulate = 模拟一份崩溃报告
 
 
 # General tab additions
-settings-section-theme = 主题
+settings-section-theme = 主题
+# MT
+settings-interface-sounds = 界面音效
+# MT
+settings-interface-sounds-volume = 界面音效音量
 settings-theme-auto = 自动
 settings-theme-light = 浅色
 settings-theme-dark = 深色

@@ -11,6 +11,7 @@ import "./cursor-kit/cursor.css";
 import "./plot-kit/css/plot.css";
 // Every checkbox and radio: off gray, under the pointer white, on green (17.5j).
 import "./styles/toggles.css";
+import { preloadInterfaceSounds } from "./lib/fx/sound";
 
 import App from "./App.svelte";
 import { mountCursor } from "./cursor-kit/cursor.js";
@@ -31,3 +32,8 @@ mountCursor();
 const app = mount(App, { target });
 
 export default app;
+
+// Roadmap 17.5e: the interface sounds decoded at the first touch, before any
+// move needs one (an audio graph may start only after a gesture).
+for (const kind of ["pointerdown", "keydown"] as const)
+  window.addEventListener(kind, () => void preloadInterfaceSounds(), { once: true, capture: true });

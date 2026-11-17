@@ -22,6 +22,7 @@
   the same as before.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import Icon from "../icons/Icon.svelte";
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
@@ -108,7 +109,7 @@
 </script>
 
 {#if status !== "loading" && status !== "ok"}
-  <div class="backdrop" role="presentation">
+  <div in:modalIn out:modalOut class="backdrop" role="presentation">
     {#key $i18nVersion}
       <div
         class="modal"

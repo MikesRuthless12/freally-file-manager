@@ -5,6 +5,7 @@
   the command layer enqueues one `copy` job per source.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { open } from "@tauri-apps/plugin-dialog";
 
   import { escapeToClose } from "../a11y";
@@ -378,7 +379,7 @@
 <!-- Click-outside-to-dismiss. The keyboard equivalent is Escape,
      registered at the window level by `use:escapeToClose` on the
      dialog below, so it fires wherever focus happens to be. -->
-<div
+<div in:modalIn out:modalOut
   class="backdrop"
   role="presentation"
   onclick={cancel}

@@ -4,6 +4,7 @@
   the panel subtree, localized through our Fluent i18n bridge.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import type { Root } from "react-dom/client";
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
@@ -60,7 +61,7 @@
     role="presentation"
     onclick={onClose}
   >
-    <div
+    <div in:modalIn out:modalOut
       class="modal"
       role="dialog"
       tabindex="-1"

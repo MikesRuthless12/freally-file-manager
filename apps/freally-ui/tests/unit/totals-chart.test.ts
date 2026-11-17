@@ -100,4 +100,13 @@ describe("the thirty days, on the kit's screen", () => {
     expect(at.querySelectorAll("rect.plot-column")).toHaveLength(0);
     expect(at.querySelector("text.plot-waiting")).not.toBeNull();
   });
+
+  it("a month that copied nothing says so, never a grid of fractional bytes", () => {
+    const today = Math.floor(Date.now() / 86_400_000) * 86_400_000;
+    const empty = Array.from({ length: 30 }, (_, i) => ({ dateMs: today - (29 - i) * 86_400_000, bytes: 0, files: 0, jobs: 0 }));
+    const at = draw(empty);
+    expect(at.querySelector("text.plot-waiting")?.textContent).toMatch(/^(No jobs recorded yet|{history-empty})$/);
+    const figures = [...at.querySelectorAll("[data-testid='plot-rows'] text")].map((t) => t.textContent ?? "");
+    expect(figures.filter((f) => /^0\.\d+ B$/.test(f))).toEqual([]);
+  });
 });

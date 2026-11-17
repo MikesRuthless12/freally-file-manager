@@ -395,7 +395,11 @@ bugreport-simulate = Absturzbericht simulieren
 
 
 # General tab additions
-settings-section-theme = Design
+settings-section-theme = Design
+# MT
+settings-interface-sounds = Oberflächenklänge
+# MT
+settings-interface-sounds-volume = Lautstärke der Oberflächenklänge
 settings-theme-auto = Automatisch
 settings-theme-light = Hell
 settings-theme-dark = Dunkel

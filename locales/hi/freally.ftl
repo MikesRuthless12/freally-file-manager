@@ -395,7 +395,11 @@ bugreport-simulate = क्रैश रिपोर्ट का अनुक�
 
 
 # General tab additions
-settings-section-theme = थीम
+settings-section-theme = थीम
+# MT
+settings-interface-sounds = इंटरफ़ेस ध्वनियाँ
+# MT
+settings-interface-sounds-volume = इंटरफ़ेस ध्वनि का वॉल्यूम
 settings-theme-auto = स्वतः
 settings-theme-light = हल्की
 settings-theme-dark = गहरी

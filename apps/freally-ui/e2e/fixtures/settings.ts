@@ -29,6 +29,8 @@ export function fullSettings(overrides: Record<string, unknown> = {}): Record<st
       clipboardWatcherEnabled: false,
       autoResumeInterrupted: false,
       mobileOnboardingDismissed: true,
+      interfaceSounds: true,
+      interfaceSoundsVolume: 70,
     },
     transfer: {
       bufferSizeBytes: 1048576,

@@ -6,6 +6,7 @@
   list of files that failed or went missing.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
   import { closeSidecarVerify } from "../stores";
@@ -19,7 +20,7 @@
   const clean = $derived(report.failed === 0 && report.missing === 0);
 </script>
 
-<div
+<div in:modalIn out:modalOut
   class="backdrop"
   role="dialog"
   aria-modal="true"

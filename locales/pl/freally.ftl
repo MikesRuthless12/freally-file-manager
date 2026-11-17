@@ -395,7 +395,11 @@ bugreport-simulate = Symuluj raport awarii
 
 
 # General tab additions
-settings-section-theme = Motyw
+settings-section-theme = Motyw
+# MT
+settings-interface-sounds = Dźwięki interfejsu
+# MT
+settings-interface-sounds-volume = Głośność dźwięków interfejsu
 settings-theme-auto = Automatyczny
 settings-theme-light = Jasny
 settings-theme-dark = Ciemny

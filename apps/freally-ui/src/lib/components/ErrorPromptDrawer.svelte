@@ -13,6 +13,7 @@
   resolving, letting the user come back to it later.
 -->
 <script lang="ts">
+  import { panelIn, panelOut } from "../fx/transitions";
   import Icon from "../icons/Icon.svelte";
   import { i18nVersion, t } from "../i18n";
   import { resolveError, retryElevated } from "../ipc";
@@ -46,17 +47,24 @@
       pushToast("info", "toast-elevated-unavailable");
     }
   }
+  /** The drawer's name, read again whenever the language changes. */
+  const titleIn = (_version: number) => t("error-modal-title");
 </script>
 
 {#if head}
-  {#key $i18nVersion}
+    <!-- The drawer moves in and away once; its words re-render inside it
+         on a language change (the key below), so a change of language
+         never replays its move or its sound. -->
     <aside
       class="drawer"
+      in:panelIn
+      out:panelOut
       role="region"
-      aria-label={t("error-modal-title")}
+      aria-label={titleIn($i18nVersion)}
       aria-live="polite"
       class:collapsed
     >
+      {#key $i18nVersion}
       <header>
         <Icon name="x" size={14} />
         <h2>{t("error-modal-title")}</h2>
@@ -134,8 +142,8 @@
           </button>
         </div>
       {/if}
+      {/key}
     </aside>
-  {/key}
 {/if}
 
 <style>

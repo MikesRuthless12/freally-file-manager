@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   // Phase 49k — Repository setup/connect wizard. Create a new repository or
   // connect to an existing one, switch the active repo, disconnect (list-only),
   // and rotate the access passphrase. The passphrase is an ACCESS gate, not
@@ -161,7 +162,7 @@
 
 {#if $repositoryWizardOpen}
   <div class="scrim backdrop" role="presentation" onclick={closeRepositoryWizard}></div>
-  <div
+  <div in:modalIn out:modalOut
     class="modal"
     role="dialog"
     aria-modal="true"

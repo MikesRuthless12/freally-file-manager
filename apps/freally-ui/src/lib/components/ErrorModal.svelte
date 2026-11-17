@@ -9,6 +9,7 @@
   per (job_id, error_kind) in the Rust registry.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import Icon from "../icons/Icon.svelte";
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
@@ -44,7 +45,7 @@
 </script>
 
 {#if head}
-  <div
+  <div in:modalIn out:modalOut
     class="backdrop"
     role="presentation"
     use:escapeToClose={() => run("skip")}

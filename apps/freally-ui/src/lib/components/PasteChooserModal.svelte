@@ -17,6 +17,7 @@
   row click and reused for subsequent clicks while the dialog is open.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
   import Icon from "../icons/Icon.svelte";
@@ -85,7 +86,7 @@
   }
 </script>
 
-<div
+<div in:modalIn out:modalOut
   class="backdrop"
   role="dialog"
   aria-modal="true"

@@ -22,6 +22,9 @@
   ordering) carried over from Phase 11b.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
+  import { setInterfaceSounds } from "../fx/sound";
+  import { setThemePreference } from "../theme";
   import { save as saveDialog, open as openDialog } from "@tauri-apps/plugin-dialog";
   import { escapeToClose } from "../a11y";
   import { isOpenableUrl, parseReleaseNotes } from "../release-notes";
@@ -301,6 +304,8 @@
     try {
       const next = await updateSettings(settings);
       settings = next;
+      setInterfaceSounds(next.general.interfaceSounds ?? true, (next.general.interfaceSoundsVolume ?? 70) / 100);
+      setThemePreference(next.general.theme);
       // Mirror persisted UI-render preferences into the live store
       // so components outside this modal (ErrorModal / ErrorPromptDrawer
       // in App.svelte) re-render against the new value without a
@@ -868,7 +873,7 @@
        registered at the window level by `use:escapeToClose` on the
        dialog below, so it fires wherever focus happens to be — which
        an `onkeydown` on this element could not do. -->
-  <div class="backdrop" role="presentation" onclick={closeSettings}>
+  <div in:modalIn out:modalOut class="backdrop" role="presentation" onclick={closeSettings}>
     {#key $i18nVersion}
     <div
       class="modal"
@@ -931,6 +936,29 @@
                   <option value="light">{t("settings-theme-light")}</option>
                   <option value="dark">{t("settings-theme-dark")}</option>
                 </select>
+              </label>
+
+              <!-- Roadmap 17.5e — the family's interface sounds. -->
+              <label class="row check">
+                <input
+                  type="checkbox"
+                  bind:checked={settings.general.interfaceSounds}
+                  onchange={pushSettings}
+                />
+                <span class="label">{t("settings-interface-sounds")}</span>
+              </label>
+              <label class="row">
+                <span class="label">{t("settings-interface-sounds-volume")}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  bind:value={settings.general.interfaceSoundsVolume}
+                  onchange={pushSettings}
+                  disabled={settings.general.interfaceSounds === false}
+                  aria-label={t("settings-interface-sounds-volume")}
+                />
               </label>
 
               <!-- FFM-M24 — this used to be a persisted preference with

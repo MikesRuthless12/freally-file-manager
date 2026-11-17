@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { panelIn, panelOut } from "../fx/transitions";
   // Phase 49j — Tasks & progress center. Lists running tasks (with a live
   // progress bar + Cancel) and recently-finished ones. State is fed by the
   // `tasks` store, which the app keeps live via `initTaskListeners`.
@@ -23,7 +24,9 @@
 </script>
 
 {#if $taskCenterOpen}
-  <aside class="drawer" aria-label={t("tasks-title")} use:escapeToClose={closeTaskCenter}>
+  <aside class="drawer"
+    in:panelIn
+    out:panelOut aria-label={t("tasks-title")} use:escapeToClose={closeTaskCenter}>
     {#key $i18nVersion}
       <header>
         <h2>{t("tasks-title")}</h2>

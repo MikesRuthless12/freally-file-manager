@@ -15,6 +15,7 @@
     folder" on the current breadcrumb or drops onto a writable row.
 -->
 <script lang="ts">
+  import { modalIn, modalOut } from "../fx/transitions";
   import { escapeToClose } from "../a11y";
   import { onMount } from "svelte";
   import DropTarget from "./DropTarget.svelte";
@@ -122,7 +123,7 @@
   });
 </script>
 
-<div
+<div in:modalIn out:modalOut
   class="destpicker"
   role="dialog"
   aria-label={t("dropzone-picker-title")}

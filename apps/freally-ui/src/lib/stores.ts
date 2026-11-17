@@ -6,6 +6,8 @@
 // event to come back before updating; this keeps the UI and the
 // engine in sync even when the engine rejects or ignores a request.
 
+import { setInterfaceSounds } from "./fx/sound";
+import { setThemePreference } from "./theme";
 import { derived, writable, type Readable } from "svelte/store";
 
 import { t } from "./i18n";
@@ -1158,6 +1160,10 @@ export async function initStores(): Promise<() => void> {
   try {
     const s = await getSettings();
     errorDisplayModeStore.set(s.general.errorDisplayMode);
+    // Roadmap 17.5e — the interface sounds' switch and volume.
+    setInterfaceSounds(s.general.interfaceSounds ?? true, (s.general.interfaceSoundsVolume ?? 70) / 100);
+    // The theme the person chose (Auto follows the OS).
+    setThemePreference(s.general.theme);
   } catch {
     // Non-fatal: Tauri may not be ready yet in test harnesses.
   }
