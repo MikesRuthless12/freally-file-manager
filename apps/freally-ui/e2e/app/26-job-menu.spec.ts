@@ -16,17 +16,6 @@ import { ended, jobs } from "./tree";
 
 const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
 
-/** Click `item` in the row's menu if the job still offers it; else close the menu. */
-async function chooseIfOffered(page: Page, name: string, item: string): Promise<boolean> {
-  const entry = (await menuOn(page, name)).getByRole("menuitem", { name: item });
-  if (await entry.isEnabled()) {
-    await entry.click();
-    return true;
-  }
-  await page.keyboard.press("Escape");
-  return false;
-}
-
 /**
  * The newest job row whose own name is `name` (earlier specs leave jobs of
  * the same name). Matched on the name line, never the paths: the import
@@ -48,40 +37,52 @@ async function menuOn(page: Page, name: string) {
   return menu;
 }
 
-test("job menu: one running job paused, resumed, prioritized and cancelled @job.menu", async ({ page, pickers }) => {
-  const { slow, dest } = paths("job-menu");
-  await drop(page, [slow]);
-  const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
-  await pickers.answer(dest);
-  await dialog.getByRole("button", { name: "Pick destination" }).click();
-  await dialog.getByRole("button", { name: "Start copying" }).click();
+test("job menu: one running job paused and resumed; one held paused, prioritized and cancelled @job.menu", async ({
+  page,
+  pickers,
+}) => {
+  const { slow } = paths("job-menu");
   const mine = async () => (await jobs(page)).filter((j) => norm(j.src) === norm(slow)).at(-1);
-  // Pause is offered only while a job runs, and a menu is built from what
-  // the window knows when it opens: wait until the row itself says so.
-  await expect.poll(async () => (await mine())?.state).toBe("running");
   const row = () => jobRow(page, "Slow");
-  await expect(row()).toContainText(/running/i);
+  /** Copy the Slow tree to `dest`, and wait until its row says it runs. */
+  async function copySlowTo(dest: string) {
+    const before = (await jobs(page)).length;
+    await drop(page, [slow]);
+    const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
+    await pickers.answer(dest);
+    await dialog.getByRole("button", { name: "Pick destination" }).click();
+    await dialog.getByRole("button", { name: "Start copying" }).click();
+    await expect.poll(async () => (await jobs(page)).length).toBe(before + 1);
+    // Pause is offered only while a job runs, and a menu is built from what
+    // the window knows when it opens: wait until the row itself says so.
+    await expect.poll(async () => (await mine())?.state).toBe("running");
+    await expect(row()).toContainText(/running/i);
+  }
+  async function pause() {
+    await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Pause" }).click();
+    await expect.poll(async () => (await mine())?.state).toBe("paused");
+    await expect(row()).toContainText(/paused/i);
+  }
 
-  await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Pause" }).click();
-  await expect.poll(async () => (await mine())?.state).toBe("paused");
-  await expect(row()).toContainText(/paused/i);
+  // One job paused, then resumed: it goes on and finishes whole.
+  await copySlowTo(paths("job-menu").dest);
+  await pause();
   await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Resume" }).click();
   await expect.poll(async () => (await mine())?.state).toMatch(/running|succeeded/);
-  // Prioritize and Cancel are worked on the job paused again: paused, it
-  // cannot finish under the menu (on an idle machine the whole tree copies
-  // in a few seconds, and a menu built on a finished job offers neither).
-  if ((await mine())?.state === "running" && (await chooseIfOffered(page, "Slow", "Pause"))) {
-    await expect(row()).toContainText(/paused/i);
-    await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Prioritize" }).click();
-    const menu = await menuOn(page, "Slow");
-    await expect(menu.getByRole("menuitem", { name: "Stop prioritizing" })).toBeVisible();
-    await menu.getByRole("menuitem", { name: "Cancel" }).click();
-    expect((await ended(page, slow)).state).toBe("cancelled");
-    await expect(row()).toContainText(/cancelled/i);
-  } else {
-    test.info().annotations.push({ type: "note", description: "the copy finished before a second pause: Prioritize and Cancel not worked this run" });
-    expect((await ended(page, slow)).state).toBe("succeeded");
-  }
+  expect((await ended(page, slow)).state).toBe("succeeded");
+  await expect(row()).toContainText(/done/i);
+
+  // A second job held paused, so it cannot finish under its menu (on an
+  // idle machine the whole tree copies in a few seconds): prioritized, then
+  // cancelled.
+  await copySlowTo(paths("job-menu-2").dest);
+  await pause();
+  await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Prioritize" }).click();
+  const menu = await menuOn(page, "Slow");
+  await expect(menu.getByRole("menuitem", { name: "Stop prioritizing" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Cancel" }).click();
+  expect((await ended(page, slow)).state).toBe("cancelled");
+  await expect(row()).toContainText(/cancelled/i);
 });
 
 test("job menu: SHA-256 checksums written beside a finished copy, then the job removed @job.checksums", async ({
