@@ -17,6 +17,7 @@
   on unmount so a closed drawer does no work.
 -->
 <script lang="ts">
+  import { askConfirm } from "../ask";
   import { panelIn, panelOut } from "../fx/transitions";
   import { onMount, onDestroy } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -185,7 +186,7 @@
   }
 
   async function removePair(id: string) {
-    if (!confirm(t("sync-remove-confirm"))) return;
+    if (!(await askConfirm(t("sync-remove-confirm")))) return;
     try {
       await invoke("remove_sync_pair", { pairId: id });
       await refresh();

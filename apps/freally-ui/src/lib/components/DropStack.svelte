@@ -21,6 +21,7 @@
   for Phase 28 the dispatch verbs are the only out-path.
 -->
 <script lang="ts">
+  import { askConfirm } from "../ask";
   import { onDestroy, onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -68,7 +69,7 @@
   }
 
   async function clearAll() {
-    if (!confirm(t("dropstack-clear"))) return;
+    if (!(await askConfirm(t("dropstack-clear")))) return;
     try {
       await invoke("dropstack_clear");
     } catch (e) {

@@ -263,6 +263,15 @@ impl Settings {
         self.favorites = prev.favorites.clone();
         self.sync.pairs.clone_from(&prev.sync.pairs);
         self.backup.sources.clone_from(&prev.backup.sources);
+        // The desktop's mobile identity and its paired phones: written by
+        // the backend (`mobile_pair_commit`, `mobile_revoke`, the
+        // onboarding QR), never by the modal. A save from a snapshot taken
+        // before the id was minted wiped it (found 2026-11-16 by the app
+        // leg's settings sweep), and dropping a pairing orphans the phone.
+        self.mobile
+            .desktop_peer_id
+            .clone_from(&prev.mobile.desktop_peer_id);
+        self.mobile.pairings.clone_from(&prev.mobile.pairings);
     }
 }
 
@@ -3639,6 +3648,38 @@ log-level = "debug"
 
         assert_eq!(next.transfer.buffer_size_bytes, 1 << 20);
         assert_eq!(next.general.theme, ThemePreference::Light);
+    }
+
+    /// Found 2026-11-16 by the app leg's settings sweep: toggling any
+    /// setting wiped `mobile.desktop_peer_id`. The modal saves its whole
+    /// snapshot, taken before the backend minted the id (or a phone was
+    /// paired), and `into_settings` rebuilt `mobile` from that snapshot.
+    /// The desktop's identity and its paired phones are records the backend
+    /// writes (`mobile_pair_commit`, `mobile_revoke`, the onboarding QR),
+    /// never the modal: a save keeps them, and so does a reset.
+    #[test]
+    fn a_save_or_a_reset_keeps_the_desktops_mobile_identity_and_its_paired_phones() {
+        let mut prev = Settings::default();
+        prev.mobile.desktop_peer_id = "X85HX6J11747HBZHR0XBFTC780K3HVTJ".into();
+        prev.mobile.pairings.push(MobilePairingEntry {
+            label: "Phone".into(),
+            phone_public_key_hex: "ab".repeat(32),
+            paired_at: 1_700_000_000,
+            push_target: None,
+        });
+
+        let mut saved = Settings::default();
+        saved.mobile.auto_connect = !prev.mobile.auto_connect;
+        saved.carry_backend_owned_from(&prev);
+        assert_eq!(saved.mobile.desktop_peer_id, prev.mobile.desktop_peer_id);
+        assert_eq!(saved.mobile.pairings, prev.mobile.pairings);
+        // The modal's own mobile preference is still the modal's.
+        assert_eq!(saved.mobile.auto_connect, !prev.mobile.auto_connect);
+
+        let mut reset = Settings::default();
+        reset.carry_install_records_from(&prev);
+        assert_eq!(reset.mobile.desktop_peer_id, prev.mobile.desktop_peer_id);
+        assert_eq!(reset.mobile.pairings, prev.mobile.pairings);
     }
 
     #[test]

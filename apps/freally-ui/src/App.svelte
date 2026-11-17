@@ -8,6 +8,7 @@
   Tauri's webview intercepts drops at the window level.
 -->
 <script lang="ts">
+  import { askConfirm } from "./lib/ask";
   import { onDestroy, onMount } from "svelte";
 
   import { ensureMobileTransport, stopMobileTransport } from "./lib/mobile-transport";
@@ -398,7 +399,7 @@
       const settings = await getSettings();
       if (
         settings.safety?.confirmTrashDelete !== false &&
-        !confirm(t("trash-confirm", { path: job.src }))
+        !(await askConfirm(t("trash-confirm", { path: job.src })))
       ) {
         return;
       }

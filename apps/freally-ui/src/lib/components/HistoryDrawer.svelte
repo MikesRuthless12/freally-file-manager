@@ -8,6 +8,7 @@
   sub-drawer showing the per-item rows.
 -->
 <script lang="ts">
+  import { askConfirm } from "../ask";
   import { panelIn, panelOut } from "../fx/transitions";
   import { save } from "@tauri-apps/plugin-dialog";
 
@@ -225,7 +226,7 @@
         ledger.entries.length > 20
           ? `\n… ${ledger.entries.length - 20} more`
           : "";
-      const approved = confirm(
+      const approved = await askConfirm(
         `${t("elevate-batch-confirm", {
           count: ledger.entries.length,
           skipped: ledger.notElevatable,
@@ -277,7 +278,7 @@
       const format = ext === "csv" || ext === "json" ? ext : "html";
 
       let signingKey: string | null = null;
-      if (confirm(t("certificate-sign-prompt"))) {
+      if (await askConfirm(t("certificate-sign-prompt"))) {
         const picked = await openDialog({
           multiple: false,
           directory: false,

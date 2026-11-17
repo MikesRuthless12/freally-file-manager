@@ -22,6 +22,7 @@
   ordering) carried over from Phase 11b.
 -->
 <script lang="ts">
+  import { askConfirm } from "../ask";
   import { modalIn, modalOut } from "../fx/transitions";
   import { setInterfaceSounds } from "../fx/sound";
   import { setThemePreference } from "../theme";
@@ -365,7 +366,7 @@
   }
 
   async function onResetAll() {
-    if (!confirm(t("settings-reset-confirm"))) return;
+    if (!(await askConfirm(t("settings-reset-confirm")))) return;
     try {
       const next = await resetSettings();
       settings = next;

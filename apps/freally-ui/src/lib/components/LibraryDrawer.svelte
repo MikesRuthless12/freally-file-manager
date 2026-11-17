@@ -14,6 +14,7 @@
   empty/unavailable state rather than surfacing a toast.
 -->
 <script lang="ts">
+  import { askConfirm } from "../ask";
   import { panelIn, panelOut } from "../fx/transitions";
   import GrowthChart from "./GrowthChart.svelte";
   import Icon from "../icons/Icon.svelte";
@@ -260,7 +261,7 @@
         pushToast("success", t("repo-repair-none"));
         return;
       }
-      if (!window.confirm(t("repo-repair-confirm", { n: dry.removedIds.length }))) return;
+      if (!(await askConfirm(t("repo-repair-confirm", { n: dry.removedIds.length })))) return;
       const done = await repositoryRepair(true, true);
       pushToast("success", t("repo-repair-removed", { n: done.removedIds.length }));
       await refresh();

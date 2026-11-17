@@ -8,7 +8,7 @@
 
 import { setInterfaceSounds } from "./fx/sound";
 import { setThemePreference } from "./theme";
-import { derived, writable, type Readable } from "svelte/store";
+import { derived, get, writable, type Readable } from "svelte/store";
 
 import { t } from "./i18n";
 import {
@@ -1002,6 +1002,23 @@ export function setSelectedQueue(id: number): void {
   selectedQueueIdStore.set(id);
 }
 
+/**
+ * The queue tab to show when a new job arrives. A job goes to its drive's
+ * queue ("C: queue"), so when the tab in view holds nothing still under
+ * way, the view follows the new job to its tab; a tab with work under way
+ * is never taken away from the person watching it. Found 2026-11-16 by
+ * the app leg: every copy went to "C: queue" and the window stayed on an
+ * empty Default tab, as if nothing had happened.
+ */
+export function queueToShow(jobs: readonly JobDto[], selected: number, added: JobDto): number {
+  const queue = added.queueId ?? 0;
+  if (queue === selected) return selected;
+  const underWay = jobs.some(
+    (j) => j.id !== added.id && (j.queueId ?? 0) === selected && ["pending", "running", "paused"].includes(j.state),
+  );
+  return underWay ? selected : queue;
+}
+
 /// Phase 45.5 — toggle F2 (auto-enqueue-next) mode. Updates the store
 /// optimistically and round-trips to Rust; on IPC failure the store
 /// is rolled back so the visual state never lies about the runtime
@@ -1185,6 +1202,7 @@ export async function initStores(): Promise<() => void> {
         if ($jobs.some((j) => j.id === job.id)) return $jobs;
         return [...$jobs, job];
       });
+      selectedQueueIdStore.set(queueToShow(get(jobsStore), get(selectedQueueIdStore), job));
       // Phase 16 — pre-seed the Activity list for jobs that bypassed
       // the DropStagingDialog flow (shell enqueue, CLI --enqueue,
       // history re-run). DropStagingDialog enqueues pre-seed its
