@@ -491,7 +491,13 @@ async fn copy_file_once(
     // provenance is enabled — both pipelines rely on hashing source
     // bytes during the write loop, which the hook can't do without a
     // separate read pass that defeats the integration's perf win.
+    // Bypassed too while a bandwidth cap is limiting: reflink and
+    // `CopyFileExW` move bytes the shaping bucket never sees, so a cap
+    // held nothing (the app leg, 2026-11-17: 8 000 files under a 2 MiB/s
+    // cap copied in a second). With no cap the fast path is untouched.
+    let shaped = opts.shape.as_ref().is_some_and(|s| s.is_limiting());
     if !force_async_loop
+        && !shaped
         && opts.strategy != CopyStrategy::AlwaysAsync
         && let Some(hook) = opts.fast_copy_hook.clone()
     {

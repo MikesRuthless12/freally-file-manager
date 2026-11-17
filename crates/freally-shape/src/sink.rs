@@ -46,6 +46,13 @@ impl ShapeSink for FreallyShapeSink {
         let shape = self.shape.clone();
         Box::pin(async move { shape.permit(bytes).await })
     }
+
+    /// The bucket's rate right now: a cap set (or paused at 0) limits,
+    /// none does not. Read per file, so a cap set from Settings mid-job
+    /// holds from the next file on.
+    fn is_limiting(&self) -> bool {
+        self.shape.current_rate().is_some()
+    }
 }
 
 #[cfg(test)]
@@ -53,6 +60,21 @@ mod tests {
     use super::*;
     use crate::shape::ByteRate;
     use std::time::Instant;
+
+    /// The engine reads this per file to decide whether a fast path
+    /// (which the bucket never sees) may run: it follows the live rate.
+    #[test]
+    fn is_limiting_follows_the_rate_set() {
+        let shape = Arc::new(Shape::new(None));
+        let sink = FreallyShapeSink::new(shape.clone());
+        assert!(!sink.is_limiting());
+        shape.set_rate(Some(ByteRate::new(2 * 1024 * 1024)));
+        assert!(sink.is_limiting());
+        shape.set_rate(Some(ByteRate::new(0)));
+        assert!(sink.is_limiting(), "paused is limiting");
+        shape.set_rate(None);
+        assert!(!sink.is_limiting());
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn unlimited_sink_is_a_no_op() {

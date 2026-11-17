@@ -203,6 +203,14 @@ pub trait ShapeSink: Send + Sync + std::fmt::Debug {
     /// (the engine still pays one `Box::pin` allocation per read; the
     /// `shape: None` fast path on `CopyOptions` avoids even that).
     fn permit<'a>(&'a self, bytes: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+
+    /// Whether the sink is holding the copy to a rate right now. While it
+    /// is, the engine sends every byte through [`permit`](Self::permit):
+    /// a fast path (reflink, `CopyFileExW`) moves bytes the sink never
+    /// sees. A sink that cannot tell says `true`, the safe answer.
+    fn is_limiting(&self) -> bool {
+        true
+    }
 }
 
 /// Phase 35 — bridge contract for on-the-fly encryption + compression.
