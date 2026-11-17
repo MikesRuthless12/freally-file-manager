@@ -85,6 +85,7 @@ pub mod disk;
 mod dispatcher;
 pub mod hardlink_set;
 mod helpers;
+pub mod drives;
 mod hook;
 pub mod meta;
 mod native;
@@ -113,6 +114,7 @@ pub mod wake_lock;
 pub use dedup::{DedupMode, DedupOptions, DedupOutcome, DedupStrategy, HardlinkPolicy, try_dedup};
 pub use disk::DiskBusySampler;
 pub use dispatcher::fast_copy;
+pub use drives::{DriveInfo, list_drives};
 pub use helpers::{
     DEFAULT_HDD_CONCURRENCY, filesystem_name, free_space_bytes, is_cow_filesystem, is_ssd,
     recommend_concurrency, supports_reflink, volume_id,

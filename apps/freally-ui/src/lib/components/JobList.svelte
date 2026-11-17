@@ -10,7 +10,7 @@
 <script lang="ts">
   import JobRow from "./JobRow.svelte";
   import EmptyState from "./EmptyState.svelte";
-  import { visibleJobs } from "../stores";
+  import { activityFollow, visibleJobs } from "../stores";
   import type { JobDto } from "../types";
 
   interface Props {
@@ -18,9 +18,27 @@
     onSelect: (id: number) => void;
     onContextMenu: (e: MouseEvent, job: JobDto) => void;
     onOpenDetails: (job: JobDto) => void;
+    /** In the history column: no scroll of its own, no empty state, the
+     *  rows drawn as cards. */
+    embedded?: boolean;
   }
 
-  let { selectedId, onSelect, onContextMenu, onOpenDetails }: Props = $props();
+  let { selectedId, onSelect, onContextMenu, onOpenDetails, embedded = false }: Props = $props();
+
+  // Auto-scroll (owner, 2026-11-17: "the history at the top should
+  // scroll to the bottom when the next history item is added"): a new
+  // job brings the list to it, while Auto-scroll is on.
+  let listEl: HTMLDivElement | null = $state(null);
+  let seen = 0;
+  $effect(() => {
+    const count = $visibleJobs.length;
+    if (count > seen && $activityFollow) {
+      requestAnimationFrame(() => {
+        if (listEl) listEl.scrollTop = listEl.scrollHeight;
+      });
+    }
+    seen = count;
+  });
 
   function onKeydown(e: KeyboardEvent) {
     if (!(e.target instanceof HTMLElement)) return;
@@ -38,14 +56,16 @@
 </script>
 
 <div
+  bind:this={listEl}
   class="list"
+  class:embedded
   role="grid"
   tabindex="-1"
   aria-rowcount={$visibleJobs.length}
   onkeydown={onKeydown}
 >
   {#if $visibleJobs.length === 0}
-    <EmptyState />
+    {#if !embedded}<EmptyState />{/if}
   {:else}
     {#each $visibleJobs as job (job.id)}
       <div class="holder">
@@ -67,6 +87,16 @@
     min-height: 0;
     overflow: auto;
     background: var(--list-bg, var(--bg, #ffffff));
+  }
+
+  /* In the history column: the rail scrolls, the rows become cards. */
+  .list.embedded {
+    flex: none;
+    overflow: visible;
+    background: transparent;
+    display: grid;
+    gap: 6px;
+    container-type: inline-size;
   }
 
   .holder {

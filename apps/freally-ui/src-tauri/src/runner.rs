@@ -115,6 +115,23 @@ pub(crate) async fn run_job(job: RunJob) {
         dst = ?dst.as_ref().map(|p| p.display().to_string()),
         "run_job starting",
     );
+    // One job at a time (Settings ▸ General ▸ Jobs at once): wait, queued,
+    // for this job's turn. Cancelled while waiting: it never starts (the
+    // queue has already marked it and told the window).
+    let gate = std::sync::Arc::clone(&state.job_gate);
+    let limit_state = state.clone();
+    let wait_ctrl = ctrl.clone();
+    let Some(_slot) = gate
+        .wait(
+            id.as_u64(),
+            move || usize::from(limit_state.settings_snapshot().general.jobs_at_once),
+            move || wait_ctrl.is_cancelled(),
+        )
+        .await
+    else {
+        emit_globals(&app, &state);
+        return;
+    };
     queue.start(id);
     let _ = app.emit(EVENT_JOB_STARTED, JobIdDto { id: id.as_u64() });
     emit_globals(&app, &state);

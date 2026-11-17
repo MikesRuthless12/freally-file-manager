@@ -9,6 +9,9 @@
   import ThroughputSpark from "./ThroughputSpark.svelte";
   import Wordmark from "./Wordmark.svelte";
   import Icon from "../icons/Icon.svelte";
+  import WindowIcon from "./window/Icon.svelte";
+  import { enterCompact } from "./window/CompactView.svelte";
+  import { railOpen } from "../window-selection";
   import StateBadge from "./StateBadge.svelte";
   import { i18nVersion, t } from "../i18n";
   import {
@@ -463,6 +466,30 @@
       >
         <Icon name="x" size={18} />
       </button>
+      <span class="divider" aria-hidden="true"></span>
+      <!-- The history column, shown or folded away (a toggle). -->
+      <button
+        type="button"
+        class="icon-btn toggle"
+        aria-label={t("window-history-column")}
+        title={t("window-history-column")}
+        aria-pressed={$railOpen}
+        onclick={() => railOpen.update((v) => !v)}
+        data-testid="header-rail"
+      >
+        <WindowIcon name="sidebar" size={18} />
+      </button>
+      <!-- The compact view: up to four files in flight, the rest hidden. -->
+      <button
+        type="button"
+        class="icon-btn"
+        aria-label={t("window-compact")}
+        title={t("window-compact")}
+        onclick={() => enterCompact()}
+        data-testid="header-compact"
+      >
+        <WindowIcon name="compact" size={18} />
+      </button>
     </div>
   {/key}
 </header>
@@ -606,6 +633,19 @@
 
   .icon-btn.danger:hover:not(:disabled) {
     color: var(--error, #c24141);
+  }
+
+  /* A toggle's four looks (fleet rule): gray off, white under the
+     pointer, Freally green on, with or without the pointer. */
+  .icon-btn.toggle {
+    color: var(--fg-dim);
+  }
+  .icon-btn.toggle:hover:not(:disabled) {
+    color: var(--color-text, var(--fg));
+  }
+  .icon-btn.toggle[aria-pressed="true"],
+  .icon-btn.toggle[aria-pressed="true"]:hover:not(:disabled) {
+    color: var(--color-primary-ink);
   }
 
   .icon-btn:disabled {

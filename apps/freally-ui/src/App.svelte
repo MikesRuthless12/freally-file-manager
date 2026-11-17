@@ -16,9 +16,10 @@
   import Header from "./lib/components/Header.svelte";
   import Footer from "./lib/components/Footer.svelte";
   import ProgressBar from "./lib/components/ProgressBar.svelte";
-  import JobList from "./lib/components/JobList.svelte";
-  import JobListTabs from "./lib/components/JobListTabs.svelte";
-  import FileActivityList from "./lib/components/FileActivityList.svelte";
+  import HistoryRail from "./lib/components/window/HistoryRail.svelte";
+  import JobPane from "./lib/components/window/JobPane.svelte";
+  import CompactView from "./lib/components/window/CompactView.svelte";
+  import { compactView, railOpen } from "./lib/window-selection";
   import ContextMenu from "./lib/components/ContextMenu.svelte";
   import DetailsDrawer from "./lib/components/DetailsDrawer.svelte";
   import DropStagingDialog from "./lib/components/DropStagingDialog.svelte";
@@ -30,7 +31,6 @@
   import TotalsDrawer from "./lib/components/TotalsDrawer.svelte";
   import MobileOnboardingModal from "./lib/components/MobileOnboardingModal.svelte";
   import SettingsModal from "./lib/components/SettingsModal.svelte";
-  import MoreFreallyAppsDialog from "./lib/components/MoreFreallyAppsDialog.svelte";
   import ResumePromptModal from "./lib/components/ResumePromptModal.svelte";
   import SyncDrawer from "./lib/components/SyncDrawer.svelte";
   import LibraryDrawer from "./lib/components/LibraryDrawer.svelte";
@@ -39,6 +39,8 @@
   import Toast from "./lib/components/Toast.svelte";
   import EulaGate from "./lib/components/EulaGate.svelte";
   import PasteChooserModal from "./lib/components/PasteChooserModal.svelte";
+  import FirstRunCopyHandler from "./lib/components/FirstRunCopyHandler.svelte";
+  import CopyRivalsDialog from "./lib/components/CopyRivalsDialog.svelte";
   import UndoPreviewModal from "./lib/components/UndoPreviewModal.svelte";
   import SidecarVerifyModal from "./lib/components/SidecarVerifyModal.svelte";
   import HashInspectorModal from "./lib/components/HashInspectorModal.svelte";
@@ -50,8 +52,6 @@
   import { initI18n, t } from "./lib/i18n";
   import { initTheme } from "./lib/theme";
   import {
-    centralPanelOpen,
-    closeCentralPanel,
     closeSyncDrawer,
     currentF2Mode,
     dropped,
@@ -65,6 +65,7 @@
     jobs,
     openSettings,
     pasteChooser,
+    copyRivals,
     pushToast,
     reauditResult,
     setF2Mode,
@@ -90,7 +91,6 @@
   } from "./lib/ipc";
   import type { ContextMenuItem, EulaStatus, JobDto, PendingResumeDto, SettingsDto } from "./lib/types";
 
-  let selectedId: number | null = $state(null);
   let detailsJob: JobDto | null = $state(null);
   let contextMenu:
     | { job: JobDto; x: number; y: number; items: ContextMenuItem[] }
@@ -465,27 +465,28 @@
   <!-- First-run EULA gate: the main UI below stays unmounted until
        the current version is accepted (or the app quits). -->
   <EulaGate status={eula} onAccepted={onEulaAccepted} />
+  {:else if eula && $compactView}
+  <!-- The compact view: the job in progress, at most four files in flight. -->
+  <CompactView />
   {:else if eula}
   <Header />
-  <!-- Phase 45.3 — named-queue tab strip. Hides itself when the
-       registry is empty (cold-launch UX), surfaces above the JobList
-       once Phase 45.4+ runner reconciliation begins routing jobs into
-       per-drive queues. -->
-  <JobListTabs />
-  <JobList
-    {selectedId}
-    onSelect={(id) => {
-      selectedId = id;
-    }}
-    onContextMenu={openContextMenu}
-    onOpenDetails={(job) => {
-      detailsJob = job;
-    }}
-  />
-  <!-- Phase 13d: collapsible per-file live feed with icons +
-       per-row progress. Sits between the job list and the
-       aggregate bar so it doesn't cover the global controls. -->
-  <FileActivityList />
+  <!-- The main window, TeraCopy's way and Freally's look (owner,
+       2026-11-17): the history on the left (the new job, the queue's
+       jobs as cards, the past jobs; click, restart, remove, clear), the
+       picked job on the right with its tabs (File list, Target, Options,
+       Status, Log). Dropping files anywhere on the window still works:
+       Tauri delivers drops for the whole window. -->
+  <div class="workspace" class:folded={!$railOpen}>
+    {#if $railOpen}
+      <HistoryRail
+        onContextMenu={openContextMenu}
+        onOpenDetails={(job) => {
+          detailsJob = job;
+        }}
+      />
+    {/if}
+    <JobPane />
+  </div>
   <!-- Thin aggregate bar across the bottom (TeraCopy-style),
        sitting directly above the Footer counters. -->
   <ProgressBar />
@@ -525,9 +526,17 @@
     <DropStagingDialog paths={$dropped} />
   {/if}
 
-  <!-- FFM-M01: paste-time engine chooser (System vs Freally). -->
+  <!-- FFM-M01: paste-time engine chooser (Windows Explorer or Freally). -->
   {#if $pasteChooser}
     <PasteChooserModal request={$pasteChooser} />
+  {/if}
+
+  <!-- Asked once at the first start: who copies Explorer's pastes. -->
+  <FirstRunCopyHandler />
+
+  <!-- Freally made the default: another app's copy handler answers first. -->
+  {#if $copyRivals}
+    <CopyRivalsDialog rivals={$copyRivals} />
   {/if}
 
   <!-- FFM-M02: undo preview (Ctrl+Z / history-row Undo). -->
@@ -581,8 +590,6 @@
   <!-- Phase 11b: Settings modal (Phase 12 extends with more tabs) -->
   <SettingsModal />
 
-  <!-- More Freally apps — the embedded Central panel (view-only). -->
-  <MoreFreallyAppsDialog open={$centralPanelOpen} onClose={closeCentralPanel} />
 
   <!-- Phase 37 follow-up #2: first-launch mobile companion onboarding. -->
   <MobileOnboardingModal
@@ -791,5 +798,16 @@
     width: 100%;
     position: relative;
     overflow: hidden;
+  }
+
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: clamp(240px, 26%, 320px) minmax(0, 1fr);
+  }
+
+  .workspace.folded {
+    grid-template-columns: minmax(0, 1fr);
   }
 </style>

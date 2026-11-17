@@ -297,6 +297,57 @@
     padding-right: 2px;
   }
 
+  /* In the history column (a narrow container), the row is a card:
+     the ring beside the name and the paths, then the files, the size
+     and the state underneath (owner, 2026-11-17: the history on the
+     left, TeraCopy's way). Same cells, same roles, laid out anew. */
+  @container (max-width: 440px) {
+    .row {
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "ring name name"
+        "ring files status";
+      column-gap: 10px;
+      row-gap: 2px;
+      min-height: 0;
+      padding: 8px 10px;
+      border: 1px solid var(--color-border, var(--border));
+      border-radius: 10px;
+      background: var(--color-surface, var(--surface));
+    }
+    .row.selected,
+    .row:focus-visible {
+      border-color: var(--color-primary);
+      box-shadow: inset 3px 0 0 var(--color-primary);
+      background: var(--color-surface, var(--surface));
+    }
+    .ring {
+      grid-area: ring;
+      width: 40px;
+      height: 40px;
+    }
+    .ring :global(svg) {
+      width: 40px;
+      height: 40px;
+    }
+    .icon,
+    .size,
+    .rate,
+    .eta {
+      display: none;
+    }
+    .name {
+      grid-area: name;
+    }
+    .files {
+      grid-area: files;
+      color: var(--fg-dim);
+    }
+    .status {
+      grid-area: status;
+    }
+  }
+
   .status {
     display: flex;
     align-items: center;

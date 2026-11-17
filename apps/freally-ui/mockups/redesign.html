@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Freally File Manager — the new main window (mockup)</title>
+    <link rel="stylesheet" href="/src/ui-kit/theme.css" />
+    <style>
+      /* A mockup for the owner (2026-11-17): history on the left, the job on
+         the right, tabs and a file list; and the compact progress view. The
+         fleet's own look (ui-kit tokens, Freally green). Not shipped. */
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: 13px/1.35 system-ui, "Segoe UI", sans-serif;
+        background: var(--color-bg-dim);
+        color: var(--color-text);
+        padding: 24px;
+        display: grid;
+        gap: 28px;
+        justify-items: start;
+      }
+      .dim { opacity: 0.62; }
+      .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+      .win {
+        width: 1180px; height: 720px;
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
+        border-radius: 12px;
+        overflow: hidden;
+        display: grid;
+        grid-template-rows: 44px 1fr;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+      }
+      /* the title bar */
+      .bar {
+        display: flex; align-items: center; gap: 14px; padding: 0 14px;
+        border-bottom: 1px solid var(--color-border);
+        background: var(--color-surface);
+      }
+      .wordmark { font-weight: 800; letter-spacing: 0.06em; color: var(--color-primary-ink); font-size: 12px; }
+      .bar .grow { flex: 1; }
+      .iconbtn {
+        width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+        color: var(--color-text); opacity: 0.8;
+      }
+      .iconbtn:hover { background: color-mix(in srgb, var(--color-text) 8%, transparent); opacity: 1; }
+      svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .body { display: grid; grid-template-columns: 290px 1fr; min-height: 0; }
+      /* the history column */
+      .history { border-right: 1px solid var(--color-border); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; background: var(--color-bg-dim); }
+      .hhead { display: flex; align-items: center; padding: 10px 12px 6px; gap: 8px; }
+      .hhead h2 { margin: 0; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; flex: 1; }
+      .cards { overflow: auto; padding: 4px 8px; display: grid; gap: 6px; align-content: start; }
+      .card {
+        position: relative;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: 10px; padding: 9px 10px 9px 12px;
+        display: grid; gap: 4px;
+      }
+      .card.selected { border-color: var(--color-primary); box-shadow: inset 3px 0 0 var(--color-primary); }
+      .card .top { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+      .card .top svg { width: 15px; height: 15px; opacity: 0.75; }
+      .card .when { flex: 1; opacity: 0.75; }
+      .card .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+      .card .row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .card .meter { height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--color-text) 12%, transparent); overflow: hidden; }
+      .card .meter i { display: block; height: 100%; background: var(--color-primary); }
+      .card .x { position: absolute; top: 6px; right: 6px; opacity: 0; }
+      .card:hover .x { opacity: 0.7; }
+      .ok { color: var(--color-success); }
+      .warn { color: var(--color-warning); }
+      .err { color: var(--color-error); }
+      .run { color: var(--color-primary-ink); }
+      .hfoot { padding: 8px; border-top: 1px solid var(--color-border); display: flex; gap: 8px; }
+      .btn {
+        border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);
+        border-radius: 8px; padding: 7px 14px; font: inherit; display: inline-flex; align-items: center; gap: 7px;
+      }
+      .btn.primary { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); font-weight: 600; }
+      .btn.ghost { background: transparent; }
+      .btn.small { padding: 4px 10px; font-size: 12px; }
+      /* the job */
+      .job { display: grid; grid-template-rows: auto auto auto 1fr; min-height: 0; }
+      .route { display: grid; grid-template-columns: 1fr auto; gap: 14px; padding: 14px 16px 10px; }
+      .places { display: grid; gap: 8px; }
+      .place { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; }
+      .place .tag { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.6; text-align: right; }
+      .place .path {
+        background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px;
+        padding: 7px 10px; display: flex; justify-content: space-between; gap: 10px;
+      }
+      .totals { display: grid; align-content: center; justify-items: end; gap: 6px; }
+      .ring { width: 74px; height: 74px; }
+      .actions { display: flex; align-items: center; gap: 8px; padding: 0 16px 12px; }
+      .actions .grow { flex: 1; }
+      .chip {
+        border: 1px solid var(--color-border); border-radius: 999px; padding: 4px 12px; font-size: 12px;
+        background: var(--color-surface);
+      }
+      .chip.on { border-color: var(--color-primary); color: var(--color-primary-ink); }
+      .tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--color-border); }
+      .tab { padding: 9px 14px; opacity: 0.65; border-bottom: 2px solid transparent; }
+      .tab.on { opacity: 1; border-bottom-color: var(--color-primary); color: var(--color-primary-ink); font-weight: 600; }
+      .files { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+      .ftool { display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
+      .ftool .grow { flex: 1; }
+      .check { display: inline-flex; align-items: center; gap: 6px; }
+      .box { width: 15px; height: 15px; border-radius: 4px; background: var(--color-primary); display: grid; place-items: center; }
+      .box svg { width: 11px; height: 11px; stroke: var(--color-on-primary); stroke-width: 3; }
+      .list { overflow: auto; padding: 0 8px 8px; }
+      .f {
+        display: grid; grid-template-columns: 22px 1fr 76px 54px 104px 22px;
+        align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; font-size: 12px;
+      }
+      .f:nth-child(odd) { background: color-mix(in srgb, var(--color-text) 3%, transparent); }
+      .f.active { background: color-mix(in srgb, var(--color-primary) 14%, transparent); }
+      .f .p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .f .n { text-align: right; }
+      .mini { width: 16px; height: 16px; }
+      .folder { color: var(--color-warning); }
+      /* the compact view */
+      .compact {
+        width: 660px; position: relative; overflow: hidden;
+        background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+      }
+      .compact .graph { position: absolute; inset: 0; pointer-events: none; }
+      .compact .inner { position: relative; padding: 14px 16px 12px; display: grid; gap: 10px; }
+      .crow { display: flex; align-items: center; gap: 12px; }
+      .crow .grow { flex: 1; min-width: 0; }
+      .crow .paths div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .big { font-size: 22px; font-weight: 700; }
+      .rings { display: flex; gap: 10px; }
+      .rings figure { margin: 0; display: grid; justify-items: center; gap: 3px; font-size: 10px; opacity: 0.85; width: 64px; }
+      .rings figcaption { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .round { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--color-primary); color: var(--color-primary-ink); }
+      .label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.55; margin: 0 0 6px; }
+      /* the Target and Options tabs, shown as the job pane alone */
+      .pane { width: 890px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }
+      .pad { padding: 14px 16px 16px; display: grid; gap: 14px; }
+      .cols3 { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 22px; align-items: start; }
+      .pane h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; font-weight: 600; }
+      .pane h3.gap { margin-top: 14px; }
+      .pathrow { display: flex; gap: 8px; align-items: center; }
+      .pathrow .path { flex: 1; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 7px 10px; display: flex; justify-content: space-between; }
+      .place-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; font-size: 12px; }
+      .place-row:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+      .place-row span:first-of-type { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .place-row svg { width: 16px; height: 16px; }
+      .star { color: var(--color-primary-ink); fill: currentColor; }
+      .drive { display: grid; gap: 4px; padding: 5px 6px; font-size: 12px; }
+      .dtop { display: flex; justify-content: space-between; gap: 8px; }
+      .dbar { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--color-text) 12%, transparent); overflow: hidden; }
+      .dbar i { display: block; height: 100%; background: var(--color-primary); }
+      .warnbar .dbar i { background: var(--color-warning); }
+      .chk { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 12.5px; }
+      .box.off { background: transparent; border: 1.5px solid currentColor; width: 15px; height: 15px; border-radius: 4px; }
+      .tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--color-border); opacity: 0.8; }
+      .field { display: grid; grid-template-columns: 100px 1fr; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; }
+      .select { border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 7px; padding: 5px 10px; display: flex; justify-content: space-between; }
+      .select::after { content: "⌄"; opacity: 0.6; }
+      .select.small { padding: 1px 8px; font-size: 11px; margin-inline-start: 4px; }
+      .buttons { display: flex; gap: 8px; margin-top: 12px; }
+    </style>
+  </head>
+  <body>
+    <p class="label">The main window — a job selected in the history, copying</p>
+    <div class="win">
+      <div class="bar">
+        <div class="iconbtn" title="Show the history"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></div>
+        <span class="wordmark">FREALLY FILE MANAGER</span>
+        <span class="dim">Copying 1 of 3 · 41% · 812 MB/s</span>
+        <span class="grow"></span>
+        <div class="iconbtn" title="New job"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></div>
+        <div class="iconbtn" title="Compact view"><svg viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="7" rx="2"/></svg></div>
+        <div class="iconbtn" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg></div>
+        <div class="iconbtn" title="About"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 8h.01"/></svg></div>
+      </div>
+      <div class="body">
+        <aside class="history">
+          <div class="hhead"><h2>History</h2><span class="dim">12 jobs</span></div>
+          <div class="cards">
+            <div class="card selected">
+              <div class="top"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="when">Today, 11:54 · copying</span><span class="run">41%</span></div>
+              <div class="meter"><i style="width: 41%"></i></div>
+              <div class="row"><span>C:\Users\me\Pictures\2026</span><span class="dim">4 781</span></div>
+              <div class="row"><span class="dim">D:\Backup\Pictures</span><span class="dim">18.6 GB</span></div>
+            </div>
+            <div class="card">
+              <div class="top"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="when">Nov 13, 18:29 · moved</span><svg class="ok" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></div>
+              <div class="row"><span>D:\Projects\Old renders</span><span class="dim">212</span></div>
+              <div class="row"><span class="dim">E:\Archive\Renders</span><span class="dim">3.9 GB</span></div>
+              <div class="x iconbtn" title="Remove from history"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+            </div>
+            <div class="card">
+              <div class="top"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="when">Nov 13, 18:20 · copied</span><svg class="warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></div>
+              <div class="row"><span>C:\Users\me\Music\Collections</span><span class="dim">4 781</span></div>
+              <div class="row"><span class="dim">D:\Backup\Music</span><span class="dim">18.6 GB</span></div>
+            </div>
+            <div class="card">
+              <div class="top"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="when">Nov 13, 14:37 · copied</span><svg class="ok" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></div>
+              <div class="row"><span>C:\Users\me\Documents\Taxes</span><span class="dim">5</span></div>
+              <div class="row"><span class="dim">D:\Backup\Documents</span><span class="dim">4.6 GB</span></div>
+            </div>
+            <div class="card">
+              <div class="top"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg><span class="when">Nov 13, 14:35 · verified</span><svg class="ok" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></div>
+              <div class="row"><span>D:\Backup\Pictures</span><span class="dim">2 140</span></div>
+              <div class="row"><span class="dim">SHA-256, all match</span><span class="dim">9.2 GB</span></div>
+            </div>
+            <div class="card">
+              <div class="top"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="when">Nov 13, 09:25 · stopped</span><svg class="err" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg></div>
+              <div class="row"><span>C:\Users\me\Videos</span><span class="dim">573</span></div>
+              <div class="row"><span class="dim">F:\Videos</span><span class="dim">3.2 GB</span></div>
+            </div>
+          </div>
+          <div class="hfoot">
+            <button class="btn small ghost">Clear history…</button>
+          </div>
+        </aside>
+        <section class="job">
+          <div class="route">
+            <div class="places">
+              <div class="place"><span class="tag">Source</span><div class="path"><span>C:\Users\me\Pictures\2026</span><span class="dim">4 781 files · 18.6 GB</span></div></div>
+              <div class="place"><span class="tag">Target</span><div class="path"><span>D:\Backup\Pictures</span><span class="dim">295.5 GB free</span></div></div>
+            </div>
+            <div class="totals">
+              <svg class="ring" viewBox="0 0 74 74"><circle cx="37" cy="37" r="31" stroke="color-mix(in srgb, currentColor 14%, transparent)" stroke-width="6"/><circle cx="37" cy="37" r="31" stroke="var(--color-primary)" stroke-width="6" stroke-dasharray="80 195" transform="rotate(-90 37 37)"/><text x="37" y="42" text-anchor="middle" fill="currentColor" stroke="none" font-size="15" font-weight="700">41%</text></svg>
+              <span class="mono">1 960 / 4 781 · 7.6 / 18.6 GB</span>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn primary"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>Copy…</button>
+            <button class="btn"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Move…</button>
+            <button class="btn"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg>Test</button>
+            <button class="btn"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg>Verify</button>
+            <button class="btn"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Delete…</button>
+            <span class="grow"></span>
+            <span class="chip on">xxHash3-64</span>
+          </div>
+          <div class="tabs">
+            <span class="tab on">File list</span><span class="tab">Target</span><span class="tab">Options</span><span class="tab">Status</span><span class="tab">Log</span>
+          </div>
+          <div class="files">
+            <div class="ftool">
+              <span class="chip on">All 4 781</span><span class="chip">Copied 1 958</span><span class="chip">Skipped 2</span><span class="chip">Failed 0</span>
+              <span class="grow"></span>
+              <span class="check"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>Auto-scroll</span>
+            </div>
+            <div class="list">
+              <div class="f"><svg class="mini folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="p">C:\Users\me\Pictures\2026\Holidays\</span><span class="n dim">Folder</span><span class="mono dim">----</span><span></span><svg class="mini ok" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></div>
+              <div class="f"><svg class="mini" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/></svg><span class="p">C:\Users\me\Pictures\2026\Holidays\beach-001.jpg</span><span class="n mono">4.2 MB</span><span class="mono dim">-a--</span><span class="mono dim">3671:08D0</span><svg class="mini ok" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></div>
+              <div class="f"><svg class="mini" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/></svg><span class="p">C:\Users\me\Pictures\2026\Holidays\beach-002.jpg</span><span class="n mono">3.9 MB</span><span class="mono dim">-a--</span><span class="mono dim">336C:0A2C</span><svg class="mini ok" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></div>
+              <div class="f"><svg class="mini" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/></svg><span class="p">C:\Users\me\Pictures\2026\Holidays\beach-003.jpg</span><span class="n mono">4.0 MB</span><span class="mono dim">-a--</span><span class="mono dim">06B7:2732</span><svg class="mini ok" viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></div>
+              <div class="f"><svg class="mini" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/></svg><span class="p">C:\Users\me\Pictures\2026\Holidays\cliffs-raw.cr3</span><span class="n mono">31.2 MB</span><span class="mono dim">-a--</span><span class="mono dim">F9E3:2E4C</span><svg class="mini warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></div>
+              <div class="f active"><svg class="mini run" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="30 60"/></svg><span class="p">C:\Users\me\Pictures\2026\Holidays\sunset-pano.tif</span><span class="n mono">412 MB</span><span class="mono dim">-a--</span><span class="mono run">62%</span><span></span></div>
+              <div class="f active"><svg class="mini run" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="12 60"/></svg><span class="p">C:\Users\me\Pictures\2026\Holidays\video-0412.mp4</span><span class="n mono">1.8 GB</span><span class="mono dim">-a--</span><span class="mono run">18%</span><span></span></div>
+              <div class="f"><svg class="mini dim" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/></svg><span class="p dim">C:\Users\me\Pictures\2026\Holidays\video-0413.mp4</span><span class="n mono dim">2.1 GB</span><span class="mono dim">-a--</span><span></span><span></span></div>
+              <div class="f"><svg class="mini dim" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/></svg><span class="p dim">C:\Users\me\Pictures\2026\Holidays\video-0414.mp4</span><span class="n mono dim">1.2 GB</span><span class="mono dim">-a--</span><span></span><span></span></div>
+              <div class="f"><svg class="mini dim" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="p dim">C:\Users\me\Pictures\2026\Family\</span><span class="n dim">Folder</span><span class="mono dim">----</span><span></span><span></span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <p class="label">The Target tab — favorites, recent, open folders, drives with their free space</p>
+    <div class="pane">
+      <div class="tabs"><span class="tab">File list</span><span class="tab on">Target</span><span class="tab">Options</span><span class="tab">Status</span><span class="tab">Log</span></div>
+      <div class="pad">
+        <div class="pathrow">
+          <div class="path grow"><span>D:\Backup\Pictures</span><span class="dim">295.5 GB free</span></div>
+          <button class="btn" title="Add to favorites"><svg viewBox="0 0 24 24"><path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/></svg></button>
+          <button class="btn">Browse…</button>
+        </div>
+        <div class="cols3">
+          <section>
+            <h3>Favorites &amp; recent</h3>
+            <div class="place-row fav"><svg class="folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>D:\Backup\Pictures</span><svg class="star" viewBox="0 0 24 24"><path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/></svg></div>
+            <div class="place-row fav"><svg class="folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>E:\Archive\Renders</span><svg class="star" viewBox="0 0 24 24"><path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/></svg></div>
+            <div class="place-row"><svg class="folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>D:\Backup\Music</span><span class="dim">Nov 13</span></div>
+            <div class="place-row"><svg class="folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>F:\Videos</span><span class="dim">Nov 13</span></div>
+            <div class="place-row"><svg class="folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>D:\Backup\Documents</span><span class="dim">Nov 13</span></div>
+          </section>
+          <section>
+            <h3>Open in Explorer</h3>
+            <div class="place-row"><svg class="folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>C:\Users\me\Downloads</span></div>
+            <div class="place-row"><svg class="folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>D:\Projects\Site</span></div>
+          </section>
+          <section>
+            <h3>Drives</h3>
+            <div class="drive"><div class="dtop"><span>C: Windows</span><span class="dim mono">212 / 953 GB free</span></div><div class="dbar"><i style="width: 78%"></i></div></div>
+            <div class="drive"><div class="dtop"><span>D: Backup</span><span class="dim mono">295 / 1 863 GB free</span></div><div class="dbar"><i style="width: 84%"></i></div></div>
+            <div class="drive"><div class="dtop"><span>E: Archive</span><span class="dim mono">1.2 / 3.6 TB free</span></div><div class="dbar"><i style="width: 66%"></i></div></div>
+            <div class="drive warnbar"><div class="dtop"><span>F: USB stick</span><span class="dim mono">3.1 / 58 GB free</span></div><div class="dbar"><i style="width: 95%"></i></div></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <p class="label">The Options tab — this job's options; Save as default makes them every job's</p>
+    <div class="pane">
+      <div class="tabs"><span class="tab">File list</span><span class="tab">Target</span><span class="tab on">Options</span><span class="tab">Status</span><span class="tab">Log</span></div>
+      <div class="pad cols3">
+        <section>
+          <h3>Copy along</h3>
+          <div class="chk"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>Data</div>
+          <div class="chk"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>Timestamps</div>
+          <div class="chk"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>Attributes</div>
+          <div class="chk"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>Alternate streams</div>
+          <div class="chk"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>Downloaded-from mark</div>
+          <h3 class="gap">Security</h3>
+          <div class="chk dim"><span class="box off"></span>Permissions (ACL)</div>
+          <div class="chk dim"><span class="box off"></span>Owner <span class="tag">admin</span></div>
+          <div class="chk dim"><span class="box off"></span>Audit <span class="tag">admin</span></div>
+        </section>
+        <section>
+          <h3>Transfer</h3>
+          <div class="field"><span>If a file exists</span><span class="select">Ask me</span></div>
+          <div class="field"><span>Hash</span><span class="select">xxHash3-64</span></div>
+          <div class="field"><span>Buffer</span><span class="select">10 × 1 MB</span></div>
+          <div class="field"><span>Threads</span><span class="select">Auto (4)</span></div>
+          <div class="field"><span>Locked files</span><span class="select">Ask me</span></div>
+          <div class="chk"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>Verify after copying</div>
+          <div class="chk dim"><span class="box off"></span>Verify the files it skipped too</div>
+          <div class="chk dim"><span class="box off"></span>Read every byte back from the disk (paranoid)</div>
+          <div class="chk dim"><span class="box off"></span>Copy open files (shadow copy) <span class="tag">admin</span></div>
+        </section>
+        <section>
+          <h3>When it's done</h3>
+          <div class="field"><span>Then</span><span class="select">Keep Freally open</span></div>
+          <div class="chk dim"><span class="box off"></span>Save a report <span class="select small">HTML</span></div>
+          <div class="chk dim"><span class="box off"></span>Save a checksum file beside it</div>
+          <div class="chk dim"><span class="box off"></span>Run a script <span class="select small">Eject drive</span></div>
+          <div class="buttons"><button class="btn">Save as default</button><button class="btn ghost">Reset to default</button></div>
+        </section>
+      </div>
+    </div>
+
+    <p class="label">The compact view — up to four files in flight, the speed drawn behind</p>
+    <div class="compact">
+      <svg class="graph" viewBox="0 0 660 190" preserveAspectRatio="none">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--color-primary)" stop-opacity="0.38"/><stop offset="1" stop-color="var(--color-primary)" stop-opacity="0"/></linearGradient></defs>
+        <path d="M0 150 C40 120 70 60 110 70 S180 140 220 110 S300 40 340 60 S420 120 460 90 S540 50 580 70 S640 100 660 95 L660 190 L0 190 Z" fill="url(#g)" stroke="none"/>
+        <path d="M0 150 C40 120 70 60 110 70 S180 140 220 110 S300 40 340 60 S420 120 460 90 S540 50 580 70 S640 100 660 95" stroke="var(--color-primary)" stroke-width="1.5" fill="none"/>
+      </svg>
+      <div class="inner">
+        <div class="crow">
+          <svg style="width: 32px; height: 32px; opacity: 0.85" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+          <div class="grow paths"><div>C:\Users\me\Pictures\2026\Holidays</div><div class="dim">D:\Backup\Pictures\Holidays</div></div>
+          <div style="text-align: right"><div class="big">41%</div><div class="dim mono">812 MB/s · 14 s left</div></div>
+        </div>
+        <div class="crow">
+          <div class="rings">
+            <figure><svg style="width: 30px; height: 30px" viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" stroke="color-mix(in srgb, currentColor 14%, transparent)" stroke-width="3"/><circle cx="15" cy="15" r="12" stroke="var(--color-primary)" stroke-width="3" stroke-dasharray="47 75" transform="rotate(-90 15 15)"/></svg><figcaption>sunset-pano.tif</figcaption></figure>
+            <figure><svg style="width: 30px; height: 30px" viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" stroke="color-mix(in srgb, currentColor 14%, transparent)" stroke-width="3"/><circle cx="15" cy="15" r="12" stroke="var(--color-primary)" stroke-width="3" stroke-dasharray="14 75" transform="rotate(-90 15 15)"/></svg><figcaption>video-0412.mp4</figcaption></figure>
+            <figure><svg style="width: 30px; height: 30px" viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" stroke="color-mix(in srgb, currentColor 14%, transparent)" stroke-width="3"/><circle cx="15" cy="15" r="12" stroke="var(--color-primary)" stroke-width="3" stroke-dasharray="66 75" transform="rotate(-90 15 15)"/></svg><figcaption>beach-104.jpg</figcaption></figure>
+            <figure><svg style="width: 30px; height: 30px" viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" stroke="color-mix(in srgb, currentColor 14%, transparent)" stroke-width="3"/><circle cx="15" cy="15" r="12" stroke="var(--color-primary)" stroke-width="3" stroke-dasharray="30 75" transform="rotate(-90 15 15)"/></svg><figcaption>beach-105.jpg</figcaption></figure>
+          </div>
+          <span class="grow"></span>
+          <span class="dim"><span class="warn">▲ 2</span> &nbsp; <span class="ok">✓ 1 958</span></span>
+        </div>
+        <div class="crow">
+          <div class="round" title="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></div>
+          <div class="round" title="Stop"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/></svg></div>
+          <span class="check"><span class="box"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>Verify</span>
+          <span class="check dim"><span class="box" style="background: transparent; border: 1.5px solid currentColor"></span>Unattended</span>
+          <span class="grow"></span>
+          <span class="mono">7.6 GB / 18.6 GB</span>
+          <div class="iconbtn" title="Expand"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -128,7 +128,8 @@ async fn enqueue(
     // Transfer without a restart. `effective_buffer_size` clamps to
     // the engine's window.
     let settings = state.settings_snapshot();
-    let copy_opts = apply_options(&options, &settings)?;
+    let mut copy_opts = apply_options(&options, &settings)?;
+    copy_opts.resume_since_ms = options.resume_since_ms;
     let verifier = resolve_verifier(&options, &settings)?;
     let collision_policy = parse_collision_policy(options.collision.as_deref())?;
     let error_policy = parse_error_policy(options.on_error.as_ref(), &settings);
@@ -1240,8 +1241,19 @@ pub async fn history_daily(
         .collect())
 }
 
-/// Phase 10 — reset every stored job/item. Cascades to items.
-/// Returns the count of `jobs` rows that were deleted.
+/// One job out of the history (the history column's Remove); `false`
+/// when it was already gone.
+#[tauri::command]
+pub async fn history_delete(row_id: i64, state: tauri::State<'_, AppState>) -> Result<bool, String> {
+    let history = require_history(&state)?;
+    history
+        .delete_job(freally_history::JobRowId(row_id))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Phase 10 — reset every stored job/item (Clear history, after asking).
+/// Cascades to items. Returns the count of `jobs` rows that were deleted.
 #[tauri::command]
 pub async fn history_clear_all(state: tauri::State<'_, AppState>) -> Result<u64, String> {
     let history = require_history(&state)?;
@@ -1411,6 +1423,9 @@ pub fn update_settings(
             eprintln!("[shell-context-menu] {e}");
         }
     }
+    // Who copies Explorer's pastes and drops: written where the copy
+    // handler inside Explorer reads it, at each paste.
+    crate::explorer_hook::write_engine(next.shell.paste_engine, next.shell.copy_handler_scroll_lock);
     // Apply / revert the copy-verb interceptor when its toggle flips.
     // A failure (e.g. the copy handler DLL isn't registered) is logged;
     // it must not abort the save — the rest of the settings are on disk,

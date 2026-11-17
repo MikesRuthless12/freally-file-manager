@@ -376,6 +376,20 @@ impl History {
         .map_err(|_| HistoryError::WorkerPanicked)?
     }
 
+    /// Remove one job and its items (the history column's "Remove").
+    /// `false` when there was no such job.
+    pub async fn delete_job(&self, job_id: JobRowId) -> Result<bool, HistoryError> {
+        let inner = self.inner.clone();
+        task::spawn_blocking(move || -> Result<bool, HistoryError> {
+            let conn = inner.conn.lock().expect("history conn poisoned");
+            conn.execute("DELETE FROM items WHERE job_id = ?1", [job_id.0])?;
+            let n = conn.execute("DELETE FROM jobs WHERE id = ?1", [job_id.0])?;
+            Ok(n > 0)
+        })
+        .await
+        .map_err(|_| HistoryError::WorkerPanicked)?
+    }
+
     /// Wipe every row from both tables. Used by the Phase 10
     /// "Reset statistics" button. `VACUUM` is intentionally *not*
     /// run here — the file stays allocated so subsequent inserts
@@ -761,6 +775,17 @@ mod tests {
             verify_algo: None,
             options_json: None,
         }
+    }
+
+    #[tokio::test]
+    async fn delete_job_removes_that_job_and_its_items_only() {
+        let h = fresh().await;
+        let keep = h.record_start(&dummy_job()).await.unwrap();
+        let gone = h.record_start(&dummy_job()).await.unwrap();
+        assert!(h.delete_job(gone).await.unwrap(), "one row removed");
+        assert!(h.get(gone).await.unwrap().is_none());
+        assert!(h.get(keep).await.unwrap().is_some(), "the other job stays");
+        assert!(!h.delete_job(gone).await.unwrap(), "nothing left to remove");
     }
 
     #[tokio::test]

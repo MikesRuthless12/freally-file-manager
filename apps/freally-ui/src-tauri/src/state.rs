@@ -200,6 +200,8 @@ pub struct AppState {
     /// `ChunkStore::open` of the same `index.redb` would deadlock on
     /// redb's exclusive file lock.
     pub chunk_store: Option<Arc<freally_chunk::ChunkStore>>,
+    /// Jobs at once: a job waits here for its turn (`job_gate`).
+    pub job_gate: Arc<crate::job_gate::JobGate>,
     /// Phase 49b — see [`AppState::chunk_store`]. Built on the same
     /// shared store handle via `Repository::with_store`, so the
     /// snapshot catalog and the chunk store share one redb open.
@@ -340,6 +342,7 @@ impl AppState {
             // constructor) so the Library tab degrades cleanly to
             // "repository-unavailable".
             chunk_store: None,
+            job_gate: Arc::new(crate::job_gate::JobGate::default()),
             repository_handle: Arc::new(std::sync::RwLock::new(None)),
             default_repository: None,
             portable_credential_key: Arc::new(Mutex::new(None)),
