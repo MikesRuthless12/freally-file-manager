@@ -421,12 +421,7 @@
     {#key $i18nVersion}
       <header>
         <h2>{t("library-title")}</h2>
-        <button
-          class="repo-switch"
-          type="button"
-          onclick={openRepositoryWizard}
-          style="background:none;border:1px solid var(--border,#444);color:inherit;border-radius:4px;font-size:0.75rem;padding:2px 8px;cursor:pointer;"
-        >
+        <button class="repo-switch" type="button" onclick={openRepositoryWizard}>
           {t("repo-switcher-label")}
         </button>
         <button
@@ -823,6 +818,17 @@
     cursor: pointer;
     color: inherit;
     padding: 4px;
+  }
+  /* In the stylesheet, never inline: the fleet cursor takes a stylesheet's
+     hand from the mount, and an inline one shows the system's for a frame. */
+  .repo-switch {
+    background: none;
+    border: 1px solid var(--border, #444);
+    color: inherit;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    cursor: pointer;
   }
   .hero {
     padding: 16px;

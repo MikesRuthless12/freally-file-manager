@@ -24,7 +24,7 @@
  * mock registry with defaults only.
  */
 
-import { test } from "./fixtures/test";
+import { NO_CURSOR, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 import { FAKE_QR_PNG_BASE64 } from "./fixtures/fake-qr";
 import { drawCallouts, clearCallouts, type Callout } from "./fixtures/annotate";
@@ -38,7 +38,7 @@ const MIB = 1024 * 1024;
 /** Annotate, capture, then strip the overlays so they cannot leak. */
 async function shot(page: Page, name: string, callouts: Callout[] = []): Promise<void> {
   await drawCallouts(page, callouts);
-  await page.screenshot({ path: `${OUT}/${name}.png` });
+  await page.screenshot({ path: `${OUT}/${name}.png`, style: NO_CURSOR });
   await clearCallouts(page);
 }
 

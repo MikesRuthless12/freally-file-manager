@@ -32,6 +32,12 @@ export default defineConfig({
     trace: "retain-on-failure",
     video: "retain-on-failure",
     screenshot: "only-on-failure",
+    // A machine whose Playwright browser download never finishes unpacking
+    // (this one: the archive stalls after a few files) points the run at a
+    // Chromium already on disk: FREALLY_E2E_CHROME=<path to chrome.exe>.
+    ...(process.env.FREALLY_E2E_CHROME
+      ? { launchOptions: { executablePath: process.env.FREALLY_E2E_CHROME } }
+      : {}),
   },
   webServer: {
     // `pnpm dev` (vite) is what the human normally runs; the test

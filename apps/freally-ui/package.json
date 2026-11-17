@@ -11,6 +11,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri",
     "test:unit": "vitest run",
+    "check:ui-kit": "node scripts/check-ui-kit.mjs",
+    "check:cursor-kit": "node scripts/check-cursor-kit.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:list": "playwright test --list"

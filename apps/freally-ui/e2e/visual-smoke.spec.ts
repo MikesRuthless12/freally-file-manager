@@ -18,7 +18,7 @@
  * with defaults only.
  */
 
-import { test } from "./fixtures/test";
+import { NO_CURSOR, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 import type { Page } from "@playwright/test";
 import type { TauriFixture } from "./fixtures/test";
@@ -72,7 +72,7 @@ test.describe("Gate 1 — visual smoke", () => {
     await page.goto("/");
     await seed(tauri);
     await page.waitForTimeout(1_200);
-    await page.screenshot({ path: `${OUT}/01-main-window.png` });
+    await page.screenshot({ path: `${OUT}/01-main-window.png`, style: NO_CURSOR });
   });
 
   test("settings — collaboration + merge (Build 4)", async ({ page, tauri }) => {
@@ -81,7 +81,7 @@ test.describe("Gate 1 — visual smoke", () => {
     const modal = await openSettings(page);
     await modal.getByRole("tab", { name: /collaboration/i }).click();
     await page.waitForTimeout(1_000);
-    await modal.screenshot({ path: `${OUT}/02-settings-collab.png` });
+    await modal.screenshot({ path: `${OUT}/02-settings-collab.png`, style: NO_CURSOR });
   });
 
   test("settings — general", async ({ page, tauri }) => {
@@ -89,7 +89,7 @@ test.describe("Gate 1 — visual smoke", () => {
     await seed(tauri);
     const modal = await openSettings(page);
     await page.waitForTimeout(800);
-    await modal.screenshot({ path: `${OUT}/03-settings-general.png` });
+    await modal.screenshot({ path: `${OUT}/03-settings-general.png`, style: NO_CURSOR });
   });
 
   test("settings — narrow viewport (overflow check)", async ({ page, tauri }) => {
@@ -99,6 +99,6 @@ test.describe("Gate 1 — visual smoke", () => {
     const modal = await openSettings(page);
     await modal.getByRole("tab", { name: /collaboration/i }).click();
     await page.waitForTimeout(1_000);
-    await page.screenshot({ path: `${OUT}/04-collab-narrow.png` });
+    await page.screenshot({ path: `${OUT}/04-collab-narrow.png`, style: NO_CURSOR });
   });
 });

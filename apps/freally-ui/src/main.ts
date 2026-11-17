@@ -1,11 +1,27 @@
 import { mount } from "svelte";
 
+// ⛔ The Freally UI kit's two themes come first (`src/ui-kit`, synced from
+// `Freally Bugs/ui-kit`): light and dark on Freally green, as tokens.
+import "./ui-kit/theme.css";
+// ⛔ The fleet's cursor, the ring and its dot (`src/cursor-kit`, synced from
+// `Freally Bugs/cursor-kit`). Its ink is the kit's `--color-primary-ink`.
+import "./cursor-kit/cursor.css";
+
 import App from "./App.svelte";
+import { mountCursor } from "./cursor-kit/cursor.js";
+import { applyTheme } from "./lib/theme";
 
 const target = document.getElementById("app");
 if (!target) {
   throw new Error("Freally File Manager v1.0.0: missing #app mount point");
 }
+
+// The theme named before anything is drawn, so the window never opens in
+// the other one for a frame.
+applyTheme();
+// Before the first render, on `<body>`: the system's arrow and hand never
+// show, not even for a frame.
+mountCursor();
 
 const app = mount(App, { target });
 

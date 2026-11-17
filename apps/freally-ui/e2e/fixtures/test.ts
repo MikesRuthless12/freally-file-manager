@@ -38,6 +38,13 @@ import type {
 } from "./tauri-shim";
 import { fullSettings } from "./settings";
 
+/**
+ * ⛔ A picture of a panel never carries the fleet cursor (`src/cursor-kit`):
+ * every screenshot that is not about the cursor passes this as its `style`,
+ * so the ring a click left behind is not in the frame.
+ */
+export const NO_CURSOR = ".freally-cursor { display: none !important; }";
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 // fixtures/ → e2e/ → freally-ui/ → apps/ → repo root

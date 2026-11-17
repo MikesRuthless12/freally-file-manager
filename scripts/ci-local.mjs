@@ -15,6 +15,9 @@
 //                                                       non-blocking — CI: continue-on-error)
 //   UI (apps/freally-ui, pnpm):
 //     tauri build · pnpm tauri build --debug --no-bundle            (job: tauri-build)
+//     unit tests  · pnpm test:unit  (vitest; local only, no CI job)
+//     UI kit      · node scripts/check-ui-kit.mjs      (the fleet's themes, byte for byte)
+//     cursor kit  · node scripts/check-cursor-kit.mjs  (the fleet's cursor, byte for byte)
 //   Docs site (docs/, plain Node — local only, no CI job):
 //     site check  · node scripts/build-docs-site.mjs --check  (docs/kit/build.mjs)
 //     no downloads· node scripts/check-no-downloads.mjs
@@ -172,6 +175,12 @@ if (!rustOnly && hasUi) {
     step("ui: pnpm install", "pnpm install --frozen-lockfile", uiDir);
   }
   step("ui: tauri build", "pnpm tauri build --debug --no-bundle", uiDir);
+  // The window's own unit tests (vitest): the fleet cursor's rules among them.
+  // They read source files and run in jsdom, so they take no build lock.
+  bgStep("ui: unit tests", "pnpm test:unit", uiDir);
+  // The fleet's kits in the app are the kits, byte for byte.
+  bgStep("ui: UI kit", "node scripts/check-ui-kit.mjs", uiDir);
+  bgStep("ui: cursor kit", "node scripts/check-cursor-kit.mjs", uiDir);
 }
 
 // The docs site (docs/, built by the Freally site kit in docs/kit): plain Node,

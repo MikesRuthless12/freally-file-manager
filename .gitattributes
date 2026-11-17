@@ -22,3 +22,11 @@
 /scripts/build-docs-site.mjs text eol=lf
 /scripts/check-no-downloads.mjs text eol=lf
 /scripts/site.test.mjs text eol=lf
+
+# The fleet's kits in the app (the UI kit's themes, the cursor): each is the
+# kit's source copied whole from `Freally Bugs/` and sealed by the SHA-256 of
+# every byte (its manifest.json; `apps/freally-ui/scripts/check-*-kit.mjs`):
+# never converted, either way.
+/apps/freally-ui/src/ui-kit/** -text
+/apps/freally-ui/src/cursor-kit/** -text
+/apps/freally-ui/scripts/check-cursor-kit.mjs -text
