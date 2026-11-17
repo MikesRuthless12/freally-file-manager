@@ -492,7 +492,10 @@ export interface PendingResumeDto {
   /** "copy" | "move" | "delete" | "secure-delete" | "verify" */
   kind: string;
   srcRoot: string;
+  /** The job's own destination (the source's name joined on): shown, never copied into. */
   dstRoot: string | null;
+  /** The folder to copy into to resume, so the files land where the first run put them. */
+  destination: string | null;
   /** "running" | "paused" — terminal statuses are filtered out */
   status: string;
   startedAtMs: number;

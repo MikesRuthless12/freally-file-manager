@@ -17,8 +17,8 @@ use std::path::PathBuf;
 
 use freally_settings::{FavoriteEntry, ProfileStore, ScheduleEntry, Settings};
 use freally_ui_lib::favorites_commands::{
-    FavoriteDto, favorites_list_impl, favorites_record_pair_impl, favorites_remove_impl,
-    favorites_save_impl,
+    FavoriteDto, favorites_list_impl, favorites_recent_pairs_impl, favorites_record_pair_impl,
+    favorites_remove_impl, favorites_save_impl, record_started_pairs,
 };
 use freally_ui_lib::queue_commands::{
     AffinityGroupDto, apply_persisted_affinity, to_core_groups, validate_affinity_groups,
@@ -325,6 +325,51 @@ fn recording_a_pair_is_mru_ordered_and_deduplicated() {
     assert_eq!(ring.len(), 2, "a repeat must move, not append");
     assert_eq!(ring[0].source, a);
     assert_eq!(ring[0].used_at_ms, 3, "the timestamp must refresh");
+}
+
+/// Found by the app leg (2026-11-17, `@settings.favorites`): nothing ever
+/// recorded a pair, so Settings → Favorites' "Recent pairs" stayed empty
+/// whatever was copied. Every batch that starts (`enqueue_jobs`) now
+/// records its pairs; a file list of thousands adds only its first few.
+#[test]
+fn a_started_batch_records_its_pairs_newest_first_and_only_a_few() {
+    let s = state();
+    let dst = PathBuf::from(abs("backup"));
+    let one = PathBuf::from(abs("photos"));
+    record_started_pairs(&s, std::slice::from_ref(&one), &dst, 10);
+    let ring = favorites_recent_pairs_impl(&s);
+    assert_eq!(ring.len(), 1);
+    assert_eq!(ring[0].source, abs("photos"));
+    assert_eq!(ring[0].destination, abs("backup"));
+
+    let many: Vec<PathBuf> = (0..50).map(|i| PathBuf::from(abs(&format!("list/f{i}.txt")))).collect();
+    record_started_pairs(&s, &many, &dst, 20);
+    let ring = favorites_recent_pairs_impl(&s);
+    assert_eq!(ring.len(), 1 + 4, "a batch adds at most four pairs");
+    assert_eq!(ring[0].source, abs("list/f0.txt"), "the batch's first source is the newest");
+    assert_eq!(ring[4].source, abs("photos"));
+}
+
+/// Found by the app leg (2026-11-17, `@history.rerun`): History keeps a
+/// job's own destination, the source's name already joined on
+/// (`shell::destination_for`). Re-run handed that back as the folder to
+/// copy *into*, so the name was joined twice and the copy landed one
+/// folder too deep (`out/Photos/Photos`).
+#[test]
+fn a_rerun_lands_where_the_first_run_did() {
+    use freally_ui_lib::commands::rerun_destination_root;
+    use freally_ui_lib::shell::destination_for;
+
+    let src = PathBuf::from(abs("photos/Trip"));
+    let out = PathBuf::from(abs("backup"));
+    let job_dst = destination_for(&src, &out);
+    let root = rerun_destination_root(&src, &job_dst);
+    assert_eq!(root, out, "the folder the first run copied into");
+    assert_eq!(destination_for(&src, &root), job_dst, "so the re-run lands on the first run's files");
+
+    // A destination History did not compose that way is taken as it is.
+    let odd = PathBuf::from(abs("elsewhere/Other"));
+    assert_eq!(rerun_destination_root(&src, &odd), odd);
 }
 
 #[test]

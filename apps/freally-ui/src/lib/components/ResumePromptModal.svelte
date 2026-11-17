@@ -72,9 +72,13 @@
     }
     const cmd = row.kind === "move" ? "start_move" : "start_copy";
     try {
+      // `destination`, not `dstRoot`: the job's own destination already has
+      // the source's name on it, and copying into it landed the resumed
+      // files one folder too deep (found by the app leg's restart pass,
+      // 2026-11-17).
       await invoke<number[]>(cmd, {
         sources: [row.srcRoot],
-        destination: row.dstRoot,
+        destination: row.destination ?? row.dstRoot,
       });
       // Drop the row from the modal once re-enqueued; the journal
       // entry stays alive so the new copy_file invocation's

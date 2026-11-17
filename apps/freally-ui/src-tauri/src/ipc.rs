@@ -1614,6 +1614,11 @@ pub struct PendingResumeDto {
     pub src_root: String,
     /// `null` for delete/shred jobs.
     pub dst_root: Option<String>,
+    /// The folder to copy into to resume: `dst_root` is the job's own
+    /// destination, the source's name already joined on, so handing it to
+    /// `start_copy` landed the resumed copy one folder too deep (found by
+    /// the app leg's restart pass, 2026-11-17). `null` with `dst_root`.
+    pub destination: Option<String>,
     /// `"running" | "paused"` (terminal statuses are excluded by
     /// `Journal::unfinished`).
     pub status: String,

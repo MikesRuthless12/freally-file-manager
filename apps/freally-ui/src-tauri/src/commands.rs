@@ -1124,11 +1124,11 @@ pub async fn history_rerun(
         other => return Err(format!("history rerun: unsupported job kind `{other}`")),
     };
 
-    let sources = vec![summary.src_root];
-    let dst_root = summary.dst_root;
-    if dst_root.as_os_str().is_empty() {
+    if summary.dst_root.as_os_str().is_empty() {
         return Err("err-destination-empty".to_string());
     }
+    let dst_root = rerun_destination_root(&summary.src_root, &summary.dst_root);
+    let sources = vec![summary.src_root];
     // Re-run uses the engine defaults; the original row's opaque
     // `options_json` is ignored until Phase 12 can round-trip it.
     // Concurrency still honours the live settings so a user who's
@@ -1163,6 +1163,21 @@ pub async fn history_rerun(
         tree_concurrency,
         filters,
     ))
+}
+
+/// The folder to hand `enqueue_jobs` so a re-run lands where the first
+/// run did. History keeps a job's own destination, the source's name
+/// already joined on (`shell::destination_for`); handed back as the
+/// folder to copy into, the name was joined twice and the copy landed one
+/// folder too deep (found by the app leg, 2026-11-17, `@history.rerun`).
+/// A destination not composed that way is taken as it is.
+pub fn rerun_destination_root(src_root: &Path, job_dst: &Path) -> PathBuf {
+    match job_dst.parent() {
+        Some(parent) if crate::shell::destination_for(src_root, parent) == job_dst => {
+            parent.to_path_buf()
+        }
+        _ => job_dst.to_path_buf(),
+    }
 }
 
 fn require_history(state: &tauri::State<'_, AppState>) -> Result<freally_history::History, String> {
@@ -1277,6 +1292,15 @@ fn history_item_to_dto(r: freally_history::ItemRow) -> crate::ipc::HistoryItemDt
 pub fn get_settings(state: State<'_, AppState>) -> crate::ipc::SettingsDto {
     let s = state.settings_snapshot();
     (&s).into()
+}
+
+/// The settings as a fresh install has them, saved nowhere. Settings'
+/// Restore Defaults fills the open tab from it as unsaved changes, which
+/// Apply or OK saves and Cancel drops (the fleet's Settings bar, the owner
+/// 2026-11-17).
+#[tauri::command]
+pub fn default_settings() -> crate::ipc::SettingsDto {
+    (&freally_settings::Settings::default()).into()
 }
 
 /// Replace the live settings with a frontend-authored blob. Persists
@@ -2300,13 +2324,13 @@ pub fn post_completion_action(action: String, app: AppHandle) -> Result<(), Stri
             Ok(())
         }
         #[cfg(target_os = "windows")]
-        "shutdown" => Command::new("shutdown")
+        "shutdown" => freally_platform::hide_console(&mut Command::new("shutdown"))
             .args(["/s", "/t", "30"])
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string()),
         #[cfg(target_os = "windows")]
-        "logoff" => Command::new("shutdown")
+        "logoff" => freally_platform::hide_console(&mut Command::new("shutdown"))
             .args(["/l"])
             .spawn()
             .map(|_| ())
@@ -2386,6 +2410,11 @@ pub fn pending_resumes(state: State<'_, AppState>) -> Vec<crate::ipc::PendingRes
                     .dst_root
                     .as_ref()
                     .map(|p| p.to_string_lossy().into_owned()),
+                destination: u.record.dst_root.as_ref().map(|dst| {
+                    rerun_destination_root(&u.record.src_root, dst)
+                        .to_string_lossy()
+                        .into_owned()
+                }),
                 status: u.record.status.as_str().to_string(),
                 started_at_ms: u.record.started_at_ms,
                 bytes_done: u.record.bytes_done,

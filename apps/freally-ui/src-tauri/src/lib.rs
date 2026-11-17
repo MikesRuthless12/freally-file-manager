@@ -745,6 +745,7 @@ pub fn run() {
             commands::history_clear_all,
             // Phase 12 — settings + profiles + debug hook.
             commands::get_settings,
+            commands::default_settings,
             commands::update_settings,
             commands::reset_settings,
             commands::effective_buffer_size,

@@ -234,13 +234,7 @@ pub fn favorites_remove(
 /// `favorites_recent_pairs()` — the MRU pair ring, newest first.
 #[tauri::command]
 pub fn favorites_recent_pairs(state: tauri::State<'_, AppState>) -> Vec<RecentPairDto> {
-    state
-        .settings_snapshot()
-        .favorites
-        .recent_pairs
-        .iter()
-        .map(RecentPairDto::from)
-        .collect()
+    favorites_recent_pairs_impl(state.inner())
 }
 
 /// `favorites_record_pair(source, destination)` — remember a
@@ -296,6 +290,61 @@ pub fn favorites_remove_impl(state: &AppState, id: &str) -> Result<Vec<FavoriteD
     s.favorites.entries.retain(|e| e.id != id);
     state.persist_settings(&s)?;
     Ok(s.favorites.entries.iter().map(FavoriteDto::from).collect())
+}
+
+/// Implementation of [`favorites_recent_pairs`]. Public for tests.
+pub fn favorites_recent_pairs_impl(state: &AppState) -> Vec<RecentPairDto> {
+    state
+        .settings_snapshot()
+        .favorites
+        .recent_pairs
+        .iter()
+        .map(RecentPairDto::from)
+        .collect()
+}
+
+/// How many of one batch's sources join the recent pairs: a drop of a few
+/// folders is a few pairs, a file list of thousands is not thousands (the
+/// ring holds only [`MAX_RECENT_PAIRS`]).
+const MAX_PAIRS_PER_BATCH: usize = 4;
+
+/// Remember the pairs a batch of jobs just started. Called by
+/// `shell::enqueue_jobs`, which every copy and move goes through (the drop
+/// dialog, the header, a file list, a re-run, the CLI, a schedule).
+///
+/// Found by the app leg (2026-11-17): nothing ever recorded a pair, so
+/// Settings → Favorites' "Recent pairs" stayed empty whatever was copied.
+/// Best effort: a ring that cannot be saved never stops a copy, it is
+/// logged. The batch's first source ends up newest.
+pub fn record_started_pairs(
+    state: &AppState,
+    sources: &[std::path::PathBuf],
+    dst_root: &std::path::Path,
+    used_at_ms: i64,
+) {
+    let destination = portable::relativize(dst_root).to_string_lossy().into_owned();
+    let mut s = state.settings.write().unwrap_or_else(|p| p.into_inner());
+    let batch: Vec<_> = sources
+        .iter()
+        .filter(|src| !src.as_os_str().is_empty())
+        .take(MAX_PAIRS_PER_BATCH)
+        .collect();
+    if batch.is_empty() {
+        return;
+    }
+    for src in batch.into_iter().rev() {
+        push_recent(
+            &mut s.favorites.recent_pairs,
+            RecentPair {
+                source: portable::relativize(src).to_string_lossy().into_owned(),
+                destination: destination.clone(),
+                used_at_ms,
+            },
+        );
+    }
+    if let Err(e) = state.persist_settings(&s) {
+        tracing::warn!(error = %e, "recent pairs not saved");
+    }
 }
 
 /// Implementation of [`favorites_record_pair`]. Public for tests.

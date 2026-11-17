@@ -47,6 +47,12 @@ pub fn enqueue_jobs(
     filters: Option<FilterSet>,
 ) -> Vec<u64> {
     let mut ids = Vec::with_capacity(sources.len());
+    // Settings → Favorites' recent pairs: every batch that starts is one.
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    crate::favorites_commands::record_started_pairs(state, &sources, dst_root, now_ms);
     for src in sources {
         if src.as_os_str().is_empty() {
             continue;
