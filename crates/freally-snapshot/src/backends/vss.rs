@@ -34,6 +34,24 @@ use crate::rpc::{self, Request, Response};
 
 use super::Cleanup as SuperCleanup;
 
+/// Windows' `CREATE_NO_WINDOW`: powershell starts with no console window of
+/// its own (one flashed up for every snapshot otherwise; the owner,
+/// 2026-11-17).
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Start a console program with no console window of its own: one flashed
+/// up on Windows for every call otherwise (the owner, 2026-11-17).
+/// `freally-platform/tests/no_console_windows.rs` holds every spawn to it.
+#[cfg(not(feature = "vss-com"))] // the PowerShell path
+fn hide_console(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
 #[derive(Debug)]
 pub(crate) struct Cleanup {
     mode: Mode,
@@ -188,6 +206,7 @@ async fn create_in_process(volume: &str) -> Result<(String, String), SnapshotErr
         vol = powershell_escape(volume),
     );
     let out = Command::new(powershell_exe_path())
+        .creation_flags(CREATE_NO_WINDOW)
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -252,6 +271,7 @@ async fn release_in_process(shadow_id: &str) -> Result<(), SnapshotError> {
         id = powershell_escape(shadow_id),
     );
     let out = Command::new(powershell_exe_path())
+        .creation_flags(CREATE_NO_WINDOW)
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -305,7 +325,7 @@ fn release_in_process_blocking(shadow_id: &str) -> Result<(), SnapshotError> {
         ),
         id = powershell_escape(shadow_id),
     );
-    let out = std::process::Command::new(powershell_exe_path())
+    let out = hide_console(&mut std::process::Command::new(powershell_exe_path()))
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -362,6 +382,7 @@ async fn spawn_helper() -> Result<HelperConn, SnapshotError> {
     );
 
     let launch = Command::new(powershell_exe_path())
+        .creation_flags(CREATE_NO_WINDOW)
         .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

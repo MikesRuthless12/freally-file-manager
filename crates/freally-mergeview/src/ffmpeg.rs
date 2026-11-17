@@ -27,6 +27,18 @@ use serde::Serialize;
 
 use crate::{MergeError, Result};
 
+/// Start a console program with no console window of its own: one flashed
+/// up on Windows for every call otherwise (the owner, 2026-11-17).
+/// `freally-platform/tests/no_console_windows.rs` holds every spawn to it.
+fn hide_console(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
 /// What we know about the user's ffmpeg, if any.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,7 +76,7 @@ pub fn probe(configured: Option<&Path>) -> FfmpegStatus {
         },
     };
 
-    let out = Command::new(&candidate).arg("-version").output();
+    let out = hide_console(&mut Command::new(&candidate)).arg("-version").output();
     match out {
         Ok(o) if o.status.success() => {
             let text = String::from_utf8_lossy(&o.stdout);
@@ -129,7 +141,7 @@ pub fn thumbnail_args(input: &Path, at_secs: f64) -> Vec<String> {
 
 /// Grab one PNG frame at `at_secs`.
 pub fn thumbnail(ffmpeg: &Path, input: &Path, at_secs: f64) -> Result<Vec<u8>> {
-    let out = Command::new(ffmpeg)
+    let out = hide_console(&mut Command::new(ffmpeg))
         .args(thumbnail_args(input, at_secs))
         .output()
         .map_err(MergeError::Io)?;

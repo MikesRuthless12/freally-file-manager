@@ -54,7 +54,7 @@ fn eject_impl(path: &str) -> Result<(), String> {
     use std::process::Command;
     let spec =
         windows_drive_spec(path).ok_or_else(|| format!("no drive letter to eject in `{path}`"))?;
-    let out = Command::new("mountvol")
+    let out = freally_platform::hide_console(&mut Command::new("mountvol"))
         .args([&spec, "/p"])
         .output()
         .map_err(|e| format!("mountvol: {e}"))?;

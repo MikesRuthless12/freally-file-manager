@@ -219,7 +219,7 @@ mod windows_impl {
         // Absolute path — see `scheduler::os_tool`. A `reg.exe` beside
         // a portable install would otherwise win over System32's.
         Ok(
-            std::process::Command::new(crate::scheduler::os_tool_pub("reg"))
+            crate::hide_console(&mut std::process::Command::new(crate::scheduler::os_tool_pub("reg")))
                 .args(args)
                 .output()?,
         )

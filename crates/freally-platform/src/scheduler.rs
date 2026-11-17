@@ -676,7 +676,7 @@ pub(crate) fn os_tool_pub(name: &str) -> std::path::PathBuf {
 /// error carrying the child's stderr.
 #[cfg(any(windows, unix))]
 fn run(program: &str, args: &[&str]) -> Result<(), SchedulerError> {
-    let out = std::process::Command::new(os_tool(program))
+    let out = crate::hide_console(&mut std::process::Command::new(os_tool(program)))
         .args(args)
         .output()?;
     if out.status.success() {
@@ -835,7 +835,7 @@ mod windows_impl {
     }
 
     fn query(args: &[&str]) -> Result<std::process::Output, SchedulerError> {
-        Ok(std::process::Command::new(super::os_tool("schtasks"))
+        Ok(crate::hide_console(&mut std::process::Command::new(super::os_tool("schtasks")))
             .args(args)
             .output()?)
     }

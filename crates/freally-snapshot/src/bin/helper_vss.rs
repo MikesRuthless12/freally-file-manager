@@ -65,6 +65,14 @@ mod windows_main {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
 
+    /// powershell with no console window of its own (one flashed up for
+    /// every snapshot otherwise; the owner, 2026-11-17).
+    #[cfg(not(feature = "vss-com"))]
+    fn hide_console(cmd: &mut std::process::Command) -> &mut std::process::Command {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+    }
+
     pub(super) async fn run(in_pipe: String, out_pipe: String) -> i32 {
         let (reader, writer) = match connect_pipes(&in_pipe, &out_pipe).await {
             Ok(pair) => pair,
@@ -266,7 +274,7 @@ mod windows_main {
         // before %SystemRoot%\System32, so a `powershell.exe`
         // dropped into Downloads would otherwise execute at High
         // integrity.
-        let out = std::process::Command::new(powershell_exe())
+        let out = hide_console(&mut std::process::Command::new(powershell_exe()))
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output()
             .map_err(|e| format!("spawn powershell: {e}"))?;
@@ -319,7 +327,7 @@ mod windows_main {
             ),
             id = ps_escape(shadow_id),
         );
-        let out = std::process::Command::new(powershell_exe())
+        let out = hide_console(&mut std::process::Command::new(powershell_exe()))
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output()
             .map_err(|e| format!("spawn powershell: {e}"))?;

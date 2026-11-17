@@ -68,3 +68,23 @@ pub fn linux_make_child_undumpable(cmd: &mut Command) {
 /// SE_DEBUG_NAME privilege).
 #[cfg(not(target_os = "linux"))]
 pub fn linux_make_child_undumpable(_cmd: &mut Command) {}
+
+/// Windows' `CREATE_NO_WINDOW` process-creation flag.
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Start `cmd` with no console window of its own.
+///
+/// A console program (powershell, reg, schtasks, ffmpeg, mountvol,
+/// shutdown) started from a window app opens a console window on Windows
+/// unless told not to: one flashed up for every probe the app made (the
+/// owner, 2026-11-17: "console windows were popping up"). Every program
+/// the app starts goes through this; `tests/no_console_windows.rs` holds
+/// every `Command::new` to it. A no-op elsewhere.
+pub fn hide_console(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}

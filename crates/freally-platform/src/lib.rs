@@ -92,7 +92,8 @@ pub mod network;
 pub mod os;
 mod outcome;
 pub mod presence;
-#[cfg(unix)]
+// Every platform: `hide_console` is for Windows, `linux_make_child_undumpable`
+// for Linux (a no-op elsewhere).
 pub mod process;
 mod reflink_path;
 pub mod sanitize;
@@ -119,6 +120,7 @@ pub use helpers::{
 pub use hook::PlatformFastCopyHook;
 pub use meta::PlatformMetaOps;
 pub use outcome::{ChosenStrategy, FastCopyOutcome};
+pub use process::{CREATE_NO_WINDOW, hide_console};
 #[cfg(unix)]
 pub use process::linux_make_child_undumpable;
 pub use sanitize::{

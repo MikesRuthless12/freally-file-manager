@@ -1066,7 +1066,7 @@ pub(crate) fn is_ssd(path: &Path) -> Option<bool> {
          (Get-Partition -DriveLetter '{letter}' | Get-Disk | \
           Get-PhysicalDisk | Select-Object -First 1 -ExpandProperty MediaType)"
     );
-    let out = std::process::Command::new("powershell")
+    let out = crate::hide_console(&mut std::process::Command::new("powershell"))
         .arg("-NoProfile")
         .arg("-NonInteractive")
         .arg("-ExecutionPolicy")
