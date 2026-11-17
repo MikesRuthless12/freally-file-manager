@@ -8,8 +8,8 @@
   - Four big-number cards: bytes, files, jobs, avg throughput.
   - The last 30 days on the fleet's display (`TotalsChart`, the plot
     kit's pen): a lit bar for each day that copied, a quiet day none.
-  - A stacked horizontal bar of the by-kind breakdown (copy / move
-    today; the enum will grow in later phases).
+  - The by-kind breakdown on the fleet's display (`KindsChart`): one
+    lit run for each kind, as long as its share of everything copied.
   - A "time saved" estimate card. Applies a conservative per-OS
     speedup constant (baked in here; Phase 13 benchmarks can tune
     the ratio from measurement).
@@ -21,6 +21,7 @@
 -->
 <script lang="ts">
   import Icon from "../icons/Icon.svelte";
+  import KindsChart from "./KindsChart.svelte";
   import TotalsChart from "./TotalsChart.svelte";
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
@@ -146,18 +147,6 @@
     return out;
   });
 
-  // Stacked-bar segments for the by-kind breakdown.
-  const byKindBars = $derived.by<
-    { kind: string; widthPct: number; bytes: number }[]
-  >(() => {
-    if (!totals || totals.bytes === 0) return [];
-    return totals.byKind.map((b) => ({
-      kind: b.kind,
-      widthPct: (b.bytes / totals!.bytes) * 100,
-      bytes: b.bytes,
-    }));
-  });
-
   function fmtMs(ms: number): string {
     if (ms <= 0) return t("duration-zero");
     const s = Math.floor(ms / 1000);
@@ -234,28 +223,10 @@
         <TotalsChart days={denseDaily} />
       </section>
 
-      <!-- By-kind breakdown -->
-      {#if byKindBars.length > 0}
+      <!-- By kind, on the fleet's display (KindsChart). -->
+      {#if totals.bytes > 0 && totals.byKind.length > 0}
         <section class="kinds">
-          <h3>{t("totals-kinds-title")}</h3>
-          <div class="kind-bar" role="img" aria-label={t("totals-kinds-title")}>
-            {#each byKindBars as b}
-              <span
-                class="segment"
-                data-kind={b.kind}
-                style="width:{b.widthPct}%"
-                title={`${localizedKind(b.kind)}: ${formatBytes(b.bytes)}`}
-              ></span>
-            {/each}
-          </div>
-          <ul class="kind-legend">
-            {#each byKindBars as b}
-              <li>
-                <span class="swatch" data-kind={b.kind}></span>
-                {localizedKind(b.kind)} — {formatBytes(b.bytes)}
-              </li>
-            {/each}
-          </ul>
+          <KindsChart byKind={totals.byKind} name={localizedKind} />
         </section>
       {/if}
 
@@ -389,60 +360,8 @@
   }
 
   .kinds {
-    padding: 8px 16px 14px;
+    padding: 10px 16px 14px;
     border-top: 1px solid var(--border, rgba(128, 128, 128, 0.15));
-  }
-
-  .kind-bar {
-    display: flex;
-    height: 14px;
-    border-radius: 4px;
-    overflow: hidden;
-    background: var(--surface-alt, rgba(0, 0, 0, 0.05));
-    margin: 6px 0;
-  }
-
-  .segment {
-    height: 100%;
-    background: var(--accent, #4f8cff);
-  }
-
-  .segment[data-kind="move"] {
-    background: var(--verify, #7a4fb3);
-  }
-
-  .segment[data-kind="delete"],
-  .segment[data-kind="secure-delete"] {
-    background: var(--error, #d95757);
-  }
-
-  .kind-legend {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    gap: 14px;
-    font-size: 11.5px;
-    color: var(--muted, #6a6a6a);
-  }
-
-  .swatch {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    margin-right: 4px;
-    vertical-align: middle;
-    background: var(--accent, #4f8cff);
-    border-radius: 2px;
-  }
-
-  .swatch[data-kind="move"] {
-    background: var(--verify, #7a4fb3);
-  }
-
-  .swatch[data-kind="delete"],
-  .swatch[data-kind="secure-delete"] {
-    background: var(--error, #d95757);
   }
 
   .saved {

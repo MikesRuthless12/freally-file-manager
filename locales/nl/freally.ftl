@@ -282,7 +282,9 @@ header-language-title = Taal wijzigen
 kind-copy = Kopiëren
 kind-move = Verplaatsen
 kind-delete = Verwijderen
-kind-secure-delete = Veilig verwijderen
+kind-secure-delete = Veilig verwijderen
+# MT
+kind-verify = Verifiëren
 
 # History status labels. Distinct from `state-*` because the
 # history wire format uses plain `running`/`succeeded`/... rather

@@ -14,6 +14,16 @@ import { defineConfig, devices } from "@playwright/test";
  * - `pnpm exec playwright test e2e/qa-section-4-1-copy.spec.ts` —
  *   single subsection.
  */
+/**
+ * The browser leg's own port. Every Freally app's dev server sits on 1420
+ * (Tauri's default), so with `reuseExistingServer` a run on a machine
+ * where another app's dev server is up tested THAT app (2026-11-16: the
+ * look spec photographed Freally Oscillate's licence screen). The harness
+ * starts its own Vite on a port no other app takes; FREALLY_E2E_PORT moves it.
+ */
+const PORT = Number(process.env.FREALLY_E2E_PORT ?? 1442);
+const BASE = `http://localhost:${PORT}`;
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.spec.ts",
@@ -28,7 +38,7 @@ export default defineConfig({
     ? [["github"], ["html", { outputFolder: "../../target/playwright-report" }]]
     : [["list"], ["html", { outputFolder: "../../target/playwright-report", open: "never" }]],
   use: {
-    baseURL: "http://localhost:1420",
+    baseURL: BASE,
     trace: "retain-on-failure",
     video: "retain-on-failure",
     screenshot: "only-on-failure",
@@ -41,11 +51,11 @@ export default defineConfig({
   },
   webServer: {
     // `pnpm dev` (vite) is what the human normally runs; the test
-    // harness boots a fresh copy on the same port. Reuse an
-    // existing server in dev so a developer iterating on a spec
-    // doesn't cycle Vite each run.
-    command: "pnpm dev",
-    url: "http://localhost:1420",
+    // harness boots a fresh copy on its own port (PORT, above). Reuse an
+    // existing server on that port in dev so a developer iterating on a
+    // spec doesn't cycle Vite each run.
+    command: `pnpm dev --port ${PORT} --strictPort`,
+    url: BASE,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     stdout: "ignore",

@@ -282,7 +282,9 @@ header-language-title = Đổi ngôn ngữ
 kind-copy = Sao chép
 kind-move = Di chuyển
 kind-delete = Xóa
-kind-secure-delete = Xóa an toàn
+kind-secure-delete = Xóa an toàn
+# MT
+kind-verify = Xác minh
 
 # History status labels. Distinct from `state-*` because the
 # history wire format uses plain `running`/`succeeded`/... rather

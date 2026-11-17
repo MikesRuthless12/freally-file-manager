@@ -282,7 +282,9 @@ header-language-title = 更改语言
 kind-copy = 复制
 kind-move = 移动
 kind-delete = 删除
-kind-secure-delete = 安全删除
+kind-secure-delete = 安全删除
+# MT
+kind-verify = 校验
 
 # History status labels. Distinct from `state-*` because the
 # history wire format uses plain `running`/`succeeded`/... rather

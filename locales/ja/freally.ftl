@@ -282,7 +282,9 @@ header-language-title = 言語を変更
 kind-copy = コピー
 kind-move = 移動
 kind-delete = 削除
-kind-secure-delete = 安全な削除
+kind-secure-delete = 安全な削除
+# MT
+kind-verify = 検証
 
 # History status labels. Distinct from `state-*` because the
 # history wire format uses plain `running`/`succeeded`/... rather

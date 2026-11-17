@@ -24,6 +24,7 @@
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { onDestroy, onMount } from "svelte";
   import { t } from "../i18n";
+  import ProgressRun from "./ProgressRun.svelte";
   import { pushToast } from "../stores";
 
   type Mode =
@@ -266,7 +267,16 @@
       {t("sanitize-running", { device: deviceLabel, mode: t(MODE_LABEL_KEYS[mode]) })}
     </p>
     {#if progressPercent !== null}
-      <progress max="100" value={progressPercent}></progress>
+      <div
+        class="sanitize-progress"
+        role="progressbar"
+        aria-label={t("sanitize-running", { device: deviceLabel, mode: t(MODE_LABEL_KEYS[mode]) })}
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow={progressPercent}
+      >
+        <ProgressRun share={progressPercent / 100} />
+      </div>
       <small>{progressPercent}%</small>
     {/if}
   {/if}

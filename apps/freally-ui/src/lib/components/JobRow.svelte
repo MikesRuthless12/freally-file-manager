@@ -226,11 +226,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* The fleet display's figure at the ring's heart: the kit's mono face. */
+    font-family: var(--plot-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 10px;
     font-weight: 600;
     color: var(--fg-strong, #1f1f1f);
     pointer-events: none;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
   }
 
   .icon {

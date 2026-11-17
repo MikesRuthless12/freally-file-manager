@@ -6,6 +6,7 @@
   sum of live per-job rates (see `stores.ts::liveRateBps`).
 -->
 <script lang="ts">
+  import ThroughputSpark from "./ThroughputSpark.svelte";
   import Icon from "../icons/Icon.svelte";
   import StateBadge from "./StateBadge.svelte";
   import { i18nVersion, t } from "../i18n";
@@ -279,21 +280,6 @@
     }
   }
 
-  // Compact sparkline path over the recent throughput history.
-  let sparkPath = $derived.by(() => {
-    if (diagHistory.length < 2) return "";
-    const w = 48;
-    const h = 14;
-    const max = Math.max(...diagHistory, 1);
-    const step = w / (diagHistory.length - 1);
-    return diagHistory
-      .map(
-        (v, i) =>
-          `${i === 0 ? "M" : "L"}${(i * step).toFixed(1)},${(h - (v / max) * h).toFixed(1)}`,
-      )
-      .join(" ");
-  });
-
   async function onAddFiles() {
     try {
       const paths = await pickFiles();
@@ -360,22 +346,7 @@
             })}
           >
             <span class="diag-emoji" aria-hidden="true">{diagCause.causeEmoji}</span>
-            {#if sparkPath}
-              <svg
-                class="diag-spark"
-                viewBox="0 0 48 14"
-                width="48"
-                height="14"
-                aria-hidden="true"
-              >
-                <path
-                  d={sparkPath}
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.2"
-                />
-              </svg>
-            {/if}
+            <ThroughputSpark samples={diagHistory} />
           </span>
         {/if}
         {#if etaDisplay}
@@ -549,10 +520,6 @@
     align-items: center;
     gap: 4px;
     color: var(--fg-dim, #5f5f5f);
-  }
-
-  .diag-spark {
-    display: block;
   }
 
   .actions {

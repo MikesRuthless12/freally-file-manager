@@ -282,7 +282,9 @@ header-language-title = Dili değiştir
 kind-copy = Kopyala
 kind-move = Taşı
 kind-delete = Sil
-kind-secure-delete = Güvenli silme
+kind-secure-delete = Güvenli silme
+# MT
+kind-verify = Doğrulama
 
 # History status labels. Distinct from `state-*` because the
 # history wire format uses plain `running`/`succeeded`/... rather

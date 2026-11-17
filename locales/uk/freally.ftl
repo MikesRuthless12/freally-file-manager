@@ -282,7 +282,9 @@ header-language-title = Змінити мову
 kind-copy = Копіювання
 kind-move = Переміщення
 kind-delete = Видалення
-kind-secure-delete = Безпечне видалення
+kind-secure-delete = Безпечне видалення
+# MT
+kind-verify = Перевірка
 
 # History status labels. Distinct from `state-*` because the
 # history wire format uses plain `running`/`succeeded`/... rather

@@ -186,14 +186,87 @@ for (const theme of ["dark", "light"] as const) {
     test("the Task Center: tasks under way", async ({ page, tauri }) => {
       await page.goto("/");
       const now = Date.now();
-      await tauri.handleValue("tasks_list", [
+      const list = [
         { id: 1, kind: "scan", label: "Scanning D:/Photos", state: "running", progress: 0.42, detail: "18 220 files", startedAtMs: now - 9000, finishedAtMs: null, error: null },
         { id: 2, kind: "hash", label: "Hashing E:/Backup", state: "running", progress: 0.81, detail: "3.1 GiB", startedAtMs: now - 20000, finishedAtMs: null, error: null },
         { id: 3, kind: "verify", label: "Re-verify 2026", state: "completed", progress: 1, detail: "", startedAtMs: now - 60000, finishedAtMs: now - 5000, error: null },
-      ]);
+      ];
+      await tauri.handleValue("tasks_list", list);
+      // The store took its first list at start-up, before this handler: the
+      // tasks arrive as the app's own task events do.
+      for (const task of [...list].reverse())
+        await tauri.emit(task.state === "running" ? "task-progress" : "task-completed", task);
       await page.getByRole("button", { name: /tasks/i }).first().click();
       await page.waitForTimeout(800);
       await shot(page, "tasks", theme);
+    });
+
+    test("the Library's reports: the storage growth", async ({ page, tauri }) => {
+      await page.goto("/");
+      const now = Date.now();
+      const stats = {
+        storedBytes: Math.round(9.4 * GIB),
+        uniqueBytes: Math.round(6.1 * GIB),
+        effectiveBytes: Math.round(14.8 * GIB),
+        snapshotCount: 9,
+        chunkCount: 48_211,
+        savedRatio: 0.59,
+        physicalUniqueBytes: Math.round(5.2 * GIB),
+        compressionRatio: 0.85,
+      };
+      // Nine snapshots over two months: steady growth, a quiet spell, a big import.
+      const sizes = [2.0, 2.3, 2.4, 2.6, 2.6, 2.7, 4.9, 5.6, 6.1];
+      const days = [62, 55, 48, 41, 34, 30, 12, 6, 1];
+      await tauri.handleValue("repository_stats", stats);
+      await tauri.handleValue(
+        "repository_snapshots",
+        days.map((d, i) => ({
+          id: i + 1,
+          kind: "backup",
+          createdAtMs: now - d * DAY_MS,
+          label: `Snapshot ${i + 1}`,
+          fileCount: 4000 + i * 600,
+          totalSize: Math.round(sizes[i] * 1.6 * GIB),
+          pinned: false,
+          description: "",
+          tags: [],
+        })),
+      );
+      await tauri.handleValue("repository_report", {
+        stats,
+        byKind: [],
+        growth: days.map((d, i) => ({
+          tsMs: now - d * DAY_MS,
+          cumulativeUniqueBytes: Math.round(sizes[i] * GIB),
+          snapshotCount: i + 1,
+        })),
+        topFiles: [],
+        dedupRatio: 0.59,
+      });
+      await page.getByRole("button", { name: /^library$/i }).first().click();
+      await page.getByRole("tab", { name: /^reports$/i }).click();
+      // The whole reports pane, so the old picture (before 17.5o) is framed the same.
+      await page.locator(".report").first().waitFor({ state: "visible", timeout: 10_000 });
+      await page.waitForTimeout(500);
+      await shot(page, "library-growth", theme, ".report");
+    });
+  });
+}
+
+/** Close-ups at four times the pixels: the small drawings, judged line by line. */
+for (const theme of ["dark", "light"] as const) {
+  test.describe(`the display's small drawings, close up, ${theme}`, () => {
+    test.skip(!label, "set DISPLAY_SHOTS=<label> to photograph the display's surfaces");
+    test.use({ colorScheme: theme, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 4 });
+
+    test("the throughput and the job's ring", async ({ page, tauri }) => {
+      await page.goto("/");
+      await running(page, tauri);
+      await page.waitForTimeout(900);
+      const spark = page.getByTestId("throughput-spark");
+      if (await spark.count()) await shot(page, "throughput-close", theme, "[data-testid='throughput-spark']");
+      await shot(page, "job-ring-close", theme, ".cell.ring");
+      await shot(page, "file-rings-close", theme, "[role='list']");
     });
   });
 }

@@ -2,9 +2,11 @@
   Flat aggregate progress bar — thin 6 px strip directly above the
   footer. Sums across every active job via the globals store and
   ticks in the same 10 000-step model as each row's CircularProgress
-  so the visible "%" readout matches the bar fill exactly.
+  so the visible "%" readout matches the bar fill exactly. Drawn on the
+  fleet's display (roadmap 17.5o): the plot kit's track and lit run.
 -->
 <script lang="ts">
+  import ProgressRun from "./ProgressRun.svelte";
   import { globals, liveBytes } from "../stores";
 
   const PROGRESS_STEPS = 10_000;
@@ -43,46 +45,20 @@
   data-state={g.state}
   class:indeterminate
 >
-  <div class="fill" style:--ratio={ratio}></div>
+  <ProgressRun share={indeterminate ? null : g.state === "idle" ? 0 : ratio} height={6} />
 </div>
 
 <style>
   .bar {
     position: relative;
-    height: 6px;
-    background: var(--border, rgba(128, 128, 128, 0.14));
-    overflow: hidden;
     flex-shrink: 0;
   }
 
-  .fill {
-    height: 100%;
-    width: calc(var(--ratio) * 100%);
-    background: var(--accent, #4f8cff);
-    transition: width 140ms linear;
+  /* Each state's ink, from the theme's own tokens (the UI kit's). */
+  .bar[data-state="paused"] {
+    --plot-accent: var(--color-warning);
   }
-
-  .bar[data-state="paused"] .fill {
-    background: var(--warn, #e4a040);
-  }
-  .bar[data-state="error"] .fill {
-    background: var(--error, #d95757);
-  }
-  .bar[data-state="idle"] .fill {
-    background: transparent;
-  }
-
-  .bar.indeterminate .fill {
-    width: 40% !important;
-    animation: slide 1.6s ease-in-out infinite;
-  }
-
-  @keyframes slide {
-    0% {
-      margin-left: -40%;
-    }
-    100% {
-      margin-left: 100%;
-    }
+  .bar[data-state="error"] {
+    --plot-accent: var(--color-error);
   }
 </style>

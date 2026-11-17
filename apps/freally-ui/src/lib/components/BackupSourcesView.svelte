@@ -29,6 +29,7 @@
     type SourceConfigDto,
   } from "../ipc";
   import { pushToast } from "../stores";
+  import ProgressRun from "./ProgressRun.svelte";
 
   let { refresh }: { refresh: () => void | Promise<void> } = $props();
 
@@ -408,13 +409,17 @@
         </div>
         {#if progress[s.id]}
           {@const p = progress[s.id]}
-          <div class="progress">
-            <div
-              class="bar"
-              style:width={p && p.filesTotal > 0
-                ? `${Math.round((p.filesDone / p.filesTotal) * 100)}%`
-                : "10%"}
-            ></div>
+          <div
+            class="progress"
+            role="progressbar"
+            aria-label={s.label}
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={p && p.filesTotal > 0
+              ? Math.round((p.filesDone / p.filesTotal) * 100)
+              : undefined}
+          >
+            <ProgressRun share={p && p.filesTotal > 0 ? p.filesDone / p.filesTotal : null} />
           </div>
           <span class="meta">
             {t("backup-running", { files: p ? p.filesTotal : 0 })}
@@ -506,15 +511,7 @@
     color: var(--danger, #dc2626);
   }
   .progress {
-    height: 6px;
-    background: var(--border, rgba(128, 128, 128, 0.2));
-    border-radius: 3px;
-    overflow: hidden;
-  }
-  .bar {
-    height: 100%;
-    background: var(--accent, #3b82f6);
-    transition: width 0.2s ease;
+    margin: 2px 0;
   }
   .schedule {
     display: flex;

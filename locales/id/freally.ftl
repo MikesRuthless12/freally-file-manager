@@ -282,7 +282,9 @@ header-language-title = Ubah bahasa
 kind-copy = Salin
 kind-move = Pindah
 kind-delete = Hapus
-kind-secure-delete = Hapus aman
+kind-secure-delete = Hapus aman
+# MT
+kind-verify = Verifikasi
 
 # History status labels. Distinct from `state-*` because the
 # history wire format uses plain `running`/`succeeded`/... rather

@@ -3,6 +3,7 @@
   // progress bar + Cancel) and recently-finished ones. State is fed by the
   // `tasks` store, which the app keeps live via `initTaskListeners`.
   import Icon from "../icons/Icon.svelte";
+  import ProgressRun from "./ProgressRun.svelte";
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
   import { taskCancel } from "../ipc";
@@ -19,9 +20,6 @@
     }
   }
 
-  function pct(p: number): string {
-    return `${Math.round(Math.max(0, Math.min(1, p)) * 100)}%`;
-  }
 </script>
 
 {#if $taskCenterOpen}
@@ -54,8 +52,15 @@
                       {t("tasks-cancel")}
                     </button>
                   </div>
-                  <div class="bar">
-                    <div class="fill" style="width:{pct(task.progress)}"></div>
+                  <div
+                    class="bar"
+                    role="progressbar"
+                    aria-label={task.label}
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow={Math.round(Math.min(1, Math.max(0, task.progress)) * 100)}
+                  >
+                    <ProgressRun share={task.progress} height={4} />
                   </div>
                   {#if task.detail}<p class="detail">{task.detail}</p>{/if}
                 </li>
@@ -155,16 +160,7 @@
     font-size: 0.9rem;
   }
   .bar {
-    height: 4px;
-    background: var(--border, #333);
-    border-radius: 2px;
     margin: 6px 0 2px;
-    overflow: hidden;
-  }
-  .fill {
-    height: 100%;
-    background: var(--accent, #4c8bf5);
-    transition: width 0.2s ease;
   }
   .detail {
     margin: 4px 0 0;

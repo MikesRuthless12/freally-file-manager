@@ -282,7 +282,9 @@ header-language-title = 언어 변경
 kind-copy = 복사
 kind-move = 이동
 kind-delete = 삭제
-kind-secure-delete = 보안 삭제
+kind-secure-delete = 보안 삭제
+# MT
+kind-verify = 검증
 
 # History status labels. Distinct from `state-*` because the
 # history wire format uses plain `running`/`succeeded`/... rather

@@ -14,6 +14,7 @@
   empty/unavailable state rather than surfacing a toast.
 -->
 <script lang="ts">
+  import GrowthChart from "./GrowthChart.svelte";
   import Icon from "../icons/Icon.svelte";
   import { escapeToClose } from "../a11y";
   import BackupSourcesView from "./BackupSourcesView.svelte";
@@ -45,7 +46,6 @@
     repositorySources,
     repositoryStats,
     repositoryVerify,
-    type GrowthPointDto,
     type RepoCompressionSettings,
     type RepoReportDto,
     type RepoSourceDto,
@@ -301,19 +301,6 @@
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
     }
-  }
-
-  // Map the growth series to an SVG polyline over a 100×30 viewBox.
-  function growthPoints(growth: GrowthPointDto[]): string {
-    const max = Math.max(...growth.map((g) => g.cumulativeUniqueBytes), 1);
-    const n = growth.length;
-    return growth
-      .map((g, i) => {
-        const x = n > 1 ? (i / (n - 1)) * 100 : 0;
-        const y = 29 - (g.cumulativeUniqueBytes / max) * 28;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(" ");
   }
 
   // Phase 49p — inline snapshot metadata editing. The backend and IPC
@@ -708,20 +695,9 @@
                 {t("report-dedup-ratio", { pct: Math.round(report.dedupRatio * 100) })}
               </p>
               {#if report.growth.length > 1}
-                <h3>{t("report-growth-title")}</h3>
-                <svg
-                  class="spark"
-                  viewBox="0 0 100 30"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <polyline
-                    points={growthPoints(report.growth)}
-                    fill="none"
-                    stroke="var(--accent, #3b82f6)"
-                    stroke-width="1.5"
-                  />
-                </svg>
+                <div class="growth">
+                  <GrowthChart growth={report.growth} />
+                </div>
               {/if}
               <h3>{t("report-by-kind-title")}</h3>
               <ul class="list">
@@ -965,10 +941,8 @@
     font-weight: 600;
     margin: 8px 0;
   }
-  .spark {
-    width: 100%;
-    height: 40px;
-    display: block;
+  .growth {
+    margin: 8px 0 12px;
   }
   .list li.report-row {
     flex-direction: row;
