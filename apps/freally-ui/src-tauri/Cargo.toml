@@ -347,6 +347,12 @@ path = "../../../tests/smoke/phase_11c_substitute.rs"
 name = "phase_12_settings"
 path = "../../../tests/smoke/phase_12_settings.rs"
 
+# Phase 17.5 smoke test — the family look: the shared hardware set and
+# sounds byte for byte by their manifests, each sound as long as its move.
+[[test]]
+name = "phase_17_5_family_look"
+path = "../../../tests/smoke/phase_17_5_family_look.rs"
+
 # Phase 13 smoke test — engine-throughput floor. Runs a 32 MiB
 # synthetic copy and fails if the observed throughput drops below
 # 20 MiB/s, catching the "accidentally slowed the engine by 10×"
