@@ -1,3 +1,30 @@
+# The app against robocopy — 2026-11-16
+
+**Why this section exists.** The owner, 2026-11-16: *"the benchmarks are lying on my machine where they once said that they were copying a lot of files fast, they no longer are"*. They were: every benchmark below times the **bare engine** (`freally copy`, progress off). The app copies with progress on and through its runner, and both had per-file costs no benchmark saw. Before today the app took **212.5 s** for 10 000 small files that robocopy copies in about 9 s.
+
+**How it is measured now.** `node apps/freally-ui/scripts/bench-app.mjs --workload=small,mixed,large` (needs the release app and the release `freally.exe`). It copies the same tree three ways, one after another, on the same disk: robocopy (`/E`, its own defaults: one file at a time), the bare engine (`freally copy --quiet`) and **the release app itself**, driven over its WebView2 DevTools on a scratch profile (`--portable`, never the owner's data). The app's figure is its job as the app recorded it in its own history (start to finish); robocopy's and the engine's are their process's wall clock, process start included. The harness's own wall clock for the app (its DevTools round trips and a 25 ms poll) is printed beside it. Every file must land, byte for byte by count and size, and the app's history must hold a row for every file.
+
+**Host:** the owner's laptop, Windows 11, KIOXIA NVMe (C:), NTFS, Windows Defender real-time scanning on. Other sessions' builds were running on the same machine; figures vary by ±20 % run to run.
+
+| Tree (C: → C:) | robocopy | bare engine | **the app** | the app ÷ robocopy | the app before 2026-11-16 |
+|---|---:|---:|---:|---:|---:|
+| 10 000 × 4 KiB | 10.71 s | 7.77 s | **6.57 s** | **1.63×** | 212.5 s |
+| 1 200 mixed (16 KiB – 1 MiB, 456 MiB) | 1.26 s | 0.71 s | **0.79 s** | **1.59×** | 23.7 s |
+| 2 × 512 MiB | 0.49 s | 0.28 s | **0.30 s** | **1.63×** | — |
+
+(`target/e2e-app/bench/result-final-2.json`; an earlier run the same evening: 2.0×, 1.18×, 1.5×.)
+
+**What was slow, and what changed** (commit `51d4406`):
+- **The progress watcher.** Every file copied through `CopyFileExW` with progress on (every file the app copies) waited for a 50 ms timer tick after the copy returned, then, fixed once, still sat in its interval's "immediate" first tick (up to a 15.6 ms Windows timer quantum). A worker finished at most twenty files a second. It now ends the moment the copy returns.
+- **The volume lookups.** Six `GetVolumePathNameW` + `GetVolumeInformationW` pairs per file; now one per folder, kept five seconds.
+- **The history.** One transaction flushed to the medium per file (2 000 rows: 9.8 s). Now a write-ahead log and batched rows (0.5 s).
+- **The runner.** Four messages to the window per file; now one batch ten times a second. It handles 30 000 events in 0.1 s.
+- **The sparse probe**, an open and an ioctl per file, now skipped where the file cannot hold holes; **the walker** now hands its first files over at 256 entries instead of after 100 000.
+
+The probe that found them: `cargo run --release -p freally-platform --example copy_probe -- <src> <scratch> [modes]`. The floor that holds them: `tests/smoke/phase_17_5q_small_files.rs` (the engine's paths against `std::fs::copy` on the same disk).
+
+---
+
 # Phase 47 head-to-head benchmark — full report
 
 **Generated:** 2026-04-30, post commits `bced31f` (Phase 46 revert), `785aaa0` (Phase 47 FSCTL re-enable + IoRing scaffold), `5cc8d68` (hybrid threshold revert).
