@@ -74,19 +74,30 @@
   let listEl: HTMLDivElement | null = $state(null);
   let scrolledByHandAt = 0;
 
+  // ⛔ A VIRTUAL LIST: only the rows in view (and a margin) are drawn, at a
+  // fixed height, spacers standing in for the rest (found 2026-11-17: every
+  // row drawn, a run of copies left 218,533 nodes after 3,000 files and the
+  // app leg's page at 7.5 GB, frozen). `e2e/memory-stream.spec.ts` holds it.
+  const ROW = $derived(fill ? 30 : 24);
+  const MARGIN = 12;
+  let scrollTop = $state(0);
+  let viewHeight = $state(0);
+  const firstRow = $derived(Math.max(0, Math.floor(scrollTop / ROW) - MARGIN));
+  const lastRow = $derived(Math.min(shown.length, Math.ceil((scrollTop + (viewHeight || 600)) / ROW) + MARGIN));
+  const drawn = $derived(shown.slice(firstRow, lastRow));
+
   // On the next frame, so the scroll lands after the rows have rendered;
   // once per frame however many changes came, reading the newest rows.
   const follow = oncePerFrame(() => {
     const list = listEl;
     if (!list || !open || !$activityFollow) return;
     const idx = activeRowIndex(shown);
-    const row = idx >= 0 ? (list.children[idx] as HTMLElement | undefined) : undefined;
-    if (!row) {
+    if (idx < 0) {
       list.scrollTop = list.scrollHeight;
       return;
     }
-    const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-    list.scrollTop = scrollTopToCentre({ rowTop: top, rowHeight: row.offsetHeight, viewHeight: list.clientHeight });
+    // Every row is ROW high: where a row is needs no drawn row to measure.
+    list.scrollTop = scrollTopToCentre({ rowTop: idx * ROW, rowHeight: ROW, viewHeight: list.clientHeight });
   });
 
   $effect(() => {
@@ -200,13 +211,23 @@
     <div
       class="rows"
       bind:this={listEl}
+      bind:clientHeight={viewHeight}
+      onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
       role="list"
     >
       {#if rows.length === 0}
         <div class="empty">{#key $i18nVersion}{t("activity-empty")}{/key}</div>
       {:else}
-        {#each shown as r (r.key)}
-          <div class="row" role="listitem" data-phase={r.phase}>
+        <div class="spacer" style:height={`${firstRow * ROW}px`} aria-hidden="true"></div>
+        {#each drawn as r, at (r.key)}
+          <div
+            class="row"
+            role="listitem"
+            data-phase={r.phase}
+            aria-setsize={shown.length}
+            aria-posinset={firstRow + at + 1}
+            style:height={`${ROW}px`}
+          >
             <span class="ring" aria-hidden="true">
               {#if r.phase === "error"}
                 <span class="glyph err"><Icon name="x" size={12} /></span>
@@ -263,6 +284,7 @@
             </span>
           </div>
         {/each}
+        <div class="spacer" style:height={`${(shown.length - lastRow) * ROW}px`} aria-hidden="true"></div>
       {/if}
     </div>
   {/if}
@@ -419,14 +441,16 @@
     grid-template-columns: 22px 1fr minmax(140px, 220px);
     align-items: center;
     gap: 8px;
-    padding: 3px 10px;
+    padding: 0 10px;
+    /* ⛔ Every row exactly ROW high (set on the row): the virtual list
+       places rows by their index (box-sizing keeps the border inside it). */
+    box-sizing: border-box;
+    overflow: hidden;
     border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.07));
-    /* Rendering escape hatch — tells the browser to skip offscreen
-       rows' layout / paint until they're near the viewport. Keeps
-       a 10 000-row list scrolling at 60 fps and prevents the OOM
-       that a full-drive enumeration hit previously. */
-    content-visibility: auto;
-    contain-intrinsic-size: 24px;
+  }
+
+  .spacer {
+    flex: none;
   }
 
   /* Highlight every row that's currently in flight. A tree copy
@@ -569,8 +593,7 @@
 
   .fill .row {
     grid-template-columns: 22px minmax(0, 1fr) auto;
-    padding: 6px 14px;
-    contain-intrinsic-size: 30px;
+    padding: 0 14px;
   }
 
   .fill .row[data-phase="progress"],
