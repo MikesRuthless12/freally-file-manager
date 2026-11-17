@@ -291,6 +291,7 @@ export function paths(spec: string) {
     shredMe: join(ENV.trees, "ShredMe"),
     many: join(ENV.trees, "Many"),
     queue: join(ENV.trees, "Queue"),
+    slow: join(ENV.trees, "Slow"),
     dest: join(ENV.dest, spec),
   };
 }

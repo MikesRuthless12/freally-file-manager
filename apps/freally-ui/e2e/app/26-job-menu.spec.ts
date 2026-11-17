@@ -26,25 +26,25 @@ async function menuOn(page: Page, name: string) {
 }
 
 test("job menu: one running job paused, resumed, prioritized and cancelled @job.menu", async ({ page, pickers }) => {
-  const { queue, dest } = paths("job-menu");
-  await drop(page, [queue]);
+  const { slow, dest } = paths("job-menu");
+  await drop(page, [slow]);
   const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
   await pickers.answer(dest);
   await dialog.getByRole("button", { name: "Pick destination" }).click();
   await dialog.getByRole("button", { name: "Start copying" }).click();
-  const mine = async () => (await jobs(page)).filter((j) => norm(j.src) === norm(queue)).at(-1);
+  const mine = async () => (await jobs(page)).filter((j) => norm(j.src) === norm(slow)).at(-1);
   // Pause is offered only while a job runs.
   await expect.poll(async () => (await mine())?.state).toBe("running");
 
-  await (await menuOn(page, "Queue")).getByRole("menuitem", { name: "Pause" }).click();
+  await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Pause" }).click();
   await expect.poll(async () => (await mine())?.state).toBe("paused");
-  await (await menuOn(page, "Queue")).getByRole("menuitem", { name: "Resume" }).click();
+  await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Resume" }).click();
   await expect.poll(async () => (await mine())?.state).toMatch(/running|succeeded/);
   if ((await mine())?.state === "running") {
-    await (await menuOn(page, "Queue")).getByRole("menuitem", { name: "Prioritize" }).click();
-    await (await menuOn(page, "Queue")).getByRole("menuitem", { name: "Cancel" }).click();
+    await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Prioritize" }).click();
+    await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Cancel" }).click();
   }
-  const job = await ended(page, queue);
+  const job = await ended(page, slow);
   expect(["cancelled", "succeeded"]).toContain(job.state);
 });
 

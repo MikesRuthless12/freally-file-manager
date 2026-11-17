@@ -106,6 +106,9 @@ function layTrees(root) {
   for (let i = 0; i < 2_000; i += 1) write(`Many/d${Math.floor(i / 100)}/f${i}.txt`, 1_024, 1_000 + i);
   // The queue's tree: long enough to pause, resume and cancel while it runs.
   for (let i = 0; i < 3_000; i += 1) write(`Queue/d${Math.floor(i / 100)}/q${i}.bin`, 8_192, 5_000 + i);
+  // The job menu's tree: long enough that one job is still running when its
+  // menu's Pause lands (the copy speed work made 3 000 files a 3 s job).
+  for (let i = 0; i < 8_000; i += 1) write(`Slow/d${Math.floor(i / 200)}/s${i}.bin`, 4_096, 20_000 + i);
 }
 
 const home = scratchDir('e2e-app');
