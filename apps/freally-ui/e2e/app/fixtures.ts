@@ -317,6 +317,16 @@ export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }
         await page.keyboard.press("Escape").catch(() => {});
         await page.waitForTimeout(400);
       }
+      // A job a test left going (a red one stops halfway) is cancelled, so
+      // with one job at a time it never holds every copy after it in line
+      // (found 2026-11-17: one stuck job failed eleven tests after it). Not
+      // the restart pass's own copy, left going on purpose.
+      if (!info.title.includes("@relaunch.resume")) {
+        const going = await invoke<{ state: string }[]>(page, "list_jobs")
+          .then((list) => list.filter((j) => ["running", "pending", "paused"].includes(j.state)).length)
+          .catch(() => 0);
+        if (going > 0) await invoke(page, "cancel_all").catch(() => {});
+      }
       expect(faults, "THE GUARD: what went wrong in the app during this test").toEqual([]);
     },
     { auto: true },

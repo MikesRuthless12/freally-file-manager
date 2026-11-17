@@ -13,20 +13,11 @@ export type Selection = { kind: "new" } | { kind: "job"; id: number } | { kind: 
 
 export const selection = writable<Selection>({ kind: "new" });
 
-/**
- * The new job chosen on purpose (its button in the history column): a job
- * that starts then does not take the pane away from what is being set up
- * (found 2026-11-17 by the app leg). Anything else selected clears it.
- */
-export const newChosen = writable(false);
-selection.subscribe((s) => {
-  if (s.kind !== "new") newChosen.set(false);
-});
-
-/** Whether a job that has just started takes the pane: only from the new
- *  job's view the person did not choose (the app's first view). Pure. */
-export function startTakesPane(kind: Selection["kind"], chosen: boolean): boolean {
-  return kind === "new" && !chosen;
+/** Whether a job that has just started takes the pane: from the new job's
+ *  view (owner, 2026-11-17: "this part should switch as soon as the copying
+ *  starts"), never from another job or a past one being looked at. Pure. */
+export function startTakesPane(kind: Selection["kind"]): boolean {
+  return kind === "new";
 }
 
 /** The history column shown or folded away (the title bar's button). */

@@ -21,7 +21,7 @@
   import { t } from "../../i18n";
   import { historyRerun, pickFiles, reauditRun, startCopy, startMove } from "../../ipc";
   import { fileActivity, jobs, openHashInspector, openReauditResult, pushToast, setDropped } from "../../stores";
-  import { jobOptions, newChosen, newTarget, selection, startTakesPane } from "../../window-selection";
+  import { jobOptions, newTarget, selection, startTakesPane } from "../../window-selection";
 
   type Tab = "files" | "target" | "options" | "status" | "log";
   const TABS: [Tab, string][] = [
@@ -36,14 +36,14 @@
 
   // A job that starts copying is the one shown, at once (owner,
   // 2026-11-17: "this part should switch as soon as the copying starts"),
-  // unless the person chose the new job to set one up, or is looking at
-  // another job (`startTakesPane`).
+  // from the new job's view, never from another job looked at
+  // (`startTakesPane`).
   const started = new Set<number>();
   $effect(() => {
     for (const j of $jobs) {
       if (j.state === "running" && !started.has(j.id)) {
         started.add(j.id);
-        if (startTakesPane($selection.kind, $newChosen)) selection.set({ kind: "job", id: j.id });
+        if (startTakesPane($selection.kind)) selection.set({ kind: "job", id: j.id });
       }
     }
   });

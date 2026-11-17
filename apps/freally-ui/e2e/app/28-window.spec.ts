@@ -104,10 +104,9 @@ test("window: the Target tab lists this PC's drives and the open folders, and ke
   await star.click();
   await expect(star).toHaveAttribute("aria-pressed", "false");
   expect((await invoke<{ path: string }[]>(page, "favorites_list")).some((f) => f.path === dest)).toBe(false);
-  // A drive picked becomes the target.
-  // Shown without its trailing backslash: "C:", "/".
-  const shown = drives[0].root.replace(/[\\/]+$/, "") || "/";
-  await tab.getByRole("button", { name: shown }).first().click();
+  // A drive picked becomes the target: the drive's own button, by its exact
+  // title (a name match on "C:" also found the recent folders above it).
+  await tab.getByTitle(drives[0].root, { exact: true }).click();
   await expect(tab.getByTestId("target-path")).toHaveValue(drives[0].root);
   await tab.getByTestId("target-path").fill("");
 });

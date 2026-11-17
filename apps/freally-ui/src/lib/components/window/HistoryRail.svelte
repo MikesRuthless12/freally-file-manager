@@ -17,7 +17,7 @@
   import { t } from "../../i18n";
   import { historyClearAll, historyDelete, historyRerun, historySearch } from "../../ipc";
   import { jobs, pushToast } from "../../stores";
-  import { newChosen, selection } from "../../window-selection";
+  import { selection } from "../../window-selection";
   import type { HistoryJobDto, JobDto } from "../../types";
 
   type Props = {
@@ -91,10 +91,7 @@
       type="button"
       class="new"
       class:on={$selection.kind === "new"}
-      onclick={() => {
-        selection.set({ kind: "new" });
-        newChosen.set(true);
-      }}
+      onclick={() => selection.set({ kind: "new" })}
       title={t("window-new-job")}
       aria-label={t("window-new-job")}
       data-testid="rail-new-job"
