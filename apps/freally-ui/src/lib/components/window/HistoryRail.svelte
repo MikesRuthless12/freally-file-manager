@@ -17,7 +17,7 @@
   import { t } from "../../i18n";
   import { historyClearAll, historyDelete, historyRerun, historySearch } from "../../ipc";
   import { jobs, pushToast } from "../../stores";
-  import { selection } from "../../window-selection";
+  import { newChosen, selection } from "../../window-selection";
   import type { HistoryJobDto, JobDto } from "../../types";
 
   type Props = {
@@ -82,14 +82,19 @@
   const count = $derived($jobs.length + past.length);
 </script>
 
-<aside class="rail" aria-label={t("history-title")} data-testid="history-rail">
+<!-- Named as its head reads ("Jobs: 12"), never "History": the History
+     drawer is that (found 2026-11-17, two landmarks of one name). -->
+<aside class="rail" aria-label={t("window-jobs-count", { count: formatCount(count) })} data-testid="history-rail">
   <div class="head">
     <h2>{t("window-jobs-count", { count: formatCount(count) })}</h2>
     <button
       type="button"
       class="new"
       class:on={$selection.kind === "new"}
-      onclick={() => selection.set({ kind: "new" })}
+      onclick={() => {
+        selection.set({ kind: "new" });
+        newChosen.set(true);
+      }}
       title={t("window-new-job")}
       aria-label={t("window-new-job")}
       data-testid="rail-new-job"

@@ -673,6 +673,11 @@ pub fn run() {
                 // instead of tearing down the process. The tray icon
                 // registered below keeps the runtime alive and lets
                 // the user restore / quit from its menu.
+                // ⛔ The main window's only: the paste chooser, the intro and
+                // the Drop Stack close as asked (found 2026-11-17 by the app
+                // leg: with a copy resuming, closing the chooser held it open
+                // behind "Cancel running jobs?").
+                WindowEvent::CloseRequested { .. } if window.label() != "main" => {}
                 WindowEvent::CloseRequested { api, .. } => {
                     let handle = window.app_handle();
                     if let Some(state) = handle.try_state::<AppState>() {

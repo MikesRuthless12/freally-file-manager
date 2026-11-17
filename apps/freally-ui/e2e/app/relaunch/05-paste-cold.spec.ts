@@ -24,6 +24,11 @@ test("restart: a paste from Explorer that started the closed app brings up the c
   expect(await mainShown(), "the main window, hidden").toBe(false);
   await expect(chooser.getByRole("main"), "on the folder the paste was chosen on").toContainText(dest);
   await chooser.getByRole("button", { name: /Freally File Manager/ }).click();
+  // A refused answer shows on the chooser itself: said, not a timeout.
+  const refusal = await chooser.getByRole("alert").textContent({ timeout: 1_500 }).catch(() => null);
+  expect(refusal, "the chooser's answer was refused").toBeNull();
+  // It closes, even with the interrupted copy resuming (a close of any
+  // window once asked "Cancel running jobs?", found 2026-11-17).
   await expect.poll(() => chooserOpen(page)).toBe(false);
   await expect.poll(() => readdirSync(dest).sort(), { timeout: 30_000 }).toEqual(["one.txt", "two.txt"]);
   expect(readFileSync(join(dest, "two.txt"), "utf8")).toBe("two two");

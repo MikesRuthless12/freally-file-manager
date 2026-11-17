@@ -9,7 +9,8 @@ test("activity: every order sorts its rows, the fold folds, Clear empties it @ac
   const section = page.locator("section.activity");
   const list = section.getByRole("list");
   await expect(list.getByRole("listitem").first()).toBeVisible();
-  const order = section.locator("select");
+  // The Order drop-down (in the File list tab, Show is a second one).
+  const order = section.locator("label.sort:not(.show) select");
   const first = () => list.locator(".path.src").first().getAttribute("title");
   for (const value of ["name-asc", "name-desc", "size-asc", "size-desc", "insertion"]) {
     await order.selectOption(value);

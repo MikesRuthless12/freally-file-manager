@@ -189,6 +189,7 @@ function spawnPaste(folder: string): void {
 
 test("Explorer: other apps' copy handlers are found by name and DLL, and left alone unless Freally is the default @shell.copy-rivals", async ({
   page,
+  guard,
 }) => {
   // Read-only: what this PC has registered (TeraCopy on the owner's).
   const rivals = await invoke<{ name: string; clsid: string; dll: string; machineWide: boolean }[]>(page, "copy_rivals_list");
@@ -201,6 +202,8 @@ test("Explorer: other apps' copy handlers are found by name and DLL, and left al
   // nothing of another app's is touched by a stray call.
   const settings = await invoke<{ shell: { pasteEngine: string } }>(page, "get_settings");
   if (settings.shell.pasteEngine !== "freally") {
+    // The refusal is the point: said to the guard first.
+    guard.expect("copy_rivals_remove");
     const refused = await invoke(page, "copy_rivals_remove", { clsids: rivals.map((r) => r.clsid) }).then(
       () => null,
       (e: unknown) => String(e),
@@ -219,10 +222,12 @@ test("Explorer: a paste the window hands to Windows is copied by Windows' own co
   await expect.poll(() => readdirSync(into).sort(), { timeout: 30_000 }).toEqual(["alpha.txt", "beta.txt"]);
 });
 
-test("Explorer: Windows 11's first menu is offered only to an installed copy on Windows 11 @shell.win11-menu", async ({ page }) => {
+test("Explorer: Windows 11's first menu is offered only to an installed copy on Windows 11 @shell.win11-menu", async ({ page, guard }) => {
   const status = await invoke<{ supported: boolean; installed: boolean; trusted: boolean }>(page, "shell_package_status");
   // The app leg runs a portable copy: it never writes Windows' menus.
   expect(status.supported, "a portable copy is never offered the package").toBe(false);
+  // The refusal is the point: said to the guard first.
+  guard.expect("shell_package_set");
   const refused = await invoke(page, "shell_package_set", { on: true }).then(
     () => null,
     (e: unknown) => String(e),
