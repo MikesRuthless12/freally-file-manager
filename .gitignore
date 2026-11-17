@@ -81,7 +81,9 @@ apps/freally-ui/src-tauri/Cargo.lock
 # The versioned feature roadmap + per-build human-verification tracker
 # reveal planned features — local-only, same policy as docs/ROADMAP.md.
 /Freally-File-Manager-Feature-Roadmap.md
-/Live-To-Do-List.md
+# Every Live-To-Do, whatever its name (Live-To-Do-List.md, Live-To-Do.md, …):
+# never tracked (owner, 2026-11-17).
+/Live-To-Do*.md
 # Stray root icons dir (the real Tauri app lives at apps/freally-ui/src-tauri).
 /src-tauri/
 /docs/ARCHITECTURE.md
