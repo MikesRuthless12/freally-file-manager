@@ -222,7 +222,7 @@ test("library: a repository made, backed up twice, verified, compared, restored,
   await expect(snaps).toHaveCount(1);
   await snaps.first().getByRole("button", { name: "Forget" }).click();
   await expect(toast(page, "Snapshot forgotten — run Reclaim space to free it")).toBeVisible();
-  await expect(drawer.getByText("No snapshots yet")).toBeVisible();
+  await expect(drawer.getByText("No snapshots yet", { exact: true })).toBeVisible();
   await tab(drawer, "Sources");
   await drawer.getByRole("listitem").filter({ hasText: "Documents" }).first().getByRole("button", { name: "Remove" }).click();
   await expect(drawer.getByText("No backup sources yet")).toBeVisible();

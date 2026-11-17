@@ -115,6 +115,9 @@ export interface CopyOptionsDto {
   // Phase 8
   onError?: ErrorPolicyDto;
   collision?: CollisionPolicyWire;
+  /** Crash-resume: the interrupted job's start (ms); its own half-made
+   *  files are recopied whatever the collision rule. */
+  resumeSinceMs?: number | null;
 }
 
 export const EVENTS = {
@@ -453,6 +456,8 @@ export interface GeneralSettingsDto {
   /** Roadmap 17.5e — the interface sounds' switch and volume (0–100). */
   interfaceSounds?: boolean;
   interfaceSoundsVolume?: number;
+  /** Jobs at once (0: no limit); the others wait, queued, in order. */
+  jobsAtOnce?: number;
 }
 
 /** Phase-post-12 — fired when the clipboard watcher sees new files land
@@ -613,6 +618,36 @@ export interface ShellSettingsDto {
   contextMenuEnabled: boolean;
   interceptDefaultCopy: boolean;
   notifyOnCompletion: boolean;
+  /** Who copies a paste from Explorer: ask, Freally, or the system's own. */
+  pasteEngine: "ask" | "freally" | "windows";
+  /** The first start's copy-handler question was answered (asked once). */
+  copyHandlerAsked: boolean;
+  /** Freally the default copy handler only while Scroll Lock is off. */
+  copyHandlerScrollLock: boolean;
+}
+
+/** A drive or mounted volume, for the Target tab. */
+export interface DriveDto {
+  root: string;
+  label: string;
+  freeBytes: number;
+  totalBytes: number;
+}
+
+/** Freally in Windows 11's first right-click menu (the sparse package). */
+export interface ShellPackageStatusDto {
+  supported: boolean;
+  installed: boolean;
+  trusted: boolean;
+}
+
+/** Another app's takeover of Explorer's copies (TeraCopy…). */
+export interface CopyRivalDto {
+  name: string;
+  clsid: string;
+  dll: string;
+  /** Registered for every account: removing it asks Windows' permission. */
+  machineWide: boolean;
 }
 
 export type ShredMethodWire =
@@ -1045,7 +1080,16 @@ export interface EulaStatus {
 export interface ShellEnqueueDto {
   verb: "copy" | "move";
   paths: string[];
+  /** The folder a paste from Explorer was chosen on: no need to ask where. */
+  destination?: string | null;
+  /** "freally" when the chooser (or Settings) already chose Freally. */
+  engine?: "freally" | null;
 }
+
+/** A request the app kept for the window (`shell_take_pending`). */
+export type ShellRequestDto =
+  | ({ kind: "enqueue" } & ShellEnqueueDto)
+  | { kind: "hash"; paths: string[] };
 
 /// FFM-M02 — one planned undo action (`undo_plan` / `undo_apply`).
 export interface UndoRowDto {

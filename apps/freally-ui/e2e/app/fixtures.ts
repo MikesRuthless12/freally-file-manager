@@ -80,7 +80,7 @@ async function mainWindow(browser: Browser): Promise<Page> {
     const page = browser
       .contexts()
       .flatMap((c) => c.pages())
-      .find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack/.test(p.url()));
+      .find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack|paste-chooser/.test(p.url()));
     if (page) {
       await page.waitForFunction(
         () => Boolean((window as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke),
@@ -92,6 +92,40 @@ async function mainWindow(browser: Browser): Promise<Page> {
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error("the release app opened no main window");
+}
+
+/**
+ * The paste chooser's own small window (a paste from Explorer), once it is
+ * open: the app's second page over CDP.
+ */
+export async function chooserWindow(page: Page, timeout = 20_000): Promise<Page> {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const found = page
+      .context()
+      .browser()
+      ?.contexts()
+      .flatMap((c) => c.pages())
+      .find((p) => /paste-chooser/.test(p.url()) && !p.isClosed());
+    if (found) {
+      await found.getByRole("button", { name: /Freally File Manager/ }).waitFor({ timeout });
+      return found;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error("no paste chooser window opened");
+}
+
+/** Whether a paste chooser window is open now. */
+export function chooserOpen(page: Page): boolean {
+  return (
+    page
+      .context()
+      .browser()
+      ?.contexts()
+      .flatMap((c) => c.pages())
+      .some((p) => /paste-chooser/.test(p.url()) && !p.isClosed()) ?? false
+  );
 }
 
 /** One command of the app's real bridge, called from its own page. */

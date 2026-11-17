@@ -379,8 +379,8 @@
       ]
     },
     {
-      "id": "footer.more-apps",
-      "name": "The More Freally apps panel",
+      "id": "footer.no-other-apps",
+      "name": "The footer offers no catalog of other apps (the More Freally apps panel is gone)",
       "specs": [
         "45-drawers.spec.ts"
       ],
@@ -601,6 +601,178 @@
         "50-settings.spec.ts"
       ],
       "commands": []
+    },
+    {
+      "id": "shell.explorer-entries",
+      "name": "Explorer's entries written for the release app (--register-shell), its paste command run as Explorer runs it: the chooser's own window, Windows Explorer or Freally File Manager with their icons; Freally copies there",
+      "specs": [
+        "48-explorer.spec.ts"
+      ],
+      "commands": [
+        "paste_choice_request",
+        "paste_choose",
+        "explorer_icon",
+        "shell_take_pending",
+        "start_copy"
+      ]
+    },
+    {
+      "id": "shell.paste-move",
+      "name": "A Cut in Explorer pastes as a move, with Windows' own copy when chosen",
+      "specs": [
+        "48-explorer.spec.ts"
+      ],
+      "commands": [
+        "paste_choice_request",
+        "paste_choose"
+      ]
+    },
+    {
+      "id": "shell.paste-empty",
+      "name": "A paste with nothing copied says so and opens nothing",
+      "specs": [
+        "48-explorer.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "shell.copy-rivals",
+      "name": "Other apps' copy handlers (TeraCopy…): found by name and DLL; removed only when Freally is the default",
+      "specs": [
+        "48-explorer.spec.ts"
+      ],
+      "commands": [
+        "copy_rivals_list",
+        "copy_rivals_remove"
+      ]
+    },
+    {
+      "id": "shell.system-paste",
+      "name": "A paste the window hands to Windows: Windows' own copy does it",
+      "specs": [
+        "48-explorer.spec.ts"
+      ],
+      "commands": [
+        "system_paste"
+      ]
+    },
+    {
+      "id": "shell.win11-menu",
+      "name": "Windows 11's first right-click menu: offered only to an installed copy on Windows 11 (the Explorer pass installs it)",
+      "specs": [
+        "48-explorer.spec.ts"
+      ],
+      "commands": [
+        "shell_package_status",
+        "shell_package_set"
+      ]
+    },
+    {
+      "id": "relaunch.paste-cold",
+      "name": "A paste from Explorer that starts the closed app brings up the chooser alone, then the app with Freally's copy",
+      "specs": [
+        "relaunch/05-paste-cold.spec.ts"
+      ],
+      "commands": [
+        "paste_choice_request",
+        "paste_choose",
+        "shell_take_pending"
+      ]
+    },
+    {
+      "id": "shell.paste-settings",
+      "name": "Settings' copy handler skips the question: Freally copies, or Windows' own copy does",
+      "specs": [
+        "48-explorer.spec.ts"
+      ],
+      "commands": [
+        "update_settings"
+      ]
+    },
+    {
+      "id": "shell.copy-handler-first-run",
+      "name": "The first start asks once who copies in Explorer (Freally as the default copy handler, or ask every time); never again",
+      "specs": [
+        "licence.spec.ts"
+      ],
+      "commands": [
+        "get_settings",
+        "update_settings"
+      ]
+    },
+    {
+      "id": "activity.follow",
+      "name": "Auto-scroll: the activity list follows the file being copied (a checkbox); the job list shows the newest job",
+      "specs": [
+        "27-activity-follow.spec.ts"
+      ],
+      "commands": [
+        "cancel_job",
+        "start_copy"
+      ]
+    },
+    {
+      "id": "window.history-rail",
+      "name": "The history column: a finished job is a card; opened, its files show in the job pane",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "window.history-actions",
+      "name": "A past job restarts from its card; each card is removed on its own",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": [
+        "history_delete"
+      ]
+    },
+    {
+      "id": "window.target",
+      "name": "The Target tab: this PC's drives with their space, the open folders, favorites kept and dropped",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": [
+        "list_drives",
+        "open_folders"
+      ]
+    },
+    {
+      "id": "window.options",
+      "name": "The Options tab: choices saved as the default, reset to the defaults, every collision rule",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": [
+        "default_settings"
+      ]
+    },
+    {
+      "id": "window.status-log",
+      "name": "The Status and Log tabs of a past job; the tabs move with the arrow keys",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "window.compact",
+      "name": "The compact view: the job and at most four files in flight; Expand; the history column folded and back",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "window.jobs-at-once",
+      "name": "One job at a time: the next waits, queued, and starts when the first ends",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": []
     }
   ],
   "notDriven": {
@@ -620,7 +792,6 @@
     "bug_report_simulate": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
     "bug_report_submit": "never: sends the bug report off the machine; the preview and the simulated crash stay local and are driven apart from it",
     "cancel_cloud_transfer": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
-    "cancel_job": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
     "cancel_sync": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
     "clear_error_log": "not yet driven: no app-leg spec yet (17.5k open, the clear area)",
     "collab_add_member": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
@@ -799,7 +970,6 @@
     "sync_engine_get": "not yet driven: no app-leg spec yet (17.5k open, the sync area)",
     "sync_engine_set": "not yet driven: no app-leg spec yet (17.5k open, the sync area)",
     "system_locale": "not yet driven: no app-leg spec yet (17.5k open, the system area)",
-    "system_paste": "never: reads the files on the machine's clipboard (the global paste hotkey); a Live-To-Do row (needs you)",
     "task_cancel": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
     "task_get": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
     "tasks_list": "not yet driven: no app-leg spec yet (17.5k open, the tasks area)",
@@ -815,14 +985,6 @@
     "update_backend": "not yet driven: no app-leg spec yet (17.5k open, the update area)",
     "updater_check_now": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
     "updater_dismiss_version": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
-    "validate_schedule_spec": "not yet driven: no app-leg spec yet (17.5k open, the validate area)",
-    "central_start_download": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
-    "central_cancel_download": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
-    "central_install_apps": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
-    "central_cancel_installs": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
-    "central_launch_app": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
-    "central_platform": "not yet driven: the More Freally apps spec claims it once it passes (17.5k open, the central area)",
-    "central_detect_installed": "not yet driven: the More Freally apps spec claims it once it passes (17.5k open, the central area)",
-    "default_settings": "not yet driven: Settings → Restore Defaults; the settings sweep claims it once it passes (17.5k open, the settings bar)"
+    "validate_schedule_spec": "not yet driven: no app-leg spec yet (17.5k open, the validate area)"
   }
 }

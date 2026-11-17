@@ -2,9 +2,10 @@
   Phase 13d — collapsible live file-activity feed. Every file the
   engine touches appears as one row, with an icon reflecting its
   current phase (copying / done / error / folder) and an inline
-  progress bar for the file that is actively mid-copy. Auto-scrolls
-  to the newest row as long as the user hasn't scrolled up to
-  inspect history.
+  progress bar for the file that is actively mid-copy. Auto-scroll (a
+  checkbox, on and remembered) keeps the row being copied in the middle
+  of the list; a person's own scrolling pauses it for a moment
+  (owner, 2026-11-17).
 
   Collapsible via the header caret so users who want a minimal UI
   can hide the feed entirely; the state survives a restart via
@@ -14,9 +15,12 @@
   import CircularProgress from "./CircularProgress.svelte";
   import Icon from "../icons/Icon.svelte";
   import { i18nVersion, t } from "../i18n";
+  import { activeRowIndex, followPaused, scrollTopToCentre } from "../follow";
   import {
+    activityFollow,
     activityOpen,
     activitySort,
+    setActivityFollow,
     clearActivity,
     globals,
     setActivitySort,
@@ -42,30 +46,45 @@
     setActivitySort(target.value as ActivitySortMode);
   }
 
-  // Auto-scroll: jump to the bottom whenever the list grows, but
-  // only if the user hasn't scrolled up to read history. Tracked
-  // via an `autoStick` flag that flips to `false` the moment the
-  // user scrolls above the tail and back to `true` when they reach
-  // the bottom again.
+  // Auto-scroll: keep the row being copied in the middle of the list
+  // (with nothing being copied, the list's end). The rows of a copy are
+  // laid down up front, so following the newest row left the file being
+  // copied out of sight (owner, 2026-11-17). A person's own scrolling
+  // (wheel, a drag of the bar, keys) pauses following for a moment.
   let listEl: HTMLDivElement | null = $state(null);
-  let autoStick = $state(true);
+  let scrolledByHandAt = 0;
 
   $effect(() => {
-    // Subscribe to rows so this reruns whenever the feed mutates.
-    rows.length;
-    if (!open || !listEl || !autoStick) return;
-    // rAF so the scroll lands after the new row has rendered.
+    // Every change to the rows (a new row, a file's progress) reruns this.
+    const current = rows;
+    if (!open || !listEl || !$activityFollow) return;
+    if (followPaused(scrolledByHandAt, Date.now())) return;
+    // rAF so the scroll lands after the rows have rendered.
     requestAnimationFrame(() => {
-      if (listEl) listEl.scrollTop = listEl.scrollHeight;
+      const list = listEl;
+      if (!list) return;
+      const idx = activeRowIndex(current);
+      const row = idx >= 0 ? (list.children[idx] as HTMLElement | undefined) : undefined;
+      if (!row) {
+        list.scrollTop = list.scrollHeight;
+        return;
+      }
+      const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+      list.scrollTop = scrollTopToCentre({ rowTop: top, rowHeight: row.offsetHeight, viewHeight: list.clientHeight });
     });
   });
 
-  function onScroll() {
-    if (!listEl) return;
-    const nearBottom =
-      listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 24;
-    autoStick = nearBottom;
-  }
+  // A person's own scrolling: the wheel, a drag of the bar, the keys.
+  $effect(() => {
+    const el = listEl;
+    if (!el) return;
+    const byHand = () => (scrolledByHandAt = Date.now());
+    const kinds = ["wheel", "pointerdown", "keydown", "touchstart"] as const;
+    for (const kind of kinds) el.addEventListener(kind, byHand, { passive: true });
+    return () => {
+      for (const kind of kinds) el.removeEventListener(kind, byHand);
+    };
+  });
 
   function ratioFor(r: (typeof rows)[number]): number {
     if (r.phase === "done" || r.phase === "source-changed") return 1;
@@ -119,6 +138,16 @@
           </select>
         </label>
       {/if}
+      {#if open}
+        <label class="follow" title={t("activity-follow-hint")}>
+          <input
+            type="checkbox"
+            checked={$activityFollow}
+            onchange={(e) => setActivityFollow(e.currentTarget.checked)}
+          />
+          <span>{t("activity-follow")}</span>
+        </label>
+      {/if}
       {#if open && rows.length > 0}
         <button
           class="clear"
@@ -137,7 +166,6 @@
     <div
       class="rows"
       bind:this={listEl}
-      onscroll={onScroll}
       role="list"
     >
       {#if rows.length === 0}
@@ -285,6 +313,15 @@
     gap: 4px;
     font-size: 10.5px;
     color: var(--fg-dim, #6a6a6a);
+  }
+
+  .follow {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    color: var(--fg-dim, #6a6a6a);
+    cursor: pointer;
   }
 
   .sort select {

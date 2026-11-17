@@ -319,6 +319,13 @@ pub struct ShellEnqueueDto {
     /// `"copy"` or `"move"`.
     pub verb: &'static str,
     pub paths: Vec<String>,
+    /// The folder a paste from Explorer was chosen on ("Paste with
+    /// Freally File Manager"): the chooser copies there without asking
+    /// where. `None` for the hotkey and a destination-less enqueue.
+    pub destination: Option<String>,
+    /// `Some("freally")` when the paste chooser (or Settings) already chose
+    /// Freally: the window copies at once instead of asking.
+    pub engine: Option<&'static str>,
 }
 
 /// Emitted by both the paste hotkey and the clipboard watcher when
@@ -580,6 +587,10 @@ pub struct CopyOptionsDto {
     /// `rename(name)` is not exposed here — that's a per-item
     /// decision made via `CollisionModal`, not a whole-job policy.
     pub collision: Option<String>,
+    /// Crash-resume: the interrupted job's start (ms since the epoch); its
+    /// own half-made files are recopied whatever the collision rule.
+    #[serde(default)]
+    pub resume_since_ms: Option<i64>,
 }
 
 /// Phase 8 — wire form of `freally_core::ErrorPolicy`. Tagged by
@@ -1322,6 +1333,9 @@ pub struct GeneralDto {
     /// Their volume, 0 to 100.
     #[serde(default = "default_sound_volume")]
     pub interface_sounds_volume: u8,
+    /// Jobs at once (0: no limit); the others wait, queued, in order.
+    #[serde(default = "one_job_at_once")]
+    pub jobs_at_once: u8,
 }
 
 fn default_sound_volume() -> u8 {
@@ -1449,6 +1463,23 @@ pub struct ShellDto {
     pub context_menu_enabled: bool,
     pub intercept_default_copy: bool,
     pub notify_on_completion: bool,
+    /// "ask" | "freally" | "windows" — who copies a paste from Explorer.
+    #[serde(default = "default_paste_engine")]
+    pub paste_engine: String,
+    /// The first start's copy-handler question was answered.
+    #[serde(default)]
+    pub copy_handler_asked: bool,
+    /// The default copy handler only while Scroll Lock is off.
+    #[serde(default)]
+    pub copy_handler_scroll_lock: bool,
+}
+
+fn one_job_at_once() -> u8 {
+    1
+}
+
+fn default_paste_engine() -> String {
+    "ask".to_string()
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -1916,6 +1947,7 @@ impl From<&freally_settings::Settings> for SettingsDto {
                 mobile_onboarding_dismissed: s.general.mobile_onboarding_dismissed,
                 interface_sounds: s.general.interface_sounds,
                 interface_sounds_volume: s.general.interface_sounds_volume,
+                jobs_at_once: s.general.jobs_at_once,
             },
             transfer: TransferDto {
                 buffer_size_bytes: s.transfer.buffer_size_bytes as u64,
@@ -1947,6 +1979,9 @@ impl From<&freally_settings::Settings> for SettingsDto {
                 context_menu_enabled: s.shell.context_menu_enabled,
                 intercept_default_copy: s.shell.intercept_default_copy,
                 notify_on_completion: s.shell.notify_on_completion,
+                paste_engine: s.shell.paste_engine.as_str().to_string(),
+                copy_handler_asked: s.shell.copy_handler_asked,
+                copy_handler_scroll_lock: s.shell.copy_handler_scroll_lock,
             },
             secure_delete: SecureDeleteDto {
                 method: s.secure_delete.method.as_str().to_string(),
@@ -2124,6 +2159,7 @@ impl SettingsDto {
         s.general.mobile_onboarding_dismissed = self.general.mobile_onboarding_dismissed;
         s.general.interface_sounds = self.general.interface_sounds;
         s.general.interface_sounds_volume = self.general.interface_sounds_volume.min(100);
+        s.general.jobs_at_once = self.general.jobs_at_once.min(16);
 
         // Clamp at the IPC boundary so a hand-edited DTO (or a
         // future panel that forgets to clamp on the UI side) can't
@@ -2164,6 +2200,9 @@ impl SettingsDto {
         s.shell.context_menu_enabled = self.shell.context_menu_enabled;
         s.shell.intercept_default_copy = self.shell.intercept_default_copy;
         s.shell.notify_on_completion = self.shell.notify_on_completion;
+        s.shell.paste_engine = freally_settings::PasteEngine::from_wire(&self.shell.paste_engine);
+        s.shell.copy_handler_asked = self.shell.copy_handler_asked;
+        s.shell.copy_handler_scroll_lock = self.shell.copy_handler_scroll_lock;
 
         s.secure_delete.method = parse_shred(&self.secure_delete.method);
         s.secure_delete.confirm_twice = self.secure_delete.confirm_twice;

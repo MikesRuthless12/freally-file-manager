@@ -45,7 +45,15 @@
   let {
     settings = $bindable(),
     save,
-  }: { settings: SettingsDto | null; save: () => void } = $props();
+    commit,
+  }: {
+    settings: SettingsDto | null;
+    /** A control changed: staged in Settings' draft, saved by Apply / OK. */
+    save: () => void;
+    /** Pairing starts: the Mobile settings it needs are saved first (an
+     *  action in Settings acts at once, saving only what it needs). */
+    commit?: () => Promise<void>;
+  } = $props();
 
   /** Reason the stored broker address is unusable, or `null`. Local: the
    *  list cannot produce a bad value, so the only way to see this is a
@@ -199,6 +207,7 @@
       // inside `mobile_pair_start` (Phase 38 follow-up). The IPC
       // takes no arguments; the public key is included in the
       // pairing-token URL the phone scans.
+      await commit?.();
       status = (await invoke("mobile_pair_start")) as MobilePairStatus;
       ensurePolling();
       // Minting the token is only half of it — without this the peer-id

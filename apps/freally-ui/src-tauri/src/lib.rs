@@ -96,8 +96,17 @@ pub mod scan_commands;
 /// FFM-M17 — install / list / remove user-level scheduled runs.
 pub mod schedule_commands;
 pub mod server_commands;
+pub mod explorer_hook;
+pub mod job_gate;
+pub mod rival_handlers;
+pub mod runas;
+pub mod shell_package;
+pub mod target_commands;
+pub mod system_copy;
+pub mod paste_chooser;
 pub mod shell;
 pub mod shell_commands;
+pub mod windows_copy;
 pub mod sidecar_commands;
 pub mod state;
 pub mod sync_commands;
@@ -436,6 +445,36 @@ pub fn run() {
             println!("freally {}", cli::VERSION);
             return;
         }
+        // The installers: write the Explorer entries after an install (as
+        // the setting says), remove them before an uninstall.
+        CliAction::RegisterShell => {
+            let (settings, _) = load_settings_blocking();
+            shell_commands::ensure_context_menu_registration(settings.shell.context_menu_enabled);
+            // An update: the Windows 11 menu package follows the new app.
+            shell_package::refresh_if_installed();
+            return;
+        }
+        CliAction::UnregisterShell => {
+            if let Err(e) = shell_commands::sync_context_menu_registration(false) {
+                eprintln!("[shell-context-menu] {e}");
+            }
+            if let Err(e) = shell_package::remove() {
+                eprintln!("[shell-package] {e}");
+            }
+            return;
+        }
+        // The copy handler with the app closed: no window, no Tauri.
+        CliAction::CopyHandler => {
+            explorer_hook::run_resident();
+            return;
+        }
+        // Elevated by the app itself: other apps' copy takeovers, removed.
+        CliAction::RemoveCopyHandlers(clsids) => {
+            std::process::exit(rival_handlers::run_remove_elevated(clsids));
+        }
+        CliAction::TrustShellPackage => {
+            std::process::exit(shell_package::run_trust_elevated());
+        }
         _ => {}
     }
 
@@ -449,7 +488,12 @@ pub fn run() {
     // tauri-plugin-single-instance still kicks in inside
     // builder.run() as a safety net.
     #[cfg(windows)]
-    if matches!(&action, CliAction::Enqueue(_)) && instance_broker::is_second_instance() {
+    if matches!(
+        &action,
+        CliAction::Enqueue(_) | CliAction::Hash(_) | CliAction::Paste(_) | CliAction::Handoff(_)
+    )
+        && instance_broker::is_second_instance()
+    {
         let argv: Vec<String> = std::env::args().collect();
         match instance_broker::try_forward_argv(&argv) {
             Ok(()) => return,
@@ -469,7 +513,14 @@ pub fn run() {
 
     // FFM-M24 — captured for the setup hook below, which decides
     // whether the main window is shown at all.
-    let start_minimized = cli::start_minimized_requested(&argv);
+    // A launch by a paste from Explorer starts in the tray: the chooser (or
+    // Windows' own copy) comes up alone, and the main window only if
+    // Freally is chosen.
+    let start_minimized = cli::start_minimized_requested(&argv)
+        || matches!(
+            &initial_action.lock().ok().and_then(|g| g.clone()),
+            Some(CliAction::Paste(_) | CliAction::Handoff(_))
+        );
     let mut builder = tauri::Builder::default();
 
     // Single-instance plugin: routes a second launch's argv back to
@@ -579,9 +630,6 @@ pub fn run() {
             crate::global_paste::handle_paste_press(app);
         };
 
-    // The "More Freally apps" panel's engine state (EMBEDDING.md step 2).
-    builder = freally_central_engine::attach(builder);
-
     builder
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -657,17 +705,19 @@ pub fn run() {
             eula::eula_decline_quit,
             // Roadmap 17.5f — the caption follows the theme, draws no title.
             caption::caption_set,
-            // The "More Freally apps" panel's engine (vendor/freally-central).
-            freally_central_engine::detect::central_detect_installed,
-            freally_central_engine::download::central_start_download,
-            freally_central_engine::download::central_cancel_download,
-            freally_central_engine::install::central_install_apps,
-            freally_central_engine::install::central_cancel_installs,
-            freally_central_engine::install::central_launch_app,
-            freally_central_engine::central_platform,
             // FFM-M01 — Explorer copy-verb takeover status + revert,
             // and the paste chooser's plain "System copy / move".
             shell_commands::shell_copy_intercept_status,
+            shell::shell_take_pending,
+            rival_handlers::copy_rivals_list,
+            rival_handlers::copy_rivals_remove,
+            shell_package::shell_package_status,
+            shell_package::shell_package_set,
+            target_commands::list_drives,
+            target_commands::open_folders,
+            paste_chooser::paste_choice_request,
+            paste_chooser::paste_choose,
+            windows_copy::explorer_icon,
             shell_commands::shell_revert_os_copy_handler,
             shell_commands::system_paste,
             // FFM-M02 — transactional undo (preview + apply + Ctrl+Z).
@@ -743,6 +793,7 @@ pub fn run() {
             commands::history_totals,
             commands::history_daily,
             commands::history_clear_all,
+            commands::history_delete,
             // Phase 12 — settings + profiles + debug hook.
             commands::get_settings,
             commands::default_settings,
@@ -1258,6 +1309,24 @@ pub fn run() {
                 shell::dispatch_cli_action(&app.handle().clone(), action);
             }
 
+            // The Explorer entries ("Copy / Move / Hash / Paste with
+            // Freally File Manager", the right-drag menu) match the setting
+            // and point at this app; off the UI thread, it touches the
+            // registry.
+            {
+                let shell = app.state::<state::AppState>().settings_snapshot().shell;
+                std::thread::spawn(move || {
+                    shell_commands::ensure_context_menu_registration(shell.context_menu_enabled);
+                    explorer_hook::write_engine(shell.paste_engine, shell.copy_handler_scroll_lock);
+                });
+                // The default copy handler: loaded into Explorer while the
+                // copy handler is Freally or ask.
+                let handle = app.handle().clone();
+                explorer_hook::start(move || {
+                    handle.state::<state::AppState>().settings_snapshot().shell.paste_engine
+                });
+            }
+
             // Phase 33 — auto-mount the latest snapshot if the user
             // has enabled `settings.mount.mount_on_launch`. Best-
             // effort: any failure logs to stderr and launch proceeds.
@@ -1446,7 +1515,7 @@ fn open_history_blocking() -> Option<freally_history::History> {
 /// `(Settings, path)` — the companion path is handed to `AppState`
 /// so every subsequent `update_settings` writes back to the same
 /// file without re-resolving.
-fn load_settings_blocking() -> (freally_settings::Settings, std::path::PathBuf) {
+pub(crate) fn load_settings_blocking() -> (freally_settings::Settings, std::path::PathBuf) {
     match freally_settings::Settings::default_path() {
         Ok(path) => {
             let settings = freally_settings::Settings::load_from(&path).unwrap_or_else(|e| {

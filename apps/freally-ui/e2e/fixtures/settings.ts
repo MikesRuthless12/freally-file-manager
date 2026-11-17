@@ -31,6 +31,7 @@ export function fullSettings(overrides: Record<string, unknown> = {}): Record<st
       mobileOnboardingDismissed: true,
       interfaceSounds: true,
       interfaceSoundsVolume: 70,
+      jobsAtOnce: 1,
     },
     transfer: {
       bufferSizeBytes: 1048576,
@@ -56,6 +57,9 @@ export function fullSettings(overrides: Record<string, unknown> = {}): Record<st
     shell: {
       contextMenuEnabled: false,
       interceptDefaultCopy: false,
+      pasteEngine: "ask",
+      copyHandlerAsked: true,
+      copyHandlerScrollLock: false,
       notifyOnCompletion: true,
     },
     secureDelete: { method: "dod-3-pass", confirmTwice: true },

@@ -23,7 +23,11 @@ import {
   repositoryList,
   sidecarVerify,
   SIDECAR_EXTENSIONS,
+  shellTakePending,
+  copyRivalsList,
   startCopy,
+  startMove,
+  systemPaste,
   tasksList,
   type FileListDto,
   type ReauditReport,
@@ -34,6 +38,7 @@ import {
 import {
   EVENTS,
   type ClipboardFilesDetectedDto,
+  type CopyRivalDto,
   type CollisionAutoResolvedDto,
   type CollisionPromptDto,
   type CollisionResolvedDto,
@@ -51,6 +56,8 @@ import {
   type PinnedDestinationDto,
   type QueueSnapshotDto,
   type ShellEnqueueDto,
+  type ShellRequestDto,
+  type ShellSettingsDto,
   type ToastKind,
   type ToastMessage,
   type UndoPlanDto,
@@ -130,8 +137,6 @@ const totalsDrawerOpenStore = writable<boolean>(false);
 // tab with Language only — Phase 12 extends to Transfer, Shell,
 // Secure-delete, Advanced tabs.
 const settingsOpenStore = writable<boolean>(false);
-// More Freally apps — the embedded Central panel (view-only) open flag.
-const centralPanelOpenStore = writable<boolean>(false);
 // Phase 25: Sync drawer open flag.
 const syncDrawerOpenStore = writable<boolean>(false);
 // Phase 49: Library drawer open flag.
@@ -216,6 +221,93 @@ const pasteChooserStore = writable<ShellEnqueueDto | null>(null);
 export const pasteChooser: Readable<ShellEnqueueDto | null> = {
   subscribe: pasteChooserStore.subscribe,
 };
+
+/**
+ * Other apps' takeovers of Explorer's copies, found when Freally is made
+ * the default copy handler: non-null while the question to remove them is
+ * open (owner, 2026-11-17: Freally the default "needs to override
+ * teracopy's or any other copy app's copying process").
+ */
+const copyRivalsStore = writable<CopyRivalDto[] | null>(null);
+export const copyRivals: Readable<CopyRivalDto[] | null> = {
+  subscribe: copyRivalsStore.subscribe,
+};
+
+/** Freally was just made the default copy handler: any rival? Ask. */
+export async function checkCopyRivals(): Promise<void> {
+  try {
+    const found = await copyRivalsList();
+    copyRivalsStore.set(found.length > 0 ? found : null);
+  } catch {
+    copyRivalsStore.set(null);
+  }
+}
+
+export function closeCopyRivals(): void {
+  copyRivalsStore.set(null);
+}
+
+/**
+ * Explorer's requests, taken from where the app keeps them until the
+ * window is ready (found 2026-11-17: with the app closed, "Copy with
+ * Freally" and "Hash with Freally" did nothing; the request was sent
+ * before the page listened).
+ */
+export async function takeShellRequests(): Promise<void> {
+  let requests: ShellRequestDto[];
+  try {
+    requests = await shellTakePending();
+  } catch {
+    return;
+  }
+  for (const request of requests) {
+    if (request.paths.length === 0) continue;
+    if (request.kind === "hash") openHashInspector(request.paths);
+    else await routeShellEnqueue(request);
+  }
+}
+
+/**
+ * Where a request goes: one with no folder opens the chooser (it asks
+ * where). A paste from Explorer names its folder; Settings decides who
+ * copies it: ask (the chooser), Freally, or the system's own copy.
+ */
+async function routeShellEnqueue(dto: ShellEnqueueDto): Promise<void> {
+  const destination = dto.destination;
+  if (!destination) {
+    pasteChooserStore.set(dto);
+    return;
+  }
+  // The chooser window (or Settings) already chose Freally.
+  if (dto.engine === "freally") {
+    try {
+      if (dto.verb === "move") await startMove(dto.paths, destination);
+      else await startCopy(dto.paths, destination);
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+    return;
+  }
+  let engine: ShellSettingsDto["pasteEngine"] = "ask";
+  try {
+    engine = (await getSettings()).shell.pasteEngine ?? "ask";
+  } catch {
+    engine = "ask";
+  }
+  try {
+    if (engine === "freally") {
+      if (dto.verb === "move") await startMove(dto.paths, destination);
+      else await startCopy(dto.paths, destination);
+    } else if (engine === "windows") {
+      const report = await systemPaste(dto.verb, dto.paths, destination);
+      pushToast("success", t("toast-system-paste-done", { items: report.items }));
+    } else {
+      pasteChooserStore.set(dto);
+    }
+  } catch (e) {
+    pushToast("error", e instanceof Error ? e.message : String(e));
+  }
+}
 
 export function closePasteChooser(): void {
   pasteChooserStore.set(null);
@@ -391,15 +483,6 @@ export function closeSettings(): void {
 }
 
 // More Freally apps — embedded Central panel (view-only).
-export const centralPanelOpen: Readable<boolean> = {
-  subscribe: centralPanelOpenStore.subscribe,
-};
-export function openCentralPanel(): void {
-  centralPanelOpenStore.set(true);
-}
-export function closeCentralPanel(): void {
-  centralPanelOpenStore.set(false);
-}
 
 // Phase 25 — Sync drawer.
 export const syncDrawerOpen: Readable<boolean> = {
@@ -526,6 +609,28 @@ export const activityOpen: Readable<boolean> = {
 export const activitySort: Readable<ActivitySortMode> = {
   subscribe: activitySortStore.subscribe,
 };
+
+/**
+ * Auto-scroll (owner, 2026-11-17): the activity list follows the file
+ * being copied and the job list scrolls to each new job. On unless turned
+ * off; remembered.
+ */
+const activityFollowStore = writable<boolean>(
+  typeof localStorage !== "undefined"
+    ? localStorage.getItem("freally-activity-follow") !== "false"
+    : true,
+);
+export const activityFollow: Readable<boolean> = {
+  subscribe: activityFollowStore.subscribe,
+};
+export function setActivityFollow(on: boolean): void {
+  activityFollowStore.set(on);
+  try {
+    localStorage.setItem("freally-activity-follow", String(on));
+  } catch {
+    // Private mode / storage full: the choice lasts this session.
+  }
+}
 export function setActivitySort(mode: ActivitySortMode): void {
   activitySortStore.set(mode);
   try {
@@ -1412,17 +1517,15 @@ export async function initStores(): Promise<() => void> {
         pushToast("info", "toast-clipboard-files-detected");
       },
     ),
-    // FFM-M01 — files arriving from the paste hotkey, the intercepted
-    // OS copy verb, or a destination-less CLI enqueue open the paste
-    // chooser (System copy vs Freally verified copy vs replace-older).
-    onEvent<ShellEnqueueDto>(EVENTS.shellEnqueue, (dto) => {
-      if (dto.paths.length > 0) pasteChooserStore.set(dto);
+    // Explorer's requests (Copy / Move / Hash / Paste with Freally File
+    // Manager, the paste hotkey): the event says one is waiting; the
+    // requests themselves are taken from the app, so one sent while the
+    // window was still loading is not lost.
+    onEvent<unknown>(EVENTS.shellEnqueue, () => {
+      void takeShellRequests();
     }),
-    // FFM-M09 — Explorer's "Hash with Freally File Manager" verb (or
-    // `freally --hash <paths…>`) opens the inspector on those paths.
-    onEvent<DropReceivedDto>(EVENTS.hashInspect, (dto) => {
-      const paths = dto.paths ?? [];
-      if (paths.length > 0) openHashInspector(paths);
+    onEvent<unknown>(EVENTS.hashInspect, () => {
+      void takeShellRequests();
     }),
     // Phase 45.3 — registry events. `queue-added` / `queue-removed`
     // / `queue-merged` mutate the tab strip; `queue-job-routed` only
@@ -1456,6 +1559,8 @@ export async function initStores(): Promise<() => void> {
       );
     }),
   ]);
+  // A launch from Explorer with the app closed left its request waiting.
+  void takeShellRequests();
 
   return () => {
     for (const un of unlisten) un();

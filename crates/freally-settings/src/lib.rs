@@ -548,6 +548,9 @@ pub struct GeneralSettings {
     pub interface_sounds: bool,
     /// Their volume, 0 to 100.
     pub interface_sounds_volume: u8,
+    /// How many jobs run at once; the others wait, queued, in order
+    /// (owner, 2026-11-17: "it only does one at a time"). 0: no limit.
+    pub jobs_at_once: u8,
 }
 
 impl Default for GeneralSettings {
@@ -569,6 +572,7 @@ impl Default for GeneralSettings {
             mobile_onboarding_dismissed: false,
             interface_sounds: true,
             interface_sounds_volume: 70,
+            jobs_at_once: 1,
         }
     }
 }
@@ -993,6 +997,17 @@ pub struct ShellSettings {
     pub intercept_default_copy: bool,
     /// Show an OS notification when a job completes.
     pub notify_on_completion: bool,
+    /// Who copies what is pasted from Explorer ("Paste with Freally File
+    /// Manager", or a paste the default copy handler catches): ask each
+    /// time, always Freally, or always Windows' own copy.
+    pub paste_engine: PasteEngine,
+    /// The first start has asked who copies Explorer's pastes (Freally as
+    /// the default copy handler, or ask every time). Asked once; after that
+    /// only Settings changes it.
+    pub copy_handler_asked: bool,
+    /// With Freally the default copy handler: only while Scroll Lock is
+    /// off (on, Windows copies), as TeraCopy offers.
+    pub copy_handler_scroll_lock: bool,
 }
 
 impl Default for ShellSettings {
@@ -1001,6 +1016,42 @@ impl Default for ShellSettings {
             context_menu_enabled: true,
             intercept_default_copy: false,
             notify_on_completion: true,
+            paste_engine: PasteEngine::Ask,
+            copy_handler_asked: false,
+            copy_handler_scroll_lock: false,
+        }
+    }
+}
+
+/// Who copies a paste that comes from Explorer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PasteEngine {
+    /// Show the chooser: Freally, Windows, or more options.
+    #[default]
+    Ask,
+    /// Freally's verified copy, without asking.
+    Freally,
+    /// Windows' own plain copy, without asking.
+    Windows,
+}
+
+impl PasteEngine {
+    /// The wire name the interface uses.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PasteEngine::Ask => "ask",
+            PasteEngine::Freally => "freally",
+            PasteEngine::Windows => "windows",
+        }
+    }
+
+    /// From the wire name; anything unknown asks.
+    pub fn from_wire(s: &str) -> Self {
+        match s {
+            "freally" => PasteEngine::Freally,
+            "windows" => PasteEngine::Windows,
+            _ => PasteEngine::Ask,
         }
     }
 }

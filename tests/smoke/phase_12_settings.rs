@@ -55,6 +55,7 @@ fn make_phase_12_fixture() -> Settings {
             // Non-default, so a round trip proves both are kept (17.5e).
             interface_sounds: false,
             interface_sounds_volume: 35,
+            jobs_at_once: 1,
         },
         transfer: freally_settings::TransferSettings {
             buffer_size_bytes: 4 * 1024 * 1024,
@@ -74,6 +75,9 @@ fn make_phase_12_fixture() -> Settings {
             context_menu_enabled: false,
             intercept_default_copy: true,
             notify_on_completion: false,
+            paste_engine: freally_settings::PasteEngine::Freally,
+            copy_handler_asked: true,
+            copy_handler_scroll_lock: false,
         },
         secure_delete: freally_settings::SecureDeleteSettings {
             method: ShredMethodChoice::DoD7Pass,

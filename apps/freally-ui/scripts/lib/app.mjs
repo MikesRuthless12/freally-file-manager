@@ -97,9 +97,13 @@ function diagnose() {
  * @param {boolean} [options.keep] start again on the profile the last start
  *   left (its settings, history, journal and WebView2 storage), as a person
  *   reopening the app would: the leg's restart pass
+ * @param {boolean} [options.installed] run the release app where it was
+ *   built, as an installed copy (no `--portable`): it writes the Explorer
+ *   entries and its copy handler into this user's registry and Explorer.
+ *   Only the Explorer pass does this, on a profile it set aside first.
  * @returns {Promise<{ port: number, pid: number, endpoint: string, home: string, data: string, stop: () => void }>}
  */
-export async function startApp({ tool, exe = appExe(), args = [], env = {}, keep = false }) {
+export async function startApp({ tool, exe = appExe(), args = [], env = {}, keep = false, installed = false }) {
   if (process.platform !== 'win32') {
     throw new Error(`the release app is driven over WebView2's DevTools, on Windows only (this is ${process.platform})`);
   }
@@ -113,8 +117,8 @@ export async function startApp({ tool, exe = appExe(), args = [], env = {}, keep
     const kept = join(scratchDir(tool), 'app');
     const reopen = keep && existsSync(join(kept, 'freally-ui.exe'));
     const home = reopen ? kept : emptied(kept);
-    const copy = join(home, 'freally-ui.exe');
-    if (!reopen) {
+    const copy = installed ? exe : join(home, 'freally-ui.exe');
+    if (!reopen && !installed) {
       copyFileSync(exe, copy);
       // The privileged helper sits beside the app in an install.
       const helper = join(dirname(exe), 'freally-helper.exe');
@@ -124,7 +128,7 @@ export async function startApp({ tool, exe = appExe(), args = [], env = {}, keep
     const port = await freePort();
     console.log(`▶ starting ${copy} (CDP port ${port}, attempt ${attempt} of ${attempts})`);
     let exited = false;
-    const app = spawn(copy, ['--portable', ...args], {
+    const app = spawn(copy, installed ? args : ['--portable', ...args], {
       cwd: home,
       env: {
         ...process.env,

@@ -24,3 +24,23 @@ test("the licence: read to its end, I Agree, the app opens @shell.licence", asyn
   await expect(page.getByText(/drop files or folders/i).first()).toBeVisible();
   expect((await invoke<{ accepted: boolean }>(page, "eula_status")).accepted).toBe(true);
 });
+
+test("the first start asks once who copies in Explorer; Ask me every time is kept @shell.copy-handler-first-run", async ({
+  page,
+}) => {
+  const before = await invoke<{ shell: { copyHandlerAsked: boolean } }>(page, "get_settings");
+  if (!before.shell.copyHandlerAsked) {
+    const question = page.getByRole("dialog", { name: "Who copies files in Explorer?" });
+    await expect(question).toBeVisible();
+    await expect(question.getByRole("button")).toHaveCount(2);
+    await question.getByRole("button", { name: /^\s*Ask me every time/ }).click();
+    await expect(question).toBeHidden();
+  }
+  const after = await invoke<{ shell: { copyHandlerAsked: boolean; pasteEngine: string } }>(page, "get_settings");
+  expect(after.shell).toMatchObject({ copyHandlerAsked: true, pasteEngine: "ask" });
+  // Asked once: the window started again does not ask.
+  await page.reload();
+  await expect(page.getByText(/drop files or folders/i).first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.getByRole("dialog", { name: "Who copies files in Explorer?" })).toHaveCount(0);
+});

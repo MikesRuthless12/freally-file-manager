@@ -92,6 +92,7 @@
     type SettingsGroup,
   } from "../settings-draft";
   import {
+    checkCopyRivals,
     closeSettings,
     pinnedDestinations,
     pushToast,
@@ -104,6 +105,8 @@
     deleteProfile,
     exportProfile,
     getSettings,
+    shellPackageSet,
+    shellPackageStatus,
     importProfile,
     listProfiles,
     loadProfile,
@@ -114,8 +117,6 @@
     serverStart,
     serverStatus,
     serverStop,
-    shellCopyInterceptStatus,
-    shellRevertOsCopyHandler,
     updateSettings,
     updaterCheckNow,
     updaterDismissVersion,
@@ -124,8 +125,8 @@
     autostartStatus,
     portableStatus,
   } from "../ipc";
-  import type { AutostartStatusDto, PortableStatusDto } from "../types";
-  import type { CopyInterceptStatus } from "../ipc";
+  import type { AutostartStatusDto, PortableStatusDto, ShellPackageStatusDto } from "../types";
+  import { systemCopyKeys } from "../os";
   import type { ServerStatusDto } from "../ipc";
   import type {
     PinnedDestinationDto,
@@ -217,11 +218,14 @@
   /// Apply (and OK): save the whole draft.
   async function saveSettings(): Promise<boolean> {
     if (!settings) return false;
+    const wasDefault = saved?.shell.pasteEngine === "freally";
     try {
       const next = await updateSettings(settings);
       adoptSaved(next);
       settings = snap(next);
-      if (interceptStatus !== null) void loadInterceptStatus();
+      // Freally just made the default: another app's copy handler
+      // (TeraCopy…) would still answer Explorer first. Ask once.
+      if (next.shell.pasteEngine === "freally" && !wasDefault) void checkCopyRivals();
       return true;
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
@@ -449,39 +453,51 @@
     await setLocale(code);
   }
 
-  // FFM-M01 — live copy-interceptor state for the Shell tab. Loaded
-  // when the tab opens and re-probed after any shell-toggle push, so
-  // the UI reflects reality (e.g. the toggle is on but the handler
-  // isn't registered, so interception never actually armed).
-  let interceptStatus = $state<CopyInterceptStatus | null>(null);
+  // The copy handler, TeraCopy's way (owner, 2026-11-17, with its
+  // Preferences: "like this"): "Register copy handler" makes Freally answer
+  // Explorer's pastes and drags, asking who copies each time; "Use as the
+  // default" drops the question; both off, Windows copies. The older
+  // copy-verb override (`interceptDefaultCopy`) is superseded by it and
+  // switched off whenever these change, so the two never stack.
+  const onWindows = typeof navigator !== "undefined" && navigator.userAgent.toLowerCase().includes("windows");
 
-  async function loadInterceptStatus() {
-    try {
-      interceptStatus = await shellCopyInterceptStatus();
-    } catch {
-      interceptStatus = null;
-    }
+  function setRegistered(on: boolean) {
+    if (!settings) return;
+    settings.shell.pasteEngine = on ? "ask" : "windows";
+    settings.shell.interceptDefaultCopy = false;
+    preview();
   }
 
+  // Windows 11's first menu: an action (it acts at once, asking Windows'
+  // permission the first time), loaded when the Shell tab opens.
+  let shellPackage = $state<ShellPackageStatusDto | null>(null);
+  let shellPackageBusy = $state(false);
+
   $effect(() => {
-    if (activeTab === "shell" && interceptStatus === null) {
-      void loadInterceptStatus();
+    if (activeTab === "shell" && shellPackage === null && onWindows) {
+      void shellPackageStatus()
+        .then((s) => (shellPackage = s))
+        .catch(() => (shellPackage = { supported: false, installed: false, trusted: false }));
     }
   });
 
-  async function onRevertCopyHandler() {
+  async function toggleShellPackage() {
+    if (!shellPackage) return;
+    shellPackageBusy = true;
     try {
-      // An action: it saves the shell's settings itself. Taken in as
-      // saved, the draft's other changes kept.
-      await shellRevertOsCopyHandler();
-      const fresh = await getSettings();
-      adoptSaved(fresh);
-      if (settings) settings = { ...snap(settings), shell: snap(fresh).shell };
-      await loadInterceptStatus();
-      pushToast("success", "toast-copy-handler-reverted");
+      shellPackage = await shellPackageSet(!shellPackage.installed);
     } catch (e) {
-      pushToast("error", e instanceof Error ? e.message : String(e));
+      pushToast("error", t("settings-win11-menu-failed", { error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      shellPackageBusy = false;
     }
+  }
+
+  function setDefaultHandler(on: boolean) {
+    if (!settings) return;
+    settings.shell.pasteEngine = on ? "freally" : "ask";
+    settings.shell.interceptDefaultCopy = false;
+    preview();
   }
 
   async function onResetAll() {
@@ -1105,6 +1121,22 @@
                   aria-label={t("settings-interface-sounds-volume")}
                 />
               </label>
+
+              <!-- One job at a time (owner, 2026-11-17), TeraCopy's way: the
+                   others wait, queued, in order. 0 runs every job at once. -->
+              <label class="row">
+                <span class="label">{t("settings-jobs-at-once")}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="16"
+                  step="1"
+                  bind:value={settings.general.jobsAtOnce}
+                  onchange={preview}
+                  data-testid="settings-jobs-at-once"
+                />
+              </label>
+              <p class="hint">{t("settings-jobs-at-once-hint")}</p>
 
               <!-- FFM-M24 — this used to be a persisted preference with
                    nothing behind it. It now registers a real login item
@@ -1751,6 +1783,54 @@
                 <span class="label">{t("settings-filters-skip-readonly")}</span>
               </label>
             {:else if activeTab === "shell"}
+              <h4 class="group">{t("settings-shell-integration")}</h4>
+              {#if onWindows}
+                <label class="row check">
+                  <input
+                    type="checkbox"
+                    checked={settings.shell.pasteEngine !== "windows"}
+                    onchange={(e) => setRegistered(e.currentTarget.checked)}
+                    data-testid="settings-register-copy-handler"
+                  />
+                  <span class="label">{t("settings-register-copy-handler")}</span>
+                </label>
+                <p class="hint">{t("settings-register-copy-handler-hint")}</p>
+                <div class="nested">
+                  <label class="row check">
+                    <input
+                      type="checkbox"
+                      checked={settings.shell.pasteEngine === "freally"}
+                      disabled={settings.shell.pasteEngine === "windows"}
+                      onchange={(e) => setDefaultHandler(e.currentTarget.checked)}
+                      data-testid="settings-default-copy-handler"
+                    />
+                    <span class="label">{t("settings-default-copy-handler")}</span>
+                  </label>
+                  <div class="nested">
+                    <label class="row check">
+                      <input
+                        type="checkbox"
+                        bind:checked={settings.shell.copyHandlerScrollLock}
+                        disabled={settings.shell.pasteEngine !== "freally"}
+                        onchange={preview}
+                        data-testid="settings-copy-handler-scroll-lock"
+                      />
+                      <span class="label">{t("settings-copy-handler-scroll-lock")}</span>
+                    </label>
+                  </div>
+                </div>
+              {:else}
+                <label class="row">
+                  <span class="label">{t("settings-paste-engine")}</span>
+                  <select bind:value={settings.shell.pasteEngine} onchange={preview}>
+                    <option value="freally">{t("settings-paste-engine-freally")}</option>
+                    <option value="ask">{t("settings-paste-engine-ask")}</option>
+                    <option value="windows">{t(systemCopyKeys().name)}</option>
+                  </select>
+                </label>
+                <p class="hint">{t("settings-paste-engine-hint")}</p>
+              {/if}
+
               <label class="row check">
                 <input
                   type="checkbox"
@@ -1760,34 +1840,24 @@
                 <span class="label">{t("settings-context-menu")}</span>
               </label>
               <p class="hint">{t("settings-context-menu-hint")}</p>
-
-              <label class="row check">
-                <input
-                  type="checkbox"
-                  bind:checked={settings.shell.interceptDefaultCopy}
-                  onchange={preview}
-                  disabled={interceptStatus !== null && !interceptStatus.supported}
-                />
-                <span class="label">{t("settings-intercept-copy")}</span>
-              </label>
-              <p class="hint">{t("settings-intercept-copy-hint")}</p>
-
-              {#if interceptStatus && !interceptStatus.supported}
-                <p class="hint">{t("settings-intercept-copy-unsupported")}</p>
-              {:else if interceptStatus}
-                {#if settings.shell.interceptDefaultCopy && !interceptStatus.handlerRegistered}
-                  <p class="hint warn">
-                    {t("settings-intercept-copy-needs-menu")}
-                  </p>
-                {/if}
-                <button
-                  type="button"
-                  class="revert-copy-handler"
-                  onclick={onRevertCopyHandler}
-                  disabled={!interceptStatus.active}
-                >
-                  {t("settings-revert-copy-handler")}
-                </button>
+              {#if shellPackage?.supported}
+                <div class="nested">
+                  <div class="row">
+                    <span class="label">{t("settings-win11-menu")}</span>
+                    <span class="hint" data-testid="settings-win11-menu-state">
+                      {t(shellPackage.installed ? "settings-win11-menu-on" : "settings-win11-menu-off")}
+                    </span>
+                    <button
+                      type="button"
+                      onclick={toggleShellPackage}
+                      disabled={shellPackageBusy}
+                      data-testid="settings-win11-menu"
+                    >
+                      {t(shellPackage.installed ? "settings-win11-menu-remove" : "settings-win11-menu-add")}
+                    </button>
+                  </div>
+                  <p class="hint">{t("settings-win11-menu-hint")}</p>
+                </div>
               {/if}
 
               <label class="row check">
@@ -2383,7 +2453,13 @@
             {:else if activeTab === "remotes"}
               <RemotesTab />
             {:else if activeTab === "mobile"}
-              <MobilePanel bind:settings save={async () => { await saveGroup("mobile"); }} />
+              <MobilePanel
+                bind:settings
+                save={preview}
+                commit={async () => {
+                  await saveGroup("mobile");
+                }}
+              />
             {:else if activeTab === "provenance"}
               <ProvenanceTab />
             {:else if activeTab === "sanitize"}
@@ -2949,14 +3025,24 @@
     color: var(--fg-dim, #6a6a6a);
   }
 
+  /* The copy handler's options, under the box they depend on. */
+  .nested {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-inline-start: 24px;
+  }
+
+  h4.group {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
   /* FFM-M01 — warn variant for the "context menu not installed" note. */
   .hint.warn {
     color: var(--warn, #e4a040);
-  }
-
-  .revert-copy-handler {
-    align-self: flex-start;
-    margin-top: 4px;
   }
 
   .subheading {

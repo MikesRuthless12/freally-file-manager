@@ -24,6 +24,11 @@ export async function pickFolders(): Promise<string[]> {
 }
 
 import type {
+  CopyRivalDto,
+  DriveDto,
+  ShellPackageStatusDto,
+  ShellEnqueueDto,
+  ShellRequestDto,
   CollisionAction,
   CopyOptionsDto,
   ErrorAction,
@@ -208,6 +213,11 @@ export async function historyTotals(sinceMs?: number): Promise<TotalsDto> {
 
 export async function historyDaily(sinceMs: number): Promise<DayTotalDto[]> {
   return invoke<DayTotalDto[]>("history_daily", { sinceMs });
+}
+
+/** Remove one job from the history (and its files' rows). */
+export async function historyDelete(rowId: number): Promise<boolean> {
+  return invoke<boolean>("history_delete", { rowId });
 }
 
 export async function historyClearAll(): Promise<number> {
@@ -1724,6 +1734,56 @@ export interface SystemPasteReport {
 }
 
 /** Plain, fast, unverified OS-style paste (the chooser's System row). */
+/** Explorer's requests the app kept until the window was ready. */
+export async function shellTakePending(): Promise<ShellRequestDto[]> {
+  return invoke<ShellRequestDto[]>("shell_take_pending");
+}
+
+/** Other apps' takeovers of Explorer's copies (TeraCopy…); empty off Windows. */
+export async function copyRivalsList(): Promise<CopyRivalDto[]> {
+  return invoke<CopyRivalDto[]>("copy_rivals_list");
+}
+
+/** The drives ready to copy to, with their free space (Target tab). */
+export async function listDrives(): Promise<DriveDto[]> {
+  return invoke<DriveDto[]>("list_drives");
+}
+
+/** The folders open in Explorer / Finder now (Target tab). */
+export async function openFolders(): Promise<string[]> {
+  return invoke<string[]>("open_folders");
+}
+
+/** Freally in Windows 11's first right-click menu: is it, can it be. */
+export async function shellPackageStatus(): Promise<ShellPackageStatusDto> {
+  return invoke<ShellPackageStatusDto>("shell_package_status");
+}
+
+/** Add Freally to Windows 11's first menu (Windows asks once) or take it out. */
+export async function shellPackageSet(on: boolean): Promise<ShellPackageStatusDto> {
+  return invoke<ShellPackageStatusDto>("shell_package_set", { on });
+}
+
+/** Remove their takeovers (Windows asks for machine-wide ones); Explorer restarts. */
+export async function copyRivalsRemove(clsids: string[]): Promise<void> {
+  return invoke<void>("copy_rivals_remove", { clsids });
+}
+
+/** Explorer's own icon (a PNG data URL read from Windows), or null. */
+export async function explorerIcon(): Promise<string | null> {
+  return invoke<string | null>("explorer_icon");
+}
+
+/** The paste the chooser window shows. */
+export async function pasteChoiceRequest(): Promise<ShellEnqueueDto | null> {
+  return invoke<ShellEnqueueDto | null>("paste_choice_request");
+}
+
+/** The chooser window's answer; the window closes. */
+export async function pasteChoose(engine: "windows" | "freally"): Promise<void> {
+  return invoke<void>("paste_choose", { engine });
+}
+
 export async function systemPaste(
   verb: "copy" | "move",
   sources: string[],

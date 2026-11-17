@@ -237,10 +237,18 @@ tauri-plugin-updater = "2"
 # workspace uses one resolution of the Win32 bindings.
 windows = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
     "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_RestartManager",
+    "Win32_System_Threading",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 # Phase 40 — `instance_broker.rs` second-instance fast-bail
 # infrastructure. Named-pipe IPC + named mutex via the
@@ -255,11 +263,6 @@ windows-sys = { version = "0.59", features = [
 # pipe so a same-user hostile process can't forge `{argv: [...] }`
 # job-injection messages. `sha2` is already a top-level dep above
 # (Phase 34); `hmac` and `getrandom` come in here.
-# The "More Freally apps" panel's engine (vendor/freally-central,
-# EMBEDDING.md step 2): detection, verified downloads, installs and
-# launches behind the embedded panel. The panel was embedded without it,
-# so every one of those calls failed (found 2026-11-16 by the app leg).
-freally-central-engine = { path = "../../../vendor/freally-central/crates/freally-central-engine", version = "0.7" }
 hmac = "0.12"
 getrandom = "0.2"
 # FFM-M01 — the shell-extension registry layer, so the app can arm /
@@ -279,6 +282,8 @@ version = "5"
 # bindings. `objc2-foundation` covers NSArray / NSString / NSURL and
 # `objc2-app-kit` wraps NSPasteboard itself.
 [target.'cfg(target_os = "macos")'.dependencies]
+# Finder's ⌘V caught before Finder copies (the copy handler, macOS).
+freally-paste-catch = { path = "../../../crates/freally-paste-catch", version = "1.0" }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = [
     "NSArray",
@@ -295,6 +300,8 @@ objc2-app-kit = { version = "0.3", features = [
 # as text/uri-list; the parser lives in `clipboard.rs`.
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3", features = ["wayland-data-control"] }
+# A Linux file manager's Ctrl+V caught before it copies (X11).
+freally-paste-catch = { path = "../../../crates/freally-paste-catch", version = "1.0" }
 
 [dev-dependencies]
 tempfile = "3"

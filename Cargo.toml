@@ -7,6 +7,7 @@ members = [
     "crates/freally-history",
     "crates/freally-platform",
     "crates/freally-shellext",
+    "crates/freally-paste-catch",
     "crates/freally-i18n",
     "crates/freally-settings",
     "crates/freally-snapshot",

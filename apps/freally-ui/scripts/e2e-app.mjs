@@ -37,6 +37,7 @@ import { join } from 'node:path';
 import { argv, env, exit, platform } from 'node:process';
 
 import { appExe, emptied, REPO_ROOT, scratchDir, startApp, TRIPLE, UI_ROOT } from './lib/app.mjs';
+import { setClipboardFiles } from './lib/clipboard.mjs';
 
 if (platform !== 'win32') {
   console.log(
@@ -148,10 +149,10 @@ rmSync(restartReport, { force: true });
 let status = 1;
 let app;
 try {
-  app = await startApp({ tool: 'e2e-app', exe });
   // A run of some specs only (a re-run of the red ones): the inventory and
   // the coverage report, which judge the whole leg, say SKIPPED and why.
   const partial = extra.some((a) => /^(-g|--grep|--last-failed)/.test(a) || /\.spec\.ts/.test(a));
+  app = await startApp({ tool: 'e2e-app', exe });
   const out = spawnSync(
     platform === 'win32' ? 'npx.cmd' : 'npx',
     ['playwright', 'test', '-c', 'playwright.app.config.ts', ...extra],
@@ -185,7 +186,18 @@ try {
   if (restart && existsSync(join(UI_ROOT, 'e2e', 'app', 'relaunch'))) {
     console.log('▶ the restart pass: the app killed mid-copy, then started again on the same profile');
     app.stop();
-    app = await startApp({ tool: 'e2e-app', exe, keep: true });
+    // ...started the way Explorer starts it when it is closed: by "Paste
+    // with Freally File Manager", two files copied in Explorer waiting on
+    // the clipboard. relaunch/05-paste-cold checks the paste reached the
+    // window (a request sent while the page loads used to be lost).
+    const coldSrc = join(trees, 'ExplorerCold');
+    const coldDest = join(dest, 'explorer-cold');
+    mkdirSync(coldSrc, { recursive: true });
+    mkdirSync(coldDest, { recursive: true });
+    writeFileSync(join(coldSrc, 'one.txt'), 'one');
+    writeFileSync(join(coldSrc, 'two.txt'), 'two two');
+    setClipboardFiles([join(coldSrc, 'one.txt'), join(coldSrc, 'two.txt')]);
+    app = await startApp({ tool: 'e2e-app', exe, keep: true, args: ['--paste', coldDest] });
     const again = spawnSync(
       platform === 'win32' ? 'npx.cmd' : 'npx',
       ['playwright', 'test', '-c', 'playwright.app.config.ts'],
