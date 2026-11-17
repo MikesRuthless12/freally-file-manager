@@ -48,6 +48,9 @@ pub mod drop;
 pub mod interceptor;
 
 #[cfg(windows)]
+pub mod drop_hook;
+
+#[cfg(windows)]
 pub mod factory;
 
 #[cfg(windows)]

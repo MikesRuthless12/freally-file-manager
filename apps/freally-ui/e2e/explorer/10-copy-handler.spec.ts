@@ -56,6 +56,32 @@ const names = (dir: string) => readdirSync(dir).sort();
 const forTheOwner = (page: Page) => page.waitForTimeout(3_000);
 const opened: string[] = [];
 
+/** Whether Freally's handler is loaded in Explorer process `pid`. */
+function handlerIn(pid: string): boolean {
+  const out = execFileSync(
+    "powershell.exe",
+    ["-NoProfile", "-Command", `(Get-Process -Id ${Number(pid)}).Modules | Where-Object ModuleName -like 'freally_shellext*' | Measure-Object | Select-Object -ExpandProperty Count`],
+    { encoding: "utf8", windowsHide: true },
+  ).trim();
+  return Number(out) > 0;
+}
+
+/**
+ * A folder window, once Freally's handler is inside its Explorer process.
+ * Found 2026-11-17: after Explorer restarts, a folder window can open in a
+ * new Explorer process, which the app's watcher reaches a moment later; a
+ * paste in that moment is Windows' own. The steps paste once it is there.
+ */
+async function openFolder(path: string): Promise<string> {
+  const hwnd = drive("open", path);
+  opened.push(hwnd);
+  const pid = drive("pid", hwnd);
+  await expect
+    .poll(() => handlerIn(pid), { timeout: 30_000, message: "Freally's handler in this window's Explorer" })
+    .toBe(true);
+  return hwnd;
+}
+
 /** Freally's queue holds a job into `dest`. */
 async function freallyHasJobInto(page: Page, dest: string): Promise<boolean> {
   const jobs = await invoke<{ dst: string | null }[]>(page, "list_jobs");
@@ -68,6 +94,11 @@ test.afterAll(() => {
 });
 
 test("1. the first start: the licence, then Freally File Manager as the default copy handler", async ({ page }) => {
+  // A fresh profile's "When done" is Exit (Phase 42): the app would close
+  // after the first paste's copy (found 2026-11-17). The pass keeps it
+  // open, as the benchmark does; the footer reads it as the page loads.
+  await page.evaluate(() => localStorage.setItem("freally-after-done", "keep-open"));
+  await page.reload();
   const agree = page.getByRole("button", { name: "I Agree" });
   if (await agree.isVisible().catch(() => false)) {
     await page.getByLabel("End User License Agreement").last().focus();
@@ -128,8 +159,7 @@ test("1b. made the default, another app's copy handler (TeraCopy) is asked about
 test("2a. Ctrl+V in a folder window goes to Freally, no question", async ({ page }) => {
   const dest = folder("ctrlv");
   setClipboardFiles([bigFolder(ENV.trees, "CtrlV")]);
-  const hwnd = drive("open", dest);
-  opened.push(hwnd);
+  const hwnd = await openFolder(dest);
   drive("paste", hwnd);
   // Freally did the job: in its queue, every file landed, no question.
   await expect.poll(() => freallyHasJobInto(page, dest), { timeout: 20_000 }).toBe(true);
@@ -147,8 +177,7 @@ test("2b. Ctrl+V on the desktop goes to Freally", async ({ page }) => {
   const landed = join(desktop, "Freally explorer pass-a.txt");
   rmSync(landed, { force: true });
   setClipboardFiles([one]);
-  const hwnd = drive("open", desktop);
-  opened.push(hwnd);
+  const hwnd = await openFolder(desktop);
   try {
     drive("paste", hwnd);
     await expect.poll(() => existsSync(landed), { timeout: 30_000 }).toBe(true);
@@ -161,9 +190,8 @@ test("2b. Ctrl+V on the desktop goes to Freally", async ({ page }) => {
 test("2c. a drag between folder windows goes to Freally", async ({ page }) => {
   const [first] = files("drag");
   const dest = folder("drag");
-  const from = drive("open", join(ENV.trees, "drag"));
-  const into = drive("open", dest);
-  opened.push(from, into);
+  const from = await openFolder(join(ENV.trees, "drag"));
+  const into = await openFolder(dest);
   drive("place", from, "40");
   drive("place", into, "720");
   drive("drag", from, "drag-a.txt", into);
@@ -186,8 +214,7 @@ test("3. Settings: Ask every time; Ctrl+V asks, and Freally File Manager chosen 
 
   const dest = folder("ask-freally");
   setClipboardFiles([bigFolder(ENV.trees, "AskFreally")]);
-  const hwnd = drive("open", dest);
-  opened.push(hwnd);
+  const hwnd = await openFolder(dest);
   drive("paste", hwnd);
   const chooser = await chooserWindow(page);
   await page.waitForTimeout(1_500); // the owner sees the question
@@ -200,8 +227,7 @@ test("3. Settings: Ask every time; Ctrl+V asks, and Freally File Manager chosen 
 test("4. Ctrl+V again, Windows Explorer chosen: Windows' own copy does it", async ({ page }) => {
   const dest = folder("ask-windows");
   setClipboardFiles([bigFolder(ENV.trees, "AskWindows")]);
-  const hwnd = drive("open", dest);
-  opened.push(hwnd);
+  const hwnd = await openFolder(dest);
   drive("paste", hwnd);
   const chooser = await chooserWindow(page);
   await page.waitForTimeout(1_500); // the owner sees the question
@@ -216,8 +242,7 @@ test("4. Ctrl+V again, Windows Explorer chosen: Windows' own copy does it", asyn
 test("5. Windows' own right-click Paste asks too", async ({ page }) => {
   const dest = folder("menu-paste");
   setClipboardFiles([bigFolder(ENV.trees, "MenuPaste")]);
-  const hwnd = drive("open", dest);
-  opened.push(hwnd);
+  const hwnd = await openFolder(dest);
   drive("menupaste", hwnd);
   const chooser = await chooserWindow(page);
   await page.waitForTimeout(1_500); // the owner sees the question
@@ -242,8 +267,7 @@ test("5b. Windows 11's first menu: Freally's Paste is there, and asks who copies
     .toBe(true);
   const dest = folder("win11-menu");
   setClipboardFiles([bigFolder(ENV.trees, "Win11Menu")]);
-  const hwnd = drive("open", dest);
-  opened.push(hwnd);
+  const hwnd = await openFolder(dest);
   // In the first menu, not under "Show more options".
   drive("menuitem", hwnd, "Paste with Freally File Manager");
   const chooser = await chooserWindow(page);
@@ -263,8 +287,7 @@ test("6. the app closed, Freally the default: Ctrl+V still goes to Freally, whic
     .toBeGreaterThan(0);
   const dest = folder("app-closed");
   setClipboardFiles([bigFolder(ENV.trees, "AppClosed")]);
-  const hwnd = drive("open", dest);
-  opened.push(hwnd);
+  const hwnd = await openFolder(dest);
   // Quit the app, as closing it from the tray does: only its own process.
   execFileSync("taskkill", ["/pid", String(process.env.FREALLY_APP_PID), "/f"], { windowsHide: true, stdio: "ignore" });
   await expect.poll(() => processCount("", Number(process.env.FREALLY_APP_PID)), { timeout: 15_000 }).toBe(0);

@@ -38,7 +38,9 @@ pub fn run_self_elevated(args: &[String]) -> Result<(), String> {
         let _ = GetExitCodeProcess(info.hProcess, &mut code);
         let _ = CloseHandle(info.hProcess);
         if code != 0 {
-            return Err(format!("the run with Windows' permission failed (exit {code})"));
+            return Err(format!(
+                "the run with Windows' permission failed (exit {code})"
+            ));
         }
     }
     Ok(())

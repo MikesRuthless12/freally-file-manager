@@ -86,7 +86,11 @@ pub static CAPTURE: Mutex<Option<Vec<Vec<OsString>>>> = Mutex::new(None);
 pub fn handoff_args(verb: Verb, destination: &OsStr, paths: &[OsString]) -> Vec<OsString> {
     let mut argv = Vec::with_capacity(paths.len() + 5);
     argv.push(OsString::from("--handoff"));
-    argv.push(OsString::from(if verb == Verb::Move { "move" } else { "copy" }));
+    argv.push(OsString::from(if verb == Verb::Move {
+        "move"
+    } else {
+        "copy"
+    }));
     argv.push(OsString::from("--destination"));
     argv.push(destination.to_os_string());
     argv.push(OsString::from("--"));
@@ -111,8 +115,15 @@ pub fn spawn_handoff(verb: Verb, destination: &OsStr, paths: &[OsString]) -> std
 }
 
 #[cfg(not(windows))]
-pub fn spawn_handoff(_verb: Verb, _destination: &OsStr, _paths: &[OsString]) -> std::io::Result<()> {
-    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Windows-only"))
+pub fn spawn_handoff(
+    _verb: Verb,
+    _destination: &OsStr,
+    _paths: &[OsString],
+) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Windows-only",
+    ))
 }
 
 /// "Paste with Freally File Manager" from the Windows 11 menu: the app on
@@ -128,9 +139,12 @@ pub fn spawn_paste(folder: &OsStr) -> std::io::Result<()> {
 pub fn host_exe() -> Option<PathBuf> {
     let dll_dir = crate::dll::module_dir().ok()?;
     pick_host(&dll_dir, Path::exists).or_else(|| {
-        crate::registry::read_sz(crate::consts::COPY_HANDLER_KEY, crate::consts::APP_PATH_VALUE)
-            .map(PathBuf::from)
-            .filter(|p| p.is_file())
+        crate::registry::read_sz(
+            crate::consts::COPY_HANDLER_KEY,
+            crate::consts::APP_PATH_VALUE,
+        )
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
     })
 }
 
@@ -151,9 +165,12 @@ fn launch(args: Vec<OsString>) -> std::io::Result<()> {
     // Beside the DLL (an install), one folder up (a build), or where the
     // app last said it is (the copy handler's own copy of this DLL).
     let host = pick_host(&dll_dir, Path::exists).or_else(|| {
-        crate::registry::read_sz(crate::consts::COPY_HANDLER_KEY, crate::consts::APP_PATH_VALUE)
-            .map(PathBuf::from)
-            .filter(|p| p.is_file())
+        crate::registry::read_sz(
+            crate::consts::COPY_HANDLER_KEY,
+            crate::consts::APP_PATH_VALUE,
+        )
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
     });
 
     if let Ok(mut capture) = CAPTURE.lock()
@@ -208,13 +225,22 @@ mod tests {
         let paths = vec![os(r"C:\a\b.txt"), os(r"C:\c\d.txt")];
         assert_eq!(
             build_args(Verb::Copy, None, &paths),
-            vec![os("--enqueue"), os("copy"), os("--"), os(r"C:\a\b.txt"), os(r"C:\c\d.txt")]
+            vec![
+                os("--enqueue"),
+                os("copy"),
+                os("--"),
+                os(r"C:\a\b.txt"),
+                os(r"C:\c\d.txt")
+            ]
         );
     }
 
     #[test]
     fn move_uses_the_move_verb() {
-        assert_eq!(build_args(Verb::Move, None, &[os(r"C:\tmp")])[1], os("move"));
+        assert_eq!(
+            build_args(Verb::Move, None, &[os(r"C:\tmp")])[1],
+            os("move")
+        );
     }
 
     #[test]

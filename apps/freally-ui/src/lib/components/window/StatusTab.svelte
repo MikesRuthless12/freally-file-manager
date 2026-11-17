@@ -3,7 +3,7 @@
   past one as it ended), or the whole app's when the new job is picked.
 -->
 <script lang="ts">
-  import { formatBytes, formatEta, formatRate } from "../../format";
+  import { formatBytes, formatEta, formatRate, formatCount } from "../../format";
   import { t } from "../../i18n";
   import { globals } from "../../stores";
   import type { HistoryJobDto, JobDto } from "../../types";
@@ -24,7 +24,7 @@
         ["window-status-state", t(`state-${job.state}`)],
         ["window-status-started", when(job.startedAtMs)],
         ["window-status-elapsed", span(job.startedAtMs, job.finishedAtMs)],
-        ["window-status-files", `${job.filesDone.toLocaleString()} / ${job.filesTotal.toLocaleString()}`],
+        ["window-status-files", `${formatCount(job.filesDone)} / ${formatCount(job.filesTotal)}`],
         ["window-status-bytes", `${formatBytes(job.bytesDone)} / ${formatBytes(job.bytesTotal)}`],
         ["window-status-speed", job.rateBps > 0 ? formatRate(job.rateBps) : "—"],
         ["window-status-left", job.etaSeconds !== null ? formatEta(job.etaSeconds, t) : "—"],
@@ -36,8 +36,8 @@
         ["window-status-started", when(row.startedAtMs)],
         ["window-status-finished", when(row.finishedAtMs)],
         ["window-status-elapsed", span(row.startedAtMs, row.finishedAtMs)],
-        ["window-status-files", row.filesOk.toLocaleString()],
-        ["window-status-failed", row.filesFailed.toLocaleString()],
+        ["window-status-files", formatCount(row.filesOk)],
+        ["window-status-failed", formatCount(row.filesFailed)],
         ["window-status-bytes", formatBytes(row.totalBytes)],
         ["window-status-hash", row.verifyAlgo ?? "—"],
       ];

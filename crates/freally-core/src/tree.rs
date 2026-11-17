@@ -192,14 +192,23 @@ pub async fn copy_tree_from_scan(
 
                     let decision = match resume_since {
                         Some(since)
-                            if collision::left_by_crashed_run(&entry_src_task, &entry_dst_task, since)
-                                .await =>
+                            if collision::left_by_crashed_run(
+                                &entry_src_task,
+                                &entry_dst_task,
+                                since,
+                            )
+                            .await =>
                         {
                             collision::Decision::Write(entry_dst_task.clone())
                         }
                         _ => {
-                            collision::resolve(&collision, &entry_src_task, &entry_dst_task, &events_task)
-                                .await
+                            collision::resolve(
+                                &collision,
+                                &entry_src_task,
+                                &entry_dst_task,
+                                &events_task,
+                            )
+                            .await
                         }
                     };
 
@@ -906,10 +915,15 @@ async fn copy_tree_inner(
 
                 let dst_initial = dst_root_task.join(&entry.rel);
                 let decision = match resume_since {
-                    Some(since) if collision::left_by_crashed_run(&entry.src, &dst_initial, since).await => {
+                    Some(since)
+                        if collision::left_by_crashed_run(&entry.src, &dst_initial, since)
+                            .await =>
+                    {
                         collision::Decision::Write(dst_initial.clone())
                     }
-                    _ => collision::resolve(&collision, &entry.src, &dst_initial, &events_task).await,
+                    _ => {
+                        collision::resolve(&collision, &entry.src, &dst_initial, &events_task).await
+                    }
                 };
 
                 let outcome: Result<FileOutcome, CopyError> = match decision {

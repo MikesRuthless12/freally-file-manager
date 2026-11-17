@@ -83,6 +83,14 @@ export function formatNumber(
   }
 }
 
+/// A count with its thousands always grouped by commas, whatever the
+/// language (owner, 2026-11-17: "with commas for the numbers instead of
+/// no commas"): `1,201,562`.
+export function formatCount(n: number): string {
+  if (!Number.isFinite(n)) return "—";
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.round(n));
+}
+
 export function formatPercent(
   done: number,
   total: number,

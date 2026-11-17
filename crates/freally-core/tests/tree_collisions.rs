@@ -245,7 +245,12 @@ async fn a_resume_recopies_what_the_crashed_run_left_half_made_and_keeps_everyth
     let src = dir.path().join("src");
     let dst = dir.path().join("dst");
     prep(&src, &dst);
-    for (name, body) in [("done.txt", "DONE"), ("empty.txt", "EMPTY"), ("half.txt", "HALF-WRITTEN"), ("theirs.txt", "SOURCE")] {
+    for (name, body) in [
+        ("done.txt", "DONE"),
+        ("empty.txt", "EMPTY"),
+        ("half.txt", "HALF-WRITTEN"),
+        ("theirs.txt", "SOURCE"),
+    ] {
         std::fs::write(src.join(name), body).unwrap();
     }
     std::fs::write(dst.join("done.txt"), "DONE").unwrap();
@@ -258,17 +263,35 @@ async fn a_resume_recopies_what_the_crashed_run_left_half_made_and_keeps_everyth
     let before = FileTime::from_system_time(now - Duration::from_secs(3_600));
     set_file_mtime(dst.join("done.txt"), before).unwrap();
     set_file_mtime(dst.join("theirs.txt"), before).unwrap();
-    let started_ms = started.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    let started_ms = started
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
 
     let opts = TreeOptions {
         collision: CollisionPolicy::Skip,
-        file: freally_core::CopyOptions { resume_since_ms: Some(started_ms), ..Default::default() },
+        file: freally_core::CopyOptions {
+            resume_since_ms: Some(started_ms),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let (report, _) = run_tree(&src, &dst, opts).await;
     report.unwrap();
-    assert_eq!(std::fs::read(dst.join("empty.txt")).unwrap(), b"EMPTY", "left empty by the crash");
-    assert_eq!(std::fs::read(dst.join("half.txt")).unwrap(), b"HALF-WRITTEN", "left half-written by the crash");
+    assert_eq!(
+        std::fs::read(dst.join("empty.txt")).unwrap(),
+        b"EMPTY",
+        "left empty by the crash"
+    );
+    assert_eq!(
+        std::fs::read(dst.join("half.txt")).unwrap(),
+        b"HALF-WRITTEN",
+        "left half-written by the crash"
+    );
     assert_eq!(std::fs::read(dst.join("done.txt")).unwrap(), b"DONE");
-    assert_eq!(std::fs::read(dst.join("theirs.txt")).unwrap(), b"THEIRS", "there before the job: the rule (skip) holds");
+    assert_eq!(
+        std::fs::read(dst.join("theirs.txt")).unwrap(),
+        b"THEIRS",
+        "there before the job: the rule (skip) holds"
+    );
 }

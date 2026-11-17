@@ -39,6 +39,16 @@ import { argv, env, exit, platform } from 'node:process';
 import { appExe, emptied, REPO_ROOT, scratchDir, startApp, TRIPLE, UI_ROOT } from './lib/app.mjs';
 import { setClipboardFiles } from './lib/clipboard.mjs';
 
+// Another turn holds the screen (a peer session, or this repo's Explorer
+// pass): wait until it is over (the hold file is removed then).
+{
+  const hold = join(REPO_ROOT, 'target', 'screen-hold-leg');
+  if (existsSync(hold)) {
+    console.log('e2e-app: waiting for the screen (held)');
+    while (existsSync(hold)) await new Promise((r) => setTimeout(r, 5000));
+  }
+}
+
 if (platform !== 'win32') {
   console.log(
     `e2e-app: SKIPPED — the app leg drives the release app over WebView2's DevTools, on Windows only (this is ${platform}); ` +
@@ -73,6 +83,10 @@ const WHEN_DONE = { file: '10-when-done.spec.ts', tag: '@shell\\.when-done' };
   }
 }
 const pnpm = platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+// Through the Windows shell (`shell: true`), an argument with a space or a
+// `|` would be split or piped by cmd: a partial run's `--grep=a|b` was
+// (found 2026-11-17). Such an argument goes in quotes.
+const shellArg = (a) => (platform === 'win32' && /[\s|&<>^()"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
 
 function run(label, cmd, cmdArgs, opts = {}) {
   console.log(`▶ ${label}: ${cmd} ${cmdArgs.join(' ')}`);
@@ -155,7 +169,7 @@ try {
   app = await startApp({ tool: 'e2e-app', exe });
   const out = spawnSync(
     platform === 'win32' ? 'npx.cmd' : 'npx',
-    ['playwright', 'test', '-c', 'playwright.app.config.ts', ...extra],
+    ['playwright', 'test', '-c', 'playwright.app.config.ts', ...extra.map(shellArg)],
     {
       cwd: UI_ROOT,
       stdio: 'inherit',

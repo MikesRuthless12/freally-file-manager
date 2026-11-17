@@ -13,8 +13,8 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
-    BHID_DataObject, CMF_DEFAULTONLY, CMF_NORMAL, CMINVOKECOMMANDINFO, IContextMenu,
-    IShellExtInit, SHCreateShellItemArrayFromIDLists, SHParseDisplayName,
+    BHID_DataObject, CMF_DEFAULTONLY, CMF_NORMAL, CMINVOKECOMMANDINFO, IContextMenu, IShellExtInit,
+    SHCreateShellItemArrayFromIDLists, SHParseDisplayName,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreatePopupMenu, DestroyMenu, GetMenuItemCount, GetMenuStringW, MF_BYPOSITION,
@@ -37,7 +37,9 @@ fn menu_text(menu: windows::Win32::UI::WindowsAndMessaging::HMENU, at: u32) -> S
 
 #[test]
 fn a_right_drag_offers_copy_and_move_here_and_starts_freally_on_that_folder() {
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().ok();
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
+        .ok()
+        .ok();
     let dir = tempfile::tempdir().unwrap();
     let a = dir.path().join("a.txt");
     let b = dir.path().join("b folder");
@@ -48,10 +50,9 @@ fn a_right_drag_offers_copy_and_move_here_and_starts_freally_on_that_folder() {
 
     // The drag's items, as Explorer hands them: a shell data object.
     let items = [pidl(&a), pidl(&b)];
-    let array = unsafe {
-        SHCreateShellItemArrayFromIDLists(&items.map(|p| p as *const ITEMIDLIST))
-    }
-    .unwrap();
+    let array =
+        unsafe { SHCreateShellItemArrayFromIDLists(&items.map(|p| p as *const ITEMIDLIST)) }
+            .unwrap();
     let data: IDataObject = unsafe { array.BindToHandler(None, &BHID_DataObject) }.unwrap();
     let folder = pidl(&dest);
 
@@ -84,7 +85,10 @@ fn a_right_drag_offers_copy_and_move_here_and_starts_freally_on_that_folder() {
     let calls = CAPTURE.lock().unwrap().take().unwrap();
     let os = |s: &str| OsString::from(s);
     for (call, verb) in calls.iter().zip(["copy", "move"]) {
-        assert!(call[0].to_string_lossy().ends_with("freally-ui.exe"), "{call:?}");
+        assert!(
+            call[0].to_string_lossy().ends_with("freally-ui.exe"),
+            "{call:?}"
+        );
         assert_eq!(
             call[1..],
             [

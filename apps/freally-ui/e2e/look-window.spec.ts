@@ -117,6 +117,33 @@ for (const theme of ["dark", "light"] as const)
     await expect(page.getByTestId("history-card").first()).toBeVisible();
 
     await page.getByRole("row").first().click();
+    // The running head (owner, 2026-11-17: TeraCopy's running view, "with
+    // commas for the numbers"): some seconds of speed, the files in flight
+    // and two that failed, sent as the engine sends them.
+    const dir = "C:\\Users\\me\\Pictures\\2026\\Raw";
+    const into = "D:\\Backup\\Pictures\\2026\\Raw";
+    const file = (seq: number, name: string, phase: string, done: number, total: number, message: string | null = null) =>
+      tauri.emit("file-activity", { jobId: 41, seq, phase, src: `${dir}\\${name}`, dst: `${into}\\${name}`, bytesDone: done, bytesTotal: total, isDir: false, message });
+    await file(1, "IMG_0398.CR3", "done", 31e6, 31e6);
+    await file(2, "IMG_0399.CR3", "error", 0, 29e6, "Access is denied.");
+    await file(3, "IMG_0400.CR3", "error", 0, 30e6, "The file is in use.");
+    await file(4, "IMG_0401.CR3", "start", 0, 32e6);
+    for (let i = 0; i < 14; i++) {
+      const rateBps = 560e6 + Math.round(Math.sin(i / 2.2) * 170e6) + i * 8e6;
+      await tauri.emit("job-progress", {
+        id: 41,
+        bytesDone: 7.6e9 + i * 3e8,
+        bytesTotal: 18.6e9,
+        filesDone: 1_201_562 + i * 37,
+        filesTotal: 2_450_118,
+        rateBps,
+        etaSeconds: 5_760 - i,
+      });
+      await file(4, "IMG_0401.CR3", "progress", Math.min(32e6, (i + 1) * 2.4e6), 32e6);
+      await page.waitForTimeout(540);
+    }
+    await expect(page.getByTestId("running-head")).toBeVisible();
+    await expect(page.getByTestId("running-figures")).toContainText(/1,20\d,\d{3}/);
     await shot(page, "1-running", theme);
 
     await page.getByTestId("history-card").nth(1).getByRole("button").first().click();

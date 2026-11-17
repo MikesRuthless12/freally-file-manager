@@ -199,7 +199,10 @@ pub fn queue_request(request: ShellRequest) {
 
 /// Everything waiting, oldest first; the queue is left empty.
 pub fn take_pending() -> Vec<ShellRequest> {
-    PENDING.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default()
+    PENDING
+        .lock()
+        .map(|mut p| std::mem::take(&mut *p))
+        .unwrap_or_default()
 }
 
 /// Queue a request and tell the window one is waiting.
@@ -249,14 +252,19 @@ pub fn dispatch_cli_action(app: &AppHandle, action: CliAction) {
         // Forwarded to a running app, the installer flags act as at a
         // cold start: the entries match the setting, or are removed.
         CliAction::RegisterShell => crate::shell_commands::ensure_context_menu_registration(
-            app.state::<AppState>().settings_snapshot().shell.context_menu_enabled,
+            app.state::<AppState>()
+                .settings_snapshot()
+                .shell
+                .context_menu_enabled,
         ),
         CliAction::UnregisterShell => {
             if let Err(e) = crate::shell_commands::sync_context_menu_registration(false) {
                 eprintln!("[shell-context-menu] {e}");
             }
         }
-        CliAction::CopyHandler | CliAction::RemoveCopyHandlers(_) | CliAction::TrustShellPackage => {}
+        CliAction::CopyHandler
+        | CliAction::RemoveCopyHandlers(_)
+        | CliAction::TrustShellPackage => {}
         CliAction::Enqueue(args) => dispatch_enqueue(app, args),
         // FFM-M09 — hashing writes nothing and creates no job, so the
         // paths go straight to the frontend's hash inspector. The same
@@ -306,10 +314,18 @@ fn dispatch_paste(app: &AppHandle, folder: &Path) {
         .collect();
     if paths.is_empty() {
         // Nothing copied in Explorer: say so rather than open a chooser.
-        let shortcut = app.state::<AppState>().settings_snapshot().general.paste_shortcut;
+        let shortcut = app
+            .state::<AppState>()
+            .settings_snapshot()
+            .general
+            .paste_shortcut;
         let _ = app.emit(
             EVENT_CLIPBOARD_FILES_DETECTED,
-            ClipboardFilesDetectedDto { paths: Vec::new(), count: 0, shortcut },
+            ClipboardFilesDetectedDto {
+                paths: Vec::new(),
+                count: 0,
+                shortcut,
+            },
         );
         return;
     }
@@ -331,7 +347,12 @@ fn route_paste(app: &AppHandle, folder: &Path, paths: Vec<String>, is_move: bool
     // Who copies it: Settings says, or the chooser (a small window of its
     // own) asks. Neither opens the app's main window unless Freally copies.
     use crate::paste_chooser::{Engine, run};
-    match app.state::<AppState>().settings_snapshot().shell.paste_engine {
+    match app
+        .state::<AppState>()
+        .settings_snapshot()
+        .shell
+        .paste_engine
+    {
         freally_settings::PasteEngine::Windows => run(app, paste, Engine::Windows),
         freally_settings::PasteEngine::Freally => run(app, paste, Engine::Freally),
         freally_settings::PasteEngine::Ask => {
@@ -481,7 +502,9 @@ mod tests {
     #[test]
     fn a_request_made_before_the_window_listens_waits_and_is_taken_once() {
         let _ = take_pending();
-        queue_request(ShellRequest::Hash { paths: vec![r"C:\a.iso".into()] });
+        queue_request(ShellRequest::Hash {
+            paths: vec![r"C:\a.iso".into()],
+        });
         queue_request(ShellRequest::Enqueue(ShellEnqueueDto {
             verb: "move",
             paths: vec![r"C:\b".into()],

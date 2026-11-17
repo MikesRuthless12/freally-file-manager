@@ -40,7 +40,8 @@ fn drop_on(folder: &std::path::Path, files: &[std::path::PathBuf]) {
     let data: IDataObject = unsafe { array.BindToHandler(None, &BHID_DataObject) }.unwrap();
     let target_item: IShellItem =
         unsafe { SHCreateItemFromParsingName(&HSTRING::from(folder.as_os_str()), None) }.unwrap();
-    let target: IDropTarget = unsafe { target_item.BindToHandler(None, &BHID_SFViewObject) }.unwrap();
+    let target: IDropTarget =
+        unsafe { target_item.BindToHandler(None, &BHID_SFViewObject) }.unwrap();
     let keys = MODIFIERKEYS_FLAGS(MK_LBUTTON.0);
     let mut effect: DROPEFFECT = DROPEFFECT_COPY;
     unsafe { target.DragEnter(&data, keys, POINTL::default(), &mut effect) }.unwrap();
@@ -54,12 +55,23 @@ fn drop_on(folder: &std::path::Path, files: &[std::path::PathBuf]) {
 /// Wait, pumping this thread's messages as Explorer's window threads do
 /// (the shell finishes a drop through them).
 fn wait_for(what: &str, mut done: impl FnMut() -> bool, dest: &std::path::Path) {
-    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage,
+    };
     let started = Instant::now();
     while !done() {
-        let listing: Vec<_> = std::fs::read_dir(dest).map(|r| r.flatten().map(|e| e.file_name()).collect()).unwrap_or_default();
-        let reached: Vec<usize> = freally_shellext::interceptor::REACHED.iter().map(|r| r.load(std::sync::atomic::Ordering::SeqCst)).collect();
-        assert!(started.elapsed() < Duration::from_secs(15), "timed out waiting for {what}; the folder holds {listing:?}; wrapped entries reached {reached:?}; last queued {:?}", freally_shellext::interceptor::LAST_QUEUED.lock().unwrap());
+        let listing: Vec<_> = std::fs::read_dir(dest)
+            .map(|r| r.flatten().map(|e| e.file_name()).collect())
+            .unwrap_or_default();
+        let reached: Vec<usize> = freally_shellext::interceptor::REACHED
+            .iter()
+            .map(|r| r.load(std::sync::atomic::Ordering::SeqCst))
+            .collect();
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "timed out waiting for {what}; the folder holds {listing:?}; wrapped entries reached {reached:?}; last queued {:?}",
+            freally_shellext::interceptor::LAST_QUEUED.lock().unwrap()
+        );
         let mut msg = MSG::default();
         unsafe {
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
@@ -73,7 +85,9 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool, dest: &std::path::Path) 
 
 #[test]
 fn a_drop_on_a_folder_goes_to_freally_or_to_windows_as_the_copy_handler_says() {
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().ok();
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
+        .ok()
+        .ok();
     assert!(install(), "the copy handler goes in");
 
     let dir = tempfile::tempdir().unwrap();
@@ -91,7 +105,17 @@ fn a_drop_on_a_folder_goes_to_freally_or_to_windows_as_the_copy_handler_says() {
     *ENGINE_OVERRIDE.lock().unwrap() = Some("freally".into());
     *CAPTURE.lock().unwrap() = Some(Vec::new());
     drop_on(&dest, &[one.clone()]);
-    wait_for("the hand-off", || CAPTURE.lock().unwrap().as_ref().is_some_and(|c| !c.is_empty()), &dest);
+    wait_for(
+        "the hand-off",
+        || {
+            CAPTURE
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|c| !c.is_empty())
+        },
+        &dest,
+    );
     let calls = CAPTURE.lock().unwrap().take().unwrap();
     let os = |s: &str| OsString::from(s);
     assert_eq!(
@@ -106,7 +130,10 @@ fn a_drop_on_a_folder_goes_to_freally_or_to_windows_as_the_copy_handler_says() {
         ]
     );
     std::thread::sleep(Duration::from_millis(500));
-    assert!(!dest.join("one.txt").exists(), "Windows copied nothing: Freally has it");
+    assert!(
+        !dest.join("one.txt").exists(),
+        "Windows copied nothing: Freally has it"
+    );
 
     // Windows as the copy handler: Windows copies, nothing is handed over.
     *ENGINE_OVERRIDE.lock().unwrap() = Some("windows".into());
@@ -114,5 +141,8 @@ fn a_drop_on_a_folder_goes_to_freally_or_to_windows_as_the_copy_handler_says() {
     drop_on(&dest, &[two.clone()]);
     wait_for("Windows' own copy", || dest.join("two.txt").exists(), &dest);
     assert_eq!(std::fs::read(dest.join("two.txt")).unwrap(), b"two two");
-    assert!(CAPTURE.lock().unwrap().take().unwrap().is_empty(), "nothing handed to Freally");
+    assert!(
+        CAPTURE.lock().unwrap().take().unwrap().is_empty(),
+        "nothing handed to Freally"
+    );
 }

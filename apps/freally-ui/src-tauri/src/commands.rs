@@ -1244,7 +1244,10 @@ pub async fn history_daily(
 /// One job out of the history (the history column's Remove); `false`
 /// when it was already gone.
 #[tauri::command]
-pub async fn history_delete(row_id: i64, state: tauri::State<'_, AppState>) -> Result<bool, String> {
+pub async fn history_delete(
+    row_id: i64,
+    state: tauri::State<'_, AppState>,
+) -> Result<bool, String> {
     let history = require_history(&state)?;
     history
         .delete_job(freally_history::JobRowId(row_id))
@@ -1425,7 +1428,10 @@ pub fn update_settings(
     }
     // Who copies Explorer's pastes and drops: written where the copy
     // handler inside Explorer reads it, at each paste.
-    crate::explorer_hook::write_engine(next.shell.paste_engine, next.shell.copy_handler_scroll_lock);
+    crate::explorer_hook::write_engine(
+        next.shell.paste_engine,
+        next.shell.copy_handler_scroll_lock,
+    );
     // Apply / revert the copy-verb interceptor when its toggle flips.
     // A failure (e.g. the copy handler DLL isn't registered) is logged;
     // it must not abort the save — the rest of the settings are on disk,

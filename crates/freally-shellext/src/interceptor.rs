@@ -33,7 +33,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use windows::Win32::Foundation::{E_FAIL, HMODULE, S_OK};
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IDataObject};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IDataObject,
+};
 use windows::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleFileNameW,
     GetModuleHandleExW,
@@ -49,8 +51,13 @@ use windows::core::{HRESULT, IUnknown, Interface, PCWSTR};
 use crate::consts::{COPY_HANDLER_KEY, COPY_HANDLER_VALUE};
 
 type ItemsFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void) -> HRESULT;
-type ItemFn =
-    unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void, PCWSTR, *mut c_void) -> HRESULT;
+type ItemFn = unsafe extern "system" fn(
+    *mut c_void,
+    *mut c_void,
+    *mut c_void,
+    PCWSTR,
+    *mut c_void,
+) -> HRESULT;
 type PerformFn = unsafe extern "system" fn(*mut c_void) -> HRESULT;
 type ReleaseFn = unsafe extern "system" fn(*mut c_void) -> u32;
 
@@ -70,8 +77,11 @@ static ORIGINALS: OnceLock<Originals> = OnceLock::new();
 /// Test door: how many times each wrapped entry was reached
 /// (copy/move items, copy/move item, perform).
 #[doc(hidden)]
-pub static REACHED: [std::sync::atomic::AtomicUsize; 3] =
-    [std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0)];
+pub static REACHED: [std::sync::atomic::AtomicUsize; 3] = [
+    std::sync::atomic::AtomicUsize::new(0),
+    std::sync::atomic::AtomicUsize::new(0),
+    std::sync::atomic::AtomicUsize::new(0),
+];
 
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 
@@ -101,8 +111,11 @@ pub static ENGINE_OVERRIDE: Mutex<Option<String>> = Mutex::new(None);
 
 /// Who copies, as Freally's Settings last wrote it (`ask`, `freally`,
 /// `windows`). Nothing written: Windows.
-fn engine() -> String {
-    let forced = ENGINE_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()).clone();
+pub(crate) fn engine() -> String {
+    let forced = ENGINE_OVERRIDE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     if forced.is_none() && scroll_lock_hands_to_windows() {
         return "windows".to_string();
     }
@@ -142,17 +155,28 @@ pub fn plan(engine: &str, queued: &[Queued]) -> Option<Handoff> {
             if lower.contains("\\$recycle.bin\\") {
                 return None;
             }
-            if Path::new(src).parent().is_some_and(|p| same_path(p.as_os_str(), &dest)) {
+            if Path::new(src)
+                .parent()
+                .is_some_and(|p| same_path(p.as_os_str(), &dest))
+            {
                 return None;
             }
             sources.push(src.clone());
         }
     }
-    (!sources.is_empty()).then_some(Handoff { is_move: first.is_move, dest, sources })
+    (!sources.is_empty()).then_some(Handoff {
+        is_move: first.is_move,
+        dest,
+        sources,
+    })
 }
 
-fn same_path(a: &OsStr, b: &OsStr) -> bool {
-    let norm = |s: &OsStr| s.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+pub(crate) fn same_path(a: &OsStr, b: &OsStr) -> bool {
+    let norm = |s: &OsStr| {
+        s.to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_lowercase()
+    };
     norm(a) == norm(b)
 }
 
@@ -163,7 +187,21 @@ pub fn install() -> bool {
         return true;
     }
     // SAFETY: see `patch`.
-    let ok = unsafe { patch() }.is_ok();
+    let result = unsafe { patch() };
+    // The drop layer (crate::drop_hook): where Explorer's paste and drag
+    // are caught on builds whose paste skips IFileOperation.
+    // SAFETY: see `drop_hook::patch`.
+    let dropped = unsafe { crate::drop_hook::patch() };
+    let said = |r: &windows::core::Result<()>| match r {
+        Ok(()) => "ok".to_string(),
+        Err(e) => e.message(),
+    };
+    log(&format!(
+        "install file-operation {} drop {}",
+        said(&result),
+        said(&dropped)
+    ));
+    let ok = result.is_ok() || dropped.is_ok();
     if !ok {
         INSTALLED.store(false, Ordering::SeqCst);
     }
@@ -189,7 +227,8 @@ pub fn install_in_explorer() -> bool {
 /// a pointer-sized aligned store, so a call on another thread sees the
 /// old or the new entry, never half of one.
 unsafe fn patch() -> windows::core::Result<()> {
-    let op: IFileOperation = unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER) }?;
+    let op: IFileOperation =
+        unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER) }?;
     let table = unsafe { *(op.as_raw() as *mut *mut IFileOperation_Vtbl) };
     if table.is_null() {
         return Err(E_FAIL.into());
@@ -226,7 +265,7 @@ unsafe fn patch() -> windows::core::Result<()> {
 
 /// Keep this DLL loaded for the life of the process: the table points
 /// into it from now on.
-fn pin_this_module() {
+pub(crate) fn pin_this_module() {
     let mut module = HMODULE::default();
     // SAFETY: the address is a function of this module; Windows only
     // looks it up and adds the pin.
@@ -243,19 +282,67 @@ fn pin_this_module() {
 #[doc(hidden)]
 pub static LAST_QUEUED: Mutex<Option<Queued>> = Mutex::new(None);
 
+/// A line in `%LOCALAPPDATA%\Freally\FileManager\handler\handler.log`
+/// when `HKCU\Software\Freally\FileManager\HandlerLog` is `1` (the
+/// Explorer pass and a support case turn it on): what the handler saw and
+/// chose, per operation. Never fails, never blocks the copy.
+pub fn log(msg: &str) {
+    if crate::registry::read_sz(COPY_HANDLER_KEY, "HandlerLog").as_deref() != Some("1") {
+        return;
+    }
+    let Some(base) = std::env::var_os("LOCALAPPDATA") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(base)
+        .join("Freally")
+        .join("FileManager")
+        .join("handler");
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("handler.log"))
+    {
+        use std::io::Write;
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let _ = writeln!(f, "{secs} pid {} {msg}", std::process::id());
+    }
+}
+
 fn queue(this: *mut c_void, entry: Queued) {
+    log(&format!(
+        "queued {} sources={} dest={}",
+        if entry.is_move { "move" } else { "copy" },
+        entry
+            .sources
+            .as_ref()
+            .map_or("unreadable".to_string(), |s| s.len().to_string()),
+        entry.dest.as_ref().map_or("unreadable".to_string(), |d| d
+            .to_string_lossy()
+            .into_owned()),
+    ));
     *LAST_QUEUED.lock().unwrap_or_else(|e| e.into_inner()) = Some(entry.clone());
     let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-    pending.get_or_insert_with(HashMap::new).entry(this as usize).or_default().push(entry);
+    pending
+        .get_or_insert_with(HashMap::new)
+        .entry(this as usize)
+        .or_default()
+        .push(entry);
 }
 
 fn take(this: *mut c_void) -> Vec<Queued> {
     let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-    pending.as_mut().and_then(|m| m.remove(&(this as usize))).unwrap_or_default()
+    pending
+        .as_mut()
+        .and_then(|m| m.remove(&(this as usize)))
+        .unwrap_or_default()
 }
 
 /// A shell item's path on disk, or `None` (not a file on disk).
-fn item_path(item: &IShellItem) -> Option<OsString> {
+pub(crate) fn item_path(item: &IShellItem) -> Option<OsString> {
     // SAFETY: the returned string is ours to free, and is freed.
     unsafe {
         let name = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
@@ -268,7 +355,7 @@ fn item_path(item: &IShellItem) -> Option<OsString> {
 /// The paths of a copy's items, whichever of the four forms the shell
 /// hands over: a shell item array, a data object, an item enumerator, or
 /// an item id holder. `None` if any item is not a file on disk.
-fn items_paths(items: *mut c_void) -> Option<Vec<OsString>> {
+pub(crate) fn items_paths(items: *mut c_void) -> Option<Vec<OsString>> {
     // SAFETY: borrowed for this call only; the caller still owns it.
     let unknown = unsafe { IUnknown::from_raw_borrowed(&items) }?;
     if let Ok(array) = unknown.cast::<IShellItemArray>() {
@@ -276,12 +363,16 @@ fn items_paths(items: *mut c_void) -> Option<Vec<OsString>> {
     }
     if let Ok(data) = unknown.cast::<IDataObject>() {
         // SAFETY: a standard conversion of the caller's data object.
-        if let Ok(array) = unsafe { SHCreateShellItemArrayFromDataObject::<_, IShellItemArray>(&data) } {
+        if let Ok(array) =
+            unsafe { SHCreateShellItemArrayFromDataObject::<_, IShellItemArray>(&data) }
+        {
             if let Some(paths) = array_paths(&array) {
                 return Some(paths);
             }
         }
-        return crate::drop::dropped_paths(&data).ok().filter(|p| !p.is_empty());
+        return crate::drop::dropped_paths(&data)
+            .ok()
+            .filter(|p| !p.is_empty());
     }
     if let Ok(list) = unknown.cast::<IEnumShellItems>() {
         let mut out = Vec::new();
@@ -327,22 +418,48 @@ fn one_path(item: *mut c_void) -> Option<OsString> {
     item_path(&unknown.cast::<IShellItem>().ok()?)
 }
 
-unsafe extern "system" fn hooked_copy_items(this: *mut c_void, items: *mut c_void, dest: *mut c_void) -> HRESULT {
+unsafe extern "system" fn hooked_copy_items(
+    this: *mut c_void,
+    items: *mut c_void,
+    dest: *mut c_void,
+) -> HRESULT {
     REACHED[0].fetch_add(1, Ordering::SeqCst);
-    let Some(o) = ORIGINALS.get() else { return E_FAIL };
+    let Some(o) = ORIGINALS.get() else {
+        return E_FAIL;
+    };
     let hr = unsafe { (o.copy_items)(this, items, dest) };
     if hr.is_ok() {
-        queue(this, Queued { is_move: false, sources: items_paths(items), dest: one_path(dest) });
+        queue(
+            this,
+            Queued {
+                is_move: false,
+                sources: items_paths(items),
+                dest: one_path(dest),
+            },
+        );
     }
     hr
 }
 
-unsafe extern "system" fn hooked_move_items(this: *mut c_void, items: *mut c_void, dest: *mut c_void) -> HRESULT {
+unsafe extern "system" fn hooked_move_items(
+    this: *mut c_void,
+    items: *mut c_void,
+    dest: *mut c_void,
+) -> HRESULT {
     REACHED[0].fetch_add(1, Ordering::SeqCst);
-    let Some(o) = ORIGINALS.get() else { return E_FAIL };
+    let Some(o) = ORIGINALS.get() else {
+        return E_FAIL;
+    };
     let hr = unsafe { (o.move_items)(this, items, dest) };
     if hr.is_ok() {
-        queue(this, Queued { is_move: true, sources: items_paths(items), dest: one_path(dest) });
+        queue(
+            this,
+            Queued {
+                is_move: true,
+                sources: items_paths(items),
+                dest: one_path(dest),
+            },
+        );
     }
     hr
 }
@@ -355,12 +472,25 @@ unsafe extern "system" fn hooked_copy_item(
     sink: *mut c_void,
 ) -> HRESULT {
     REACHED[1].fetch_add(1, Ordering::SeqCst);
-    let Some(o) = ORIGINALS.get() else { return E_FAIL };
+    let Some(o) = ORIGINALS.get() else {
+        return E_FAIL;
+    };
     let hr = unsafe { (o.copy_item)(this, item, dest, name, sink) };
     if hr.is_ok() {
         // A copy under a new name is Windows' (Freally keeps names).
-        let sources = if name.is_null() { one_path(item).map(|p| vec![p]) } else { None };
-        queue(this, Queued { is_move: false, sources, dest: one_path(dest) });
+        let sources = if name.is_null() {
+            one_path(item).map(|p| vec![p])
+        } else {
+            None
+        };
+        queue(
+            this,
+            Queued {
+                is_move: false,
+                sources,
+                dest: one_path(dest),
+            },
+        );
     }
     hr
 }
@@ -373,23 +503,57 @@ unsafe extern "system" fn hooked_move_item(
     sink: *mut c_void,
 ) -> HRESULT {
     REACHED[1].fetch_add(1, Ordering::SeqCst);
-    let Some(o) = ORIGINALS.get() else { return E_FAIL };
+    let Some(o) = ORIGINALS.get() else {
+        return E_FAIL;
+    };
     let hr = unsafe { (o.move_item)(this, item, dest, name, sink) };
     if hr.is_ok() {
-        let sources = if name.is_null() { one_path(item).map(|p| vec![p]) } else { None };
-        queue(this, Queued { is_move: true, sources, dest: one_path(dest) });
+        let sources = if name.is_null() {
+            one_path(item).map(|p| vec![p])
+        } else {
+            None
+        };
+        queue(
+            this,
+            Queued {
+                is_move: true,
+                sources,
+                dest: one_path(dest),
+            },
+        );
     }
     hr
 }
 
 unsafe extern "system" fn hooked_perform(this: *mut c_void) -> HRESULT {
     REACHED[2].fetch_add(1, Ordering::SeqCst);
-    let Some(o) = ORIGINALS.get() else { return E_FAIL };
+    let Some(o) = ORIGINALS.get() else {
+        return E_FAIL;
+    };
     let queued = take(this);
-    if let Some(handoff) = plan(&engine(), &queued) {
+    let engine = engine();
+    let planned = plan(&engine, &queued);
+    log(&format!(
+        "perform engine={engine} queued={} handoff={}",
+        queued.len(),
+        planned.is_some()
+    ));
+    if let Some(handoff) = planned {
         let dest = handoff.dest.clone();
-        let verb = if handoff.is_move { crate::spawn::Verb::Move } else { crate::spawn::Verb::Copy };
-        if crate::spawn::spawn_handoff(verb, &dest, &handoff.sources).is_ok() {
+        let verb = if handoff.is_move {
+            crate::spawn::Verb::Move
+        } else {
+            crate::spawn::Verb::Copy
+        };
+        let spawned = crate::spawn::spawn_handoff(verb, &dest, &handoff.sources);
+        log(&format!(
+            "handoff spawn {}",
+            match &spawned {
+                Ok(()) => "ok".to_string(),
+                Err(e) => e.to_string(),
+            }
+        ));
+        if spawned.is_ok() {
             // Freally has it; Windows does nothing with this operation.
             return S_OK;
         }
@@ -440,26 +604,69 @@ mod tests {
     #[test]
     fn windows_keeps_everything_else() {
         let copy = [q(false, &[r"C:\a\x.txt"], r"D:\b")];
-        assert_eq!(plan("windows", &copy), None, "the copy handler set to Windows");
-        assert_eq!(plan("", &copy), None, "nothing chosen yet");
-        assert_eq!(plan("ask", &[]), None, "nothing queued (a delete, a rename)");
-        let phone = Queued { is_move: false, sources: None, dest: Some(r"D:\b".into()) };
-        assert_eq!(plan("ask", &[phone]), None, "an item that is not a file on disk");
-        let to_zip = Queued { is_move: false, sources: Some(vec![r"C:\a\x".into()]), dest: None };
-        assert_eq!(plan("ask", &[to_zip]), None, "into a place that is not a folder on disk");
-        assert_eq!(plan("ask", &[q(false, &[r"C:\a\x.txt"], r"C:\a\")]), None, "a copy into its own folder");
         assert_eq!(
-            plan("ask", &[q(true, &[r"C:\$Recycle.Bin\S-1-5\$R1.txt"], r"C:\a")]),
+            plan("windows", &copy),
+            None,
+            "the copy handler set to Windows"
+        );
+        assert_eq!(plan("", &copy), None, "nothing chosen yet");
+        assert_eq!(
+            plan("ask", &[]),
+            None,
+            "nothing queued (a delete, a rename)"
+        );
+        let phone = Queued {
+            is_move: false,
+            sources: None,
+            dest: Some(r"D:\b".into()),
+        };
+        assert_eq!(
+            plan("ask", &[phone]),
+            None,
+            "an item that is not a file on disk"
+        );
+        let to_zip = Queued {
+            is_move: false,
+            sources: Some(vec![r"C:\a\x".into()]),
+            dest: None,
+        };
+        assert_eq!(
+            plan("ask", &[to_zip]),
+            None,
+            "into a place that is not a folder on disk"
+        );
+        assert_eq!(
+            plan("ask", &[q(false, &[r"C:\a\x.txt"], r"C:\a\")]),
+            None,
+            "a copy into its own folder"
+        );
+        assert_eq!(
+            plan(
+                "ask",
+                &[q(true, &[r"C:\$Recycle.Bin\S-1-5\$R1.txt"], r"C:\a")]
+            ),
             None,
             "a restore from the Recycle Bin"
         );
         assert_eq!(
-            plan("ask", &[q(false, &[r"C:\a\x"], r"D:\b"), q(true, &[r"C:\a\y"], r"D:\b")]),
+            plan(
+                "ask",
+                &[
+                    q(false, &[r"C:\a\x"], r"D:\b"),
+                    q(true, &[r"C:\a\y"], r"D:\b")
+                ]
+            ),
             None,
             "a copy and a move together"
         );
         assert_eq!(
-            plan("ask", &[q(false, &[r"C:\a\x"], r"D:\b"), q(false, &[r"C:\a\y"], r"E:\c")]),
+            plan(
+                "ask",
+                &[
+                    q(false, &[r"C:\a\x"], r"D:\b"),
+                    q(false, &[r"C:\a\y"], r"E:\c")
+                ]
+            ),
             None,
             "two destinations"
         );

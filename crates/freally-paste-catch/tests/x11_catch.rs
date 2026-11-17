@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use freally_paste_catch::{Caught, Catcher};
+use freally_paste_catch::{Catcher, Caught};
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
@@ -35,7 +35,11 @@ impl Catcher for Seen {
 }
 
 fn atom(conn: &impl Connection, name: &str) -> u32 {
-    conn.intern_atom(false, name.as_bytes()).unwrap().reply().unwrap().atom
+    conn.intern_atom(false, name.as_bytes())
+        .unwrap()
+        .reply()
+        .unwrap()
+        .atom
 }
 
 /// A window of the given class, made the active one (Xvfb has no window
@@ -57,30 +61,57 @@ fn front_window(conn: &impl Connection, root: u32, class: &str, title: &str) -> 
     )
     .unwrap();
     let wm_class = format!("{class}\0{class}\0");
-    conn.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, wm_class.as_bytes())
-        .unwrap();
+    conn.change_property8(
+        PropMode::REPLACE,
+        win,
+        AtomEnum::WM_CLASS,
+        AtomEnum::STRING,
+        wm_class.as_bytes(),
+    )
+    .unwrap();
     let name = atom(conn, "_NET_WM_NAME");
     let utf8 = atom(conn, "UTF8_STRING");
-    conn.change_property8(PropMode::REPLACE, win, name, utf8, title.as_bytes()).unwrap();
+    conn.change_property8(PropMode::REPLACE, win, name, utf8, title.as_bytes())
+        .unwrap();
     conn.map_window(win).unwrap();
     let active = atom(conn, "_NET_ACTIVE_WINDOW");
-    conn.change_property32(PropMode::REPLACE, root, active, AtomEnum::WINDOW, &[win]).unwrap();
-    conn.set_input_focus(x11rb::protocol::xproto::InputFocus::POINTER_ROOT, win, x11rb::CURRENT_TIME)
+    conn.change_property32(PropMode::REPLACE, root, active, AtomEnum::WINDOW, &[win])
         .unwrap();
+    conn.set_input_focus(
+        x11rb::protocol::xproto::InputFocus::POINTER_ROOT,
+        win,
+        x11rb::CURRENT_TIME,
+    )
+    .unwrap();
     conn.sync().unwrap();
     win
 }
 
 fn press_ctrl_v(conn: &impl Connection, root: u32) {
-    let map = conn.get_keyboard_mapping(conn.setup().min_keycode, conn.setup().max_keycode - conn.setup().min_keycode + 1)
+    let map = conn
+        .get_keyboard_mapping(
+            conn.setup().min_keycode,
+            conn.setup().max_keycode - conn.setup().min_keycode + 1,
+        )
         .unwrap()
         .reply()
         .unwrap();
     let per = usize::from(map.keysyms_per_keycode);
-    let v = map.keysyms.chunks(per).position(|s| s.contains(&0x76)).unwrap() as u8 + conn.setup().min_keycode;
-    let ctrl = map.keysyms.chunks(per).position(|s| s.contains(&0xffe3)).unwrap() as u8 + conn.setup().min_keycode;
+    let v = map
+        .keysyms
+        .chunks(per)
+        .position(|s| s.contains(&0x76))
+        .unwrap() as u8
+        + conn.setup().min_keycode;
+    let ctrl = map
+        .keysyms
+        .chunks(per)
+        .position(|s| s.contains(&0xffe3))
+        .unwrap() as u8
+        + conn.setup().min_keycode;
     for (kind, code) in [(2u8, ctrl), (2, v), (3, v), (3, ctrl)] {
-        conn.xtest_fake_input(kind, code, x11rb::CURRENT_TIME, root, 0, 0, 0).unwrap();
+        conn.xtest_fake_input(kind, code, x11rb::CURRENT_TIME, root, 0, 0, 0)
+            .unwrap();
     }
     conn.sync().unwrap();
 }
@@ -114,10 +145,27 @@ fn ctrl_v_in_a_file_manager_is_caught_and_anywhere_else_passes_on() {
 
     // A file manager in front, its title a folder: caught, with that folder.
     let here = std::env::temp_dir();
-    let _fm = front_window(&conn, root, "org.gnome.Nautilus", &format!("{} - Files", here.display()));
+    let _fm = front_window(
+        &conn,
+        root,
+        "org.gnome.Nautilus",
+        &format!("{} - Files", here.display()),
+    );
     press_ctrl_v(&conn, root);
-    assert!(wait(|| seen.caught.load(Ordering::SeqCst) == 1), "Ctrl+V in Nautilus was not caught");
-    assert_eq!(seen.last.lock().unwrap().as_ref().unwrap().destination.as_deref(), Some(here.as_path()));
+    assert!(
+        wait(|| seen.caught.load(Ordering::SeqCst) == 1),
+        "Ctrl+V in Nautilus was not caught"
+    );
+    assert_eq!(
+        seen.last
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .destination
+            .as_deref(),
+        Some(here.as_path())
+    );
 
     // A terminal in front: not caught, and the key reaches it.
     let term = front_window(&conn, root, "gnome-terminal-server", "Terminal");
@@ -134,6 +182,10 @@ fn ctrl_v_in_a_file_manager_is_caught_and_anywhere_else_passes_on() {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert_eq!(seen.caught.load(Ordering::SeqCst), 1, "a terminal's Ctrl+V was caught");
+    assert_eq!(
+        seen.caught.load(Ordering::SeqCst),
+        1,
+        "a terminal's Ctrl+V was caught"
+    );
     assert!(reached, "the terminal never got its Ctrl+V back");
 }

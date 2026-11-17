@@ -53,7 +53,11 @@ impl JobGate {
         limit: impl Fn() -> usize,
         cancelled: impl Fn() -> bool,
     ) -> Option<Slot> {
-        self.line.lock().unwrap_or_else(|p| p.into_inner()).waiting.push_back(id);
+        self.line
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .waiting
+            .push_back(id);
         loop {
             // Registered before the check, so a release in between is not missed.
             let turn = self.turn.notified();
@@ -72,7 +76,9 @@ impl JobGate {
                     drop(line);
                     // The next in line may start too (a limit above 1).
                     self.turn.notify_waiters();
-                    return Some(Slot { gate: Arc::clone(self) });
+                    return Some(Slot {
+                        gate: Arc::clone(self),
+                    });
                 }
             }
             // A cancel or a Settings change wakes nobody: look again soon.
@@ -82,7 +88,11 @@ impl JobGate {
 
     /// Jobs waiting for their turn.
     pub fn waiting(&self) -> usize {
-        self.line.lock().unwrap_or_else(|p| p.into_inner()).waiting.len()
+        self.line
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .waiting
+            .len()
     }
 }
 
@@ -103,7 +113,10 @@ mod tests {
     #[tokio::test]
     async fn one_at_a_time_in_the_order_they_came() {
         let gate = Arc::new(JobGate::default());
-        let first = gate.wait(1, || 1, || false).await.expect("the first starts at once");
+        let first = gate
+            .wait(1, || 1, || false)
+            .await
+            .expect("the first starts at once");
         let g = Arc::clone(&gate);
         let second = tokio::spawn(async move { g.wait(2, || 1, || false).await.map(|_| 2) });
         let g = Arc::clone(&gate);
@@ -125,7 +138,11 @@ mod tests {
         let cancel = Arc::new(AtomicBool::new(false));
         let c = Arc::clone(&cancel);
         let g = Arc::clone(&gate);
-        let waiter = tokio::spawn(async move { g.wait(2, || 1, move || c.load(Ordering::SeqCst)).await.is_some() });
+        let waiter = tokio::spawn(async move {
+            g.wait(2, || 1, move || c.load(Ordering::SeqCst))
+                .await
+                .is_some()
+        });
         tokio::time::sleep(Duration::from_millis(50)).await;
         cancel.store(true, Ordering::SeqCst);
         assert!(!waiter.await.unwrap(), "cancelled: no slot");
@@ -139,9 +156,18 @@ mod tests {
         let _a = gate.wait(1, || 1, || false).await.unwrap();
         let l = Arc::clone(&limit);
         let g = Arc::clone(&gate);
-        let b = tokio::spawn(async move { g.wait(2, move || l.load(Ordering::SeqCst), || false).await.is_some() });
+        let b = tokio::spawn(async move {
+            g.wait(2, move || l.load(Ordering::SeqCst), || false)
+                .await
+                .is_some()
+        });
         tokio::time::sleep(Duration::from_millis(50)).await;
         limit.store(2, Ordering::SeqCst);
-        assert!(tokio::time::timeout(Duration::from_secs(2), b).await.unwrap().unwrap());
+        assert!(
+            tokio::time::timeout(Duration::from_secs(2), b)
+                .await
+                .unwrap()
+                .unwrap()
+        );
     }
 }

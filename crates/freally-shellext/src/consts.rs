@@ -127,7 +127,13 @@ mod tests {
         // Round-trip the textual CLSID through a dumb hex check so a
         // future editor cannot drift the two representations without
         // noticing. Format: `{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}`.
-        for s in [CLSID_COPY_STR, CLSID_MOVE_STR, CLSID_HASH_STR, CLSID_DROP_STR, CLSID_PASTE_STR] {
+        for s in [
+            CLSID_COPY_STR,
+            CLSID_MOVE_STR,
+            CLSID_HASH_STR,
+            CLSID_DROP_STR,
+            CLSID_PASTE_STR,
+        ] {
             assert!(s.starts_with('{') && s.ends_with('}'));
             let stripped = &s[1..s.len() - 1];
             let parts: Vec<&str> = stripped.split('-').collect();
@@ -147,7 +153,13 @@ mod tests {
     fn verb_names_are_registry_safe() {
         // Backslashes would break the `*\shell\<verb>` key path.
         // Whitespace would disagree with what Explorer expects.
-        for v in [VERB_COPY, VERB_MOVE, VERB_HASH, VERB_PASTE, DROP_HANDLER_NAME] {
+        for v in [
+            VERB_COPY,
+            VERB_MOVE,
+            VERB_HASH,
+            VERB_PASTE,
+            DROP_HANDLER_NAME,
+        ] {
             assert!(!v.contains(['\\', '/', ' ', '\t', '\n']));
         }
     }

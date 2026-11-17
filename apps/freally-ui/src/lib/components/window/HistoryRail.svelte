@@ -13,6 +13,7 @@
   import JobList from "../JobList.svelte";
   import JobListTabs from "../JobListTabs.svelte";
   import { askConfirm } from "../../ask";
+  import { formatCount } from "../../format";
   import { t } from "../../i18n";
   import { historyClearAll, historyDelete, historyRerun, historySearch } from "../../ipc";
   import { jobs, pushToast } from "../../stores";
@@ -83,8 +84,7 @@
 
 <aside class="rail" aria-label={t("history-title")} data-testid="history-rail">
   <div class="head">
-    <h2>{t("history-title")}</h2>
-    <span class="count">{t("window-jobs-count", { count })}</span>
+    <h2>{t("window-jobs-count", { count: formatCount(count) })}</h2>
     <button
       type="button"
       class="new"
@@ -100,6 +100,9 @@
 
   <div class="scroll">
     <JobListTabs />
+    {#if $jobs.length > 0}
+      <h3 class="section" data-testid="rail-running">{t("window-running")}</h3>
+    {/if}
     <div class="live">
       <JobList
         selectedId={$selection.kind === "job" ? $selection.id : null}
@@ -109,6 +112,9 @@
         embedded
       />
     </div>
+    {#if past.length > 0}
+      <h3 class="section" data-testid="rail-history">{t("history-title")}</h3>
+    {/if}
     <div class="past">
       {#each past as row (row.rowId)}
         <HistoryCard
@@ -159,9 +165,14 @@
     color: var(--fg-dim);
   }
 
-  .count {
-    font-size: 11.5px;
+  /* TeraCopy's bands: Running, then History. */
+  .section {
+    margin: 4px -8px 0;
+    padding: 6px 14px;
+    background: color-mix(in srgb, var(--fg-dim) 12%, transparent);
     color: var(--fg-dim);
+    font-size: 12.5px;
+    font-weight: 600;
   }
 
   .new {

@@ -66,16 +66,28 @@ impl IExplorerCommand_Impl for PasteCommand_Impl {
         Ok(CLSID_PASTE)
     }
 
-    fn GetState(&self, _psiitemarray: Ref<'_, IShellItemArray>, _foktobeslow: BOOL) -> WinResult<u32> {
+    fn GetState(
+        &self,
+        _psiitemarray: Ref<'_, IShellItemArray>,
+        _foktobeslow: BOOL,
+    ) -> WinResult<u32> {
         use windows::Win32::System::DataExchange::IsClipboardFormatAvailable;
         use windows::Win32::System::Ole::CF_HDROP;
         use windows::Win32::UI::Shell::ECS_HIDDEN;
         // SAFETY: a read-only probe of the clipboard's formats.
         let files = unsafe { IsClipboardFormatAvailable(CF_HDROP.0.into()) }.is_ok();
-        Ok(if files { ECS_ENABLED.0 as u32 } else { ECS_HIDDEN.0 as u32 })
+        Ok(if files {
+            ECS_ENABLED.0 as u32
+        } else {
+            ECS_HIDDEN.0 as u32
+        })
     }
 
-    fn Invoke(&self, psiitemarray: Ref<'_, IShellItemArray>, _pbc: Ref<'_, IBindCtx>) -> WinResult<()> {
+    fn Invoke(
+        &self,
+        psiitemarray: Ref<'_, IShellItemArray>,
+        _pbc: Ref<'_, IBindCtx>,
+    ) -> WinResult<()> {
         let Some(array) = psiitemarray.as_ref() else {
             return Err(E_POINTER.into());
         };

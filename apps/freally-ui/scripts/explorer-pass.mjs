@@ -23,8 +23,8 @@
 // tell the other sessions first. Usage:
 //   node scripts/explorer-pass.mjs [--no-build]
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { argv, env, exit, platform } from 'node:process';
 
 import { appExe, REPO_ROOT, scratchDir, startApp, TRIPLE, UI_ROOT } from './lib/app.mjs';
@@ -84,7 +84,36 @@ const hadPackage =
   spawnSync('powershell.exe', ['-NoProfile', '-Command', packageQuery], { encoding: 'utf8', windowsHide: true }).stdout.trim() === 'True';
 console.log(`▶ set aside: ${moved.length} profile folder(s), HKCU\\Software\\Freally ${hadFreallyKey ? 'exported' : 'absent'}, Explorer entries ${hadEntries ? 'present' : 'absent'}, start with Windows ${hadRun ? 'on' : 'off'}`);
 
+// Explorer holds the copy handler until it restarts, so one loaded from an
+// earlier build would answer for this one (found 2026-11-17): Explorer is
+// restarted first whenever it holds a handler that is not this build's.
+const dll = join(dirname(exe), 'freally_shellext.dll');
+if (existsSync(dll)) {
+  const st = statSync(dll);
+  const current = `freally_shellext-${st.size}-${Math.floor(st.mtimeMs / 1000)}.dll`;
+  const held = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-Command', "Get-Process explorer | ForEach-Object { $_.Modules } | Where-Object ModuleName -like 'freally_shellext-*' | ForEach-Object ModuleName"],
+    { encoding: 'utf8', windowsHide: true },
+  ).stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const stale = [...new Set(held.filter((m) => m.toLowerCase() !== current.toLowerCase()))];
+  if (stale.length > 0) {
+    const driver = join(UI_ROOT, 'e2e', 'explorer', 'explorer-driver.ps1');
+    const said = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', driver, 'restart-explorer'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    console.log(`▶ Explorer held an earlier handler (${stale.join(', ')}): ${(said.stdout || said.stderr).trim()}`);
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+}
+
 const passStarted = new Date();
+// The handler's own log inside Explorer (what it saw and chose), shown
+// after the run; HKCU\Software\Freally is set aside and put back around it.
+const handlerLog = join(env.LOCALAPPDATA ?? '', 'Freally', 'FileManager', 'handler', 'handler.log');
+rmSync(handlerLog, { force: true });
+reg('add', String.raw`HKCU\Software\Freally\FileManager`, '/v', 'HandlerLog', '/t', 'REG_SZ', '/d', '1', '/f');
 let status = 1;
 let app;
 try {
@@ -141,6 +170,12 @@ try {
   }
   for (const dir of PROFILE) {
     if (!moved.some(([d]) => d === dir)) rmSync(dir, { recursive: true, force: true });
+  }
+  if (existsSync(handlerLog)) {
+    console.log('▶ the handler inside Explorer said:');
+    console.log(readFileSync(handlerLog, 'utf8').trim().split(/\r?\n/).slice(-40).join('\n'));
+  } else {
+    console.log('▶ the handler inside Explorer wrote nothing');
   }
   console.log('▶ put back: the profile, HKCU\\Software\\Freally, the Explorer entries, start with Windows, the Windows 11 menu');
 }

@@ -56,6 +56,7 @@ pub mod elevate;
 pub mod elevate_batch;
 pub mod errors;
 pub mod eula;
+pub mod explorer_hook;
 pub mod failed_commands;
 /// FFM-M20 — favorite sources / destinations / pairs + recent pairs.
 pub mod favorites_commands;
@@ -70,6 +71,7 @@ pub mod icon;
 pub mod instance_broker;
 pub mod ipc;
 pub mod ipc_safety;
+pub mod job_gate;
 pub mod keep_awake;
 pub mod live_mirror;
 pub mod mergeview_commands;
@@ -78,6 +80,7 @@ pub mod mount_commands;
 mod notifications;
 pub mod offload_commands;
 mod outbox;
+pub mod paste_chooser;
 pub mod plugin_commands;
 pub mod power;
 pub mod preflight_report;
@@ -89,6 +92,8 @@ pub mod recovery_commands;
 pub mod report_util;
 pub mod repository_commands;
 pub mod reveal;
+pub mod rival_handlers;
+pub mod runas;
 pub mod runner;
 pub mod salvage_commands;
 pub mod sanitize_commands;
@@ -96,28 +101,23 @@ pub mod scan_commands;
 /// FFM-M17 — install / list / remove user-level scheduled runs.
 pub mod schedule_commands;
 pub mod server_commands;
-pub mod explorer_hook;
-pub mod job_gate;
-pub mod rival_handlers;
-pub mod runas;
-pub mod shell_package;
-pub mod target_commands;
-pub mod system_copy;
-pub mod paste_chooser;
 pub mod shell;
 pub mod shell_commands;
-pub mod windows_copy;
+pub mod shell_package;
 pub mod sidecar_commands;
 pub mod state;
 pub mod sync_commands;
 /// FFM-M21 + FFM-M24 — portable-mode status and launch-at-login.
 pub mod system_commands;
+pub mod system_copy;
+pub mod target_commands;
 mod tasks;
 pub mod thumbnail;
 pub mod trash_commands;
 pub mod undo_commands;
 pub mod updater;
 pub mod version_commands;
+pub mod windows_copy;
 
 use std::sync::Mutex;
 
@@ -491,8 +491,7 @@ pub fn run() {
     if matches!(
         &action,
         CliAction::Enqueue(_) | CliAction::Hash(_) | CliAction::Paste(_) | CliAction::Handoff(_)
-    )
-        && instance_broker::is_second_instance()
+    ) && instance_broker::is_second_instance()
     {
         let argv: Vec<String> = std::env::args().collect();
         match instance_broker::try_forward_argv(&argv) {
@@ -1323,7 +1322,11 @@ pub fn run() {
                 // copy handler is Freally or ask.
                 let handle = app.handle().clone();
                 explorer_hook::start(move || {
-                    handle.state::<state::AppState>().settings_snapshot().shell.paste_engine
+                    handle
+                        .state::<state::AppState>()
+                        .settings_snapshot()
+                        .shell
+                        .paste_engine
                 });
             }
 

@@ -35,7 +35,9 @@ pub async fn list_drives() -> Vec<DriveDto> {
 /// way to ask.
 #[tauri::command]
 pub async fn open_folders() -> Vec<String> {
-    tauri::async_runtime::spawn_blocking(open_folders_now).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(open_folders_now)
+        .await
+        .unwrap_or_default()
 }
 
 fn open_folders_now() -> Vec<String> {
@@ -60,7 +62,8 @@ fn open_folders_now() -> Vec<String> {
         ])
         .output();
     #[cfg(not(any(windows, target_os = "macos")))]
-    let out: std::io::Result<std::process::Output> = Err(std::io::Error::other("no common way on Linux"));
+    let out: std::io::Result<std::process::Output> =
+        Err(std::io::Error::other("no common way on Linux"));
     let Ok(out) = out else { return Vec::new() };
     folders_from(&String::from_utf8_lossy(&out.stdout))
 }
@@ -87,7 +90,9 @@ mod tests {
     fn virtual_places_missing_folders_and_repeats_are_left_out() {
         let here = std::env::temp_dir();
         let here = here.to_string_lossy();
-        let text = format!("::{{20D04FE0-3AEA-1069-A2D8-08002B30309D}}\n{here}\n\n{here}\nZ:\\no\\such\\folder\n");
+        let text = format!(
+            "::{{20D04FE0-3AEA-1069-A2D8-08002B30309D}}\n{here}\n\n{here}\nZ:\\no\\such\\folder\n"
+        );
         assert_eq!(super::folders_from(&text), vec![here.to_string()]);
     }
 }

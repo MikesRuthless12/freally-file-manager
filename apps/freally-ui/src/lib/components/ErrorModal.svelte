@@ -15,11 +15,13 @@
   import { i18nVersion, t } from "../i18n";
   import { resolveError, retryElevated } from "../ipc";
   import { errorQueue, pushToast } from "../stores";
+  import { unattended } from "../job-extras";
 
   let applyToAll = $state(false);
   let busy = $state(false);
 
-  const head = $derived($errorQueue[0] ?? null);
+  // An unattended job's questions are answered without being shown.
+  const head = $derived($errorQueue.find((p) => !$unattended.has(p.jobId)) ?? null);
 
   async function run(action: "retry" | "skip" | "abort") {
     if (!head || busy) return;

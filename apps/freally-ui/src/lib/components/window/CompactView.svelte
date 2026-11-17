@@ -10,7 +10,7 @@
 <script lang="ts">
   import CircularProgress from "../CircularProgress.svelte";
   import Icon from "./Icon.svelte";
-  import { formatBytes, formatEta, formatRate, progressRatio } from "../../format";
+  import { formatBytes, formatEta, formatRate, progressRatio, formatCount } from "../../format";
   import { t } from "../../i18n";
   import { cancelAll, pauseAll, resumeAll } from "../../ipc";
   import { fileActivity, globals, jobs } from "../../stores";
@@ -89,8 +89,8 @@
     </div>
     <span class="grow"></span>
     <span class="counts">
-      <span class="ok"><Icon name="ok" size={13} /> {done.toLocaleString()}</span>
-      {#if failed > 0}<span class="bad"><Icon name="error" size={13} /> {failed.toLocaleString()}</span>{/if}
+      <span class="ok"><Icon name="ok" size={13} /> {formatCount(done)}</span>
+      {#if failed > 0}<span class="bad"><Icon name="error" size={13} /> {formatCount(failed)}</span>{/if}
     </span>
   </div>
 

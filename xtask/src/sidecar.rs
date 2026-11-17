@@ -115,9 +115,16 @@ fn stage_shell_package(root: &Path, dest_dir: &Path) -> Result<(), String> {
         .replace("@VERSION@", &format!("{version}.0"))
         .replace("@PUBLISHER@", SHELL_PACKAGE_PUBLISHER);
     std::fs::write(layout.join("AppxManifest.xml"), manifest).map_err(|e| e.to_string())?;
-    for logo in ["StoreLogo.png", "Square150x150Logo.png", "Square44x44Logo.png"] {
-        std::fs::copy(ui.join("icons").join(logo), layout.join("Assets").join(logo))
-            .map_err(|e| format!("could not copy {logo}: {e}"))?;
+    for logo in [
+        "StoreLogo.png",
+        "Square150x150Logo.png",
+        "Square44x44Logo.png",
+    ] {
+        std::fs::copy(
+            ui.join("icons").join(logo),
+            layout.join("Assets").join(logo),
+        )
+        .map_err(|e| format!("could not copy {logo}: {e}"))?;
     }
 
     let sdk = windows_sdk_bin().ok_or("the Windows SDK (makeappx, signtool) was not found")?;
@@ -132,12 +139,14 @@ fn stage_shell_package(root: &Path, dest_dir: &Path) -> Result<(), String> {
         "makeappx",
     )?;
 
-    let pfx = std::env::var_os("FREALLY_SHELL_PFX").map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-            .join("Freally")
-            .join("signing")
-            .join("freally-shell.pfx")
-    });
+    let pfx = std::env::var_os("FREALLY_SHELL_PFX")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+                .join("Freally")
+                .join("signing")
+                .join("freally-shell.pfx")
+        });
     let cer = dest_dir.join("freally-shell.cer");
     // Make the key once (it stays on this machine), and export the
     // certificate the app trusts on the user's PC.
@@ -197,7 +206,9 @@ fn windows_sdk_bin() -> Option<PathBuf> {
 }
 
 fn run_tool(cmd: &mut Command, what: &str) -> Result<(), String> {
-    let out = cmd.output().map_err(|e| format!("could not run {what}: {e}"))?;
+    let out = cmd
+        .output()
+        .map_err(|e| format!("could not run {what}: {e}"))?;
     if out.status.success() {
         Ok(())
     } else {
@@ -230,7 +241,9 @@ fn stage_shell_extension(root: &Path, target: &str, dest_dir: &Path) -> Result<(
         .status()
         .map_err(|e| format!("could not run cargo build: {e}"))?;
     if !status.success() {
-        return Err(format!("cargo build of the shell extension for {target} failed"));
+        return Err(format!(
+            "cargo build of the shell extension for {target} failed"
+        ));
     }
     let built = target_dir(root)
         .join(target)
@@ -243,8 +256,12 @@ fn stage_shell_extension(root: &Path, target: &str, dest_dir: &Path) -> Result<(
         ));
     }
     let dest = dest_dir.join("freally_shellext.dll");
-    std::fs::copy(&built, &dest)
-        .map_err(|e| format!("could not copy the shell extension to {}: {e}", dest.display()))?;
+    std::fs::copy(&built, &dest).map_err(|e| {
+        format!(
+            "could not copy the shell extension to {}: {e}",
+            dest.display()
+        )
+    })?;
     println!("staged {} for bundling beside the app", dest.display());
     Ok(())
 }

@@ -42,14 +42,18 @@ fn files() -> Option<(std::path::PathBuf, std::path::PathBuf, std::path::PathBuf
     let dir = exe.parent()?.to_path_buf();
     let msix = dir.join("freally-shell.msix");
     let cer = dir.join("freally-shell.cer");
-    (msix.is_file() && cer.is_file() && dir.join("freally_shellext.dll").is_file()).then_some((msix, cer, dir))
+    (msix.is_file() && cer.is_file() && dir.join("freally_shellext.dll").is_file())
+        .then_some((msix, cer, dir))
 }
 
 #[cfg(windows)]
 fn windows_build() -> u32 {
-    freally_shellext::registry::read_sz(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber")
-        .and_then(|b| b.trim().parse().ok())
-        .unwrap_or(0)
+    freally_shellext::registry::read_sz(
+        r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+        "CurrentBuildNumber",
+    )
+    .and_then(|b| b.trim().parse().ok())
+    .unwrap_or(0)
 }
 
 /// Run a PowerShell script hidden; its trimmed output, or `Err` with what
@@ -57,14 +61,24 @@ fn windows_build() -> u32 {
 #[cfg(windows)]
 fn powershell(script: &str) -> Result<String, String> {
     let out = freally_platform::hide_console(&mut std::process::Command::new("powershell.exe"))
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            script,
+        ])
         .output()
         .map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if out.status.success() {
         Ok(text)
     } else {
-        Err(format!("{text} {}", String::from_utf8_lossy(&out.stderr).trim()))
+        Err(format!(
+            "{text} {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
     }
 }
 
@@ -77,11 +91,17 @@ fn quoted(p: &std::path::Path) -> String {
 pub fn status() -> PackageStatus {
     #[cfg(windows)]
     {
-        let none = PackageStatus { supported: false, installed: false, trusted: false };
+        let none = PackageStatus {
+            supported: false,
+            installed: false,
+            trusted: false,
+        };
         if !freally_settings::portable::allows_os_integration() || !is_windows_11(windows_build()) {
             return none;
         }
-        let Some((_, cer, _)) = files() else { return none };
+        let Some((_, cer, _)) = files() else {
+            return none;
+        };
         let script = format!(
             "$t=(New-Object System.Security.Cryptography.X509Certificates.X509Certificate2({cer})).Thumbprint; \
              $p=[bool](Get-AppxPackage -Name '{PACKAGE_NAME}'); \
@@ -92,10 +112,18 @@ pub fn status() -> PackageStatus {
         let mut words = answer.split_whitespace();
         let installed = words.next() == Some("True");
         let trusted = words.next() == Some("True");
-        PackageStatus { supported: true, installed, trusted }
+        PackageStatus {
+            supported: true,
+            installed,
+            trusted,
+        }
     }
     #[cfg(not(windows))]
-    PackageStatus { supported: false, installed: false, trusted: false }
+    PackageStatus {
+        supported: false,
+        installed: false,
+        trusted: false,
+    }
 }
 
 /// Put Freally in Windows 11's first menu: trust the certificate if it is
@@ -105,13 +133,19 @@ pub fn install() -> Result<(), String> {
     {
         let now = status();
         if !now.supported {
-            return Err("Windows 11's first menu needs Windows 11 and an installed copy".to_string());
+            return Err(
+                "Windows 11's first menu needs Windows 11 and an installed copy".to_string(),
+            );
         }
         if !now.trusted {
             crate::runas::run_self_elevated(&[TRUST_FLAG.to_string()])?;
         }
         install_trusted()?;
-        if status().installed { Ok(()) } else { Err("Windows did not add the package".to_string()) }
+        if status().installed {
+            Ok(())
+        } else {
+            Err("Windows did not add the package".to_string())
+        }
     }
     #[cfg(not(windows))]
     Err("Windows-only".to_string())
@@ -147,7 +181,10 @@ pub fn refresh_if_installed() {
 pub fn remove() -> Result<(), String> {
     #[cfg(windows)]
     {
-        powershell(&format!("Get-AppxPackage -Name '{PACKAGE_NAME}' | Remove-AppxPackage")).map(|_| ())
+        powershell(&format!(
+            "Get-AppxPackage -Name '{PACKAGE_NAME}' | Remove-AppxPackage"
+        ))
+        .map(|_| ())
     }
     #[cfg(not(windows))]
     Ok(())
@@ -176,7 +213,11 @@ pub fn run_trust_elevated() -> i32 {
 pub async fn shell_package_status() -> PackageStatus {
     tauri::async_runtime::spawn_blocking(status)
         .await
-        .unwrap_or(PackageStatus { supported: false, installed: false, trusted: false })
+        .unwrap_or(PackageStatus {
+            supported: false,
+            installed: false,
+            trusted: false,
+        })
 }
 
 #[tauri::command]

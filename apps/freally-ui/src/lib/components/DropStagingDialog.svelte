@@ -16,7 +16,7 @@
   import SubsetPickerModal from "./SubsetPickerModal.svelte";
   import { i18nVersion, t } from "../i18n";
   import { onEvent, pathMetadata, startCopy, startMove } from "../ipc";
-  import { formatBytes } from "../format";
+  import { formatBytes, formatCount } from "../format";
   import {
     clearDropped,
     discardPreseededFor,
@@ -577,7 +577,7 @@
       >
         {busy && busyLabel
           ? enumerationCount > 0
-            ? `${busyLabel} ${enumerationCount.toLocaleString()}`
+            ? `${busyLabel} ${formatCount(enumerationCount)}`
             : busyLabel
           : kind === "copy"
             ? t("drop-dialog-start-copy")

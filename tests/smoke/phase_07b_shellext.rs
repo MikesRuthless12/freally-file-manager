@@ -17,8 +17,7 @@
 //! `regsvr32` + the COM runtime need (there).
 
 use freally_shellext::consts::{
-    CLSID_COPY_STR, CLSID_MOVE_STR, DISPLAY_COPY, DISPLAY_HASH, DISPLAY_MOVE, VERB_COPY,
-    VERB_MOVE,
+    CLSID_COPY_STR, CLSID_MOVE_STR, DISPLAY_COPY, DISPLAY_HASH, DISPLAY_MOVE, VERB_COPY, VERB_MOVE,
 };
 use freally_shellext::registry::{
     InstallScope, SHELL_TARGETS, all_registration_keys, class_registration_keys,
@@ -109,7 +108,11 @@ fn per_user_registration_layout_has_expected_keys() {
 
 #[test]
 fn system_wide_registration_routes_through_hklm() {
-    let keys = all_registration_keys(InstallScope::LocalMachine, r"C:\does-not-matter.dll", r"C:\app\freally-ui.exe");
+    let keys = all_registration_keys(
+        InstallScope::LocalMachine,
+        r"C:\does-not-matter.dll",
+        r"C:\app\freally-ui.exe",
+    );
     for (path, _, _) in &keys {
         assert!(
             path.starts_with("HKLM\\"),

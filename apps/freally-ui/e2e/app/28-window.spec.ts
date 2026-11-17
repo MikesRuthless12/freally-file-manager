@@ -2,19 +2,20 @@
  * The main window, TeraCopy's way (owner, 2026-11-17): the history column
  * (the queue's jobs as cards, the past jobs; open, restart, remove one),
  * the job pane's tabs (File list of a past job, Target, Options, Status,
- * Log), the compact view, and one job at a time.
+ * Log), the compact view, one job at a time, and the running job's head
+ * (Pause, Stop, Verify, Unattended, its counts with commas).
  *
  * Its own small jobs only: the history the later specs read (the copy and
  * the move) is left as it is.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
 
 import { bigFolder } from "./big";
-import { ENV, expect, invoke, paths, test } from "./fixtures";
+import { drop, ENV, expect, invoke, paths, test } from "./fixtures";
 import { ended, jobs } from "./tree";
 
 type Row = { rowId: number; srcRoot: string; dstRoot: string; status: string };
@@ -27,7 +28,21 @@ function smallTree(name: string): string {
 }
 
 const card = (page: Page, src: string) =>
-  page.getByTestId("history-card").filter({ has: page.locator(`[title="${src.replace(/"/g, '\\"')}"]`) });
+  page.getByTestId("history-card").filter({ has: page.getByTitle(src, { exact: true }) });
+
+/** The app's own speed cap while `run` runs, so a copy lasts long enough
+ *  to watch (uncapped, these trees copy in a second). Put back after. */
+async function capped(page: Page, run: () => Promise<void>, bytesPerSecond = 4 * 1024 * 1024) {
+  const settings = await invoke<{ network: Record<string, unknown> }>(page, "get_settings");
+  await invoke(page, "update_settings", {
+    dto: { ...settings, network: { ...settings.network, mode: "fixed", fixedBytesPerSecond: bytesPerSecond } },
+  });
+  try {
+    await run();
+  } finally {
+    await invoke(page, "update_settings", { dto: settings });
+  }
+}
 
 test("window: a finished job is a card in the history column; opened, its files show in the pane @window.history-rail", async ({ page }) => {
   const src = smallTree("WindowCard");
@@ -79,7 +94,7 @@ test("window: the Target tab lists this PC's drives and the open folders, and ke
 
   const { dest } = paths("window-target");
   await tab.getByTestId("target-path").fill(dest);
-  await expect(tab).toContainText("free");
+  await expect(tab.locator(".field .free")).toContainText("free");
   const star = tab.getByTestId("target-star");
   await expect(star).toHaveAttribute("aria-pressed", "false");
   await star.click();
@@ -90,7 +105,9 @@ test("window: the Target tab lists this PC's drives and the open folders, and ke
   await expect(star).toHaveAttribute("aria-pressed", "false");
   expect((await invoke<{ path: string }[]>(page, "favorites_list")).some((f) => f.path === dest)).toBe(false);
   // A drive picked becomes the target.
-  await tab.getByRole("button", { name: new RegExp(drives[0].root.replace(/\\/g, "\\\\")) }).first().click();
+  // Shown without its trailing backslash: "C:", "/".
+  const shown = drives[0].root.replace(/[\\/]+$/, "") || "/";
+  await tab.getByRole("button", { name: shown }).first().click();
   await expect(tab.getByTestId("target-path")).toHaveValue(drives[0].root);
   await tab.getByTestId("target-path").fill("");
 });
@@ -147,12 +164,14 @@ test("window: the compact view shows the job and at most four files in flight; E
   await page.getByTestId("header-compact").click();
   const compact = page.getByTestId("compact-view");
   await expect(compact).toBeVisible();
-  await invoke(page, "start_copy", { sources: [src], destination: dest });
-  await expect(compact).toContainText("WindowCompact", { timeout: 15_000 });
-  const rings = compact.getByRole("listitem");
-  await expect.poll(() => rings.count(), { timeout: 15_000 }).toBeGreaterThan(0);
-  expect(await rings.count()).toBeLessThanOrEqual(4);
-  await ended(page, src, 120_000);
+  await capped(page, async () => {
+    await invoke(page, "start_copy", { sources: [src], destination: dest });
+    await expect(compact).toContainText("WindowCompact", { timeout: 15_000 });
+    const rings = compact.getByRole("listitem");
+    await expect.poll(() => rings.count(), { timeout: 15_000 }).toBeGreaterThan(0);
+    expect(await rings.count()).toBeLessThanOrEqual(4);
+    await ended(page, src, 120_000);
+  });
   await compact.getByTestId("compact-expand").click();
   await expect(page.getByTestId("job-pane")).toBeVisible();
   await expect(page.getByTestId("header-rail")).toHaveAttribute("aria-pressed", "true");
@@ -168,13 +187,84 @@ test("window: one job at a time; the next waits, queued, and starts when the fir
   const first = bigFolder(ENV.trees, "WindowFirst");
   const second = smallTree("WindowSecond");
   const { dest } = paths("window-once");
-  await invoke(page, "start_copy", { sources: [first], destination: dest });
-  await invoke(page, "start_copy", { sources: [second], destination: dest });
-  // While the first runs, the second waits.
-  await expect
-    .poll(async () => (await jobs(page)).find((j) => j.src === second)?.state, { timeout: 10_000 })
-    .toBe("pending");
-  expect((await jobs(page)).find((j) => j.src === first)?.state).toBe("running");
-  expect((await ended(page, first, 120_000)).state).toBe("succeeded");
-  expect((await ended(page, second, 60_000)).state).toBe("succeeded");
+  await capped(page, async () => {
+    await invoke(page, "start_copy", { sources: [first], destination: dest });
+    await invoke(page, "start_copy", { sources: [second], destination: dest });
+    // While the first runs, the second waits.
+    await expect
+      .poll(async () => (await jobs(page)).find((j) => j.src === second)?.state, { timeout: 10_000 })
+      .toBe("pending");
+    expect((await jobs(page)).find((j) => j.src === first)?.state).toBe("running");
+    expect((await ended(page, first, 120_000)).state).toBe("succeeded");
+    expect((await ended(page, second, 60_000)).state).toBe("succeeded");
+  });
+});
+
+test("window: a running job's head, TeraCopy's way: it opens as the copy starts, its counts with commas, Pause and Resume, Stop @window.running-head", async ({ page }) => {
+  test.setTimeout(120_000);
+  const src = bigFolder(ENV.trees, "WindowRunning");
+  const { dest } = paths("window-running");
+  // 2 MiB/s: the 1,500 files take some 23 s, long enough to pass a
+  // thousand copied (the first count with a comma) and still stop it.
+  await capped(
+    page,
+    async () => {
+      await invoke(page, "start_copy", { sources: [src], destination: dest });
+      const head = page.getByTestId("running-head");
+      // No click: the pane shows the job the moment it starts copying.
+      await expect(head).toBeVisible({ timeout: 15_000 });
+      await expect(head).toContainText("WindowRunning");
+      const mine = async () => (await jobs(page)).find((j) => j.src === src);
+
+      await head.getByTestId("running-pause").click();
+      await expect.poll(async () => (await mine())?.state).toBe("paused");
+      await expect(head.getByTestId("running-figures")).toContainText("Paused");
+      const held = (await mine())!.filesDone;
+      await page.waitForTimeout(800);
+      expect((await mine())!.filesDone, "nothing copies while paused").toBe(held);
+
+      await head.getByTestId("running-pause").click();
+      await expect.poll(async () => (await mine())?.state).toBe("running");
+      // Past a thousand copied, the count is grouped with a comma.
+      await expect(head.getByTestId("running-figures")).toContainText(/1,\d{3}/, { timeout: 30_000 });
+
+      await head.getByTestId("running-stop").click();
+      expect((await ended(page, src, 30_000)).state).toBe("cancelled");
+      await expect(head).toBeHidden();
+    },
+    2 * 1024 * 1024,
+  );
+});
+
+test("window: Unattended skips a file already there without asking; Verify compares the copy when the job ends @window.running-options", async ({ page, pickers }) => {
+  test.setTimeout(120_000);
+  const src = bigFolder(ENV.trees, "WindowQuiet");
+  const { dest } = paths("window-quiet");
+  // One file of the tree is already there, with other bytes: the copy asks
+  // about it, unless it runs unattended.
+  const there = join(dest, "WindowQuiet");
+  mkdirSync(there, { recursive: true });
+  writeFileSync(join(there, "f1499.bin"), "already here\n");
+  await capped(page, async () => {
+    await drop(page, [src]);
+    const sheet = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
+    await expect(sheet).toBeVisible();
+    await sheet.getByLabel("If a file already exists:").selectOption("prompt");
+    await pickers.answer(dest);
+    await sheet.getByRole("button", { name: "Pick destination" }).click();
+    await sheet.getByRole("button", { name: "Start copying" }).click();
+    const head = page.getByTestId("running-head");
+    await expect(head).toBeVisible({ timeout: 15_000 });
+    await head.getByTestId("running-unattended").check();
+    await head.getByTestId("running-verify").check();
+    expect((await ended(page, src, 90_000)).state).toBe("succeeded");
+  });
+  // Nothing was asked; the file already there was skipped, untouched.
+  await expect(page.getByRole("alertdialog").filter({ hasText: "file conflicts in" })).toBeHidden();
+  expect(readFileSync(join(there, "f1499.bin"), "utf8")).toBe("already here\n");
+  // Verify: the copy compared with its source; the skipped file differs.
+  const result = page.getByRole("dialog").filter({ hasText: /drift|trees match/i });
+  await expect(result).toBeVisible({ timeout: 60_000 });
+  await expect(result).toContainText(/\b1 differ/);
+  await result.getByRole("button", { name: "Close" }).click();
 });

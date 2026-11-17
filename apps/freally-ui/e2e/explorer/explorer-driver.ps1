@@ -11,6 +11,7 @@
 #   explorer-driver.ps1 drag <srcHwnd> <name> <dstHwnd> -> drag the item onto the other window
 #   explorer-driver.ps1 waitprogress <seconds>        -> 1 once Windows' copy progress window shows, else 0
 #   explorer-driver.ps1 close <hwnd>
+#   explorer-driver.ps1 restart-explorer               -> Explorer restarted (Restart Manager)
 param([Parameter(Mandatory)][string]$Command, [string]$A, [string]$B, [string]$C)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -31,6 +32,7 @@ public static class Drv {
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
   [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   public delegate bool EnumProc(IntPtr h, IntPtr l);
   public static void Key(byte vk, bool up) { keybd_event(vk, 0, up ? 2u : 0u, UIntPtr.Zero); }
@@ -50,6 +52,37 @@ public static class Drv {
     }
     System.Threading.Thread.Sleep(300);
     mouse_event(0x0004u, 0, 0, 0, UIntPtr.Zero);
+  }
+}
+// Explorer restarted through the Restart Manager, as the app does after
+// removing another copy handler: it comes back with its folder windows.
+public static class Rm {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct Proc { public int Pid; public System.Runtime.InteropServices.ComTypes.FILETIME Start; }
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint h, int flags, StringBuilder key);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint h, uint nFiles, string[] files, uint nApps, Proc[] apps, uint nSvcs, string[] svcs);
+  [DllImport("rstrtmgr.dll")] static extern int RmShutdown(uint h, uint flags, IntPtr cb);
+  [DllImport("rstrtmgr.dll")] static extern int RmRestart(uint h, int flags, IntPtr cb);
+  [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint h);
+  public static string Restart(int[] pids) {
+    uint h;
+    int r = RmStartSession(out h, 0, new StringBuilder(64));
+    if (r != 0) return "start " + r;
+    try {
+      var apps = new Proc[pids.Length];
+      for (int i = 0; i < pids.Length; i++) {
+        long ft = System.Diagnostics.Process.GetProcessById(pids[i]).StartTime.ToFileTime();
+        apps[i].Pid = pids[i];
+        apps[i].Start.dwLowDateTime = (int)(ft & 0xFFFFFFFF);
+        apps[i].Start.dwHighDateTime = (int)(ft >> 32);
+      }
+      r = RmRegisterResources(h, 0, null, (uint)apps.Length, apps, 0, null);
+      if (r != 0) return "register " + r;
+      r = RmShutdown(h, 1, IntPtr.Zero);
+      if (r != 0) return "shutdown " + r;
+      r = RmRestart(h, 0, IntPtr.Zero);
+      return r == 0 ? "restarted" : "restart " + r;
+    } finally { RmEndSession(h); }
   }
 }
 '@
@@ -122,6 +155,15 @@ switch ($Command) {
       }
     }
     throw "no Explorer window opened on $A"
+  }
+  'restart-explorer' {
+    [Rm]::Restart([int[]]@(Get-Process explorer | ForEach-Object { $_.Id }))
+  }
+  'pid' {
+    # pid <hwnd> -> the process that owns the window
+    $procId = [uint32]0
+    [void][Drv]::GetWindowThreadProcessId([IntPtr][int64]$A, [ref]$procId)
+    $procId
   }
   'place' {
     # place <hwnd> <x> -> a 640x520 window at (x, 80)

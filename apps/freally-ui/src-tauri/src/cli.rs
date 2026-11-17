@@ -223,7 +223,11 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
                 let verb = match verb_raw.to_str() {
                     Some("copy") => EnqueueVerb::Copy,
                     Some("move") => EnqueueVerb::Move,
-                    _ => return Err(CliError::UnknownVerb(verb_raw.to_string_lossy().into_owned())),
+                    _ => {
+                        return Err(CliError::UnknownVerb(
+                            verb_raw.to_string_lossy().into_owned(),
+                        ));
+                    }
                 };
                 let mut flags = EnqueueFlags::default();
                 let paths = collect_paths(&mut iter, Some(&mut flags))?;
@@ -242,7 +246,11 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
             "--copy-handler" => copy_handler = true,
             "--trust-shell-package" => trust_package = true,
             "--remove-copy-handlers" => {
-                remove_handlers = Some(iter.by_ref().map(|a| a.to_string_lossy().into_owned()).collect());
+                remove_handlers = Some(
+                    iter.by_ref()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .collect(),
+                );
             }
             "--register-shell" => shell_entries = Some(true),
             "--unregister-shell" => shell_entries = Some(false),
@@ -282,7 +290,11 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
         return Ok(CliAction::CopyHandler);
     }
     if let Some(on) = shell_entries {
-        return Ok(if on { CliAction::RegisterShell } else { CliAction::UnregisterShell });
+        return Ok(if on {
+            CliAction::RegisterShell
+        } else {
+            CliAction::UnregisterShell
+        });
     }
     Ok(CliAction::Run)
 }
@@ -725,7 +737,17 @@ mod tests {
     #[test]
     fn a_handoff_names_its_paths_and_its_folder() {
         assert_eq!(
-            parse_args(args(&["freally", "--handoff", "move", "--destination", "D:/b", "--", "C:/a/x", "C:/a/y"])).unwrap(),
+            parse_args(args(&[
+                "freally",
+                "--handoff",
+                "move",
+                "--destination",
+                "D:/b",
+                "--",
+                "C:/a/x",
+                "C:/a/y"
+            ]))
+            .unwrap(),
             CliAction::Handoff(EnqueueArgs {
                 verb: EnqueueVerb::Move,
                 paths: vec![PathBuf::from("C:/a/x"), PathBuf::from("C:/a/y")],
@@ -745,9 +767,19 @@ mod tests {
     #[test]
     fn the_elevated_runs_are_their_own_actions() {
         assert_eq!(
-            parse_args(args(&["freally", "--remove-copy-handlers", "{C2175ABC-D15D-4828-AA36-10C662E32999}"])).unwrap(),
-            CliAction::RemoveCopyHandlers(vec!["{C2175ABC-D15D-4828-AA36-10C662E32999}".to_string()])
+            parse_args(args(&[
+                "freally",
+                "--remove-copy-handlers",
+                "{C2175ABC-D15D-4828-AA36-10C662E32999}"
+            ]))
+            .unwrap(),
+            CliAction::RemoveCopyHandlers(vec![
+                "{C2175ABC-D15D-4828-AA36-10C662E32999}".to_string()
+            ])
         );
-        assert_eq!(parse_args(args(&["freally", "--trust-shell-package"])).unwrap(), CliAction::TrustShellPackage);
+        assert_eq!(
+            parse_args(args(&["freally", "--trust-shell-package"])).unwrap(),
+            CliAction::TrustShellPackage
+        );
     }
 }

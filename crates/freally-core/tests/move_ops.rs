@@ -104,11 +104,17 @@ async fn a_renamed_tree_reports_every_file_it_moved() {
     let mut tree_completed = None;
     while let Some(evt) = rx.recv().await {
         match evt {
-            CopyEvent::Started { src, dst, total_bytes } => started.push((src, dst, total_bytes)),
+            CopyEvent::Started {
+                src,
+                dst,
+                total_bytes,
+            } => started.push((src, dst, total_bytes)),
             CopyEvent::Completed { src, bytes, .. } => completed.push((src, bytes)),
-            CopyEvent::TreeStarted { total_files, total_bytes, .. } => {
-                tree_started = Some((total_files, total_bytes))
-            }
+            CopyEvent::TreeStarted {
+                total_files,
+                total_bytes,
+                ..
+            } => tree_started = Some((total_files, total_bytes)),
             CopyEvent::TreeCompleted { files, bytes, .. } => tree_completed = Some((files, bytes)),
             _ => {}
         }
@@ -122,15 +128,25 @@ async fn a_renamed_tree_reports_every_file_it_moved() {
     assert_eq!(tree_completed, Some((3, total)));
     started.sort();
     let want: Vec<(std::path::PathBuf, std::path::PathBuf, u64)> = vec![
-        (src.join("a").join("b").join("f.bin"), dst.join("a").join("b").join("f.bin"), 4096),
-        (src.join("a").join("mid.txt"), dst.join("a").join("mid.txt"), 6),
+        (
+            src.join("a").join("b").join("f.bin"),
+            dst.join("a").join("b").join("f.bin"),
+            4096,
+        ),
+        (
+            src.join("a").join("mid.txt"),
+            dst.join("a").join("mid.txt"),
+            6,
+        ),
         (src.join("top.txt"), dst.join("top.txt"), 3),
     ];
     assert_eq!(started, want, "each file, from where it was to where it is");
     completed.sort();
     assert_eq!(
         completed,
-        want.iter().map(|(s, _, n)| (s.clone(), *n)).collect::<Vec<_>>()
+        want.iter()
+            .map(|(s, _, n)| (s.clone(), *n))
+            .collect::<Vec<_>>()
     );
 }
 

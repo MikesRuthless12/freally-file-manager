@@ -83,9 +83,9 @@ pub mod compio_overlapped;
 pub mod dedup;
 pub mod disk;
 mod dispatcher;
+pub mod drives;
 pub mod hardlink_set;
 mod helpers;
-pub mod drives;
 mod hook;
 pub mod meta;
 mod native;
@@ -122,9 +122,9 @@ pub use helpers::{
 pub use hook::PlatformFastCopyHook;
 pub use meta::PlatformMetaOps;
 pub use outcome::{ChosenStrategy, FastCopyOutcome};
-pub use process::{CREATE_NO_WINDOW, hide_console};
 #[cfg(unix)]
 pub use process::linux_make_child_undumpable;
+pub use process::{CREATE_NO_WINDOW, hide_console};
 pub use sanitize::{
     WindowsDeviceInfo, nvme_sanicap_modes, windows_enumerate_physical_drives,
     windows_query_device_info,

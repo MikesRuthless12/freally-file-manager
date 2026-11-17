@@ -76,7 +76,9 @@ pub fn probe(configured: Option<&Path>) -> FfmpegStatus {
         },
     };
 
-    let out = hide_console(&mut Command::new(&candidate)).arg("-version").output();
+    let out = hide_console(&mut Command::new(&candidate))
+        .arg("-version")
+        .output();
     match out {
         Ok(o) if o.status.success() => {
             let text = String::from_utf8_lossy(&o.stdout);

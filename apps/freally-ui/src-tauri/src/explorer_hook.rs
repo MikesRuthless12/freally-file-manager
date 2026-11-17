@@ -9,7 +9,7 @@
 //! the handler in and pins itself, and the hook is taken off again.
 //!
 //! It runs while the copy handler is Freally or ask (Settings → Shell,
-//! asked at the first start), checks every few seconds for an Explorer
+//! asked at the first start), checks every half second for an Explorer
 //! that has none yet (a restarted Explorer, a folder window in its own
 //! process), and never touches anything for a portable copy. Which copy
 //! handler is chosen is written where the DLL reads it, at each paste.
@@ -25,12 +25,18 @@ pub fn write_engine(engine: PasteEngine, only_without_scroll_lock: bool) {
         if !freally_settings::portable::allows_os_integration() {
             return;
         }
-        use freally_shellext::consts::{APP_PATH_VALUE, COPY_HANDLER_KEY, COPY_HANDLER_VALUE, SCROLL_LOCK_VALUE};
+        use freally_shellext::consts::{
+            APP_PATH_VALUE, COPY_HANDLER_KEY, COPY_HANDLER_VALUE, SCROLL_LOCK_VALUE,
+        };
         use freally_shellext::registry::write_value;
         if let Err(e) = write_value(COPY_HANDLER_KEY, COPY_HANDLER_VALUE, engine.as_str()) {
             eprintln!("[copy-handler] could not write the choice: {}", e.message());
         }
-        let _ = write_value(COPY_HANDLER_KEY, SCROLL_LOCK_VALUE, if only_without_scroll_lock { "1" } else { "0" });
+        let _ = write_value(
+            COPY_HANDLER_KEY,
+            SCROLL_LOCK_VALUE,
+            if only_without_scroll_lock { "1" } else { "0" },
+        );
         // Where the app is, for the handler's own copy of the DLL.
         let Ok(exe) = std::env::current_exe() else {
             return;
@@ -81,6 +87,12 @@ pub fn write_engine(engine: PasteEngine, only_without_scroll_lock: bool) {
     let _ = (engine, only_without_scroll_lock);
 }
 
+/// How often the watcher looks for an Explorer without the handler. Half
+/// a second (found 2026-11-17: at 5 s, a folder window opened in a new
+/// Explorer process and pasted into at once was Windows' own copy); one
+/// listing of the windows is cheap.
+pub const WATCH_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// The Run key and value of the copy handler's loader.
 pub const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 pub const LOADER_RUN_VALUE: &str = "FreallyCopyHandler";
@@ -98,7 +110,9 @@ pub fn run_resident() {
         }
         use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
         use windows_sys::Win32::System::Threading::CreateMutexW;
-        let name: Vec<u16> = "Local\\FreallyFileManagerCopyHandler\0".encode_utf16().collect();
+        let name: Vec<u16> = "Local\\FreallyFileManagerCopyHandler\0"
+            .encode_utf16()
+            .collect();
         // SAFETY: a named mutex owned by this process for its life.
         let mutex = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
         if mutex.is_null() || unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
@@ -107,11 +121,13 @@ pub fn run_resident() {
         use freally_shellext::consts::{COPY_HANDLER_KEY, COPY_HANDLER_VALUE};
         let mut done = std::collections::HashSet::new();
         loop {
-            match freally_shellext::registry::read_sz(COPY_HANDLER_KEY, COPY_HANDLER_VALUE).as_deref() {
+            match freally_shellext::registry::read_sz(COPY_HANDLER_KEY, COPY_HANDLER_VALUE)
+                .as_deref()
+            {
                 Some("freally") | Some("ask") => windows_impl::reach_every_explorer(&mut done),
                 _ => return,
             }
-            std::thread::sleep(std::time::Duration::from_secs(5));
+            std::thread::sleep(WATCH_EVERY);
         }
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -122,7 +138,7 @@ pub fn run_resident() {
 /// file manager and hands the paste to the app.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod unix_loader {
-    use freally_paste_catch::{Caught, Catcher};
+    use freally_paste_catch::{Catcher, Caught};
     use freally_settings::PasteEngine;
 
     struct ToTheApp;
@@ -137,8 +153,12 @@ mod unix_loader {
         }
 
         fn caught(&self, paste: Caught) {
-            let Ok(exe) = std::env::current_exe() else { return };
-            let Ok((paths, cut)) = crate::clipboard::read_paste() else { return };
+            let Ok(exe) = std::env::current_exe() else {
+                return;
+            };
+            let Ok((paths, cut)) = crate::clipboard::read_paste() else {
+                return;
+            };
             if paths.is_empty() {
                 return;
             }
@@ -146,7 +166,13 @@ mod unix_loader {
             let mut cmd = std::process::Command::new(exe);
             match paste.destination {
                 // Where the paste was going: the app copies, or asks who.
-                Some(dest) => cmd.arg("--handoff").arg(verb).arg("--destination").arg(dest).arg("--").args(&paths),
+                Some(dest) => cmd
+                    .arg("--handoff")
+                    .arg(verb)
+                    .arg("--destination")
+                    .arg(dest)
+                    .arg("--")
+                    .args(&paths),
                 // Not known (a file manager that shows no path): the app
                 // asks where.
                 None => cmd.arg("--enqueue").arg(verb).arg("--").args(&paths),
@@ -182,7 +208,9 @@ mod unix_loader {
     /// Start the loader with the session (on) or not (off).
     pub fn set_login_item(on: bool) -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let home = std::env::var_os("HOME").map(std::path::PathBuf::from).ok_or("no HOME")?;
+        let home = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .ok_or("no HOME")?;
         #[cfg(target_os = "macos")]
         let (file, body) = (
             home.join("Library/LaunchAgents/com.freally.filemanager.copy-handler.plist"),
@@ -223,7 +251,9 @@ X-GNOME-Autostart-enabled=true
 
     #[cfg(target_os = "macos")]
     fn xml_escape(s: &str) -> String {
-        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
     }
 }
 
@@ -241,7 +271,7 @@ pub fn start(engine: impl Fn() -> PasteEngine + Send + 'static) {
                 if engine() != PasteEngine::Windows {
                     windows_impl::reach_every_explorer(&mut done);
                 }
-                std::thread::sleep(std::time::Duration::from_secs(5));
+                std::thread::sleep(WATCH_EVERY);
             }
         });
     }
@@ -254,12 +284,12 @@ mod windows_impl {
     use std::collections::HashSet;
 
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-    use windows::core::BOOL;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowThreadProcessId, HOOKPROC, PostThreadMessageW,
         SetWindowsHookExW, UnhookWindowsHookEx, WH_GETMESSAGE, WM_NULL,
     };
+    use windows::core::BOOL;
     use windows::core::{HSTRING, s};
 
     /// The window classes of Explorer's own windows: the taskbar, the
@@ -342,7 +372,9 @@ mod windows_impl {
             // which the posted WM_NULL provides. Taken off right after;
             // the DLL pins itself once the handler is in.
             unsafe {
-                let Ok(hook) = SetWindowsHookExW(WH_GETMESSAGE, hook_proc, Some(module.into()), tid) else {
+                let Ok(hook) =
+                    SetWindowsHookExW(WH_GETMESSAGE, hook_proc, Some(module.into()), tid)
+                else {
                     continue;
                 };
                 let _ = PostThreadMessageW(tid, WM_NULL, WPARAM(0), LPARAM(0));

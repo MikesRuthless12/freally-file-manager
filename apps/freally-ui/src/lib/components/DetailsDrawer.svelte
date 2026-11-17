@@ -13,6 +13,7 @@
     formatBytes,
     formatEtaVerbose,
     formatRate,
+    formatCount,
   } from "../format";
   import { revealInFolder } from "../ipc";
   import type { JobDto } from "../types";
@@ -102,7 +103,7 @@
     </dd>
     <dt>{t("details-files")}</dt>
     <dd>
-      {job.filesDone.toLocaleString()} / {job.filesTotal.toLocaleString()}
+      {formatCount(job.filesDone)} / {formatCount(job.filesTotal)}
     </dd>
     <dt>{t("details-speed")}</dt>
     <dd>{formatRate(job.rateBps)}</dd>

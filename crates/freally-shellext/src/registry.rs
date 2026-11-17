@@ -172,8 +172,16 @@ pub fn paste_verb_keys(scope: InstallScope, exe_path: &str) -> Vec<(String, Stri
     for (target, arg) in PASTE_TARGETS {
         let base = verb_path(scope, target, VERB_PASTE);
         out.push((base.clone(), String::new(), DISPLAY_PASTE.to_string()));
-        out.push((base.clone(), "MUIVerb".to_string(), DISPLAY_PASTE.to_string()));
-        out.push((base.clone(), "Icon".to_string(), format!("\"{exe_path}\",0")));
+        out.push((
+            base.clone(),
+            "MUIVerb".to_string(),
+            DISPLAY_PASTE.to_string(),
+        ));
+        out.push((
+            base.clone(),
+            "Icon".to_string(),
+            format!("\"{exe_path}\",0"),
+        ));
         out.push((
             format!(r"{base}\command"),
             String::new(),
@@ -213,7 +221,12 @@ pub fn all_registration_keys(
     exe_path: &str,
 ) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
-    out.extend(class_registration_keys(scope, CLSID_DROP_STR, PROG_DROP, dll_path));
+    out.extend(class_registration_keys(
+        scope,
+        CLSID_DROP_STR,
+        PROG_DROP,
+        dll_path,
+    ));
     out.extend(paste_verb_keys(scope, exe_path));
     out.extend(drop_handler_keys(scope));
     out.extend(class_registration_keys(
@@ -645,12 +658,17 @@ mod tests {
         }
         // The right-drag handler's class points at the DLL, and every
         // drag-drop key names that class.
-        assert!(keys.iter().any(|(p, n, v)| p.ends_with(&format!(r"CLSID\{CLSID_DROP_STR}\InprocServer32"))
-            && n.is_empty()
-            && v == DLL));
+        assert!(keys.iter().any(|(p, n, v)| {
+            p.ends_with(&format!(r"CLSID\{CLSID_DROP_STR}\InprocServer32"))
+                && n.is_empty()
+                && v == DLL
+        }));
         assert_eq!(
             keys.iter()
-                .filter(|(p, _, v)| p.contains(r"\shellex\DragDropHandlers\Freally.Drop") && v == CLSID_DROP_STR)
+                .filter(
+                    |(p, _, v)| p.contains(r"\shellex\DragDropHandlers\Freally.Drop")
+                        && v == CLSID_DROP_STR
+                )
                 .count(),
             DROP_TARGETS.len()
         );
@@ -672,11 +690,18 @@ mod tests {
             let command = format!(r"{verb}\command");
             let want = format!("\"{EXE}\" --paste \"{arg}\"");
             assert!(
-                keys.iter().any(|(p, n, v)| *p == command && n.is_empty() && *v == want),
+                keys.iter()
+                    .any(|(p, n, v)| *p == command && n.is_empty() && *v == want),
                 "{target}: {want}"
             );
-            assert!(keys.iter().any(|(p, n, v)| *p == verb && n == "Icon" && *v == format!("\"{EXE}\",0")));
-            assert!(keys.iter().any(|(p, n, v)| *p == verb && n == "MUIVerb" && v == DISPLAY_PASTE));
+            assert!(
+                keys.iter()
+                    .any(|(p, n, v)| *p == verb && n == "Icon" && *v == format!("\"{EXE}\",0"))
+            );
+            assert!(
+                keys.iter()
+                    .any(|(p, n, v)| *p == verb && n == "MUIVerb" && v == DISPLAY_PASTE)
+            );
         }
     }
 
@@ -685,8 +710,13 @@ mod tests {
         let keys = drop_handler_keys(InstallScope::PerUser);
         assert_eq!(keys.len(), DROP_TARGETS.len());
         for target in ["Directory", r"Directory\Background", "Drive"] {
-            let want = format!(r"HKCU\Software\Classes\{target}\shellex\DragDropHandlers\Freally.Drop");
-            assert!(keys.iter().any(|(p, n, v)| *p == want && n.is_empty() && v == CLSID_DROP_STR), "{want}");
+            let want =
+                format!(r"HKCU\Software\Classes\{target}\shellex\DragDropHandlers\Freally.Drop");
+            assert!(
+                keys.iter()
+                    .any(|(p, n, v)| *p == want && n.is_empty() && v == CLSID_DROP_STR),
+                "{want}"
+            );
         }
     }
 

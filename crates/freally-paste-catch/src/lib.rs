@@ -119,7 +119,11 @@ pub fn folder_from_osascript(out: &str) -> Option<PathBuf> {
         return None;
     }
     let trimmed = line.trim_end_matches('/');
-    Some(PathBuf::from(if trimmed.is_empty() { "/" } else { trimmed }))
+    Some(PathBuf::from(if trimmed.is_empty() {
+        "/"
+    } else {
+        trimmed
+    }))
 }
 
 #[cfg(target_os = "macos")]
@@ -133,7 +137,9 @@ mod imp;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod imp {
     pub fn run(_catcher: impl super::Catcher) -> Result<(), super::CatchError> {
-        Err(super::CatchError::Unsupported("Windows has the copy handler inside Explorer"))
+        Err(super::CatchError::Unsupported(
+            "Windows has the copy handler inside Explorer",
+        ))
     }
 }
 
@@ -148,14 +154,20 @@ mod tests {
         assert!(is_file_manager("thunar\0Thunar\0"));
         assert!(is_file_manager("dolphin\0dolphin\0"));
         assert!(is_file_manager("desktop_window\0Nautilus\0"));
-        assert!(!is_file_manager("gnome-terminal-server\0Gnome-terminal\0"), "a terminal's Ctrl+V is its own");
+        assert!(
+            !is_file_manager("gnome-terminal-server\0Gnome-terminal\0"),
+            "a terminal's Ctrl+V is its own"
+        );
         assert!(!is_file_manager("code\0Code\0"));
         assert!(!is_file_manager(""));
     }
 
     #[test]
     fn finder_insertion_location_is_read_as_a_folder() {
-        assert_eq!(folder_from_osascript("/Users/me/Desktop/\n"), Some(PathBuf::from("/Users/me/Desktop")));
+        assert_eq!(
+            folder_from_osascript("/Users/me/Desktop/\n"),
+            Some(PathBuf::from("/Users/me/Desktop"))
+        );
         assert_eq!(folder_from_osascript("/\n"), Some(PathBuf::from("/")));
         assert_eq!(folder_from_osascript("execution error: …"), None);
     }
@@ -165,7 +177,11 @@ mod tests {
         let here = std::env::temp_dir();
         let title = format!("{} - File Manager", here.display());
         assert_eq!(folder_in_title(&title), Some(here.clone()));
-        assert_eq!(folder_in_title("Pictures"), None, "a bare name is not a place");
+        assert_eq!(
+            folder_in_title("Pictures"),
+            None,
+            "a bare name is not a place"
+        );
         assert_eq!(folder_in_title("/no/such/folder - Files"), None);
     }
 

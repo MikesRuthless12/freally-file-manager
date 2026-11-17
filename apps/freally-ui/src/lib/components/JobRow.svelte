@@ -18,6 +18,7 @@
     formatEtaVerbose,
     formatRate,
     truncatePath,
+    formatCount,
   } from "../format";
   import { currentCopyDirs } from "../stores";
   import type { FileIconDto, JobDto } from "../types";
@@ -93,7 +94,7 @@
   );
   const filesDisplay = $derived(
     job.filesTotal > 0
-      ? `${job.filesDone.toLocaleString()} / ${job.filesTotal.toLocaleString()}`
+      ? `${formatCount(job.filesDone)} / ${formatCount(job.filesTotal)}`
       : "—",
   );
   // Live "currently copying from / to" parent-folder paths. While

@@ -33,12 +33,17 @@ fn workspace() -> PathBuf {
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         if path.is_dir() {
-            if !matches!(name.as_str(), "tests" | "examples" | "benches" | "target" | "node_modules") {
+            if !matches!(
+                name.as_str(),
+                "tests" | "examples" | "benches" | "target" | "node_modules"
+            ) {
                 rust_files(&path, out);
             }
         } else if name.ends_with(".rs") {
@@ -66,12 +71,27 @@ fn every_program_the_app_starts_on_windows_hides_its_console() {
     let root = workspace();
     let mut files = Vec::new();
     rust_files(&root.join("crates"), &mut files);
-    rust_files(&root.join("apps").join("freally-ui").join("src-tauri").join("src"), &mut files);
-    assert!(files.len() > 100, "the sources were not read ({})", files.len());
+    rust_files(
+        &root
+            .join("apps")
+            .join("freally-ui")
+            .join("src-tauri")
+            .join("src"),
+        &mut files,
+    );
+    assert!(
+        files.len() > 100,
+        "the sources were not read ({})",
+        files.len()
+    );
 
     let mut offenders = Vec::new();
     for file in files {
-        let rel = file.strip_prefix(root.join("crates")).unwrap_or(&file).to_string_lossy().replace('\\', "/");
+        let rel = file
+            .strip_prefix(root.join("crates"))
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/");
         if rel.starts_with("freally-cli/") || rel.starts_with("xtask/") {
             continue; // console programs themselves
         }
@@ -80,7 +100,10 @@ fn every_program_the_app_starts_on_windows_hides_its_console() {
         }
         let text = fs::read_to_string(&file).unwrap_or_default();
         // Code after `#[cfg(test)] mod tests` is the file's unit tests.
-        let body = text.split("#[cfg(test)]\nmod tests").next().unwrap_or(&text);
+        let body = text
+            .split("#[cfg(test)]\nmod tests")
+            .next()
+            .unwrap_or(&text);
         let lines: Vec<&str> = body.lines().collect();
         for (i, line) in lines.iter().enumerate() {
             if !line.contains("Command::new(") || line.trim_start().starts_with("//") {
@@ -92,13 +115,22 @@ fn every_program_the_app_starts_on_windows_hides_its_console() {
             // on its own lines, or on the function around it.
             let fn_line = (0..i).rev().find(|&j| {
                 let t = lines[j].trim_start();
-                ["fn ", "pub fn ", "pub(crate) fn ", "async fn ", "pub async fn ", "pub(crate) async fn "]
-                    .iter()
-                    .any(|p| t.starts_with(p))
+                [
+                    "fn ",
+                    "pub fn ",
+                    "pub(crate) fn ",
+                    "async fn ",
+                    "pub async fn ",
+                    "pub(crate) async fn ",
+                ]
+                .iter()
+                .any(|p| t.starts_with(p))
             });
             let above = [
                 lines[i.saturating_sub(4)..i].join("\n"),
-                fn_line.map(|j| lines[j.saturating_sub(3)..j].join("\n")).unwrap_or_default(),
+                fn_line
+                    .map(|j| lines[j.saturating_sub(3)..j].join("\n"))
+                    .unwrap_or_default(),
             ]
             .join("\n");
             let unix_only = above.contains("target_os = \"macos\"")
@@ -106,7 +138,8 @@ fn every_program_the_app_starts_on_windows_hides_its_console() {
                 || above.contains("cfg(unix)")
                 || above.contains("not(windows)")
                 || above.contains("not(target_os = \"windows\")");
-            let window_program = statement.contains("explorer.exe") || statement.contains("rundll32");
+            let window_program =
+                statement.contains("explorer.exe") || statement.contains("rundll32");
             // Hidden in the statement, or on the builder a few lines on.
             let after = lines[i..(i + 8).min(lines.len())].join("\n");
             let hidden = statement.contains("hide_console(")

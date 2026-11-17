@@ -322,7 +322,9 @@ pub fn record_started_pairs(
     dst_root: &std::path::Path,
     used_at_ms: i64,
 ) {
-    let destination = portable::relativize(dst_root).to_string_lossy().into_owned();
+    let destination = portable::relativize(dst_root)
+        .to_string_lossy()
+        .into_owned();
     let mut s = state.settings.write().unwrap_or_else(|p| p.into_inner());
     let batch: Vec<_> = sources
         .iter()

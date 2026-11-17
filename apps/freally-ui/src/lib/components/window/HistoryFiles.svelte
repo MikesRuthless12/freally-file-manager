@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { formatBytes } from "../../format";
+  import { formatBytes, formatCount } from "../../format";
   import { t } from "../../i18n";
   import { historyItems } from "../../ipc";
   import type { HistoryItemDto, HistoryJobDto } from "../../types";
@@ -52,7 +52,7 @@
   <div class="chips" role="group" aria-label={t("window-files-filter")}>
     {#each CHIPS as [id, key] (id)}
       <button type="button" class="chip" aria-pressed={filter === id} onclick={() => (filter = id)}>
-        {t(key)} <span class="n">{counts[id].toLocaleString()}</span>
+        {t(key)} <span class="n">{formatCount(counts[id])}</span>
       </button>
     {/each}
   </div>
@@ -74,7 +74,7 @@
       {/each}
     </div>
     {#if (filter === "all" ? counts.all : counts[filter]) > SHOWN}
-      <p class="none">{t("window-files-more", { shown: SHOWN.toLocaleString() })}</p>
+      <p class="none">{t("window-files-more", { shown: formatCount(SHOWN) })}</p>
     {/if}
   {/if}
 </div>

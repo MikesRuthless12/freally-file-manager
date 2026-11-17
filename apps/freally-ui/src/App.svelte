@@ -10,6 +10,7 @@
 <script lang="ts">
   import { askConfirm } from "./lib/ask";
   import { onDestroy, onMount } from "svelte";
+  import { watchJobExtras } from "./lib/job-extras";
 
   import { ensureMobileTransport, stopMobileTransport } from "./lib/mobile-transport";
 
@@ -168,6 +169,8 @@
     }
   }
 
+  let jobExtrasCleanup: (() => void) | null = null;
+
   onMount(async () => {
     themeCleanup = initTheme();
     // Fire the gate-status fetch alongside i18n init — independent
@@ -194,6 +197,7 @@
   // resume prompts — runs only after the EULA gate clears.
   async function bootMain() {
     storesCleanup = await initStores();
+    jobExtrasCleanup = watchJobExtras();
     taskListenersCleanup = await initTaskListeners();
     void refreshRepos();
     window.addEventListener("keydown", onF2Keydown);
@@ -243,6 +247,7 @@
   onDestroy(() => {
     stopMobileTransport();
     storesCleanup?.();
+    jobExtrasCleanup?.();
     themeCleanup?.();
     f2KeyCleanup?.();
     taskListenersCleanup?.();

@@ -27,6 +27,8 @@
     | "sidebar"
     | "pause"
     | "stop"
+    | "play"
+    | "queue"
     | "browse";
 
   type Props = { name: Name; size?: number; label?: string };
@@ -55,6 +57,8 @@
     sidebar: "M3 4h18v16H3zM9 4v16",
     pause: "M9 6v12M15 6v12",
     stop: "M7 7h10v10H7z",
+    play: "M8 5l11 7-11 7z",
+    queue: "M4 6h16M4 12h16M4 18h10",
     browse: "M3 7h6l2 2h10v10H3zM12 13h6M15 10v6",
   };
 </script>

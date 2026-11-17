@@ -34,6 +34,7 @@
   import FileKindIcon from "../icons/FileKindIcon.svelte";
   import { i18nVersion, t } from "../i18n";
   import { formatBytes } from "../format";
+  import { unattended } from "../job-extras";
   import {
     addConflictRule,
     currentConflictRules,
@@ -77,7 +78,8 @@
   let hashBusy = $state(false);
 
   // Derivations off the store.
-  const rows = $derived($conflictBatch);
+  // An unattended job's conflicts are answered Skip without being shown.
+  const rows = $derived($conflictBatch.filter((r) => !$unattended.has(r.jobId)));
   const selected = $derived<ConflictBatchRow | null>(
     rows[selectedIdx] ?? rows[0] ?? null,
   );

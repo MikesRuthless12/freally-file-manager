@@ -193,14 +193,13 @@ pub extern "system" fn DllUnregisterServer() -> HRESULT {
 /// (integration tests, packaging scripts).
 pub fn register_server(scope: InstallScope) -> windows::core::Result<()> {
     let dll = dll_path()?;
-    let dir = dll.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let dir = dll
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
     let exe = crate::spawn::pick_host(&dir, std::path::Path::exists)
         .unwrap_or_else(|| dir.join(HOST_EXE));
-    let keys = all_registration_keys(
-        scope,
-        &dll.to_string_lossy(),
-        &exe.to_string_lossy(),
-    );
+    let keys = all_registration_keys(scope, &dll.to_string_lossy(), &exe.to_string_lossy());
     apply_registration(&keys)?;
     crate::registry::notify_shell_changed();
     Ok(())
@@ -235,7 +234,10 @@ pub fn unregister_copy_interceptor() -> windows::core::Result<()> {
 /// folder up in a cargo build).
 pub fn module_dir() -> std::io::Result<std::path::PathBuf> {
     let dll = dll_path().map_err(|e| std::io::Error::other(e.message()))?;
-    Ok(dll.parent().map(std::path::Path::to_path_buf).unwrap_or_default())
+    Ok(dll
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default())
 }
 
 /// Resolve the on-disk path of this DLL via `GetModuleFileNameW` on

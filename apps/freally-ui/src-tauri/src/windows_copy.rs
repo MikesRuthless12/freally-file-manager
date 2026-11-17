@@ -104,9 +104,16 @@ fn explorer_icon_png() -> Option<Vec<u8>> {
     // SAFETY: Windows fills `icon` with a fresh icon the code below
     // destroys; every handle derived from it is released before return.
     unsafe {
-        SHDefExtractIconW(&HSTRING::from(explorer.as_os_str()), 0, 0, Some(&mut icon), None, 64)
-            .ok()
-            .ok()?;
+        SHDefExtractIconW(
+            &HSTRING::from(explorer.as_os_str()),
+            0,
+            0,
+            Some(&mut icon),
+            None,
+            64,
+        )
+        .ok()
+        .ok()?;
         let mut info = ICONINFO::default();
         let got = GetIconInfo(icon, &mut info);
         let pixels = got.ok().and_then(|()| {
@@ -179,7 +186,10 @@ mod tests {
     #[test]
     fn icon_pixels_turn_from_bgra_to_rgba_and_old_icons_are_opaque() {
         assert_eq!(bgra_to_rgba(vec![1, 2, 3, 128]), vec![3, 2, 1, 128]);
-        assert_eq!(bgra_to_rgba(vec![1, 2, 3, 0, 4, 5, 6, 0]), vec![3, 2, 1, 255, 6, 5, 4, 255]);
+        assert_eq!(
+            bgra_to_rgba(vec![1, 2, 3, 0, 4, 5, 6, 0]),
+            vec![3, 2, 1, 255, 6, 5, 4, 255]
+        );
     }
 
     #[cfg(windows)]
@@ -201,10 +211,18 @@ mod tests {
         std::fs::write(src.join("a.txt"), b"alpha").unwrap();
         std::fs::write(src.join("folder").join("b.txt"), b"beta").unwrap();
 
-        let aborted = run(false, vec![src.join("a.txt"), src.join("folder")], dst.clone()).unwrap();
+        let aborted = run(
+            false,
+            vec![src.join("a.txt"), src.join("folder")],
+            dst.clone(),
+        )
+        .unwrap();
         assert!(!aborted);
         assert_eq!(std::fs::read(dst.join("a.txt")).unwrap(), b"alpha");
-        assert_eq!(std::fs::read(dst.join("folder").join("b.txt")).unwrap(), b"beta");
+        assert_eq!(
+            std::fs::read(dst.join("folder").join("b.txt")).unwrap(),
+            b"beta"
+        );
         assert!(src.join("a.txt").exists(), "a copy leaves the source");
 
         let moved = dir.path().join("moved");

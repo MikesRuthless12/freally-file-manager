@@ -28,22 +28,53 @@ pub fn list_drives() -> Vec<DriveInfo> {
 /// Whether a Linux mount is a place people copy files to. Pure.
 pub fn is_user_mount(fs_type: &str, mount_point: &str) -> bool {
     const PSEUDO: [&str; 22] = [
-        "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "securityfs", "cgroup", "cgroup2", "pstore",
-        "bpf", "debugfs", "tracefs", "configfs", "fusectl", "mqueue", "hugetlbfs", "autofs",
-        "squashfs", "overlay", "nsfs", "efivarfs", "binfmt_misc",
+        "proc",
+        "sysfs",
+        "devtmpfs",
+        "devpts",
+        "tmpfs",
+        "securityfs",
+        "cgroup",
+        "cgroup2",
+        "pstore",
+        "bpf",
+        "debugfs",
+        "tracefs",
+        "configfs",
+        "fusectl",
+        "mqueue",
+        "hugetlbfs",
+        "autofs",
+        "squashfs",
+        "overlay",
+        "nsfs",
+        "efivarfs",
+        "binfmt_misc",
     ];
     if PSEUDO.contains(&fs_type) || fs_type.starts_with("fuse.gvfs") || fs_type == "fuse.portal" {
         return false;
     }
-    let system = ["/proc", "/sys", "/dev", "/run", "/snap", "/boot/efi", "/var/lib/docker"];
+    let system = [
+        "/proc",
+        "/sys",
+        "/dev",
+        "/run",
+        "/snap",
+        "/boot/efi",
+        "/var/lib/docker",
+    ];
     mount_point == "/"
         || mount_point == "/home"
-        || !system.iter().any(|s| mount_point == *s || mount_point.starts_with(&format!("{s}/")))
+        || !system
+            .iter()
+            .any(|s| mount_point == *s || mount_point.starts_with(&format!("{s}/")))
 }
 
 /// `/proc/mounts` writes a space in a mount point as `\040`. Pure.
 pub fn unescape_mount(s: &str) -> String {
-    s.replace("\\040", " ").replace("\\011", "\t").replace("\\134", "\\")
+    s.replace("\\040", " ")
+        .replace("\\011", "\t")
+        .replace("\\134", "\\")
 }
 
 #[cfg(windows)]
@@ -95,7 +126,12 @@ mod imp {
                 } else {
                     String::new()
                 };
-                out.push(DriveInfo { root: PathBuf::from(&root), label, free_bytes: free, total_bytes: total });
+                out.push(DriveInfo {
+                    root: PathBuf::from(&root),
+                    label,
+                    free_bytes: free,
+                    total_bytes: total,
+                });
             }
         }
         out
@@ -117,12 +153,20 @@ mod imp {
             return None;
         }
         let unit = sv.f_frsize as u64;
-        Some(((sv.f_bavail as u64).saturating_mul(unit), (sv.f_blocks as u64).saturating_mul(unit)))
+        Some((
+            (sv.f_bavail as u64).saturating_mul(unit),
+            (sv.f_blocks as u64).saturating_mul(unit),
+        ))
     }
 
     fn entry(root: PathBuf, label: String) -> Option<DriveInfo> {
         let (free_bytes, total_bytes) = space(&root)?;
-        (total_bytes > 0).then_some(DriveInfo { root, label, free_bytes, total_bytes })
+        (total_bytes > 0).then_some(DriveInfo {
+            root,
+            label,
+            free_bytes,
+            total_bytes,
+        })
     }
 
     #[cfg(target_os = "macos")]
@@ -144,9 +188,13 @@ mod imp {
         let mut out: Vec<DriveInfo> = Vec::new();
         for line in mounts.lines() {
             let mut cols = line.split_whitespace();
-            let (Some(_dev), Some(point), Some(fs)) = (cols.next(), cols.next(), cols.next()) else { continue };
+            let (Some(_dev), Some(point), Some(fs)) = (cols.next(), cols.next(), cols.next())
+            else {
+                continue;
+            };
             let point = super::unescape_mount(point);
-            if !super::is_user_mount(fs, &point) || out.iter().any(|d| d.root == Path::new(&point)) {
+            if !super::is_user_mount(fs, &point) || out.iter().any(|d| d.root == Path::new(&point))
+            {
                 continue;
             }
             let label = Path::new(&point)
@@ -187,7 +235,10 @@ mod tests {
 
     #[test]
     fn a_space_in_a_mount_point_is_read_back() {
-        assert_eq!(unescape_mount("/media/me/USB\\040STICK"), "/media/me/USB STICK");
+        assert_eq!(
+            unescape_mount("/media/me/USB\\040STICK"),
+            "/media/me/USB STICK"
+        );
     }
 
     #[test]

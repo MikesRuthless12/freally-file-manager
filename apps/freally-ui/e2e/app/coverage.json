@@ -773,6 +773,22 @@
         "28-window.spec.ts"
       ],
       "commands": []
+    },
+    {
+      "id": "window.running-head",
+      "name": "The running job's head: shown as the copy starts, its counts with commas, Pause and Resume, Stop",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "window.running-options",
+      "name": "Unattended (a file already there skipped, nothing asked) and Verify (the copy compared when the job ends)",
+      "specs": [
+        "28-window.spec.ts"
+      ],
+      "commands": []
     }
   ],
   "notDriven": {

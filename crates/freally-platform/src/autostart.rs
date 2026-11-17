@@ -218,11 +218,11 @@ mod windows_impl {
     fn reg(args: &[&str]) -> Result<std::process::Output, AutostartError> {
         // Absolute path — see `scheduler::os_tool`. A `reg.exe` beside
         // a portable install would otherwise win over System32's.
-        Ok(
-            crate::hide_console(&mut std::process::Command::new(crate::scheduler::os_tool_pub("reg")))
-                .args(args)
-                .output()?,
-        )
+        Ok(crate::hide_console(&mut std::process::Command::new(
+            crate::scheduler::os_tool_pub("reg"),
+        ))
+        .args(args)
+        .output()?)
     }
 
     pub fn set_enabled(enabled: bool) -> Result<(), AutostartError> {

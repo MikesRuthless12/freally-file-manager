@@ -81,7 +81,10 @@ pub const REMOVE_FLAG: &str = "--remove-copy-handlers";
 pub fn find() -> Vec<Rival> {
     #[cfg(windows)]
     {
-        windows_impl::find().into_iter().map(|(rival, _)| rival).collect()
+        windows_impl::find()
+            .into_iter()
+            .map(|(rival, _)| rival)
+            .collect()
     }
     #[cfg(not(windows))]
     Vec::new()
@@ -103,7 +106,11 @@ pub fn remove(clsids: &[String]) -> Result<(), String> {
             .filter(|r| clsids.iter().any(|c| c.eq_ignore_ascii_case(&r.clsid)))
             .map(|r| r.name)
             .collect();
-        if left.is_empty() { Ok(()) } else { Err(format!("still registered: {}", left.join(", "))) }
+        if left.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("still registered: {}", left.join(", ")))
+        }
     }
     #[cfg(not(windows))]
     {
@@ -136,7 +143,9 @@ pub fn run_remove_elevated(clsids: &[String]) -> i32 {
 /// Other apps' copy takeovers registered for Explorer (TeraCopy…).
 #[tauri::command]
 pub async fn copy_rivals_list() -> Vec<Rival> {
-    tauri::async_runtime::spawn_blocking(find).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(find)
+        .await
+        .unwrap_or_default()
 }
 
 /// Remove the chosen takeovers (Windows asks permission for machine-wide
@@ -160,7 +169,8 @@ mod windows_impl {
     use super::{HOSTS, LISTS, REMOVE_FLAG, Rival, known_name};
     use freally_shellext::registry::{delete_tree, read_sz};
     use windows::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW,
+        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RegCloseKey, RegEnumKeyExW,
+        RegOpenKeyExW,
     };
     use windows::core::{HSTRING, PWSTR};
 
@@ -168,7 +178,9 @@ mod windows_impl {
     fn subkeys(hive: HKEY, path: &str) -> Vec<String> {
         let mut key = HKEY::default();
         // SAFETY: a read-only open of a key; closed below.
-        if unsafe { RegOpenKeyExW(hive, &HSTRING::from(path), Some(0), KEY_READ, &mut key) }.is_err() {
+        if unsafe { RegOpenKeyExW(hive, &HSTRING::from(path), Some(0), KEY_READ, &mut key) }
+            .is_err()
+        {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -177,12 +189,23 @@ mod windows_impl {
             let mut len = name.len() as u32;
             // SAFETY: the buffer is ours and its length is passed.
             let rc = unsafe {
-                RegEnumKeyExW(key, index, Some(PWSTR(name.as_mut_ptr())), &mut len, None, None, None, None)
+                RegEnumKeyExW(
+                    key,
+                    index,
+                    Some(PWSTR(name.as_mut_ptr())),
+                    &mut len,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
             };
             if rc.is_err() {
                 break;
             }
-            out.push(String::from_utf16_lossy(name.get(..len as usize).unwrap_or_default()));
+            out.push(String::from_utf16_lossy(
+                name.get(..len as usize).unwrap_or_default(),
+            ));
         }
         // SAFETY: the key opened above.
         let _ = unsafe { RegCloseKey(key) };
@@ -211,21 +234,32 @@ mod windows_impl {
                     for name in subkeys(hive, &path) {
                         let entry = format!(r"{prefix}\{path}\{name}");
                         let value = read_sz(&entry, "").unwrap_or_default();
-                        let clsid = if value.starts_with('{') { value } else { name.clone() };
+                        let clsid = if value.starts_with('{') {
+                            value
+                        } else {
+                            name.clone()
+                        };
                         if !clsid.starts_with('{') {
                             continue;
                         }
-                        if let Some((rival, entries)) =
-                            found.iter_mut().find(|(r, _)| r.clsid.eq_ignore_ascii_case(&clsid))
+                        if let Some((rival, entries)) = found
+                            .iter_mut()
+                            .find(|(r, _)| r.clsid.eq_ignore_ascii_case(&clsid))
                         {
                             rival.machine_wide |= prefix == "HKLM";
                             entries.push(entry);
                             continue;
                         }
                         let dll = class_dll(&clsid);
-                        let Some(app) = known_name(&name, &dll) else { continue };
-                        let rival =
-                            Rival { name: app.to_string(), clsid, dll, machine_wide: prefix == "HKLM" };
+                        let Some(app) = known_name(&name, &dll) else {
+                            continue;
+                        };
+                        let rival = Rival {
+                            name: app.to_string(),
+                            clsid,
+                            dll,
+                            machine_wide: prefix == "HKLM",
+                        };
                         found.push((rival, vec![entry]));
                     }
                 }
@@ -235,7 +269,9 @@ mod windows_impl {
     }
 
     pub fn any_machine_wide(clsids: &[String]) -> bool {
-        find().iter().any(|(r, _)| r.machine_wide && clsids.iter().any(|c| c.eq_ignore_ascii_case(&r.clsid)))
+        find()
+            .iter()
+            .any(|(r, _)| r.machine_wide && clsids.iter().any(|c| c.eq_ignore_ascii_case(&r.clsid)))
     }
 
     /// Delete the entries of the named takeovers: the account's own, or
@@ -268,7 +304,13 @@ mod windows_impl {
         let inner = s.strip_prefix('{').and_then(|r| r.strip_suffix('}'));
         inner.is_some_and(|i| {
             i.len() == 36
-                && i.char_indices().all(|(n, c)| if [8, 13, 18, 23].contains(&n) { c == '-' } else { c.is_ascii_hexdigit() })
+                && i.char_indices().all(|(n, c)| {
+                    if [8, 13, 18, 23].contains(&n) {
+                        c == '-'
+                    } else {
+                        c.is_ascii_hexdigit()
+                    }
+                })
         })
     }
 
@@ -277,10 +319,12 @@ mod windows_impl {
     pub fn restart_explorer() {
         use windows::Win32::Foundation::{CloseHandle, FILETIME};
         use windows::Win32::System::RestartManager::{
-            CCH_RM_SESSION_KEY, RM_UNIQUE_PROCESS, RmEndSession, RmForceShutdown, RmRegisterResources,
-            RmRestart, RmShutdown, RmStartSession,
+            CCH_RM_SESSION_KEY, RM_UNIQUE_PROCESS, RmEndSession, RmForceShutdown,
+            RmRegisterResources, RmRestart, RmShutdown, RmStartSession,
         };
-        use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        use windows::Win32::System::Threading::{
+            GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
         use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
 
         let mut pid = 0u32;
@@ -291,15 +335,24 @@ mod windows_impl {
         if pid == 0 {
             return;
         }
-        let (mut created, mut exited, mut kernel, mut user) =
-            (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let (mut created, mut exited, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
         // SAFETY: a query-only handle, closed right after.
         unsafe {
-            let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return };
+            let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+                return;
+            };
             let _ = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user);
             let _ = CloseHandle(handle);
         }
-        let process = RM_UNIQUE_PROCESS { dwProcessId: pid, ProcessStartTime: created };
+        let process = RM_UNIQUE_PROCESS {
+            dwProcessId: pid,
+            ProcessStartTime: created,
+        };
         let mut session = 0u32;
         let mut key = [0u16; CCH_RM_SESSION_KEY as usize + 1];
         // SAFETY: a Restart Manager session of our own, ended below.
@@ -321,7 +374,9 @@ mod windows_impl {
         #[test]
         fn only_a_class_id_reaches_the_elevated_run() {
             assert!(super::is_clsid("{C2175ABC-D15D-4828-AA36-10C662E32999}"));
-            assert!(!super::is_clsid("{C2175ABC-D15D-4828-AA36-10C662E32999} --x"));
+            assert!(!super::is_clsid(
+                "{C2175ABC-D15D-4828-AA36-10C662E32999} --x"
+            ));
             assert!(!super::is_clsid("C2175ABC-D15D-4828-AA36-10C662E32999"));
             assert!(!super::is_clsid("{..\\..\\HKLM}"));
         }
@@ -334,18 +389,42 @@ mod tests {
 
     #[test]
     fn teracopy_and_the_other_copy_takeovers_are_known() {
-        assert_eq!(known_name("TeraCopy", r"C:\Program Files\TeraCopy\TeraCopy.dll"), Some("TeraCopy"));
-        assert_eq!(known_name("{C2175ABC-D15D-4828-AA36-10C662E32999}", r"C:\x\TeraCopy.dll"), Some("TeraCopy"));
-        assert_eq!(known_name("catchcopy", r"C:\Program Files\Ultracopier\catchcopy64.dll"), Some("Ultracopier"));
+        assert_eq!(
+            known_name("TeraCopy", r"C:\Program Files\TeraCopy\TeraCopy.dll"),
+            Some("TeraCopy")
+        );
+        assert_eq!(
+            known_name(
+                "{C2175ABC-D15D-4828-AA36-10C662E32999}",
+                r"C:\x\TeraCopy.dll"
+            ),
+            Some("TeraCopy")
+        );
+        assert_eq!(
+            known_name("catchcopy", r"C:\Program Files\Ultracopier\catchcopy64.dll"),
+            Some("Ultracopier")
+        );
         assert_eq!(known_name("SuperCopier", ""), Some("SuperCopier"));
     }
 
     #[test]
     fn plain_right_drag_menus_and_freally_itself_are_left_alone() {
-        assert_eq!(known_name("7-Zip", r"C:\Program Files\7-Zip\7-zip.dll"), None);
-        assert_eq!(known_name("WinRAR", r"C:\Program Files\WinRAR\rarext.dll"), None);
-        assert_eq!(known_name("{A7D2C004-C097-4C96-8F7A-5C970C097004}", ""), None);
-        assert_eq!(known_name("Freally.Drop", r"C:\x\freally_shellext.dll"), None);
+        assert_eq!(
+            known_name("7-Zip", r"C:\Program Files\7-Zip\7-zip.dll"),
+            None
+        );
+        assert_eq!(
+            known_name("WinRAR", r"C:\Program Files\WinRAR\rarext.dll"),
+            None
+        );
+        assert_eq!(
+            known_name("{A7D2C004-C097-4C96-8F7A-5C970C097004}", ""),
+            None
+        );
+        assert_eq!(
+            known_name("Freally.Drop", r"C:\x\freally_shellext.dll"),
+            None
+        );
     }
 }
 
@@ -357,7 +436,10 @@ mod machine_tests {
     fn the_lists_are_read_and_freally_is_never_a_rival() {
         let found = super::find();
         for rival in &found {
-            eprintln!("found: {} {} {} machine-wide={}", rival.name, rival.clsid, rival.dll, rival.machine_wide);
+            eprintln!(
+                "found: {} {} {} machine-wide={}",
+                rival.name, rival.clsid, rival.dll, rival.machine_wide
+            );
             assert!(!rival.clsid.to_lowercase().starts_with(super::OURS));
         }
     }

@@ -52,17 +52,21 @@ pub fn ask(app: &AppHandle, paste: ShellEnqueueDto) -> Result<(), String> {
         let _ = win.set_focus();
         return Ok(());
     }
-    WebviewWindowBuilder::new(app, PASTE_WINDOW_LABEL, WebviewUrl::App("paste-chooser.html".into()))
-        .title("Paste — Freally File Manager")
-        .inner_size(440.0, 300.0)
-        .resizable(false)
-        .maximizable(false)
-        .minimizable(false)
-        .always_on_top(true)
-        .center()
-        .focused(true)
-        .build()
-        .map_err(|e| e.to_string())?;
+    WebviewWindowBuilder::new(
+        app,
+        PASTE_WINDOW_LABEL,
+        WebviewUrl::App("paste-chooser.html".into()),
+    )
+    .title("Paste — Freally File Manager")
+    .inner_size(440.0, 300.0)
+    .resizable(false)
+    .maximizable(false)
+    .minimizable(false)
+    .always_on_top(true)
+    .center()
+    .focused(true)
+    .build()
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 

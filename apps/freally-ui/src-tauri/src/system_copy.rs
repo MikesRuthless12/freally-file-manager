@@ -70,7 +70,9 @@ pub fn file_uri(path: &Path) -> String {
     let mut out = String::from("file://");
     for b in text.as_bytes() {
         match *b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => out.push(char::from(*b)),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(char::from(*b))
+            }
             other => out.push_str(&format!("%{other:02X}")),
         }
     }
@@ -124,12 +126,24 @@ fn linux(is_move: bool, sources: &[PathBuf], destination: &Path) -> Result<(), S
         }
     }
     let status = if is_move {
-        Command::new("mv").arg("--").args(sources).arg(destination).status()
+        Command::new("mv")
+            .arg("--")
+            .args(sources)
+            .arg(destination)
+            .status()
     } else {
-        Command::new("cp").args(["-a", "--"]).args(sources).arg(destination).status()
+        Command::new("cp")
+            .args(["-a", "--"])
+            .args(sources)
+            .arg(destination)
+            .status()
     }
     .map_err(|e| e.to_string())?;
-    if status.success() { Ok(()) } else { Err(format!("{status}")) }
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{status}"))
+    }
 }
 
 #[cfg(test)]
@@ -138,13 +152,19 @@ mod tests {
 
     #[test]
     fn a_path_becomes_a_file_uri_with_its_odd_bytes_escaped() {
-        assert_eq!(file_uri(Path::new("/home/me/My Pictures/a#1.jpg")), "file:///home/me/My%20Pictures/a%231.jpg");
+        assert_eq!(
+            file_uri(Path::new("/home/me/My Pictures/a#1.jpg")),
+            "file:///home/me/My%20Pictures/a%231.jpg"
+        );
         assert_eq!(file_uri(Path::new("/tmp/é")), "file:///tmp/%C3%A9");
     }
 
     #[test]
     fn a_gvariant_list_escapes_quotes_and_backslashes() {
-        assert_eq!(gvariant_strings(&["file:///a".into(), "it's\\".into()]), "['file:///a', 'it\\'s\\\\']");
+        assert_eq!(
+            gvariant_strings(&["file:///a".into(), "it's\\".into()]),
+            "['file:///a', 'it\\'s\\\\']"
+        );
     }
 
     #[test]

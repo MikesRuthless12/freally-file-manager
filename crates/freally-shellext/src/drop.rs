@@ -121,7 +121,7 @@ impl IContextMenu_Impl for DropMenu_Impl {
         let paths = self.paths.borrow().clone();
         spawn_detached(verb, Some(&folder), &paths).map_err(|e| {
             windows::core::Error::from_hresult(HRESULT::from_win32(
-                e.raw_os_error().unwrap_or(0) as u32,
+                e.raw_os_error().unwrap_or(0) as u32
             ))
         })
     }
@@ -167,7 +167,9 @@ pub fn drop_verb(raw: usize, as_text: impl FnOnce() -> String) -> Option<Verb> {
         raw
     } else {
         let text = as_text();
-        DROP_VERBS.iter().position(|v| v.eq_ignore_ascii_case(&text))?
+        DROP_VERBS
+            .iter()
+            .position(|v| v.eq_ignore_ascii_case(&text))?
     };
     match index {
         0 => Some(Verb::Copy),
@@ -218,7 +220,14 @@ mod tests {
         assert_eq!(drop_verb(0, never), Some(Verb::Copy));
         assert_eq!(drop_verb(1, never), Some(Verb::Move));
         assert_eq!(drop_verb(2, never), None);
-        assert_eq!(drop_verb(0x1_0000, || "Freally.MoveHere".into()), Some(Verb::Move));
-        assert_eq!(drop_verb(0x1_0000, || "copy".into()), None, "never Windows' own verb");
+        assert_eq!(
+            drop_verb(0x1_0000, || "Freally.MoveHere".into()),
+            Some(Verb::Move)
+        );
+        assert_eq!(
+            drop_verb(0x1_0000, || "copy".into()),
+            None,
+            "never Windows' own verb"
+        );
     }
 }

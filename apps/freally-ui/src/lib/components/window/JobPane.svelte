@@ -15,7 +15,9 @@
   import StatusTab from "./StatusTab.svelte";
   import LogTab from "./LogTab.svelte";
   import HistoryFiles from "./HistoryFiles.svelte";
-  import { formatBytes, progressRatio } from "../../format";
+  import RunningHead from "./RunningHead.svelte";
+  import { formatBytes, formatCount, progressRatio } from "../../format";
+  import { copiedTo } from "../../job-extras";
   import { t } from "../../i18n";
   import { historyRerun, pickFiles, reauditRun, startCopy, startMove } from "../../ipc";
   import { fileActivity, jobs, openHashInspector, openReauditResult, pushToast, setDropped } from "../../stores";
@@ -32,6 +34,18 @@
   let tab = $state<Tab>("files");
   let tabEls: HTMLButtonElement[] = [];
 
+  // A job that starts copying is the one shown, at once (owner,
+  // 2026-11-17: "this part should switch as soon as the copying starts").
+  const started = new Set<number>();
+  $effect(() => {
+    for (const j of $jobs) {
+      if (j.state === "running" && !started.has(j.id)) {
+        started.add(j.id);
+        selection.set({ kind: "job", id: j.id });
+      }
+    }
+  });
+
   const job = $derived($selection.kind === "job" ? ($jobs.find((j) => j.id === ($selection as { id: number }).id) ?? null) : null);
   const row = $derived($selection.kind === "history" ? $selection.row : null);
 
@@ -43,20 +57,16 @@
   const percent = $derived(Math.round(ratio * 100));
   const filesLine = $derived(
     job
-      ? `${job.filesDone.toLocaleString()} / ${job.filesTotal.toLocaleString()} · ${formatBytes(job.bytesDone)} / ${formatBytes(job.bytesTotal)}`
+      ? `${formatCount(job.filesDone)} / ${formatCount(job.filesTotal)} · ${formatBytes(job.bytesDone)} / ${formatBytes(job.bytesTotal)}`
       : row
-        ? `${(row.filesOk + row.filesFailed).toLocaleString()} · ${formatBytes(row.totalBytes)}`
+        ? `${formatCount(row.filesOk + row.filesFailed)} · ${formatBytes(row.totalBytes)}`
         : "",
   );
   const status = $derived(job?.state ?? row?.status ?? "pending");
-
-  /** Where a past copy of `src` into `dst` put it: `dst\<name of src>`. */
-  function copiedTo(src: string, dst: string): string {
-    const sep = dst.includes("\\") ? "\\" : "/";
-    const name = src.split(/[\\/]/).filter(Boolean).at(-1) ?? "";
-    const last = dst.split(/[\\/]/).filter(Boolean).at(-1) ?? "";
-    return name && last.toLowerCase() !== name.toLowerCase() ? `${dst.replace(/[\\/]+$/, "")}${sep}${name}` : dst;
-  }
+  // While the job runs (or waits its turn, or is paused), its live head
+  // takes the place of the source, the target and the actions (owner,
+  // 2026-11-17: "this part should switch as soon as the copying starts").
+  const live = $derived(job !== null && (job.state === "running" || job.state === "paused" || job.state === "pending"));
 
   async function copyOrMove(move: boolean) {
     try {
@@ -108,6 +118,9 @@
 </script>
 
 <section class="pane" aria-label={t("window-job")} data-testid="job-pane">
+  {#if live && job}
+    <RunningHead {job} />
+  {:else}
   <div class="route">
     <div class="places">
       <div class="place">
@@ -149,6 +162,7 @@
       </button>
     {/if}
   </div>
+  {/if}
 
   <div class="tabs" role="tablist" aria-label={t("window-tabs")}>
     {#each TABS as [id, key], i (id)}

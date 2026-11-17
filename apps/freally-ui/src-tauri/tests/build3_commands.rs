@@ -342,11 +342,17 @@ fn a_started_batch_records_its_pairs_newest_first_and_only_a_few() {
     assert_eq!(ring[0].source, abs("photos"));
     assert_eq!(ring[0].destination, abs("backup"));
 
-    let many: Vec<PathBuf> = (0..50).map(|i| PathBuf::from(abs(&format!("list/f{i}.txt")))).collect();
+    let many: Vec<PathBuf> = (0..50)
+        .map(|i| PathBuf::from(abs(&format!("list/f{i}.txt"))))
+        .collect();
     record_started_pairs(&s, &many, &dst, 20);
     let ring = favorites_recent_pairs_impl(&s);
     assert_eq!(ring.len(), 1 + 4, "a batch adds at most four pairs");
-    assert_eq!(ring[0].source, abs("list/f0.txt"), "the batch's first source is the newest");
+    assert_eq!(
+        ring[0].source,
+        abs("list/f0.txt"),
+        "the batch's first source is the newest"
+    );
     assert_eq!(ring[4].source, abs("photos"));
 }
 
@@ -365,7 +371,11 @@ fn a_rerun_lands_where_the_first_run_did() {
     let job_dst = destination_for(&src, &out);
     let root = rerun_destination_root(&src, &job_dst);
     assert_eq!(root, out, "the folder the first run copied into");
-    assert_eq!(destination_for(&src, &root), job_dst, "so the re-run lands on the first run's files");
+    assert_eq!(
+        destination_for(&src, &root),
+        job_dst,
+        "so the re-run lands on the first run's files"
+    );
 
     // A destination History did not compose that way is taken as it is.
     let odd = PathBuf::from(abs("elsewhere/Other"));

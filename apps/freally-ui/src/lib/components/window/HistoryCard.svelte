@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { formatBytes } from "../../format";
+  import { formatBytes, formatCount } from "../../format";
   import { locale, t } from "../../i18n";
   import { middlePath } from "../../window-selection";
   import type { HistoryJobDto } from "../../types";
@@ -55,7 +55,7 @@
     </span>
     <span class="line">
       <span class="path" title={row.srcRoot}>{middlePath(row.srcRoot)}</span>
-      <span class="num">{files.toLocaleString($locale.code || undefined)}</span>
+      <span class="num">{formatCount(files)}</span>
     </span>
     <span class="line dim">
       <span class="path" title={row.dstRoot}>{middlePath(row.dstRoot)}</span>

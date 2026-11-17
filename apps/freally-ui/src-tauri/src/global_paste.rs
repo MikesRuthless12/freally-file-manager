@@ -25,9 +25,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::clipboard;
-use crate::ipc::{
-    ClipboardFilesDetectedDto, EVENT_CLIPBOARD_FILES_DETECTED, ShellEnqueueDto,
-};
+use crate::ipc::{ClipboardFilesDetectedDto, EVENT_CLIPBOARD_FILES_DETECTED, ShellEnqueueDto};
 use crate::state::AppState;
 
 /// Register the configured combo. Call once at startup and every time

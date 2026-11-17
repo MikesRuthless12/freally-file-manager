@@ -835,9 +835,11 @@ mod windows_impl {
     }
 
     fn query(args: &[&str]) -> Result<std::process::Output, SchedulerError> {
-        Ok(crate::hide_console(&mut std::process::Command::new(super::os_tool("schtasks")))
-            .args(args)
-            .output()?)
+        Ok(
+            crate::hide_console(&mut std::process::Command::new(super::os_tool("schtasks")))
+                .args(args)
+                .output()?,
+        )
     }
 
     /// Enumerate `\Freally\*` in one call.

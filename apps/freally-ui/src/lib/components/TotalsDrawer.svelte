@@ -26,7 +26,7 @@
   import TotalsChart from "./TotalsChart.svelte";
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
-  import { formatBytes } from "../format";
+  import { formatBytes, formatCount } from "../format";
   import {
     historyClearAll,
     historyDaily,
@@ -206,11 +206,11 @@
         </section>
         <section class="card">
           <h3>{t("totals-card-files")}</h3>
-          <strong><bdi>{totals.files.toLocaleString()}</bdi></strong>
+          <strong><bdi>{formatCount(totals.files)}</bdi></strong>
         </section>
         <section class="card">
           <h3>{t("totals-card-jobs")}</h3>
-          <strong><bdi>{totals.jobs.toLocaleString()}</bdi></strong>
+          <strong><bdi>{formatCount(totals.jobs)}</bdi></strong>
           {#if totals.errors > 0}
             <span class="sub">
               {totals.errors}
