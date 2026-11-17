@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = Verwijderen
 settings-win11-menu-failed = Kon het menu van Windows 11 niet wijzigen: { $error }
 settings-jobs-at-once = Taken tegelijk
 settings-jobs-at-once-hint = De rest wacht in de wachtrij en start op volgorde. 0 voert alles tegelijk uit.
+settings-skip-splash = Opstartscherm overslaan
+settings-skip-splash-hint = Meteen de app openen, zonder de Freally-intro. Beschikbaar zodra die een keer helemaal is afgespeeld.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = Klaar

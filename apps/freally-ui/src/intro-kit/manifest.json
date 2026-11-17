@@ -1,0 +1,15 @@
+{
+  "version": "c2d29a99ce9f",
+  "layers": {
+    "core": "55afac61ccbe",
+    "scene-file-manager": "237b52e27a15"
+  },
+  "files": {
+    "core/intro.d.ts": "111e9162452ff2be89826d2a8a6d453cf3dec6800f25ad28e4dcf5d3a36bd099",
+    "core/intro.js": "c669bbda3c5ad18ad2ee6b2b62bf82b1790643031c3d7a615b9d9280f194ad76",
+    "scene-file-manager/intro.wav": "9b1d3aa5d677e76cfdfb086a5ccb64bf76289bd84e010ba827a18b4d5bb088b2",
+    "scene-file-manager/music.json": "2f87516caefcd07cbbb681b8d6098ffd8e27eb87ebe7293e2cdaedf276035461",
+    "scene-file-manager/scene.d.ts": "9c4fd97d7a4265f5382303ba7cbb324a65d31ba340cec59088109eb05d53bac3",
+    "scene-file-manager/scene.js": "2c2cb0b09123736cf08265d228e6f0e496dc2e9efb2ceb8736f784af6cf0703a"
+  }
+}

@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = हटाएँ
 settings-win11-menu-failed = Windows 11 का मेनू नहीं बदला जा सका: { $error }
 settings-jobs-at-once = एक साथ जॉब
 settings-jobs-at-once-hint = बाकी कतार में रुकते हैं और क्रम से शुरू होते हैं। 0 सब एक साथ चलाता है।
+settings-skip-splash = स्प्लैश स्क्रीन छोड़ें
+settings-skip-splash-hint = Freally इंट्रो के बिना सीधे ऐप खोलें। एक बार पूरा चलने के बाद उपलब्ध।
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = पूरा

@@ -32,6 +32,7 @@ export function fullSettings(overrides: Record<string, unknown> = {}): Record<st
       interfaceSounds: true,
       interfaceSoundsVolume: 70,
       jobsAtOnce: 1,
+      skipSplash: false,
     },
     transfer: {
       bufferSizeBytes: 1048576,

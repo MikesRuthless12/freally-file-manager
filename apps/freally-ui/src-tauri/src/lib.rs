@@ -105,6 +105,7 @@ pub mod shell;
 pub mod shell_commands;
 pub mod shell_package;
 pub mod sidecar_commands;
+pub mod splash;
 pub mod state;
 pub mod sync_commands;
 /// FFM-M21 + FFM-M24 — portable-mode status and launch-at-login.
@@ -715,6 +716,8 @@ pub fn run() {
             target_commands::list_drives,
             target_commands::open_folders,
             paste_chooser::paste_choice_request,
+            splash::splash_finished,
+            splash::splash_seen,
             paste_chooser::paste_choose,
             windows_copy::explorer_icon,
             shell_commands::shell_revert_os_copy_handler,
@@ -1305,7 +1308,14 @@ pub fn run() {
             }
 
             if let Some(action) = initial_action.lock().ok().and_then(|mut g| g.take()) {
-                shell::dispatch_cli_action(&app.handle().clone(), action);
+                // ⛔ THE FREALLY INTRO (the owner, 2026-11-17): a plain launch plays it, and
+                // the main window (hidden by tauri.conf.json until now) appears when it ends.
+                // Any other launch (a paste, the context menu, the login item) opens straight
+                // onto its work: the dispatch shows the window where it should.
+                let plain = matches!(action, cli::CliAction::Run) && !start_minimized;
+                if !(plain && splash::open(app.handle())) {
+                    shell::dispatch_cli_action(&app.handle().clone(), action);
+                }
             }
 
             // The Explorer entries ("Copy / Move / Hash / Paste with

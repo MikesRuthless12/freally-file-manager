@@ -1,0 +1,69 @@
+/*
+ * ⛔⛔ THE FREALLY INTRO'S WINDOW: transparent, frameless, the icon in the middle and nothing else
+ * (the owner, 2026-11-17, after Freally Oscillate's and Sourcerer's).
+ */
+
+:root {
+  /* ⛔ Plain values: this document loads no design system. `splash_window.test.ts` holds them
+   * to `Splash.svelte`, the scene and Rust's `SPLASH_MS`. */
+  --play-duration: 8020ms;
+  --leave-duration: 420ms;
+}
+
+html,
+body {
+  /* ⛔ Transparent all the way down: a background here would paint a rectangle over the desktop. */
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+#splash-root {
+  height: 100%;
+  background: transparent;
+}
+
+/* Centred by grid, so the icon is in the middle from the first frame it exists. */
+.splash-stage {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: transparent;
+  /* Hidden until the face has decoded, so no empty box flashes on the desktop. */
+  opacity: 0;
+  transition: opacity var(--leave-duration) ease-out;
+}
+
+.splash-stage[data-playing="true"] {
+  opacity: 1;
+}
+
+/* The fade out, on the stage, so the picture and its glow leave together. */
+.splash-stage[data-leaving="true"] {
+  opacity: 0;
+}
+
+.splash-intro {
+  display: block;
+  width: 560px;
+  height: 560px;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* The still, where WebGL2 cannot start. */
+.splash-still {
+  display: block;
+  width: 300px;
+  height: 300px;
+  pointer-events: none;
+}
+
+/* Reduced motion: the still, and no fade. */
+@media (prefers-reduced-motion: reduce) {
+  .splash-stage {
+    transition: none;
+  }
+}

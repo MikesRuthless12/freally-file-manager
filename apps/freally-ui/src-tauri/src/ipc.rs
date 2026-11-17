@@ -1336,6 +1336,9 @@ pub struct GeneralDto {
     /// Jobs at once (0: no limit); the others wait, queued, in order.
     #[serde(default = "one_job_at_once")]
     pub jobs_at_once: u8,
+    /// Skip the Freally intro at launch (offered once it has played through).
+    #[serde(default)]
+    pub skip_splash: bool,
 }
 
 fn default_sound_volume() -> u8 {
@@ -1948,6 +1951,7 @@ impl From<&freally_settings::Settings> for SettingsDto {
                 interface_sounds: s.general.interface_sounds,
                 interface_sounds_volume: s.general.interface_sounds_volume,
                 jobs_at_once: s.general.jobs_at_once,
+                skip_splash: s.general.skip_splash,
             },
             transfer: TransferDto {
                 buffer_size_bytes: s.transfer.buffer_size_bytes as u64,
@@ -2160,6 +2164,7 @@ impl SettingsDto {
         s.general.interface_sounds = self.general.interface_sounds;
         s.general.interface_sounds_volume = self.general.interface_sounds_volume.min(100);
         s.general.jobs_at_once = self.general.jobs_at_once.min(16);
+        s.general.skip_splash = self.general.skip_splash;
 
         // Clamp at the IPC boundary so a hand-edited DTO (or a
         // future panel that forgets to clamp on the UI side) can't

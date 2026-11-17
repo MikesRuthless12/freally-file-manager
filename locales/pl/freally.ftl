@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = Usuń
 settings-win11-menu-failed = Nie udało się zmienić menu Windows 11: { $error }
 settings-jobs-at-once = Zadania naraz
 settings-jobs-at-once-hint = Pozostałe czekają w kolejce i startują po kolei. 0 uruchamia wszystkie naraz.
+settings-skip-splash = Pomiń ekran powitalny
+settings-skip-splash-hint = Otwieraj od razu aplikację, bez intro Freally. Dostępne po jednym pełnym odtworzeniu.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = Gotowe

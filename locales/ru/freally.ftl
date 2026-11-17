@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = Убрать
 settings-win11-menu-failed = Не удалось изменить меню Windows 11: { $error }
 settings-jobs-at-once = Заданий одновременно
 settings-jobs-at-once-hint = Остальные ждут в очереди и запускаются по порядку. 0 — все сразу.
+settings-skip-splash = Пропускать заставку
+settings-skip-splash-hint = Сразу открывать приложение, без заставки Freally. Доступно после того, как она проиграна до конца.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = Готово

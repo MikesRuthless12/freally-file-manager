@@ -80,7 +80,7 @@ async function mainWindow(browser: Browser): Promise<Page> {
     const page = browser
       .contexts()
       .flatMap((c) => c.pages())
-      .find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack|paste-chooser/.test(p.url()));
+      .find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack|paste-chooser|splash/.test(p.url()));
     if (page) {
       await page.waitForFunction(
         () => Boolean((window as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke),

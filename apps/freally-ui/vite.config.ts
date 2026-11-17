@@ -63,6 +63,8 @@ export default defineConfig(async () => ({
         dropstack: "dropstack.html",
         // The paste chooser's own small window (a paste from Explorer).
         pasteChooser: "paste-chooser.html",
+        // The Freally intro's own transparent window (src/splash/).
+        splash: "splash.html",
       },
     },
   },

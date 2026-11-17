@@ -189,7 +189,8 @@ export async function mainWindow(endpoint) {
   const started = Date.now();
   while (Date.now() - started < 30_000) {
     const pages = browser.contexts().flatMap((context) => context.pages());
-    const page = pages.find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack/.test(p.url()));
+    // Never the Drop Stack's, the paste chooser's or the intro's page: the main window's.
+    const page = pages.find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack|paste-chooser|splash/.test(p.url()));
     if (page) {
       await page.waitForFunction(() => Boolean(window.__TAURI_INTERNALS__?.invoke), null, {
         timeout: 30_000,

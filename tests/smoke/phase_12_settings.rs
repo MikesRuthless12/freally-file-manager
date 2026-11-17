@@ -56,6 +56,8 @@ fn make_phase_12_fixture() -> Settings {
             interface_sounds: false,
             interface_sounds_volume: 35,
             jobs_at_once: 1,
+            // Non-default, so a round trip proves it is kept.
+            skip_splash: true,
         },
         transfer: freally_settings::TransferSettings {
             buffer_size_bytes: 4 * 1024 * 1024,

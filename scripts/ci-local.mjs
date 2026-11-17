@@ -20,6 +20,7 @@
 //     cursor kit  · node scripts/check-cursor-kit.mjs  (the fleet's cursor, byte for byte)
 //     plot kit    · node scripts/check-plot-kit.mjs    (the fleet's display, byte for byte)
 //     eula kit    · node scripts/check-eula-kit.mjs    (the fleet's EULA form, byte for byte)
+//     intro kit   · node scripts/check-intro-kit.mjs   (the Freally intro engine and scene, byte for byte)
 //   Docs site (docs/, plain Node — local only, no CI job):
 //     site check  · node scripts/build-docs-site.mjs --check  (docs/kit/build.mjs)
 //     no downloads· node scripts/check-no-downloads.mjs
@@ -185,6 +186,7 @@ if (!rustOnly && hasUi) {
   bgStep("ui: cursor kit", "node scripts/check-cursor-kit.mjs", uiDir);
   bgStep("ui: plot kit", "node scripts/check-plot-kit.mjs", uiDir);
   bgStep("ui: eula kit", "node scripts/check-eula-kit.mjs", uiDir);
+  bgStep("ui: intro kit", "node scripts/check-intro-kit.mjs", uiDir);
   // The family's shared hardware set, sounds and timing table (17.5b).
   bgStep("ui: family art", "node scripts/family-art.mjs --check", uiDir);
 }

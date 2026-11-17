@@ -551,6 +551,9 @@ pub struct GeneralSettings {
     /// How many jobs run at once; the others wait, queued, in order
     /// (owner, 2026-11-17: "it only does one at a time"). 0: no limit.
     pub jobs_at_once: u8,
+    /// Skip the Freally intro at launch. Offered in Settings only once the
+    /// intro has played through (owner, 2026-11-17, the fleet's staple).
+    pub skip_splash: bool,
 }
 
 impl Default for GeneralSettings {
@@ -573,6 +576,7 @@ impl Default for GeneralSettings {
             interface_sounds: true,
             interface_sounds_volume: 70,
             jobs_at_once: 1,
+            skip_splash: false,
         }
     }
 }

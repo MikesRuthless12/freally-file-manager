@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = Kaldır
 settings-win11-menu-failed = Windows 11 menüsü değiştirilemedi: { $error }
 settings-jobs-at-once = Aynı anda iş
 settings-jobs-at-once-hint = Diğerleri sırada bekler ve sırayla başlar. 0 hepsini aynı anda çalıştırır.
+settings-skip-splash = Açılış ekranını atla
+settings-skip-splash-hint = Freally girişi olmadan doğrudan uygulamayı aç. Giriş bir kez sonuna kadar oynatıldıktan sonra sunulur.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = Tamam

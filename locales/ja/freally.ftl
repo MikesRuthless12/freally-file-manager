@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = 削除
 settings-win11-menu-failed = Windows 11 のメニューを変更できませんでした: { $error }
 settings-jobs-at-once = 同時に実行するジョブ数
 settings-jobs-at-once-hint = ほかのジョブはキューで待ち、順番に開始します。0 はすべて同時に実行します。
+settings-skip-splash = スプラッシュ画面をスキップ
+settings-skip-splash-hint = Freally のイントロなしでアプリを直接開きます。イントロを最後まで再生した後に選べます。
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = 完了

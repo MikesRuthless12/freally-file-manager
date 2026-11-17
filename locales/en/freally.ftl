@@ -1810,6 +1810,8 @@ settings-win11-menu-remove = Remove
 settings-win11-menu-failed = Could not change Windows 11's menu: { $error }
 settings-jobs-at-once = Jobs at once
 settings-jobs-at-once-hint = The others wait, queued, and start in order. 0 runs every job at once.
+settings-skip-splash = Skip the splash screen
+settings-skip-splash-hint = Open straight onto the app, without the Freally intro. Offered once it has played through.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = Done

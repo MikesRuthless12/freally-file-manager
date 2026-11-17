@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = إزالة
 settings-win11-menu-failed = تعذّر تغيير قائمة Windows 11: { $error }
 settings-jobs-at-once = المهام في وقت واحد
 settings-jobs-at-once-hint = تنتظر البقية في الطابور وتبدأ بالترتيب. 0 يشغّل الجميع معاً.
+settings-skip-splash = تخطّي شاشة البداية
+settings-skip-splash-hint = افتح التطبيق مباشرة دون مقدّمة Freally. يُتاح بعد تشغيلها حتى النهاية مرة واحدة.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = تم

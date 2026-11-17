@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = 제거
 settings-win11-menu-failed = Windows 11 메뉴를 바꾸지 못했습니다: { $error }
 settings-jobs-at-once = 동시 작업 수
 settings-jobs-at-once-hint = 나머지는 대기열에서 기다렸다가 순서대로 시작합니다. 0이면 모두 동시에 실행합니다.
+settings-skip-splash = 시작 화면 건너뛰기
+settings-skip-splash-hint = Freally 인트로 없이 앱을 바로 엽니다. 인트로를 끝까지 재생한 뒤 선택할 수 있습니다.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = 완료

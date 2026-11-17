@@ -1817,6 +1817,8 @@ settings-win11-menu-remove = Gỡ
 settings-win11-menu-failed = Không đổi được menu Windows 11: { $error }
 settings-jobs-at-once = Số tác vụ cùng lúc
 settings-jobs-at-once-hint = Các tác vụ khác chờ trong hàng và chạy theo thứ tự. 0 chạy tất cả cùng lúc.
+settings-skip-splash = Bỏ qua màn hình khởi động
+settings-skip-splash-hint = Mở thẳng vào ứng dụng, không có phần giới thiệu Freally. Có sau khi phần giới thiệu đã phát hết một lần.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = Xong
