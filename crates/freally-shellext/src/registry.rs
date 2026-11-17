@@ -19,7 +19,8 @@
 //!    flow. Off by default; Phase 12 exposes the toggle in Settings.
 
 use crate::consts::{
-    CLSID_COPY_STR, CLSID_HASH_STR, CLSID_MOVE_STR, VERB_COPY, VERB_HASH, VERB_MOVE,
+    CLSID_COPY_STR, CLSID_DROP_STR, CLSID_HASH_STR, CLSID_MOVE_STR, DISPLAY_PASTE,
+    DROP_HANDLER_NAME, PROG_DROP, VERB_COPY, VERB_HASH, VERB_MOVE, VERB_PASTE,
 };
 
 /// Where to write the registration keys.
@@ -133,7 +134,7 @@ pub fn verb_registration_keys(
 /// in HKLM/HKCR and is never touched).
 pub const COPY_INTERCEPTOR_KEY: &str = r"HKCU\Software\Classes\*\shell\copy";
 
-/// Copy-verb interceptor — opt-in TeraCopy-style override.
+/// Copy-verb interceptor — the opt-in default copy handler.
 ///
 /// Writes `HKCU\Software\Classes\*\shell\copy\DelegateExecute={clsid}`
 /// so Explorer routes its default copy verb (Ctrl-C, drag-copy, the
@@ -148,11 +149,73 @@ pub fn copy_interceptor_keys(clsid: &str) -> Vec<(String, String, String)> {
     )]
 }
 
-/// All keys needed to register the full extension (every verb, both
-/// targets, every CLSID). Call sites feed the output directly into
-/// [`apply_registration`] / [`delete_registration`].
-pub fn all_registration_keys(scope: InstallScope, dll_path: &str) -> Vec<(String, String, String)> {
+/// Where a paste can land, and how Explorer names that folder on the
+/// command line: `%V` for a folder's empty space and the desktop (the
+/// folder being looked at), `%1` for a folder or drive right-clicked.
+pub const PASTE_TARGETS: [(&str, &str); 4] = [
+    (r"Directory\Background", "%V"),
+    ("DesktopBackground", "%V"),
+    ("Directory", "%1"),
+    ("Drive", "%1"),
+];
+
+/// Where the right-drag menu appears: dropped on a folder, on a
+/// folder's empty space (the desktop included), or on a drive.
+pub const DROP_TARGETS: [&str; 3] = ["Directory", r"Directory\Background", "Drive"];
+
+/// "Paste with Freally File Manager": a plain command verb, so Explorer
+/// starts the app itself (closed or open; an open app takes the paste
+/// through its single-instance door). The app reads what Explorer's
+/// Copy or Cut left on the clipboard.
+pub fn paste_verb_keys(scope: InstallScope, exe_path: &str) -> Vec<(String, String, String)> {
+    let mut out = Vec::with_capacity(PASTE_TARGETS.len() * 4);
+    for (target, arg) in PASTE_TARGETS {
+        let base = verb_path(scope, target, VERB_PASTE);
+        out.push((base.clone(), String::new(), DISPLAY_PASTE.to_string()));
+        out.push((base.clone(), "MUIVerb".to_string(), DISPLAY_PASTE.to_string()));
+        out.push((base.clone(), "Icon".to_string(), format!("\"{exe_path}\",0")));
+        out.push((
+            format!(r"{base}\command"),
+            String::new(),
+            format!("\"{exe_path}\" --paste \"{arg}\""),
+        ));
+    }
+    out
+}
+
+/// The right-drag handler's `DragDropHandlers` keys, each naming its class.
+pub fn drop_handler_keys(scope: InstallScope) -> Vec<(String, String, String)> {
+    DROP_TARGETS
+        .iter()
+        .map(|target| {
+            (
+                format!(
+                    r"{}\Software\Classes\{}\shellex\DragDropHandlers\{}",
+                    scope.hive(),
+                    target,
+                    DROP_HANDLER_NAME
+                ),
+                String::new(),
+                CLSID_DROP_STR.to_string(),
+            )
+        })
+        .collect()
+}
+
+/// All keys needed to register the full extension (every verb, every
+/// target, every CLSID, the paste verb and the right-drag menu). Call
+/// sites feed the output directly into [`apply_registration`] /
+/// [`delete_registration`]; deleting needs only the key paths, so empty
+/// paths compose them.
+pub fn all_registration_keys(
+    scope: InstallScope,
+    dll_path: &str,
+    exe_path: &str,
+) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
+    out.extend(class_registration_keys(scope, CLSID_DROP_STR, PROG_DROP, dll_path));
+    out.extend(paste_verb_keys(scope, exe_path));
+    out.extend(drop_handler_keys(scope));
     out.extend(class_registration_keys(
         scope,
         CLSID_COPY_STR,
@@ -392,6 +455,24 @@ mod windows_impl {
         Ok(())
     }
 
+    /// Whether every value of `keys` is already in the registry, as
+    /// given. Lets the app re-check its entries at every start (a moved
+    /// install, an updated app, a cleaner that removed them) and write
+    /// only when something differs.
+    pub fn registration_matches(keys: &[(String, String, String)]) -> bool {
+        keys.iter().all(|(path, name, value)| {
+            read_sz(path, name).is_some_and(|v| v.eq_ignore_ascii_case(value))
+        })
+    }
+
+    /// Tell Explorer the entries changed, so its menus show them without
+    /// a sign-out.
+    pub fn notify_shell_changed() {
+        use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+        // SAFETY: ASSOCCHANGED takes no item arguments.
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    }
+
     /// Remove every key-prefix referenced by a registration set.
     pub fn delete_registration(keys: &[(String, String, String)]) -> WinResult<()> {
         // Delete unique key paths (a given path has multiple values;
@@ -406,7 +487,7 @@ mod windows_impl {
         Ok(())
     }
 
-    /// Turn on the copy-verb interceptor (the TeraCopy takeover).
+    /// Turn on the copy-verb interceptor (the default copy handler).
     ///
     /// Refuses — with `E_FAIL` — unless the copy CLSID is already
     /// class-registered, because writing the `DelegateExecute` override
@@ -445,7 +526,8 @@ mod windows_impl {
 #[cfg(windows)]
 pub use windows_impl::{
     apply_copy_interceptor, apply_registration, clsid_registered, copy_interceptor_active,
-    delete_registration, delete_tree, read_sz, remove_copy_interceptor, write_value,
+    delete_registration, delete_tree, notify_shell_changed, read_sz, registration_matches,
+    remove_copy_interceptor, write_value,
 };
 
 #[cfg(test)]
@@ -547,17 +629,76 @@ mod tests {
         assert!(COPY_INTERCEPTOR_KEY.ends_with(r"\*\shell\copy"));
     }
 
+    const DLL: &str = r"C:\Program Files\Freally File Manager\freally_shellext.dll";
+    const EXE: &str = r"C:\Program Files\Freally File Manager\freally-ui.exe";
+
     #[test]
-    fn all_registration_keys_cover_every_verb() {
-        let keys = all_registration_keys(InstallScope::PerUser, r"C:\freally-shellext.dll");
-        // 3 classes × 3 tuples + 3 verbs × 6 tuples = 27.
-        assert_eq!(keys.len(), 27);
+    fn all_registration_keys_cover_every_entry() {
+        let keys = all_registration_keys(InstallScope::PerUser, DLL, EXE);
         for display in [
             "Copy with Freally File Manager",
             "Move with Freally File Manager",
             "Hash with Freally File Manager",
+            "Paste with Freally File Manager",
         ] {
             assert!(keys.iter().any(|(_, _, v)| v == display), "{display}");
+        }
+        // The right-drag handler's class points at the DLL, and every
+        // drag-drop key names that class.
+        assert!(keys.iter().any(|(p, n, v)| p.ends_with(&format!(r"CLSID\{CLSID_DROP_STR}\InprocServer32"))
+            && n.is_empty()
+            && v == DLL));
+        assert_eq!(
+            keys.iter()
+                .filter(|(p, _, v)| p.contains(r"\shellex\DragDropHandlers\Freally.Drop") && v == CLSID_DROP_STR)
+                .count(),
+            DROP_TARGETS.len()
+        );
+    }
+
+    #[test]
+    fn paste_starts_the_app_on_the_folder_it_was_chosen_on_even_when_closed() {
+        let keys = paste_verb_keys(InstallScope::PerUser, EXE);
+        // A plain command verb on each place a paste can land: a folder's
+        // empty space, the desktop, a folder, a drive. No COM: Explorer
+        // starts the app itself, so it works with the app closed.
+        for (target, arg) in [
+            (r"Directory\Background", "%V"),
+            ("DesktopBackground", "%V"),
+            ("Directory", "%1"),
+            ("Drive", "%1"),
+        ] {
+            let verb = format!(r"HKCU\Software\Classes\{target}\shell\Freally.Paste");
+            let command = format!(r"{verb}\command");
+            let want = format!("\"{EXE}\" --paste \"{arg}\"");
+            assert!(
+                keys.iter().any(|(p, n, v)| *p == command && n.is_empty() && *v == want),
+                "{target}: {want}"
+            );
+            assert!(keys.iter().any(|(p, n, v)| *p == verb && n == "Icon" && *v == format!("\"{EXE}\",0")));
+            assert!(keys.iter().any(|(p, n, v)| *p == verb && n == "MUIVerb" && v == DISPLAY_PASTE));
+        }
+    }
+
+    #[test]
+    fn the_right_drag_menu_hangs_off_folders_drives_and_empty_space() {
+        let keys = drop_handler_keys(InstallScope::PerUser);
+        assert_eq!(keys.len(), DROP_TARGETS.len());
+        for target in ["Directory", r"Directory\Background", "Drive"] {
+            let want = format!(r"HKCU\Software\Classes\{target}\shellex\DragDropHandlers\Freally.Drop");
+            assert!(keys.iter().any(|(p, n, v)| *p == want && n.is_empty() && v == CLSID_DROP_STR), "{want}");
+        }
+    }
+
+    #[test]
+    fn removing_the_entries_never_touches_windows_own_keys() {
+        // Unregistering deletes whole keys: every one must be ours, never
+        // a parent Windows owns (`…\Directory\shell`, `…\shellex`).
+        for (path, _, _) in all_registration_keys(InstallScope::PerUser, "", "") {
+            assert!(
+                path.contains("Freally") || path.contains("{A7D2C00"),
+                "a key that is not ours: {path}"
+            );
         }
     }
 }

@@ -67,6 +67,12 @@ fn shellext_dll_path() -> Option<std::path::PathBuf> {
     .find(|p| p.exists())
 }
 
+/// [`shellext_dll_path`] for the copy handler's watcher.
+#[cfg(windows)]
+pub fn shellext_dll_path_pub() -> Option<std::path::PathBuf> {
+    shellext_dll_path()
+}
+
 /// Register or unregister the Explorer context-menu handler — the
 /// actual `HKCU\…\CLSID\…` + verb keys, done from inside the app so the
 /// Settings checkbox controls the real registry state (not just a
@@ -88,21 +94,43 @@ pub fn sync_context_menu_registration(enabled: bool) -> Result<(), String> {
     if enabled {
         let dll = shellext_dll_path()
             .ok_or("the Freally shell-extension DLL was not found next to the app")?;
-        let keys = registry::all_registration_keys(InstallScope::PerUser, &dll.to_string_lossy());
-        registry::apply_registration(&keys).map_err(|e| e.message())
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let keys = registry::all_registration_keys(
+            InstallScope::PerUser,
+            &dll.to_string_lossy(),
+            &exe.to_string_lossy(),
+        );
+        // Written only when something differs (a first start, a moved or
+        // updated install, a cleaner that removed them), then Explorer is
+        // told, so the entries show without signing out.
+        if !registry::registration_matches(&keys) {
+            registry::apply_registration(&keys).map_err(|e| e.message())?;
+            registry::notify_shell_changed();
+        }
+        Ok(())
     } else {
         // Drop the interceptor first — it references the CLSID below.
         let _ = registry::remove_copy_interceptor();
-        // The delete path only reads key names, so an empty DLL arg is
-        // fine for composing the paths to remove.
-        let keys = registry::all_registration_keys(InstallScope::PerUser, "");
-        registry::delete_registration(&keys).map_err(|e| e.message())
+        // The delete path only reads key names, so empty paths are fine
+        // for composing the keys to remove.
+        let keys = registry::all_registration_keys(InstallScope::PerUser, "", "");
+        registry::delete_registration(&keys).map_err(|e| e.message())?;
+        registry::notify_shell_changed();
+        Ok(())
     }
 }
 
-#[cfg(not(windows))]
-pub fn sync_context_menu_registration(_enabled: bool) -> Result<(), String> {
-    Ok(())
+/// At every start: the Explorer entries match the setting and point at
+/// this app (found 2026-11-17: nothing registered them on a fresh
+/// install; they were written only when the Settings switch was flipped).
+/// A portable copy leaves the registry alone.
+pub fn ensure_context_menu_registration(enabled: bool) {
+    if !enabled || !freally_settings::portable::allows_os_integration() {
+        return;
+    }
+    if let Err(e) = sync_context_menu_registration(true) {
+        eprintln!("[shell-context-menu] {e}");
+    }
 }
 
 /// Probe the live interceptor state for the Settings UI.
@@ -205,22 +233,33 @@ pub async fn system_paste(
         if !dest.is_dir() {
             return Err(format!("destination is not a folder: {}", dest.display()));
         }
-        let mut report = SystemPasteReport::default();
-        for src in &srcs {
-            let name = src
-                .file_name()
-                .ok_or_else(|| format!("source has no file name: {}", src.display()))?;
-            let target = dest.join(name);
-            if verb == "move" && std::fs::rename(src, &target).is_ok() {
-                report.items += 1;
-                continue;
-            }
-            plain_transfer(src, &target, &mut report)?;
-            if verb == "move" {
-                remove_source(src)?;
-            }
+        // On Windows, "Windows Explorer" is Windows' own copy: its progress
+        // window, its replace-or-skip questions, its Undo.
+        #[cfg(windows)]
+        {
+            let items = srcs.len() as u64;
+            crate::windows_copy::run(verb == "move", srcs, dest)?;
+            Ok(SystemPasteReport { items, bytes: 0 })
         }
-        Ok(report)
+        #[cfg(not(windows))]
+        {
+            let mut report = SystemPasteReport::default();
+            for src in &srcs {
+                let name = src
+                    .file_name()
+                    .ok_or_else(|| format!("source has no file name: {}", src.display()))?;
+                let target = dest.join(name);
+                if verb == "move" && std::fs::rename(src, &target).is_ok() {
+                    report.items += 1;
+                    continue;
+                }
+                plain_transfer(src, &target, &mut report)?;
+                if verb == "move" {
+                    remove_source(src)?;
+                }
+            }
+            Ok(report)
+        }
     })
     .await
     .map_err(|e| format!("system paste task failed: {e}"))?

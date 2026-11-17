@@ -1,0 +1,32 @@
+/**
+ * The restart pass started the app as Explorer starts it when it is
+ * closed: "Paste with Freally File Manager" on a folder, two files copied
+ * in Explorer waiting on the clipboard (`scripts/e2e-app.mjs`). The paste
+ * must reach the app (found 2026-11-17: with the app closed, Explorer's
+ * entries did nothing at all), and bring up only the chooser's own small
+ * window, not the app (owner, 2026-11-17: "not when the app first starts").
+ */
+
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { chooserOpen, chooserWindow, ENV, expect, invoke, test } from "../fixtures";
+
+test("restart: a paste from Explorer that started the closed app brings up the chooser alone @relaunch.paste-cold", async ({
+  page,
+}) => {
+  const dest = join(ENV.dest, "explorer-cold");
+  const chooser = await chooserWindow(page);
+  // The app's own window stays out of sight: only the chooser came up.
+  // (Asked of the window itself: a page's visibilityState can say
+  // "visible" for a hidden WebView2 window.)
+  const mainShown = () => invoke<boolean>(page, "plugin:window|is_visible", { label: "main" });
+  expect(await mainShown(), "the main window, hidden").toBe(false);
+  await expect(chooser.getByRole("main"), "on the folder the paste was chosen on").toContainText(dest);
+  await chooser.getByRole("button", { name: /Freally File Manager/ }).click();
+  await expect.poll(() => chooserOpen(page)).toBe(false);
+  await expect.poll(() => readdirSync(dest).sort(), { timeout: 30_000 }).toEqual(["one.txt", "two.txt"]);
+  expect(readFileSync(join(dest, "two.txt"), "utf8")).toBe("two two");
+  // Freally chosen: the app's window opens on the copy.
+  await expect.poll(mainShown).toBe(true);
+});

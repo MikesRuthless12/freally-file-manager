@@ -25,8 +25,8 @@ use windows::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
 use windows::core::{BOOL, GUID, HRESULT, Interface};
 use windows_core::ComObject;
 
-use crate::consts::{CLSID_COPY, CLSID_HASH, CLSID_MOVE};
-use crate::factory::{CopyFactory, HashFactory, MoveFactory};
+use crate::consts::{CLSID_COPY, CLSID_DROP, CLSID_HASH, CLSID_MOVE, CLSID_PASTE, HOST_EXE};
+use crate::factory::{CopyFactory, DropFactory, HashFactory, MoveFactory, PasteFactory};
 use crate::registry::{
     InstallScope, all_registration_keys, apply_registration, copy_interceptor_keys,
     delete_registration,
@@ -106,6 +106,9 @@ pub unsafe extern "system" fn DllGetClassObject(
     if rclsid.is_null() || riid.is_null() {
         return E_POINTER;
     }
+    // Explorer asked for one of our classes: in Explorer, the copy handler
+    // goes in (once; nothing elsewhere).
+    crate::interceptor::install_in_explorer();
     // SAFETY: rclsid came from COM.
     let clsid = unsafe { *rclsid };
     let factory_unknown: windows::core::IUnknown = if clsid == CLSID_COPY {
@@ -114,6 +117,10 @@ pub unsafe extern "system" fn DllGetClassObject(
         ComObject::new(MoveFactory).into_interface()
     } else if clsid == CLSID_HASH {
         ComObject::new(HashFactory).into_interface()
+    } else if clsid == CLSID_DROP {
+        ComObject::new(DropFactory).into_interface()
+    } else if clsid == CLSID_PASTE {
+        ComObject::new(PasteFactory).into_interface()
     } else {
         return CLASS_E_CLASSNOTAVAILABLE;
     };
@@ -126,6 +133,25 @@ pub unsafe extern "system" fn DllGetClassObject(
             code => code,
         }
     }
+}
+
+/// The hook procedure Freally's app installs on Explorer's window threads
+/// (`SetWindowsHookExW(WH_GETMESSAGE, …)`), so Windows loads this DLL into
+/// Explorer before the first paste or drop, not only once a menu is
+/// opened. It puts the copy handler in on the first message and passes
+/// every message on untouched.
+///
+/// # Safety
+/// Called by Windows with the hook's own arguments.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn FreallyExplorerHook(
+    code: i32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
+    crate::interceptor::install_in_explorer();
+    // SAFETY: the arguments Windows gave, passed on.
+    unsafe { windows::Win32::UI::WindowsAndMessaging::CallNextHookEx(None, code, wparam, lparam) }
 }
 
 /// Returns `S_OK` only when no instances + no locks — conservative
@@ -167,9 +193,17 @@ pub extern "system" fn DllUnregisterServer() -> HRESULT {
 /// (integration tests, packaging scripts).
 pub fn register_server(scope: InstallScope) -> windows::core::Result<()> {
     let dll = dll_path()?;
-    let dll_str = dll.to_string_lossy().into_owned();
-    let keys = all_registration_keys(scope, &dll_str);
-    apply_registration(&keys)
+    let dir = dll.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let exe = crate::spawn::pick_host(&dir, std::path::Path::exists)
+        .unwrap_or_else(|| dir.join(HOST_EXE));
+    let keys = all_registration_keys(
+        scope,
+        &dll.to_string_lossy(),
+        &exe.to_string_lossy(),
+    );
+    apply_registration(&keys)?;
+    crate::registry::notify_shell_changed();
+    Ok(())
 }
 
 /// Inverse of [`register_server`].
@@ -177,11 +211,13 @@ pub fn unregister_server(scope: InstallScope) -> windows::core::Result<()> {
     // Rebuild the registration tuples with a dummy DLL path so we
     // can reuse the same key-list — `delete_registration` ignores
     // the value column.
-    let keys = all_registration_keys(scope, "");
-    delete_registration(&keys)
+    let keys = all_registration_keys(scope, "", "");
+    delete_registration(&keys)?;
+    crate::registry::notify_shell_changed();
+    Ok(())
 }
 
-/// Opt-in TeraCopy-style default-copy-verb interceptor.
+/// The opt-in default copy handler (the copy-verb interceptor).
 /// Windows Explorer's Ctrl-C / drag-copy funnel routes through our
 /// `CopyCommand` while the key is present.
 pub fn register_copy_interceptor() -> windows::core::Result<()> {
@@ -193,6 +229,13 @@ pub fn register_copy_interceptor() -> windows::core::Result<()> {
 pub fn unregister_copy_interceptor() -> windows::core::Result<()> {
     let keys = copy_interceptor_keys(crate::consts::CLSID_COPY_STR);
     delete_registration(&keys)
+}
+
+/// The folder this DLL was loaded from (the app sits beside it, or one
+/// folder up in a cargo build).
+pub fn module_dir() -> std::io::Result<std::path::PathBuf> {
+    let dll = dll_path().map_err(|e| std::io::Error::other(e.message()))?;
+    Ok(dll.parent().map(std::path::Path::to_path_buf).unwrap_or_default())
 }
 
 /// Resolve the on-disk path of this DLL via `GetModuleFileNameW` on

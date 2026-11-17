@@ -1,20 +1,13 @@
 <!--
-  FFM-M01 — the paste-time "Copy & Paste" chooser (TeraCopy-style).
+  FFM-M01 — the paste-time "Copy & Paste" chooser inside the app's window,
+  for files that arrive without a folder: the paste hotkey, and "Copy /
+  Move with Freally File Manager" from Explorer (a destination-less
+  enqueue). A paste from Explorer that names its folder uses the small
+  window of its own instead (`PasteChooserWindow.svelte`).
 
-  Appears whenever files arrive via the paste hotkey, the intercepted
-  OS copy verb, or a destination-less CLI enqueue. The user picks the
-  engine:
-
-  - System copy/move  — plain, fast, unverified filesystem transfer
-                        (the OS-paste contrast to Freally's engine).
-  - Freally           — the verified byte-exact engine via start_copy /
-                        start_move (default collision handling).
-  - Replace older     — same engine with `overwrite-if-newer`.
-  - More options…     — hands the paths to the full DropStagingDialog
-                        (sort, subset, preflight).
-
-  A destination is picked with the native folder dialog on the first
-  row click and reused for subsequent clicks while the dialog is open.
+  Two choices, each with its icon (owner, 2026-11-17): Windows Explorer
+  (Windows' own copy) or Freally File Manager (the verified byte-exact
+  engine). The folder is picked with the native folder dialog first.
 -->
 <script lang="ts">
   import { modalIn, modalOut } from "../fx/transitions";
@@ -24,8 +17,9 @@
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
   import { startCopy, startMove, systemPaste } from "../ipc";
-  import { closePasteChooser, pushToast, setDropped } from "../stores";
+  import { closePasteChooser, pushToast } from "../stores";
   import type { ShellEnqueueDto } from "../types";
+  import EngineChoice from "./EngineChoice.svelte";
 
   interface Props {
     request: ShellEnqueueDto;
@@ -33,7 +27,8 @@
 
   let { request }: Props = $props();
 
-  let destination = $state<string | null>(null);
+  // svelte-ignore state_referenced_locally
+  let destination = $state<string | null>(request.destination ?? null);
   let busy = $state(false);
 
   const isMove = $derived(request.verb === "move");
@@ -53,24 +48,19 @@
     return null;
   }
 
-  type Engine = "system" | "freally" | "replace-older";
-
-  async function run(engine: Engine) {
+  async function run(engine: "windows" | "freally") {
     if (busy) return;
     busy = true;
     try {
       const dest = await pickDestination();
       if (!dest) return;
-      if (engine === "system") {
+      if (engine === "windows") {
         const report = await systemPaste(request.verb, request.paths, dest);
         pushToast("success", t("toast-system-paste-done", { items: report.items }));
-      } else if (engine === "freally") {
-        if (isMove) await startMove(request.paths, dest);
-        else await startCopy(request.paths, dest);
+      } else if (isMove) {
+        await startMove(request.paths, dest);
       } else {
-        const options = { collision: "overwrite-if-newer" as const };
-        if (isMove) await startMove(request.paths, dest, options);
-        else await startCopy(request.paths, dest, options);
+        await startCopy(request.paths, dest);
       }
       closePasteChooser();
     } catch (e) {
@@ -78,11 +68,6 @@
     } finally {
       busy = false;
     }
-  }
-
-  function moreOptions() {
-    setDropped(request.paths);
-    closePasteChooser();
   }
 </script>
 
@@ -117,44 +102,9 @@
       </div>
     </div>
 
-    <div class="choices" role="group" aria-label={t("paste-chooser-title")}>
-      <button type="button" class="choice" disabled={busy} onclick={() => run("system")}>
-        <span class="glyph"><Icon name="folder" size={18} /></span>
-        <span class="text">
-          <span class="title">
-            {isMove ? t("paste-chooser-system-move") : t("paste-chooser-system-copy")}
-          </span>
-          <span class="sub">{t("paste-chooser-system-hint")}</span>
-        </span>
-      </button>
-
-      <button type="button" class="choice" disabled={busy} onclick={() => run("freally")}>
-        <span class="glyph brand"><Icon name="copy" size={18} /></span>
-        <span class="text">
-          <span class="title">
-            {isMove ? t("paste-chooser-freally-move") : t("paste-chooser-freally-copy")}
-          </span>
-          <span class="sub">{t("paste-chooser-freally-hint")}</span>
-        </span>
-      </button>
-
-      <button
-        type="button"
-        class="choice"
-        disabled={busy}
-        onclick={() => run("replace-older")}
-      >
-        <span class="glyph brand"><Icon name="copy" size={18} /></span>
-        <span class="text">
-          <span class="title">{t("paste-chooser-replace-older")}</span>
-          <span class="sub">{t("paste-chooser-replace-older-hint")}</span>
-        </span>
-      </button>
+    <div class="body">
+      <EngineChoice {isMove} {busy} onchoose={run} />
     </div>
-
-    <button type="button" class="more" onclick={moreOptions}>
-      {t("paste-chooser-more")}
-    </button>
   </div>
 </div>
 
@@ -228,64 +178,7 @@
   .path.dest {
     color: var(--fg, #1f1f1f);
   }
-  .choices {
-    display: flex;
-    flex-direction: column;
-    border-top: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  }
-  .choice {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    padding: 10px 12px;
-    background: none;
-    border: none;
-    border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-    text-align: start;
-    cursor: pointer;
-    color: inherit;
-  }
-  .choice:hover:not(:disabled),
-  .choice:focus-visible {
-    background: var(--row-selected, rgba(79, 140, 255, 0.1));
-    outline: none;
-  }
-  .choice:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .glyph {
-    flex-shrink: 0;
-    display: flex;
-    color: var(--fg-dim, #6a6a6a);
-  }
-  .glyph.brand {
-    color: var(--accent, #4f8cff);
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--fg-strong, #1f1f1f);
-  }
-  .sub {
-    font-size: 11px;
-    color: var(--fg-dim, #6a6a6a);
-  }
-  .more {
-    background: none;
-    border: none;
-    padding: 8px 12px;
-    font-size: 11px;
-    color: var(--accent, #4f8cff);
-    cursor: pointer;
-    text-align: start;
-  }
-  .more:hover {
-    text-decoration: underline;
+  .body {
+    padding: 0 12px 12px;
   }
 </style>

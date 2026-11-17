@@ -84,6 +84,168 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
         "staged {} ({bytes} bytes) for bundling as a sidecar",
         dest.display()
     );
+    if target.contains("windows") {
+        stage_shell_extension(&root, &target, &dest_dir)?;
+        stage_shell_package(&root, &dest_dir)?;
+    }
+    Ok(())
+}
+
+/// The subject of the key that signs the Windows 11 menu package; the
+/// package's `Publisher` must be the same.
+const SHELL_PACKAGE_PUBLISHER: &str = "CN=Freally File Manager";
+
+/// The Windows 11 menu package (`windows/shell-package/AppxManifest.xml`):
+/// packed with makeappx, signed with the build machine's own key, and
+/// staged as `binaries/freally-shell.msix` with its certificate
+/// (`freally-shell.cer`) for the app to register beside its install.
+///
+/// The key lives outside the repo: `FREALLY_SHELL_PFX`, or
+/// `%LOCALAPPDATA%\Freally\signing\freally-shell.pfx`, made on first use.
+fn stage_shell_package(root: &Path, dest_dir: &Path) -> Result<(), String> {
+    let ui = root.join("apps").join("freally-ui").join("src-tauri");
+    let layout_src = ui.join("windows").join("shell-package");
+    let version = app_version(&ui)?;
+    let work = target_dir(root).join("shell-package");
+    let _ = std::fs::remove_dir_all(&work);
+    let layout = work.join("layout");
+    std::fs::create_dir_all(layout.join("Assets")).map_err(|e| e.to_string())?;
+    let manifest = std::fs::read_to_string(layout_src.join("AppxManifest.xml"))
+        .map_err(|e| format!("could not read the package manifest: {e}"))?
+        .replace("@VERSION@", &format!("{version}.0"))
+        .replace("@PUBLISHER@", SHELL_PACKAGE_PUBLISHER);
+    std::fs::write(layout.join("AppxManifest.xml"), manifest).map_err(|e| e.to_string())?;
+    for logo in ["StoreLogo.png", "Square150x150Logo.png", "Square44x44Logo.png"] {
+        std::fs::copy(ui.join("icons").join(logo), layout.join("Assets").join(logo))
+            .map_err(|e| format!("could not copy {logo}: {e}"))?;
+    }
+
+    let sdk = windows_sdk_bin().ok_or("the Windows SDK (makeappx, signtool) was not found")?;
+    let msix = dest_dir.join("freally-shell.msix");
+    let _ = std::fs::remove_file(&msix);
+    run_tool(
+        Command::new(sdk.join("makeappx.exe"))
+            .args(["pack", "/o", "/nv", "/d"])
+            .arg(&layout)
+            .arg("/p")
+            .arg(&msix),
+        "makeappx",
+    )?;
+
+    let pfx = std::env::var_os("FREALLY_SHELL_PFX").map(PathBuf::from).unwrap_or_else(|| {
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+            .join("Freally")
+            .join("signing")
+            .join("freally-shell.pfx")
+    });
+    let cer = dest_dir.join("freally-shell.cer");
+    // Make the key once (it stays on this machine), and export the
+    // certificate the app trusts on the user's PC.
+    let script = format!(
+        r#"$ErrorActionPreference='Stop'; $pfx='{pfx}'; $pw=ConvertTo-SecureString -String 'freally' -Force -AsPlainText;
+if (-not (Test-Path $pfx)) {{
+  New-Item -ItemType Directory -Force (Split-Path $pfx) | Out-Null;
+  $c=New-SelfSignedCertificate -Type Custom -Subject '{subject}' -KeyUsage DigitalSignature -FriendlyName 'Freally File Manager shell package' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(20) -TextExtension @('2.5.29.37={{text}}1.3.6.1.5.5.7.3.3','2.5.29.19={{text}}');
+  Export-PfxCertificate -Cert $c -FilePath $pfx -Password $pw | Out-Null;
+  Remove-Item ('Cert:\CurrentUser\My\'+$c.Thumbprint)
+}};
+$x=New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfx,'freally');
+[IO.File]::WriteAllBytes('{cer}', $x.Export('Cert'))"#,
+        pfx = pfx.display(),
+        subject = SHELL_PACKAGE_PUBLISHER,
+        cer = cer.display(),
+    );
+    run_tool(
+        Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &script]),
+        "the signing key",
+    )?;
+    run_tool(
+        Command::new(sdk.join("signtool.exe"))
+            .args(["sign", "/q", "/fd", "SHA256", "/p", "freally", "/f"])
+            .arg(&pfx)
+            .arg(&msix),
+        "signtool",
+    )?;
+    println!("staged {} (signed) and {}", msix.display(), cer.display());
+    Ok(())
+}
+
+/// The app's version from `tauri.conf.json` (`1.2.3`).
+fn app_version(ui: &Path) -> Result<String, String> {
+    let conf = std::fs::read_to_string(ui.join("tauri.conf.json")).map_err(|e| e.to_string())?;
+    conf.lines()
+        .find_map(|l| {
+            let l = l.trim();
+            l.strip_prefix("\"version\": \"")
+                .and_then(|r| r.split('"').next())
+                .map(str::to_string)
+        })
+        .ok_or_else(|| "no version in tauri.conf.json".to_string())
+}
+
+/// The newest Windows SDK's x64 tool folder.
+fn windows_sdk_bin() -> Option<PathBuf> {
+    let base = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10\bin");
+    let mut versions: Vec<PathBuf> = std::fs::read_dir(&base)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("x64").join("makeappx.exe").is_file())
+        .collect();
+    versions.sort();
+    versions.pop().map(|p| p.join("x64"))
+}
+
+fn run_tool(cmd: &mut Command, what: &str) -> Result<(), String> {
+    let out = cmd.output().map_err(|e| format!("could not run {what}: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what} failed: {}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ))
+    }
+}
+
+/// The Explorer entries' DLL (`freally_shellext.dll`: Copy / Move / Hash
+/// with Freally File Manager, the right-drag menu), staged as
+/// `binaries/freally_shellext.dll` for `tauri.windows.conf.json` to ship
+/// beside the app. Found 2026-11-17: no installer ever carried it, so the
+/// context-menu switch failed with "DLL not found" on every install.
+fn stage_shell_extension(root: &Path, target: &str, dest_dir: &Path) -> Result<(), String> {
+    let status = Command::new(cargo())
+        .current_dir(root)
+        .args([
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            "freally-shellext",
+            "--lib",
+            "--target",
+            target,
+        ])
+        .status()
+        .map_err(|e| format!("could not run cargo build: {e}"))?;
+    if !status.success() {
+        return Err(format!("cargo build of the shell extension for {target} failed"));
+    }
+    let built = target_dir(root)
+        .join(target)
+        .join("release")
+        .join("freally_shellext.dll");
+    if !built.is_file() {
+        return Err(format!(
+            "shell extension missing after a successful build: {}",
+            built.display()
+        ));
+    }
+    let dest = dest_dir.join("freally_shellext.dll");
+    std::fs::copy(&built, &dest)
+        .map_err(|e| format!("could not copy the shell extension to {}: {e}", dest.display()))?;
+    println!("staged {} for bundling beside the app", dest.display());
     Ok(())
 }
 

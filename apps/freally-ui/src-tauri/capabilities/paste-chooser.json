@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "paste-chooser",
+  "description": "The small window that asks who copies a paste from Explorer (Windows Explorer or Freally File Manager). It reads the waiting paste, answers it, and closes itself: events and its own window only, nothing that opens other windows.",
+  "windows": ["paste-chooser"],
+  "permissions": ["core:event:default", "core:window:default", "core:webview:default"]
+}

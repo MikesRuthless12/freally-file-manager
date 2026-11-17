@@ -91,6 +91,54 @@ impl IClassFactory_Impl for HashFactory_Impl {
     }
 }
 
+/// Factory for the right-drag menu ([`crate::drop::DropMenu`]).
+#[implement(IClassFactory)]
+pub struct DropFactory;
+
+impl IClassFactory_Impl for DropFactory_Impl {
+    fn CreateInstance(
+        &self,
+        punkouter: Ref<'_, IUnknown>,
+        riid: *const GUID,
+        ppvobject: *mut *mut c_void,
+    ) -> WinResult<()> {
+        if !punkouter.is_null() {
+            return Err(CLASS_E_NOAGGREGATION.into());
+        }
+        let unknown: IUnknown = ComObject::new(crate::drop::DropMenu::default()).to_interface();
+        qi(unknown, riid, ppvobject)
+    }
+
+    fn LockServer(&self, flock: BOOL) -> WinResult<()> {
+        crate::dll::lock_server(flock.as_bool());
+        Ok(())
+    }
+}
+
+/// Factory for "Paste with Freally File Manager" ([`crate::com::PasteCommand`]).
+#[implement(IClassFactory)]
+pub struct PasteFactory;
+
+impl IClassFactory_Impl for PasteFactory_Impl {
+    fn CreateInstance(
+        &self,
+        punkouter: Ref<'_, IUnknown>,
+        riid: *const GUID,
+        ppvobject: *mut *mut c_void,
+    ) -> WinResult<()> {
+        if !punkouter.is_null() {
+            return Err(CLASS_E_NOAGGREGATION.into());
+        }
+        let unknown: IUnknown = ComObject::new(crate::com::PasteCommand).to_interface();
+        qi(unknown, riid, ppvobject)
+    }
+
+    fn LockServer(&self, flock: BOOL) -> WinResult<()> {
+        crate::dll::lock_server(flock.as_bool());
+        Ok(())
+    }
+}
+
 /// QueryInterface the just-constructed `IUnknown` for the IID the
 /// caller asked for, write into `ppvobject`, translate HRESULT.
 fn qi(unknown: IUnknown, riid: *const GUID, ppvobject: *mut *mut c_void) -> WinResult<()> {

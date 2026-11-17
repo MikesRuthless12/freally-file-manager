@@ -17,14 +17,14 @@
 //! `regsvr32` + the COM runtime need (there).
 
 use freally_shellext::consts::{
-    CLSID_COPY_STR, CLSID_MOVE_STR, DISPLAY_COPY, DISPLAY_HASH, DISPLAY_MOVE, HOST_BIN, VERB_COPY,
+    CLSID_COPY_STR, CLSID_MOVE_STR, DISPLAY_COPY, DISPLAY_HASH, DISPLAY_MOVE, VERB_COPY,
     VERB_MOVE,
 };
 use freally_shellext::registry::{
     InstallScope, SHELL_TARGETS, all_registration_keys, class_registration_keys,
     copy_interceptor_keys, verb_registration_keys,
 };
-use freally_shellext::spawn::{Verb, build_argv};
+use freally_shellext::spawn::{Verb, build_args};
 use std::ffi::OsString;
 
 #[test]
@@ -35,20 +35,19 @@ fn argv_layout_matches_phase_7a_parser_contract() {
         OsString::from(r"C:\pictures\a.jpg"),
         OsString::from(r"C:\pictures\b.jpg"),
     ];
-    let argv = build_argv(Verb::Copy, &paths);
-    assert_eq!(argv[0], OsString::from(HOST_BIN));
-    assert_eq!(argv[1], OsString::from("--enqueue"));
-    assert_eq!(argv[2], OsString::from("copy"));
-    assert_eq!(argv[3], OsString::from("--"));
-    assert_eq!(argv[4], paths[0]);
-    assert_eq!(argv[5], paths[1]);
+    let argv = build_args(Verb::Copy, None, &paths);
+    assert_eq!(argv[0], OsString::from("--enqueue"));
+    assert_eq!(argv[1], OsString::from("copy"));
+    assert_eq!(argv[2], OsString::from("--"));
+    assert_eq!(argv[3], paths[0]);
+    assert_eq!(argv[4], paths[1]);
 }
 
 #[test]
 fn argv_move_verb_swaps_cleanly() {
     let paths = vec![OsString::from(r"C:\a")];
-    let argv = build_argv(Verb::Move, &paths);
-    assert_eq!(argv[2], OsString::from("move"));
+    let argv = build_args(Verb::Move, None, &paths);
+    assert_eq!(argv[1], OsString::from("move"));
 }
 
 #[test]
@@ -58,12 +57,12 @@ fn argv_preserves_weird_names_after_double_dash() {
         OsString::from(r"C:\--odd"),
         OsString::from(r"C:\legit\a.bin"),
     ];
-    let argv = build_argv(Verb::Copy, &paths);
+    let argv = build_args(Verb::Copy, None, &paths);
     let dash_idx = argv
         .iter()
         .position(|x| x == &OsString::from("--"))
         .unwrap();
-    assert_eq!(dash_idx, 3);
+    assert_eq!(dash_idx, 2);
     // Every provided path lives strictly after the `--`.
     for p in &paths {
         let idx = argv.iter().position(|x| x == p).unwrap();
@@ -74,12 +73,14 @@ fn argv_preserves_weird_names_after_double_dash() {
 #[test]
 fn per_user_registration_layout_has_expected_keys() {
     let dll = r"C:\Program Files\freally-file-manager\freally_shellext.dll";
-    let keys = all_registration_keys(InstallScope::PerUser, dll);
+    let keys = all_registration_keys(InstallScope::PerUser, dll, r"C:\app\freally-ui.exe");
 
-    // 3 classes × 3 tuples (default + InprocServer32 default + ThreadingModel)
+    // 4 classes × 3 tuples (default + InprocServer32 default + ThreadingModel)
     // + 3 verbs × 2 targets × 3 tuples (default + MUIVerb + DelegateExecute)
-    // = 9 + 18 = 27  (copy, move, and the FFM-M09 hash verb)
-    assert_eq!(keys.len(), 27);
+    // + the paste verb × 4 places × 4 tuples (default, MUIVerb, Icon, command)
+    // + the right-drag handler × 3 places
+    // = 12 + 18 + 16 + 3 = 49
+    assert_eq!(keys.len(), 49);
 
     // Every path must sit under HKCU (per-user scope).
     for (path, _, _) in &keys {
@@ -98,7 +99,7 @@ fn per_user_registration_layout_has_expected_keys() {
             path.ends_with(r"\InprocServer32") && name.is_empty() && value == dll
         })
         .count();
-    assert_eq!(inproc_hits, 3, "expected one InprocServer32 per CLSID");
+    assert_eq!(inproc_hits, 4, "expected one InprocServer32 per CLSID");
 
     // Every display string must show up.
     assert!(keys.iter().any(|(_, _, v)| v == DISPLAY_COPY));
@@ -108,7 +109,7 @@ fn per_user_registration_layout_has_expected_keys() {
 
 #[test]
 fn system_wide_registration_routes_through_hklm() {
-    let keys = all_registration_keys(InstallScope::LocalMachine, r"C:\does-not-matter.dll");
+    let keys = all_registration_keys(InstallScope::LocalMachine, r"C:\does-not-matter.dll", r"C:\app\freally-ui.exe");
     for (path, _, _) in &keys {
         assert!(
             path.starts_with("HKLM\\"),

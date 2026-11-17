@@ -23,24 +23,6 @@ export default defineConfig(async () => ({
     __APP_VERSION__: JSON.stringify(pkgVersion),
   },
 
-  // "More Freally apps" is the React CentralPanel vendored from the
-  // vendor/freally-central tree (view-only). Svelte owns the app; the panel is a
-  // React island. esbuild's automatic JSX runtime transforms the vendored .tsx;
-  // dedupe forces the out-of-tree panel's bare imports onto this project's
-  // single installed copy of react/react-dom/@tauri-apps/api.
-  resolve: {
-    dedupe: ["react", "react-dom", "@tauri-apps/api"],
-    alias: {
-      "@freally/central-panel": fileURLToPath(
-        new URL("../../vendor/freally-central/ui/src/panel", import.meta.url),
-      ),
-    },
-  },
-  esbuild: {
-    jsx: "automatic",
-    jsxImportSource: "react",
-  },
-
   // Tauri prefers a fixed port and clean output.
   clearScreen: false,
   server: {
@@ -79,6 +61,8 @@ export default defineConfig(async () => ({
       input: {
         main: "index.html",
         dropstack: "dropstack.html",
+        // The paste chooser's own small window (a paste from Explorer).
+        pasteChooser: "paste-chooser.html",
       },
     },
   },

@@ -78,6 +78,26 @@ pub fn read_file_paths() -> Result<Vec<PathBuf>, ClipboardError> {
     return Ok(Vec::new());
 }
 
+/// Whether a paste of what is on the clipboard is a move: Explorer's Cut
+/// leaves "Preferred DropEffect" = DROPEFFECT_MOVE (2); its Copy leaves
+/// COPY | LINK (5). No value at all (another app's file list) is a copy.
+pub fn paste_is_move(drop_effect: Option<u32>) -> bool {
+    const DROPEFFECT_COPY: u32 = 1;
+    const DROPEFFECT_MOVE: u32 = 2;
+    drop_effect.is_some_and(|e| e & DROPEFFECT_MOVE != 0 && e & DROPEFFECT_COPY == 0)
+}
+
+/// The files on the clipboard, and whether Explorer cut them (a move)
+/// rather than copied them.
+pub fn read_paste() -> Result<(Vec<PathBuf>, bool), ClipboardError> {
+    let paths = read_file_paths()?;
+    #[cfg(windows)]
+    let effect = windows_impl::read_drop_effect();
+    #[cfg(not(windows))]
+    let effect = None;
+    Ok((paths, paste_is_move(effect)))
+}
+
 /// Monotonically-increasing token that changes whenever the
 /// clipboard contents change. The watcher compares successive calls;
 /// equality means "nothing happened, skip the work".
@@ -109,6 +129,45 @@ mod windows_impl {
     };
     use windows::Win32::System::Ole::CF_HDROP;
     use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
+    /// Explorer's "Preferred DropEffect" for what is on the clipboard.
+    pub fn read_drop_effect() -> Option<u32> {
+        use windows::Win32::Foundation::HGLOBAL;
+        use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+        use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+
+        // SAFETY: a constant, NUL-ended format name.
+        let format = unsafe { RegisterClipboardFormatW(windows::core::w!("Preferred DropEffect")) };
+        // SAFETY: a read-only probe.
+        if format == 0 || unsafe { IsClipboardFormatAvailable(format) }.is_err() {
+            return None;
+        }
+        // SAFETY: NULL owner = this task; paired with CloseClipboard below.
+        unsafe { OpenClipboard(Some(HWND::default())) }.ok()?;
+        struct Close;
+        impl Drop for Close {
+            fn drop(&mut self) {
+                // SAFETY: paired with the OpenClipboard above.
+                unsafe {
+                    let _ = CloseClipboard();
+                }
+            }
+        }
+        let _close = Close;
+        // SAFETY: the format is on the clipboard; the handle is valid until
+        // CloseClipboard, and the value is one DWORD.
+        unsafe {
+            let handle = GetClipboardData(format).ok()?;
+            let global = HGLOBAL(handle.0);
+            let ptr = GlobalLock(global) as *const u32;
+            if ptr.is_null() {
+                return None;
+            }
+            let value = ptr.read_unaligned();
+            let _ = GlobalUnlock(global);
+            Some(value)
+        }
+    }
 
     pub fn sequence_token() -> u64 {
         // Session-scoped, wraps at 2^32; we upcast to u64 so the
@@ -399,5 +458,19 @@ mod linux_impl {
             let paths = parse_uri_list(txt);
             assert_eq!(paths.len(), 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::paste_is_move;
+
+    #[test]
+    fn explorer_cut_pastes_as_a_move_and_copy_as_a_copy() {
+        assert!(paste_is_move(Some(2)), "Cut: DROPEFFECT_MOVE");
+        assert!(!paste_is_move(Some(5)), "Copy: COPY | LINK");
+        assert!(!paste_is_move(Some(1)));
+        assert!(!paste_is_move(Some(3)), "copy or move offered: a copy");
+        assert!(!paste_is_move(None), "no effect at all: a copy");
     }
 }

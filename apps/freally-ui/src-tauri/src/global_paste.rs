@@ -26,7 +26,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::clipboard;
 use crate::ipc::{
-    ClipboardFilesDetectedDto, EVENT_CLIPBOARD_FILES_DETECTED, EVENT_SHELL_ENQUEUE, ShellEnqueueDto,
+    ClipboardFilesDetectedDto, EVENT_CLIPBOARD_FILES_DETECTED, ShellEnqueueDto,
 };
 use crate::state::AppState;
 
@@ -120,8 +120,10 @@ pub fn emit_shell_enqueue(app: &AppHandle, paths: &[PathBuf]) {
             .iter()
             .map(|p| p.to_string_lossy().into_owned())
             .collect(),
+        destination: None,
+        engine: None,
     };
-    let _ = app.emit(EVENT_SHELL_ENQUEUE, dto);
+    crate::shell::deliver(app, crate::shell::ShellRequest::Enqueue(dto));
     bring_to_front(app);
 }
 

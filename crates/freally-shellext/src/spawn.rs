@@ -1,18 +1,23 @@
 //! Argv composition + detached spawn helpers for the shell extension.
 //!
-//! The `Invoke` path of each `IExplorerCommand` wraps this module:
-//! take the selected shell paths, build `freally --enqueue <verb>
-//! -- <paths…>`, and start the child in a new process group so
-//! Explorer does not block on the app window.
+//! Each Explorer entry wraps this module: take the selected shell
+//! paths, build `freally-ui.exe --enqueue <verb> [--destination <dst>]
+//! -- <paths…>`, and start the app in a new process group so Explorer
+//! does not wait on its window.
 //!
-//! The argv composition is kept pure-Rust + host-testable so the
-//! shape can be validated on every CI runner without needing a live
-//! Windows session. The actual `CreateProcessW` call sits behind
-//! `#[cfg(windows)]`.
+//! The app is found beside this DLL, never on PATH (found 2026-11-17:
+//! the entries started `freally`, a name nothing installs, so a click
+//! did nothing at all). An install puts the DLL and the app in one
+//! folder; a cargo build leaves the DLL in `deps\`, one level below.
+//!
+//! The argv composition and the lookup are pure Rust and host-tested;
+//! the `CreateProcessW` call sits behind `#[cfg(windows)]`.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
-use crate::consts::HOST_BIN;
+use crate::consts::HOST_EXE;
 
 /// Shell verb being invoked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,9 +30,7 @@ pub enum Verb {
 }
 
 impl Verb {
-    /// The argv flags this verb prefixes its paths with. Each verb owns
-    /// its own shape, so a future verb with a different one costs a
-    /// single line here rather than a branch in `build_argv`.
+    /// The argv flags this verb prefixes its paths with.
     pub fn argv_flags(self) -> &'static [&'static str] {
         match self {
             Verb::Copy => &["--enqueue", "copy"],
@@ -37,70 +40,155 @@ impl Verb {
     }
 }
 
-/// Compose the argv for the shell-extension-triggered `freally`
-/// invocation.
+/// The app's arguments (not the program) for one invocation:
 ///
-/// Layout:
 /// ```text
-/// argv[0] = "freally"
-/// argv[1] = "--enqueue"
-/// argv[2] = "copy" | "move"
-/// argv[3] = "--"              (flag terminator — see below)
-/// argv[4..] = <paths>
+/// --enqueue copy|move [--destination <dst>] -- <paths…>
+/// --hash -- <paths…>
 /// ```
 ///
-/// [`Verb::Hash`] queues nothing, so it drops the `--enqueue <verb>`
-/// pair for a single `--hash` flag:
-/// ```text
-/// argv = ["freally", "--hash", "--", <paths…>]
-/// ```
-///
-/// The `--` terminator is deliberate: selected items in Explorer can
-/// have names that begin with `--` (a user could rename a file to
-/// `--help.txt`), and we do not want that to flip the Phase 7a
-/// parser into thinking the name is a flag.
-pub fn build_argv(verb: Verb, paths: &[OsString]) -> Vec<OsString> {
-    let mut argv = Vec::with_capacity(paths.len() + 4);
-    argv.push(OsString::from(HOST_BIN));
+/// A destination (the folder a right-drag ended on) makes the copy
+/// start at once; without one the app asks where. `--` ends the flags,
+/// so an item named `--help.txt` stays a path.
+pub fn build_args(verb: Verb, destination: Option<&OsStr>, paths: &[OsString]) -> Vec<OsString> {
+    let mut argv = Vec::with_capacity(paths.len() + 5);
     argv.extend(verb.argv_flags().iter().map(OsString::from));
+    if let (Some(dst), Verb::Copy | Verb::Move) = (destination, verb) {
+        argv.push(OsString::from("--destination"));
+        argv.push(dst.to_os_string());
+    }
     argv.push(OsString::from("--"));
     argv.extend(paths.iter().cloned());
     argv
 }
 
-/// Spawn `freally` detached with the given verb + paths. The
-/// child inherits nothing from Explorer: no stdin / stdout / stderr,
-/// fresh console, fresh process group. Explorer's COM server thread
-/// returns from `Invoke` immediately.
+/// Where the app may sit, given the folder this DLL was loaded from:
+/// beside it (an install), then one folder up (a cargo build's `deps\`).
+pub fn host_exe_candidates(dll_dir: &Path) -> [PathBuf; 2] {
+    let up = dll_dir.parent().unwrap_or(dll_dir);
+    [dll_dir.join(HOST_EXE), up.join(HOST_EXE)]
+}
+
+/// The first candidate that exists.
+pub fn pick_host(dll_dir: &Path, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    host_exe_candidates(dll_dir).into_iter().find(|p| exists(p))
+}
+
+/// Test door: while `Some`, [`spawn_detached`] records each launch
+/// (program, then arguments) here instead of starting anything, so a
+/// test can drive an entry end to end without opening the app.
+#[doc(hidden)]
+pub static CAPTURE: Mutex<Option<Vec<Vec<OsString>>>> = Mutex::new(None);
+
+/// The arguments for a paste or drop the copy handler hands to Freally:
+/// `--handoff copy|move --destination <folder> -- <paths…>`. The app then
+/// asks (Windows Explorer or Freally) or copies, as its Settings say.
+pub fn handoff_args(verb: Verb, destination: &OsStr, paths: &[OsString]) -> Vec<OsString> {
+    let mut argv = Vec::with_capacity(paths.len() + 5);
+    argv.push(OsString::from("--handoff"));
+    argv.push(OsString::from(if verb == Verb::Move { "move" } else { "copy" }));
+    argv.push(OsString::from("--destination"));
+    argv.push(destination.to_os_string());
+    argv.push(OsString::from("--"));
+    argv.extend(paths.iter().cloned());
+    argv
+}
+
+/// Start the app with `verb`'s arguments, detached and windowless.
 #[cfg(windows)]
-pub fn spawn_detached(verb: Verb, paths: &[OsString]) -> std::io::Result<()> {
+pub fn spawn_detached(
+    verb: Verb,
+    destination: Option<&OsStr>,
+    paths: &[OsString],
+) -> std::io::Result<()> {
+    launch(build_args(verb, destination, paths))
+}
+
+/// Hand a paste or drop to Freally (the copy handler, inside Explorer).
+#[cfg(windows)]
+pub fn spawn_handoff(verb: Verb, destination: &OsStr, paths: &[OsString]) -> std::io::Result<()> {
+    launch(handoff_args(verb, destination, paths))
+}
+
+#[cfg(not(windows))]
+pub fn spawn_handoff(_verb: Verb, _destination: &OsStr, _paths: &[OsString]) -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Windows-only"))
+}
+
+/// "Paste with Freally File Manager" from the Windows 11 menu: the app on
+/// the folder (it reads what Explorer's Copy or Cut left on the clipboard).
+#[cfg(windows)]
+pub fn spawn_paste(folder: &OsStr) -> std::io::Result<()> {
+    launch(vec![OsString::from("--paste"), folder.to_os_string()])
+}
+
+/// The app this DLL starts: beside it, one folder up, or where the app
+/// last said it is. `None` when none of them is there.
+#[cfg(windows)]
+pub fn host_exe() -> Option<PathBuf> {
+    let dll_dir = crate::dll::module_dir().ok()?;
+    pick_host(&dll_dir, Path::exists).or_else(|| {
+        crate::registry::read_sz(crate::consts::COPY_HANDLER_KEY, crate::consts::APP_PATH_VALUE)
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+    })
+}
+
+/// Start the app with `args`, detached and windowless.
+#[cfg(windows)]
+fn launch(args: Vec<OsString>) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
 
-    // CREATE_NO_WINDOW suppresses the transient console; DETACHED_PROCESS
-    // cuts the child from Explorer's console group. CREATE_NEW_PROCESS_GROUP
-    // ensures a subsequent Ctrl-C on Explorer does not cascade.
+    // CREATE_NO_WINDOW (no console flash), DETACHED_PROCESS and
+    // CREATE_NEW_PROCESS_GROUP: the app outlives Explorer's call and
+    // its Ctrl-C never reaches Explorer.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
-    let argv = build_argv(verb, paths);
-    // argv[0] is the binary; std::process::Command takes it separately.
-    let mut cmd = Command::new(&argv[0]);
-    cmd.args(&argv[1..]);
-    cmd.stdin(Stdio::null());
-    cmd.stdout(Stdio::null());
-    cmd.stderr(Stdio::null());
-    cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    cmd.spawn()?;
+    let dll_dir = crate::dll::module_dir()?;
+    // Beside the DLL (an install), one folder up (a build), or where the
+    // app last said it is (the copy handler's own copy of this DLL).
+    let host = pick_host(&dll_dir, Path::exists).or_else(|| {
+        crate::registry::read_sz(crate::consts::COPY_HANDLER_KEY, crate::consts::APP_PATH_VALUE)
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+    });
+
+    if let Ok(mut capture) = CAPTURE.lock()
+        && let Some(log) = capture.as_mut()
+    {
+        let program = host.map_or_else(|| OsString::from(HOST_EXE), PathBuf::into_os_string);
+        let mut call = vec![program];
+        call.extend(args);
+        log.push(call);
+        return Ok(());
+    }
+    let host = host.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{HOST_EXE} was not found beside {}", dll_dir.display()),
+        )
+    })?;
+
+    Command::new(host)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+        .spawn()?;
     Ok(())
 }
 
-/// Non-Windows stub — the shell extension never actually runs off
-/// Windows, but we keep the symbol so the `com` module can compile
-/// against a single import in the CI test builds.
+/// Non-Windows stub — the shell extension is Windows-only.
 #[cfg(not(windows))]
-pub fn spawn_detached(_verb: Verb, _paths: &[OsString]) -> std::io::Result<()> {
+pub fn spawn_detached(
+    _verb: Verb,
+    _destination: Option<&OsStr>,
+    _paths: &[OsString],
+) -> std::io::Result<()> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
         "freally-shellext: spawn_detached is Windows-only",
@@ -110,53 +198,53 @@ pub fn spawn_detached(_verb: Verb, _paths: &[OsString]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsString;
 
     fn os(s: &str) -> OsString {
         OsString::from(s)
     }
 
     #[test]
-    fn build_argv_copy_wraps_paths_after_double_dash() {
+    fn copy_wraps_paths_after_double_dash() {
         let paths = vec![os(r"C:\a\b.txt"), os(r"C:\c\d.txt")];
-        let argv = build_argv(Verb::Copy, &paths);
         assert_eq!(
-            argv,
+            build_args(Verb::Copy, None, &paths),
+            vec![os("--enqueue"), os("copy"), os("--"), os(r"C:\a\b.txt"), os(r"C:\c\d.txt")]
+        );
+    }
+
+    #[test]
+    fn move_uses_the_move_verb() {
+        assert_eq!(build_args(Verb::Move, None, &[os(r"C:\tmp")])[1], os("move"));
+    }
+
+    #[test]
+    fn a_right_drag_names_its_destination_before_the_paths() {
+        let args = build_args(Verb::Move, Some(OsStr::new(r"D:\Backup")), &[os(r"C:\a")]);
+        assert_eq!(
+            args,
             vec![
-                os("freally"),
                 os("--enqueue"),
-                os("copy"),
+                os("move"),
+                os("--destination"),
+                os(r"D:\Backup"),
                 os("--"),
-                os(r"C:\a\b.txt"),
-                os(r"C:\c\d.txt"),
+                os(r"C:\a"),
             ]
         );
     }
 
     #[test]
-    fn build_argv_move_uses_move_verb() {
-        let paths = vec![os(r"C:\tmp")];
-        let argv = build_argv(Verb::Move, &paths);
-        assert_eq!(argv[2], os("move"));
+    fn hashing_takes_no_destination() {
+        let args = build_args(Verb::Hash, Some(OsStr::new(r"D:\x")), &[os(r"C:\a\b.iso")]);
+        assert_eq!(args, vec![os("--hash"), os("--"), os(r"C:\a\b.iso")]);
     }
 
     #[test]
-    fn build_argv_preserves_weird_names_under_double_dash() {
-        let paths = vec![os(r"--weird.txt")];
-        let argv = build_argv(Verb::Copy, &paths);
-        // The `--` flag-terminator must come *before* the weird path.
-        let dash_idx = argv.iter().position(|x| x == &os("--")).unwrap();
-        let weird_idx = argv.iter().position(|x| x == &os("--weird.txt")).unwrap();
-        assert!(dash_idx < weird_idx);
-    }
-
-    #[test]
-    fn build_argv_empty_paths_still_valid_shape() {
-        let argv = build_argv(Verb::Copy, &[]);
-        assert_eq!(
-            argv,
-            vec![os("freally"), os("--enqueue"), os("copy"), os("--")]
-        );
+    fn weird_names_stay_paths_under_double_dash() {
+        let args = build_args(Verb::Copy, None, &[os("--weird.txt")]);
+        let dash = args.iter().position(|x| x == &os("--")).unwrap();
+        let weird = args.iter().position(|x| x == &os("--weird.txt")).unwrap();
+        assert!(dash < weird);
     }
 
     #[test]
@@ -167,13 +255,18 @@ mod tests {
     }
 
     #[test]
-    fn build_argv_hash_uses_the_hash_flag_not_enqueue() {
-        let paths = vec![os(r"C:\a\b.iso")];
-        let argv = build_argv(Verb::Hash, &paths);
+    fn the_app_is_found_beside_the_dll_then_one_folder_up_never_on_path() {
+        let installed = Path::new(r"C:\Program Files\Freally File Manager");
+        let [beside, up] = host_exe_candidates(installed);
+        assert_eq!(beside, installed.join("freally-ui.exe"));
+        assert_eq!(up, Path::new(r"C:\Program Files").join("freally-ui.exe"));
+
+        let deps = Path::new(r"C:\repo\target\release\deps");
+        let only_up = |p: &Path| p == Path::new(r"C:\repo\target\release\freally-ui.exe");
         assert_eq!(
-            argv,
-            vec![os("freally"), os("--hash"), os("--"), os(r"C:\a\b.iso"),]
+            pick_host(deps, only_up),
+            Some(PathBuf::from(r"C:\repo\target\release\freally-ui.exe"))
         );
-        assert!(!argv.contains(&os("--enqueue")));
+        assert_eq!(pick_host(deps, |_| false), None, "no PATH lookup");
     }
 }

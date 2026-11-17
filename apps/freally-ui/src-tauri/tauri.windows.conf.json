@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "binaries/freally_shellext.dll": "freally_shellext.dll",
+      "binaries/freally-shell.msix": "freally-shell.msix",
+      "binaries/freally-shell.cer": "freally-shell.cer"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "./windows/installer-hooks.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["./windows/shell-entries.wxs"],
+        "componentGroupRefs": ["FreallyShellEntries"]
+      }
+    }
+  }
+}

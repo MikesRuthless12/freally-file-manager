@@ -23,7 +23,10 @@ use windows::Win32::UI::Shell::{
 use windows::core::{BOOL, GUID, PWSTR, Ref, Result as WinResult};
 use windows_implement::implement;
 
-use crate::consts::{CLSID_COPY, CLSID_HASH, CLSID_MOVE, DISPLAY_COPY, DISPLAY_HASH, DISPLAY_MOVE};
+use crate::consts::{
+    CLSID_COPY, CLSID_HASH, CLSID_MOVE, CLSID_PASTE, DISPLAY_COPY, DISPLAY_HASH, DISPLAY_MOVE,
+    DISPLAY_PASTE,
+};
 use crate::spawn::{Verb, spawn_detached};
 
 /// "Copy with Freally File Manager" — queues a copy job per selected item.
@@ -39,17 +42,77 @@ pub struct MoveCommand;
 #[implement(IExplorerCommand)]
 pub struct HashCommand;
 
+/// "Paste with Freally File Manager" as a command (Windows 11's own menu
+/// lists only commands): shown while files are on the clipboard, as
+/// Explorer's Paste is; it starts the app on the folder, which reads what
+/// Explorer's Copy or Cut left there.
+#[implement(IExplorerCommand)]
+pub struct PasteCommand;
+
+impl IExplorerCommand_Impl for PasteCommand_Impl {
+    fn GetTitle(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
+        alloc_pwstr(DISPLAY_PASTE)
+    }
+
+    fn GetIcon(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
+        app_icon()
+    }
+
+    fn GetToolTip(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
+        Err(E_NOTIMPL.into())
+    }
+
+    fn GetCanonicalName(&self) -> WinResult<GUID> {
+        Ok(CLSID_PASTE)
+    }
+
+    fn GetState(&self, _psiitemarray: Ref<'_, IShellItemArray>, _foktobeslow: BOOL) -> WinResult<u32> {
+        use windows::Win32::System::DataExchange::IsClipboardFormatAvailable;
+        use windows::Win32::System::Ole::CF_HDROP;
+        use windows::Win32::UI::Shell::ECS_HIDDEN;
+        // SAFETY: a read-only probe of the clipboard's formats.
+        let files = unsafe { IsClipboardFormatAvailable(CF_HDROP.0.into()) }.is_ok();
+        Ok(if files { ECS_ENABLED.0 as u32 } else { ECS_HIDDEN.0 as u32 })
+    }
+
+    fn Invoke(&self, psiitemarray: Ref<'_, IShellItemArray>, _pbc: Ref<'_, IBindCtx>) -> WinResult<()> {
+        let Some(array) = psiitemarray.as_ref() else {
+            return Err(E_POINTER.into());
+        };
+        let Some(folder) = collect_paths(array)?.into_iter().next() else {
+            return Ok(());
+        };
+        crate::spawn::spawn_paste(&folder).map_err(|e| {
+            windows::core::Error::from_hresult(windows::core::HRESULT::from_win32(
+                e.raw_os_error().unwrap_or(0) as u32,
+            ))
+        })
+    }
+
+    fn GetFlags(&self) -> WinResult<u32> {
+        Ok(0)
+    }
+
+    fn EnumSubCommands(&self) -> WinResult<IEnumExplorerCommand> {
+        Err(E_NOTIMPL.into())
+    }
+}
+
+/// The app's own icon for the menu (`"<app>.exe",0`).
+fn app_icon() -> WinResult<PWSTR> {
+    match crate::spawn::host_exe() {
+        Some(exe) => alloc_pwstr(&format!("{},0", exe.display())),
+        None => Err(E_NOTIMPL.into()),
+    }
+}
+
 impl IExplorerCommand_Impl for CopyCommand_Impl {
     fn GetTitle(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
         alloc_pwstr(DISPLAY_COPY)
     }
 
     fn GetIcon(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
-        // Not localised / themed for 0.x — Phase 16 packaging
-        // embeds the icon and the registration flips this to
-        // `"%ProgramFiles%\\freally-file-manager\\freally-ui.exe,0"` so
-        // Explorer can pull the resource.
-        Err(E_NOTIMPL.into())
+        app_icon()
     }
 
     fn GetToolTip(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
@@ -95,7 +158,7 @@ impl IExplorerCommand_Impl for MoveCommand_Impl {
     }
 
     fn GetIcon(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
-        Err(E_NOTIMPL.into())
+        app_icon()
     }
 
     fn GetToolTip(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
@@ -137,7 +200,7 @@ impl IExplorerCommand_Impl for HashCommand_Impl {
     }
 
     fn GetIcon(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
-        Err(E_NOTIMPL.into())
+        app_icon()
     }
 
     fn GetToolTip(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> WinResult<PWSTR> {
@@ -185,7 +248,7 @@ fn invoke_with_verb(verb: Verb, array: Ref<'_, IShellItemArray>) -> WinResult<()
         // will simply close the menu.
         return Ok(());
     }
-    spawn_detached(verb, &paths).map_err(|e| {
+    spawn_detached(verb, None, &paths).map_err(|e| {
         // `CreateProcessW` failures surface as `std::io::Error` via
         // the OsString-arg `Command::spawn`; convert to HRESULT.
         windows::core::Error::from_hresult(windows::core::HRESULT::from_win32(

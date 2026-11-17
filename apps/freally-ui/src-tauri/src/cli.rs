@@ -30,6 +30,25 @@ pub enum CliAction {
     /// not an `--enqueue` verb: hashing produces no job, so it must not
     /// travel the copy/move queue path.
     Hash(Vec<PathBuf>),
+    /// "Paste with Freally File Manager": copy (or, after a Cut, move)
+    /// what Explorer left on the clipboard into this folder.
+    Paste(PathBuf),
+    /// A paste or drop the copy handler caught inside Explorer: these
+    /// paths, copied or moved into `destination` (always set).
+    Handoff(EnqueueArgs),
+    /// The copy handler with the app closed: no window, keeps the handler
+    /// loaded in every Explorer (`explorer_hook::run_resident`).
+    CopyHandler,
+    /// `--remove-copy-handlers {clsid}…`: the elevated run that removes
+    /// other apps' machine-wide copy takeovers (`rival_handlers`).
+    RemoveCopyHandlers(Vec<String>),
+    /// `--trust-shell-package`: the elevated run that trusts the Windows 11
+    /// menu package's certificate (`shell_package`).
+    TrustShellPackage,
+    /// The installers: write the Explorer entries (as Settings says).
+    RegisterShell,
+    /// The uninstaller: remove the Explorer entries.
+    UnregisterShell,
     /// Print help and exit.
     PrintHelp,
     /// Print version and exit.
@@ -92,6 +111,8 @@ pub enum CliError {
     MissingFilesFrom,
     #[error("--relative-to requires a path")]
     MissingRelativeTo,
+    #[error("--paste requires the folder to paste into")]
+    MissingPasteFolder,
 }
 
 /// Short CLI help text printed by `--help` / `-h`. Not localised; see
@@ -110,6 +131,10 @@ Usage:
                                               (optionally: --relative-to <root>
                                               to preserve the tree structure)
     freally --hash <paths…>                  Open the hash inspector over the paths
+    freally --paste <folder>                 Paste what Explorer's Copy / Cut left
+                                              on the clipboard into the folder
+    freally --register-shell                 Write the Explorer entries (installer)
+    freally --unregister-shell               Remove the Explorer entries (uninstaller)
     freally --portable                       Keep all settings/history/journal
                                               beside the binary (FFM-M21)
     freally --start-minimized                Launch straight to the tray (FFM-M24)
@@ -132,6 +157,12 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
 
     let mut enqueue: Option<EnqueueArgs> = None;
     let mut hash_paths: Option<Vec<PathBuf>> = None;
+    let mut paste_into: Option<PathBuf> = None;
+    let mut shell_entries: Option<bool> = None;
+    let mut handoff: Option<EnqueueArgs> = None;
+    let mut copy_handler = false;
+    let mut remove_handlers: Option<Vec<String>> = None;
+    let mut trust_package = false;
     let mut help = false;
     let mut version = false;
 
@@ -187,6 +218,38 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
                 }
                 hash_paths = Some(paths);
             }
+            "--handoff" => {
+                let verb_raw = iter.next().ok_or(CliError::MissingVerb)?;
+                let verb = match verb_raw.to_str() {
+                    Some("copy") => EnqueueVerb::Copy,
+                    Some("move") => EnqueueVerb::Move,
+                    _ => return Err(CliError::UnknownVerb(verb_raw.to_string_lossy().into_owned())),
+                };
+                let mut flags = EnqueueFlags::default();
+                let paths = collect_paths(&mut iter, Some(&mut flags))?;
+                if paths.is_empty() {
+                    return Err(CliError::NoPaths);
+                }
+                let destination = flags.destination.ok_or(CliError::MissingDestination)?;
+                handoff = Some(EnqueueArgs {
+                    verb,
+                    paths,
+                    destination: Some(destination),
+                    files_from: None,
+                    relative_to: None,
+                });
+            }
+            "--copy-handler" => copy_handler = true,
+            "--trust-shell-package" => trust_package = true,
+            "--remove-copy-handlers" => {
+                remove_handlers = Some(iter.by_ref().map(|a| a.to_string_lossy().into_owned()).collect());
+            }
+            "--register-shell" => shell_entries = Some(true),
+            "--unregister-shell" => shell_entries = Some(false),
+            "--paste" => {
+                let folder = iter.next().ok_or(CliError::MissingPasteFolder)?;
+                paste_into = Some(shell_folder_arg(folder));
+            }
             other => return Err(CliError::Unknown(other.to_string())),
         }
     }
@@ -203,7 +266,41 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
     if let Some(paths) = hash_paths {
         return Ok(CliAction::Hash(paths));
     }
+    if let Some(folder) = paste_into {
+        return Ok(CliAction::Paste(folder));
+    }
+    if let Some(h) = handoff {
+        return Ok(CliAction::Handoff(h));
+    }
+    if trust_package {
+        return Ok(CliAction::TrustShellPackage);
+    }
+    if let Some(clsids) = remove_handlers {
+        return Ok(CliAction::RemoveCopyHandlers(clsids));
+    }
+    if copy_handler {
+        return Ok(CliAction::CopyHandler);
+    }
+    if let Some(on) = shell_entries {
+        return Ok(if on { CliAction::RegisterShell } else { CliAction::UnregisterShell });
+    }
     Ok(CliAction::Run)
+}
+
+/// A folder Explorer put on the command line as `"%V"` / `"%1"`. A drive
+/// root arrives as `C:"`: in `"C:\"` the backslash escapes the closing
+/// quote. A stray quote is dropped, and a bare drive (`C:`, which would
+/// mean "the current folder on C:") becomes its root.
+fn shell_folder_arg(raw: OsString) -> PathBuf {
+    let Some(text) = raw.to_str() else {
+        return PathBuf::from(raw);
+    };
+    let text = text.trim_end_matches('"');
+    let bytes = text.as_bytes();
+    if bytes.len() == 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        return PathBuf::from(format!("{text}\\"));
+    }
+    PathBuf::from(text)
 }
 
 /// FFM-M21 — whether argv asks for portable mode.
@@ -577,5 +674,80 @@ mod tests {
             parse_args(args(&["freally", "--hash", "/a", "--destination", "/d"])).unwrap_err(),
             CliError::Unknown("--destination".to_string())
         );
+    }
+
+    // "Paste with Freally File Manager": the folder the paste was chosen
+    // on; the files are whatever Explorer's Copy or Cut left on the
+    // clipboard.
+    #[test]
+    fn paste_names_the_folder_it_lands_in() {
+        assert_eq!(
+            parse_args(args(&["freally", "--paste", r"D:\Backup\2026"])).unwrap(),
+            CliAction::Paste(PathBuf::from(r"D:\Backup\2026"))
+        );
+    }
+
+    #[test]
+    fn paste_on_a_drive_root_survives_the_quote_explorer_leaves() {
+        // Explorer runs `--paste "C:\"`: the backslash escapes the closing
+        // quote, so the app is handed `C:"`. That is the root of C:.
+        assert_eq!(
+            parse_args(args(&["freally", "--paste", "C:\""])).unwrap(),
+            CliAction::Paste(PathBuf::from("C:\\"))
+        );
+        assert_eq!(
+            parse_args(args(&["freally", "--paste", "D:"])).unwrap(),
+            CliAction::Paste(PathBuf::from("D:\\"))
+        );
+    }
+
+    #[test]
+    fn paste_without_a_folder_is_an_error() {
+        assert_eq!(
+            parse_args(args(&["freally", "--paste"])).unwrap_err(),
+            CliError::MissingPasteFolder
+        );
+    }
+
+    #[test]
+    fn the_installers_write_and_remove_the_explorer_entries() {
+        assert_eq!(
+            parse_args(args(&["freally", "--register-shell"])).unwrap(),
+            CliAction::RegisterShell
+        );
+        assert_eq!(
+            parse_args(args(&["freally", "--unregister-shell"])).unwrap(),
+            CliAction::UnregisterShell
+        );
+    }
+
+    // The copy handler inside Explorer hands a paste or drop over this way.
+    #[test]
+    fn a_handoff_names_its_paths_and_its_folder() {
+        assert_eq!(
+            parse_args(args(&["freally", "--handoff", "move", "--destination", "D:/b", "--", "C:/a/x", "C:/a/y"])).unwrap(),
+            CliAction::Handoff(EnqueueArgs {
+                verb: EnqueueVerb::Move,
+                paths: vec![PathBuf::from("C:/a/x"), PathBuf::from("C:/a/y")],
+                destination: Some(PathBuf::from("D:/b")),
+                files_from: None,
+                relative_to: None,
+            })
+        );
+        assert_eq!(
+            parse_args(args(&["freally", "--handoff", "copy", "--", "C:/a/x"])).unwrap_err(),
+            CliError::MissingDestination
+        );
+    }
+
+    // The app's own elevated runs: other apps' copy takeovers removed, the
+    // Windows 11 menu package's certificate trusted.
+    #[test]
+    fn the_elevated_runs_are_their_own_actions() {
+        assert_eq!(
+            parse_args(args(&["freally", "--remove-copy-handlers", "{C2175ABC-D15D-4828-AA36-10C662E32999}"])).unwrap(),
+            CliAction::RemoveCopyHandlers(vec!["{C2175ABC-D15D-4828-AA36-10C662E32999}".to_string()])
+        );
+        assert_eq!(parse_args(args(&["freally", "--trust-shell-package"])).unwrap(), CliAction::TrustShellPackage);
     }
 }

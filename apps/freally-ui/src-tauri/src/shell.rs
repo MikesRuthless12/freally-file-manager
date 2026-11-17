@@ -20,7 +20,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::cli::{CliAction, EnqueueArgs, EnqueueVerb};
 use crate::ipc::{
-    DropReceivedDto, EVENT_HASH_INSPECT, EVENT_SHELL_ENQUEUE, JobDto, ShellEnqueueDto,
+    ClipboardFilesDetectedDto, EVENT_CLIPBOARD_FILES_DETECTED, EVENT_HASH_INSPECT,
+    EVENT_SHELL_ENQUEUE, JobDto, ShellEnqueueDto,
 };
 use crate::runner::{RunJob, emit_job_added, run_job};
 use crate::state::AppState;
@@ -169,6 +170,55 @@ fn drive_letter_folder(src: &Path) -> Option<String> {
     }
 }
 
+/// One request from Explorer, the command line or the paste hotkey,
+/// waiting for the window to take it.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "kebab-case", tag = "kind")]
+pub enum ShellRequest {
+    /// Files to copy or move: the chooser, or straight into the queue.
+    Enqueue(ShellEnqueueDto),
+    /// Files for the hash inspector.
+    Hash { paths: Vec<String> },
+}
+
+/// Requests not yet taken by the window. A launch from Explorer with the
+/// app closed is dispatched while the window is still loading, before
+/// its page listens: an event sent then is lost (found 2026-11-17: Copy
+/// with Freally, Hash with Freally did nothing when the app was closed).
+/// So a request waits here, the event only says one is waiting, and the
+/// page takes what waits when it loads and on every event: each is
+/// handled exactly once.
+static PENDING: std::sync::Mutex<Vec<ShellRequest>> = std::sync::Mutex::new(Vec::new());
+
+/// Queue a request for the window.
+pub fn queue_request(request: ShellRequest) {
+    if let Ok(mut pending) = PENDING.lock() {
+        pending.push(request);
+    }
+}
+
+/// Everything waiting, oldest first; the queue is left empty.
+pub fn take_pending() -> Vec<ShellRequest> {
+    PENDING.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default()
+}
+
+/// Queue a request and tell the window one is waiting.
+pub fn deliver(app: &AppHandle, request: ShellRequest) {
+    let event = match request {
+        ShellRequest::Enqueue(_) => EVENT_SHELL_ENQUEUE,
+        ShellRequest::Hash { .. } => EVENT_HASH_INSPECT,
+    };
+    queue_request(request);
+    let _ = app.emit(event, ());
+}
+
+/// The window takes the requests waiting for it (at load, and on each
+/// `shell-enqueue` / `hash-inspect` event).
+#[tauri::command]
+pub fn shell_take_pending() -> Vec<ShellRequest> {
+    take_pending()
+}
+
 /// Dispatch a parsed CLI action against a running app.
 ///
 /// Called twice in the app lifecycle:
@@ -187,26 +237,106 @@ fn drive_letter_folder(src: &Path) -> Option<String> {
 /// - `Enqueue { destination: None }` → emit a `shell-enqueue` event
 ///   for the frontend's drop-staging dialog.
 pub fn dispatch_cli_action(app: &AppHandle, action: CliAction) {
-    bring_to_front(app);
+    // A paste from Explorer brings up only the chooser (or nothing at all,
+    // when Settings says Windows copies): never the app's main window.
+    if !matches!(action, CliAction::Paste(_) | CliAction::Handoff(_)) {
+        bring_to_front(app);
+    }
     match action {
         CliAction::Run => {}
         CliAction::PrintHelp => println!("{}", crate::cli::HELP),
         CliAction::PrintVersion => println!("freally {}", crate::cli::VERSION),
+        // Forwarded to a running app, the installer flags act as at a
+        // cold start: the entries match the setting, or are removed.
+        CliAction::RegisterShell => crate::shell_commands::ensure_context_menu_registration(
+            app.state::<AppState>().settings_snapshot().shell.context_menu_enabled,
+        ),
+        CliAction::UnregisterShell => {
+            if let Err(e) = crate::shell_commands::sync_context_menu_registration(false) {
+                eprintln!("[shell-context-menu] {e}");
+            }
+        }
+        CliAction::CopyHandler | CliAction::RemoveCopyHandlers(_) | CliAction::TrustShellPackage => {}
         CliAction::Enqueue(args) => dispatch_enqueue(app, args),
         // FFM-M09 — hashing writes nothing and creates no job, so the
         // paths go straight to the frontend's hash inspector. The same
         // lexical guard the enqueue path uses still applies: a hostile
         // argv should not get a `..` escape read back to it.
         CliAction::Hash(paths) => {
-            let dto = DropReceivedDto {
-                paths: paths
+            let paths: Vec<String> = paths
+                .iter()
+                .filter(|p| validate_path_no_traversal(p).is_ok())
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            if !paths.is_empty() {
+                deliver(app, ShellRequest::Hash { paths });
+            }
+        }
+        CliAction::Paste(folder) => dispatch_paste(app, &folder),
+        CliAction::Handoff(args) => {
+            if let Some(folder) = args.destination.as_deref() {
+                let paths = args
+                    .paths
                     .iter()
                     .filter(|p| validate_path_no_traversal(p).is_ok())
                     .map(|p| p.to_string_lossy().into_owned())
-                    .collect(),
-            };
-            if !dto.paths.is_empty() {
-                let _ = app.emit(EVENT_HASH_INSPECT, dto);
+                    .collect();
+                route_paste(app, folder, paths, args.verb == EnqueueVerb::Move);
+            }
+        }
+    }
+}
+
+/// "Paste with Freally File Manager": what Explorer's Copy or Cut left on
+/// the clipboard, into the folder the paste was chosen on. The window
+/// asks who copies (Freally or Windows) unless Settings says.
+fn dispatch_paste(app: &AppHandle, folder: &Path) {
+    if let Err(e) = validate_path_no_traversal(folder) {
+        eprintln!("[paste] rejected folder `{}`: {e}", folder.display());
+        return;
+    }
+    let (paths, is_move) = crate::clipboard::read_paste().unwrap_or_else(|e| {
+        eprintln!("[paste] clipboard read failed: {e}");
+        (Vec::new(), false)
+    });
+    let paths: Vec<String> = paths
+        .iter()
+        .filter(|p| validate_path_no_traversal(p).is_ok())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    if paths.is_empty() {
+        // Nothing copied in Explorer: say so rather than open a chooser.
+        let shortcut = app.state::<AppState>().settings_snapshot().general.paste_shortcut;
+        let _ = app.emit(
+            EVENT_CLIPBOARD_FILES_DETECTED,
+            ClipboardFilesDetectedDto { paths: Vec::new(), count: 0, shortcut },
+        );
+        return;
+    }
+    route_paste(app, folder, paths, is_move);
+}
+
+/// A paste or drop from Explorer (its "Paste with Freally" entry, or the
+/// copy handler's Ctrl+V, Paste and drag): who copies it, as Settings say.
+fn route_paste(app: &AppHandle, folder: &Path, paths: Vec<String>, is_move: bool) {
+    if paths.is_empty() || validate_path_no_traversal(folder).is_err() {
+        return;
+    }
+    let paste = ShellEnqueueDto {
+        verb: if is_move { "move" } else { "copy" },
+        paths,
+        destination: Some(folder.to_string_lossy().into_owned()),
+        engine: None,
+    };
+    // Who copies it: Settings says, or the chooser (a small window of its
+    // own) asks. Neither opens the app's main window unless Freally copies.
+    use crate::paste_chooser::{Engine, run};
+    match app.state::<AppState>().settings_snapshot().shell.paste_engine {
+        freally_settings::PasteEngine::Windows => run(app, paste, Engine::Windows),
+        freally_settings::PasteEngine::Freally => run(app, paste, Engine::Freally),
+        freally_settings::PasteEngine::Ask => {
+            if let Err(e) = crate::paste_chooser::ask(app, paste) {
+                eprintln!("[paste] could not open the chooser: {e}");
             }
         }
     }
@@ -317,8 +447,10 @@ fn dispatch_enqueue(app: &AppHandle, mut args: EnqueueArgs) {
                 .iter()
                 .map(|p| p.to_string_lossy().into_owned())
                 .collect(),
+            destination: None,
+            engine: None,
         };
-        let _ = app.emit(EVENT_SHELL_ENQUEUE, dto);
+        deliver(app, ShellRequest::Enqueue(dto));
     }
 }
 
@@ -345,6 +477,25 @@ fn bring_to_front(app: &AppHandle) {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn a_request_made_before_the_window_listens_waits_and_is_taken_once() {
+        let _ = take_pending();
+        queue_request(ShellRequest::Hash { paths: vec![r"C:\a.iso".into()] });
+        queue_request(ShellRequest::Enqueue(ShellEnqueueDto {
+            verb: "move",
+            paths: vec![r"C:\b".into()],
+            destination: Some(r"D:\Backup".into()),
+            engine: None,
+        }));
+        let taken = serde_json::to_value(take_pending()).unwrap();
+        assert_eq!(taken[0]["kind"], "hash");
+        assert_eq!(taken[0]["paths"][0], r"C:\a.iso");
+        assert_eq!(taken[1]["kind"], "enqueue");
+        assert_eq!(taken[1]["verb"], "move");
+        assert_eq!(taken[1]["destination"], r"D:\Backup");
+        assert!(take_pending().is_empty(), "each request is taken once");
+    }
 
     #[test]
     fn destination_for_appends_basename() {

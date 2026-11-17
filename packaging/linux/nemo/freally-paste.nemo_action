@@ -1,0 +1,11 @@
+[Nemo Action]
+# "Paste with Freally File Manager" (2026-11-17) on a folder's empty space
+# (Selection=None hands over the folder as %P). Install target:
+# ~/.local/share/nemo/actions/
+Name=Paste with Freally File Manager
+Comment=Paste the copied files with Freally File Manager
+Exec=freally --paste "%P"
+Icon-Name=edit-paste
+Selection=None
+Extensions=any;
+Dependencies=freally;

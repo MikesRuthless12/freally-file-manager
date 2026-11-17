@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Freally File Manager's Windows 11 menu entries: a sparse package (no
+  files of its own, only identity) pointing at the installed app's folder.
+  Windows 11 lists only packaged commands in its first right-click menu;
+  the classic entries stay under "Show more options".
+
+  The xtask (`cargo xtask sidecar`) fills @VERSION@ and @PUBLISHER@, packs
+  this folder with makeappx and signs it; the app registers it with the
+  install folder as its external location.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="desktop10">
+
+  <Identity Name="Freally.FileManager.Shell" ProcessorArchitecture="neutral"
+    Publisher="@PUBLISHER@" Version="@VERSION@" />
+  <Properties>
+    <PublisherDisplayName>Freally</PublisherDisplayName>
+    <DisplayName>Freally File Manager (Explorer menu)</DisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+  <Applications>
+    <Application Id="FreallyFileManager" Executable="freally-ui.exe"
+      uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements DisplayName="Freally File Manager" Description="Copy, move and verify files"
+        BackgroundColor="transparent" AppListEntry="none"
+        Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="Freally File Manager menu">
+              <com:Class Id="A7D2C001-C097-4C96-8F7A-5C970C097001" Path="freally_shellext.dll" ThreadingModel="STA" />
+              <com:Class Id="A7D2C002-C097-4C96-8F7A-5C970C097002" Path="freally_shellext.dll" ThreadingModel="STA" />
+              <com:Class Id="A7D2C005-C097-4C96-8F7A-5C970C097005" Path="freally_shellext.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop10:ItemType Type="*">
+              <desktop10:Verb Id="FreallyCopy" Clsid="A7D2C001-C097-4C96-8F7A-5C970C097001" />
+              <desktop10:Verb Id="FreallyMove" Clsid="A7D2C002-C097-4C96-8F7A-5C970C097002" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Directory">
+              <desktop10:Verb Id="FreallyCopy" Clsid="A7D2C001-C097-4C96-8F7A-5C970C097001" />
+              <desktop10:Verb Id="FreallyMove" Clsid="A7D2C002-C097-4C96-8F7A-5C970C097002" />
+              <desktop10:Verb Id="FreallyPaste" Clsid="A7D2C005-C097-4C96-8F7A-5C970C097005" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Directory\Background">
+              <desktop10:Verb Id="FreallyPaste" Clsid="A7D2C005-C097-4C96-8F7A-5C970C097005" />
+            </desktop10:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

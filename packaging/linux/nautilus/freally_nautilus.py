@@ -31,14 +31,16 @@ def _uri_to_path(uri: str) -> str:
 
 
 def _spawn_freally(verb: str, paths: list) -> None:
-    """Invoke the `freally` CLI with the chosen verb + selection.
+    """Queue a copy or move of the selection with Freally File Manager."""
+    _spawn(["freally", "--enqueue", verb, "--", *paths])
 
-    Detached so Nautilus doesn't wait on the GUI: stdin/stdout/stderr
-    go to /dev/null, close_fds=True keeps Nautilus's fds private, and
-    start_new_session puts Freally File Manager in its own process group so a
-    later Nautilus restart does not take it down.
+
+def _spawn(argv: list) -> None:
+    """Run the `freally` CLI detached, so Nautilus doesn't wait on the GUI:
+    stdin/stdout/stderr go to /dev/null, close_fds=True keeps Nautilus's
+    fds private, and start_new_session puts Freally File Manager in its own
+    process group so a later Nautilus restart does not take it down.
     """
-    argv = ["freally", "--enqueue", verb, "--", *paths]
     try:
         subprocess.Popen(
             argv,
@@ -57,11 +59,30 @@ def _spawn_freally(verb: str, paths: list) -> None:
         print("freally: spawn failed: {}".format(shlex.quote(str(exc))))
 
 
+def _paste_item(folder_path: str):
+    """"Paste with Freally File Manager" (owner, 2026-11-17): what the file
+    manager's Copy left on the clipboard, into `folder_path`. The app asks
+    who copies, or copies at once when it is the default."""
+    item = Nautilus.MenuItem(
+        name="FreallyMenuProvider::Paste",
+        label="Paste with Freally File Manager",
+        tip="Paste the copied files with Freally File Manager",
+    )
+    item.connect("activate", lambda _menu: _spawn(["freally", "--paste", folder_path]))
+    return item
+
+
 class FreallyMenuProvider(GObject.GObject, Nautilus.MenuProvider):
     """Menu provider contributing "Copy with Freally File Manager" and
-    "Move with Freally File Manager" to file/folder selections."""
+    "Move with Freally File Manager" to file/folder selections, and "Paste
+    with Freally File Manager" to a folder's empty space or one folder.
 
-    def get_file_items(self, window, files):
+    Nautilus 43+ (nautilus-python 4) calls these without `window`; older
+    ones with it: the last argument is the files (or the folder) either
+    way."""
+
+    def get_file_items(self, *args):
+        files = args[-1]
         paths = [_uri_to_path(f.get_uri()) for f in files]
         paths = [p for p in paths if p]
         if not paths:
@@ -70,23 +91,25 @@ class FreallyMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         copy_item = Nautilus.MenuItem(
             name="FreallyMenuProvider::Copy",
             label="Copy with Freally File Manager",
-            tip="Queue a copy job with Freally File Manager v1.0.0",
+            tip="Queue a copy job with Freally File Manager",
         )
         copy_item.connect("activate", self._on_copy, paths)
 
         move_item = Nautilus.MenuItem(
             name="FreallyMenuProvider::Move",
             label="Move with Freally File Manager",
-            tip="Queue a move job with Freally File Manager v1.0.0",
+            tip="Queue a move job with Freally File Manager",
         )
         move_item.connect("activate", self._on_move, paths)
 
-        return [copy_item, move_item]
+        items = [copy_item, move_item]
+        if len(files) == 1 and files[0].is_directory():
+            items.append(_paste_item(paths[0]))
+        return items
 
-    def get_background_items(self, window, folder):
-        # Right-click on empty space inside a folder: we don't contribute
-        # a menu entry there because there's no selection to act on.
-        return []
+    def get_background_items(self, *args):
+        folder = _uri_to_path(args[-1].get_uri())
+        return [_paste_item(folder)] if folder else []
 
     def _on_copy(self, _menu, paths):
         _spawn_freally("copy", paths)

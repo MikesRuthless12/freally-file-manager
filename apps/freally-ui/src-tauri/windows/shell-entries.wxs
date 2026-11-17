@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Freally File Manager: the MSI's twin of installer-hooks.nsh. After the
+  files are installed, write the Explorer entries for the installing user
+  ("Copy / Move / Hash / Paste with Freally File Manager", the right-drag
+  menu), as Settings says; before they are removed on an uninstall,
+  remove the entries. Deferred and impersonated: the app runs as the user,
+  so the per-user (HKCU) entries land in that user's registry. A failure
+  never fails the install: the app writes the entries at its first start.
+
+  The empty ComponentGroup is what tauri.windows.conf.json references; it
+  pulls this whole fragment (the actions and their scheduling) into the MSI.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <ComponentGroup Id="FreallyShellEntries" />
+
+    <CustomAction
+      Id="FreallyRegisterShell"
+      Directory="INSTALLDIR"
+      ExeCommand="&quot;[INSTALLDIR]freally-ui.exe&quot; --register-shell"
+      Execute="deferred"
+      Impersonate="yes"
+      Return="ignore" />
+
+    <CustomAction
+      Id="FreallyUnregisterShell"
+      Directory="INSTALLDIR"
+      ExeCommand="&quot;[INSTALLDIR]freally-ui.exe&quot; --unregister-shell"
+      Execute="deferred"
+      Impersonate="yes"
+      Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="FreallyRegisterShell" After="InstallFiles">NOT REMOVE</Custom>
+      <Custom Action="FreallyUnregisterShell" Before="RemoveFiles">REMOVE="ALL"</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

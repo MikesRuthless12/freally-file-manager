@@ -1,0 +1,27 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+# "Paste with Freally File Manager" (2026-11-17): on a folder, or on a
+# folder's empty space (Dolphin offers directory actions there, with the
+# folder itself as %f). The app reads what Dolphin's Copy left on the
+# clipboard, then asks who copies, or copies at once when it is the default.
+MimeType=inode/directory;
+X-KDE-Priority=TopLevel
+Icon=freally
+Actions=freallyPaste;
+
+# Install target: ~/.local/share/kio/servicemenus/
+# (or system-wide: /usr/share/kio/servicemenus/)
+
+[Desktop Action freallyPaste]
+Name=Paste with Freally File Manager
+Name[de]=Mit Freally File Manager einfügen
+Name[es]=Pegar con Freally File Manager
+Name[fr]=Coller avec Freally File Manager
+Name[it]=Incolla con Freally File Manager
+Name[pt-BR]=Colar com Freally File Manager
+Name[ru]=Вставить через Freally File Manager
+Name[ja]=Freally File Manager で貼り付け
+Name[zh-CN]=用 Freally File Manager 粘贴
+Icon=edit-paste
+Exec=freally --paste %f

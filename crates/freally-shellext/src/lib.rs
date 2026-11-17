@@ -22,7 +22,7 @@
 //! - [`spawn`] — argv composition for the detached `freally`
 //!   subprocess call. Pure-Rust, testable on every host.
 //! - [`registry`] — per-user + system-wide registration helpers,
-//!   plus the opt-in default-copy-verb interceptor (TeraCopy mode).
+//!   plus the opt-in default copy handler.
 //!   The registry-path builders are pure-Rust and host-tested.
 //! - [`com`] — `CopyCommand` / `MoveCommand` `IExplorerCommand`
 //!   implementations (Windows only).
@@ -40,6 +40,12 @@ pub mod registry;
 
 #[cfg(windows)]
 pub mod com;
+
+#[cfg(windows)]
+pub mod drop;
+
+#[cfg(windows)]
+pub mod interceptor;
 
 #[cfg(windows)]
 pub mod factory;

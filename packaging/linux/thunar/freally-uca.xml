@@ -79,4 +79,24 @@
     <text-files/>
     <video-files/>
   </action>
+  <!-- "Paste with Freally File Manager" (2026-11-17): on a folder, or on a
+       folder's empty space (Thunar hands over the folder as %f). -->
+  <action>
+    <icon>freally</icon>
+    <name>Paste with Freally File Manager</name>
+    <name xml:lang="de">Mit Freally File Manager einfügen</name>
+    <name xml:lang="es">Pegar con Freally File Manager</name>
+    <name xml:lang="fr">Coller avec Freally File Manager</name>
+    <name xml:lang="it">Incolla con Freally File Manager</name>
+    <name xml:lang="pt-BR">Colar com Freally File Manager</name>
+    <name xml:lang="ru">Вставить через Freally File Manager</name>
+    <name xml:lang="ja">Freally File Manager で貼り付け</name>
+    <name xml:lang="zh-CN">用 Freally File Manager 粘贴</name>
+    <unique-id>freally-2026-paste</unique-id>
+    <command>freally --paste %f</command>
+    <description>Paste the copied files with Freally File Manager</description>
+    <range>*</range>
+    <patterns>*</patterns>
+    <directories/>
+  </action>
 </actions>

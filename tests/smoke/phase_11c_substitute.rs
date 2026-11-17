@@ -78,6 +78,10 @@ fn canned_args(key: &str) -> HashMap<&'static str, String> {
         "paste-chooser-files" => {
             m.insert("count", "4".to_string());
         }
+        // `PasteChooserWindow.svelte`: the paste the chooser asks about.
+        "paste-chooser-copying" | "paste-chooser-moving" => {
+            m.insert("count", "2".to_string());
+        }
         "toast-system-paste-done" => {
             m.insert("items", "4".to_string());
         }

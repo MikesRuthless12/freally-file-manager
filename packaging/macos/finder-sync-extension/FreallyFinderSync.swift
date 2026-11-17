@@ -75,6 +75,23 @@ final class FreallyFinderSync: FIFinderSync {
             menu.addItem(copyItem)
             menu.addItem(moveItem)
 
+            // "Paste with Freally File Manager" (owner, 2026-11-17): what
+            // Finder's Copy left on the pasteboard, into the folder the
+            // menu is on (its empty space, or one folder picked). The app
+            // asks who copies, or copies at once when it is the default.
+            if menuKind == .contextualMenuForContainer || pasteFolder() != nil {
+                let pasteItem = NSMenuItem(
+                    title: "Paste with Freally File Manager",
+                    action: #selector(pasteAction(_:)),
+                    keyEquivalent: ""
+                )
+                pasteItem.image = NSImage(
+                    systemSymbolName: "doc.on.clipboard",
+                    accessibilityDescription: "Paste"
+                )
+                menu.addItem(pasteItem)
+            }
+
         case .contextualMenuForSidebar:
             // Sidebar right-click doesn't surface our entries today —
             // users treat sidebar items as mount-points, not transfer
@@ -95,6 +112,35 @@ final class FreallyFinderSync: FIFinderSync {
 
     @objc func moveAction(_ sender: AnyObject?) {
         spawn(verb: "move")
+    }
+
+    @objc func pasteAction(_ sender: AnyObject?) {
+        guard let folder = pasteFolder(), let binary = resolveBinary() else {
+            NSLog("freally-finder-sync: no folder or no freally binary; ignoring paste")
+            return
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["--paste", folder.path]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            NSLog("freally-finder-sync: failed to spawn \(binary): \(error)")
+        }
+    }
+
+    /// The folder a paste goes into: the one picked, when exactly one
+    /// folder is; otherwise the window's own (its empty space).
+    private func pasteFolder() -> URL? {
+        let controller = FIFinderSyncController.default()
+        if let picked = controller.selectedItemURLs(), picked.count == 1,
+           (try? picked[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            return picked[0]
+        }
+        return controller.targetedURL()
     }
 
     // MARK: - Private
