@@ -6,10 +6,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, paths, test } from "./fixtures";
+import { census } from "./tree";
 
 const footer = (page: import("@playwright/test").Page) => page.locator("footer");
 
@@ -57,6 +58,35 @@ test("hash inspector: a file's digest, matched against the same file's @footer.h
   await expect(dialog).toContainText("That does not look like a digest.");
   await compare.fill(sha);
   await expect(dialog).not.toContainText("That does not look like a digest.");
+  if (options.includes("sha256")) {
+    await expect(dialog.locator(".hash-verdict")).toHaveText("Identical");
+    // One character off: the same file no longer matches it.
+    await compare.fill(`${sha.slice(0, -1)}${sha.endsWith("0") ? "1" : "0"}`);
+    await expect(dialog.locator(".hash-verdict")).toHaveText("Different");
+  }
+  await compare.fill("");
+  await dialog.getByRole("button", { name: "Clear" }).click();
+  await expect(dialog).toContainText("Pick files or folders, then hash them.");
+
+  // Two files: a copy of it is identical, another file differs (FFM-M09).
+  const copy = join(paths("copy").dest, "Photos", "readme.txt");
+  const other = join(paths("hash").photos, "2026", "Edits", "日本語メモ.txt");
+  for (const [pair, verdict] of [
+    [[file, copy], "The two files are identical"],
+    [[file, other], "The two files differ"],
+  ] as const) {
+    await pickers.answer([...pair]);
+    await dialog.getByRole("button", { name: "Add files…" }).click();
+    await run.click();
+    await expect(dialog.locator(".pair-verdict")).toHaveText(verdict, { timeout: 20_000 });
+    await dialog.getByRole("button", { name: "Clear" }).click();
+  }
+  // A folder: one row per file under it.
+  const folder = join(paths("hash").photos, "2026", "Edits");
+  await pickers.answer([folder]);
+  await dialog.getByRole("button", { name: "Add folders…" }).click();
+  await run.click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(readdirSync(folder).length, { timeout: 20_000 });
   await dialog.getByRole("button", { name: "Clear" }).click();
   await expect(dialog).toContainText("Pick files or folders, then hash them.");
   await dialog.getByRole("button", { name: "Close" }).click();
@@ -72,6 +102,41 @@ test("re-verify: the copied tree against its source, no drift @footer.reaudit", 
   await expect(result.getByRole("heading")).toHaveText("No drift — the trees match");
   await expect(result).toContainText(/24 match, 0 differ, 0 missing, 0 extra/);
   await result.getByRole("button", { name: "Close" }).click();
+});
+
+test("re-verify: drift named file by file, the destination untouched @footer.reaudit-drift", async ({ page, pickers }) => {
+  const base = paths("reaudit-drift").dest;
+  rmSync(base, { recursive: true, force: true });
+  const src = join(base, "src");
+  const dst = join(base, "dst");
+  mkdirSync(src, { recursive: true });
+  for (const [name, body] of [
+    ["same.txt", "unchanged\n"],
+    ["edited.txt", "abcdefghij\n"],
+    ["truncated.txt", "a longer body that will be cut\n"],
+    ["deleted.txt", "gone from the copy\n"],
+  ])
+    writeFileSync(join(src, name), body);
+  cpSync(src, dst, { recursive: true });
+  writeFileSync(join(dst, "edited.txt"), "abcdefghiX\n"); // same length, other bytes
+  writeFileSync(join(dst, "truncated.txt"), "a longer");
+  rmSync(join(dst, "deleted.txt"));
+  writeFileSync(join(dst, "stray.txt"), "only here\n");
+  const before = census(dst);
+
+  await pickers.answer(src, dst);
+  await footer(page).getByRole("button", { name: "Verify-only re-audit" }).click();
+  const result = page.getByRole("dialog").filter({ hasText: /drift|trees match/i });
+  await expect(result).toBeVisible({ timeout: 30_000 });
+  await expect(result.getByRole("heading")).toHaveText("Drift detected");
+  await expect(result).toContainText(/1 match, 2 differ, 1 missing, 1 extra, 0 unreadable/);
+  const row = (name: string) => result.getByRole("listitem").filter({ hasText: name });
+  await expect(row("edited.txt")).toContainText("Differs");
+  await expect(row("truncated.txt")).toContainText("Differs");
+  await expect(row("deleted.txt")).toContainText("Missing at destination");
+  await expect(row("stray.txt")).toContainText("Only at destination");
+  await result.getByRole("button", { name: "Close" }).click();
+  expect(census(dst), "re-verify writes nothing").toEqual(before);
 });
 
 test("salvage: a readable file salvaged whole, no gaps @footer.salvage", async ({ page, pickers }) => {

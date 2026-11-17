@@ -31,13 +31,19 @@ export default defineConfig({
     ["json", { outputFile: process.env.FREALLY_APP_REPORT ?? "../../target/e2e-app/report.json" }],
   ],
   outputDir: "../../target/e2e-app/results",
-  projects: [
-    { name: "licence", testMatch: /licence\.spec\.ts$/, teardown: "inventory" },
-    {
-      name: "window",
-      testIgnore: /(licence|inventory)\.spec\.ts$/,
-      dependencies: ["licence"],
-    },
-    { name: "inventory", testMatch: /inventory\.spec\.ts$/ },
-  ],
+  // The restart pass (`FREALLY_APP_PHASE=relaunch`, `scripts/e2e-app.mjs`):
+  // the app killed and started again on the same profile, and only
+  // `e2e/app/relaunch/` run against it. The main pass never runs those.
+  projects:
+    process.env.FREALLY_APP_PHASE === "relaunch"
+      ? [{ name: "relaunch", testMatch: /relaunch[\\/][^\\/]+\.spec\.ts$/ }]
+      : [
+          { name: "licence", testMatch: /licence\.spec\.ts$/, teardown: "inventory" },
+          {
+            name: "window",
+            testIgnore: [/(licence|inventory)\.spec\.ts$/, /relaunch[\\/]/],
+            dependencies: ["licence"],
+          },
+          { name: "inventory", testMatch: /inventory\.spec\.ts$/ },
+        ],
 });

@@ -45,6 +45,26 @@ const KNOWN_UNWIRED: Record<string, string> = {
     "the forensic tab is a placeholder: its switches live in the component only (roadmap 17.5t)",
 };
 
+/** Apply, when there is anything to save, and whether the change then reached the store. */
+async function applied(page: Page, modal: Locator, before: string): Promise<boolean> {
+  const apply = modal.getByRole("button", { name: "Apply", exact: true });
+  if (!(await apply.isEnabled())) return false;
+  // It can settle disabled between the look and the click (the draft already
+  // matches what is saved): a short wait, not the 15 s default.
+  if (!(await apply.click({ timeout: 2_000 }).then(() => true).catch(() => false))) return false;
+  return expect
+    .poll(() => stored(page), { timeout: 3_000 })
+    .not.toBe(before)
+    .then(() => true)
+    .catch(() => false);
+}
+
+/** Apply whatever is unsaved; nothing when nothing is. */
+async function applyAny(modal: Locator) {
+  const apply = modal.getByRole("button", { name: "Apply", exact: true });
+  if (await apply.isEnabled()) await apply.click({ timeout: 2_000 }).catch(() => {});
+}
+
 /** Tabs that are one-off actions, not settings: their controls are never stored. */
 const ACTION_TABS = /sanitize/i;
 
@@ -81,6 +101,7 @@ test("settings: the sweep, every checkbox and select both ways, each read back f
   const count = await tabs.count();
   const unwired: string[] = [];
   const worked: string[] = [];
+  const early: string[] = [];
   for (let i = 0; i < count; i += 1) {
     const tab = tabs.nth(i);
     const tabName = (await tab.innerText()).trim();
@@ -98,12 +119,12 @@ test("settings: the sweep, every checkbox and select both ways, each read back f
       const before = await stored(page);
       const was = await box.isChecked();
       await box.setChecked(!was);
-      const changed = await expect
-        .poll(() => stored(page), { timeout: 3_000 })
-        .not.toBe(before)
-        .then(() => true)
-        .catch(() => false);
+      // Nothing is saved until Apply (the fleet's Settings bar).
+      await page.waitForTimeout(150);
+      if ((await stored(page)) !== before) early.push(`${tabName} › ${label}`);
+      const changed = await applied(page, modal, before);
       await box.setChecked(was);
+      await applyAny(modal);
       await expect.poll(() => stored(page), { message: `${tabName} › ${label}: put back` }).toBe(before);
       (changed ? worked : unwired).push(`${tabName} › ${label}`);
     }
@@ -123,21 +144,22 @@ test("settings: the sweep, every checkbox and select both ways, each read back f
       let reached = false;
       for (const value of values) {
         if (value === original) continue;
+        // The store as the last Apply left it: each option is held to "not
+        // saved until Apply" against that, not against the first.
+        const prior = await stored(page);
         await select.selectOption(value);
-        reached =
-          reached ||
-          (await expect
-            .poll(() => stored(page), { timeout: 3_000 })
-            .not.toBe(before)
-            .then(() => true)
-            .catch(() => false));
+        await page.waitForTimeout(100);
+        if ((await stored(page)) !== prior) early.push(`${tabName} › ${label} = ${value}`);
+        reached = (await applied(page, modal, prior)) || reached;
       }
       await select.selectOption(original);
+      await applyAny(modal);
       await expect.poll(() => stored(page), { message: `${tabName} › ${label}: put back` }).toBe(before);
       (reached ? worked : unwired).push(`${tabName} › ${label} (select)`);
     }
   }
-  console.log(`settings sweep: ${worked.length} controls worked both ways and read back`);
+  console.log(`settings sweep: ${worked.length} controls worked both ways, each saved only by Apply`);
+  expect(early, "controls whose change was saved before Apply").toEqual([]);
   for (const known of unwired.filter((u) => u in KNOWN_UNWIRED))
     console.log(`settings sweep: KNOWN HOLE ${known} — ${KNOWN_UNWIRED[known]}`);
   expect(worked.length).toBeGreaterThan(10);
@@ -164,8 +186,79 @@ test("settings: the language changes every word, and back @settings.language", a
     await language.selectOption("en").catch(() => {});
     await invoke(page, "get_settings").catch(() => {});
   }
-  await expect(sheet.locator(".tabs button").first()).toHaveText("General");
+  // "General", with the unsaved-change dot when a language was chosen.
+  await expect(sheet.locator(".tabs button").first()).toHaveText(/^\s*General\b/);
   await expect(page.locator("footer")).toContainText("History");
   void modal;
   await page.keyboard.press("Escape");
+});
+
+test("settings: nothing is saved until Apply or OK; Cancel, Escape and Restore Defaults @settings.bar", async ({ page }) => {
+  type Stored = { general: { minimizeToTray: boolean; theme: string }; transfer: { verify: string } };
+  const read = () => invoke<Stored>(page, "get_settings");
+  const original = await read();
+  const was = original.general.minimizeToTray;
+  try {
+    let modal = await openSettings(page);
+    const bar = modal.locator(".settings-bar");
+    const apply = bar.getByRole("button", { name: "Apply", exact: true });
+    await expect(bar.getByRole("button", { name: "Restore Defaults" })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "OK", exact: true })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+    await expect(apply, "nothing to apply yet").toBeDisabled();
+
+    // A change: shown, marked on its tab, not saved; Cancel puts it back.
+    const tray = modal.getByLabel("Minimize to tray on close");
+    await tray.setChecked(!was);
+    await expect(apply).toBeEnabled();
+    await expect(modal.locator(".tabs button.active .unsaved-dot")).toBeVisible();
+    expect((await read()).general.minimizeToTray, "not saved before Apply").toBe(was);
+    await bar.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(modal).toBeHidden();
+    expect((await read()).general.minimizeToTray, "Cancel saves nothing").toBe(was);
+    modal = await openSettings(page);
+    await expect(modal.getByLabel("Minimize to tray on close"), "and the dialog shows it as it was").toBeChecked({ checked: was });
+
+    // Escape is Cancel, the theme shown while choosing going back too.
+    const theme = modal.getByLabel("Theme").first();
+    const shown = await page.locator("html").getAttribute("data-theme");
+    await theme.selectOption(original.general.theme === "dark" ? "light" : "dark");
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme", shown ?? "");
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", shown ?? "");
+    expect((await read()).general.theme).toBe(original.general.theme);
+
+    // Apply saves and stays open; OK saves and closes.
+    modal = await openSettings(page);
+    await modal.getByLabel("Minimize to tray on close").setChecked(!was);
+    await modal.locator(".settings-bar").getByRole("button", { name: "Apply", exact: true }).click();
+    await expect.poll(async () => (await read()).general.minimizeToTray).toBe(!was);
+    await expect(modal).toBeVisible();
+    await modal.getByLabel("Minimize to tray on close").setChecked(was);
+    await modal.locator(".settings-bar").getByRole("button", { name: "OK", exact: true }).click();
+    await expect(modal).toBeHidden();
+    await expect.poll(async () => (await read()).general.minimizeToTray).toBe(was);
+
+    // Restore Defaults: the open tab only, as an unsaved change.
+    modal = await openSettings(page);
+    await modal.locator(".tabs button").filter({ hasText: /^\s*Transfer\s*$/ }).click();
+    const verify = modal.getByLabel("Verify after copy");
+    const verifyWas = await verify.inputValue();
+    const other = (await verify.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find(
+      (v) => v !== "off",
+    )!;
+    await verify.selectOption(other);
+    await modal.locator(".settings-bar").getByRole("button", { name: "Apply", exact: true }).click();
+    await expect.poll(async () => (await read()).transfer.verify).toBe(other);
+    await modal.locator(".settings-bar").getByRole("button", { name: "Restore Defaults" }).click();
+    await expect(verify).toHaveValue("off");
+    expect((await read()).transfer.verify, "Restore Defaults saves nothing by itself").toBe(other);
+    await modal.locator(".settings-bar").getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(async () => (await read()).transfer.verify).toBe("off");
+    void verifyWas;
+  } finally {
+    await page.keyboard.press("Escape").catch(() => {});
+    await invoke(page, "update_settings", { dto: original });
+  }
 });

@@ -75,7 +75,7 @@ const pnpm = platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 
 function run(label, cmd, cmdArgs, opts = {}) {
   console.log(`▶ ${label}: ${cmd} ${cmdArgs.join(' ')}`);
-  const out = spawnSync(cmd, cmdArgs, { stdio: 'inherit', shell: platform === 'win32', ...opts });
+  const out = spawnSync(cmd, cmdArgs, { stdio: 'inherit', shell: platform === 'win32', windowsHide: true, ...opts });
   if (out.status !== 0) {
     console.error(`e2e-app: ${label} failed (${out.status ?? out.signal})`);
     exit(out.status ?? 1);
@@ -143,6 +143,8 @@ rmSync(join(home, 'worked.jsonl'), { force: true });
 console.log(`▶ fixture trees in ${trees}`);
 
 const report = join(REPO_ROOT, 'target', 'e2e-app', 'report.json');
+const restartReport = join(REPO_ROOT, 'target', 'e2e-app', 'report-restart.json');
+rmSync(restartReport, { force: true });
 let status = 1;
 let app;
 try {
@@ -157,6 +159,8 @@ try {
       cwd: UI_ROOT,
       stdio: 'inherit',
       shell: platform === 'win32',
+      // No console window flashing up on the desktop (the owner, 2026-11-17).
+      windowsHide: true,
       env: {
         ...env,
         FREALLY_APP_CDP: app.endpoint,
@@ -171,9 +175,47 @@ try {
     },
   );
   status = out.status ?? 1;
+
+  // THE RESTART PASS: the main pass's last spec (`98-relaunch-prepare`) left
+  // a copy under way. The app is killed outright, as a crash or a pulled
+  // plug would, started again on the same profile, and `e2e/app/relaunch/`
+  // runs against it (the copy resumes and lands whole; the licence is not
+  // asked again). Skipped by a partial run that names none of it.
+  const restart = !partial || extra.some((a) => /relaunch/.test(a));
+  if (restart && existsSync(join(UI_ROOT, 'e2e', 'app', 'relaunch'))) {
+    console.log('▶ the restart pass: the app killed mid-copy, then started again on the same profile');
+    app.stop();
+    app = await startApp({ tool: 'e2e-app', exe, keep: true });
+    const again = spawnSync(
+      platform === 'win32' ? 'npx.cmd' : 'npx',
+      ['playwright', 'test', '-c', 'playwright.app.config.ts'],
+      {
+        cwd: UI_ROOT,
+        stdio: 'inherit',
+        shell: platform === 'win32',
+        windowsHide: true,
+        env: {
+          ...env,
+          FREALLY_APP_PHASE: 'relaunch',
+          FREALLY_APP_CDP: app.endpoint,
+          FREALLY_APP_PID: String(app.pid),
+          FREALLY_APP_HOME: app.home,
+          FREALLY_APP_DATA: app.data,
+          FREALLY_APP_TREES: trees,
+          FREALLY_APP_DEST: dest,
+          FREALLY_APP_REPORT: restartReport,
+          ...(partial ? { FREALLY_APP_PARTIAL: '1' } : {}),
+        },
+      },
+    );
+    status = status || (again.status ?? 1);
+  }
+
   if (!partial && existsSync(report)) {
-    const check = spawnSync(process.execPath, [join(UI_ROOT, 'scripts', 'check-app-coverage.mjs'), '--report', report], {
+    const reports = ['--report', report, ...(existsSync(restartReport) ? ['--report', restartReport] : [])];
+    const check = spawnSync(process.execPath, [join(UI_ROOT, 'scripts', 'check-app-coverage.mjs'), ...reports], {
       stdio: 'inherit',
+      windowsHide: true,
     });
     if (check.status !== 0) status = status || 1;
   } else if (partial) {

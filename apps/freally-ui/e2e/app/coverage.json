@@ -448,6 +448,159 @@
         "60-look.spec.ts"
       ],
       "commands": []
+    },
+    {
+      "id": "history.undo",
+      "name": "History: Undo of a move puts every file back; Ctrl+Z offers the newest job first",
+      "specs": [
+        "35-history-actions.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "history.rerun",
+      "name": "History: Re-run of a copy copies its source again, whole",
+      "specs": [
+        "35-history-actions.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "sync.pair",
+      "name": "Two-way sync: a pair added, run, live-mirrored and removed",
+      "specs": [
+        "46-sync.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "settings.favorites",
+      "name": "Settings → Favorites: a copy's pair remembered, made a favorite, removed",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "settings.profiles",
+      "name": "Settings → Profiles: saved, exported, loaded, imported, deleted",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "settings.server",
+      "name": "Settings → Server: started on loopback, serves its folder and /metrics read-only, stopped",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "settings.audit",
+      "name": "Settings → Advanced: the audit log takes a test write and verifies its chain",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "settings.reset",
+      "name": "Settings → Advanced: Reset to defaults asks first, then resets",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "library.backup",
+      "name": "Library: a repository made, a source backed up twice, every Live action, snapshots edited, pinned, compared, restored, pruned, forgotten",
+      "specs": [
+        "47-library.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "library.keys",
+      "name": "Library: access keys added, a recovery key made, the passphrase changed, a key revoked",
+      "specs": [
+        "47-library.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "copy.conflicts",
+      "name": "Conflicts: the pre-copy plan exported, then each clash answered (overwrite, skip, keep both, an extension rule, all remaining), the quick hash, the rules saved as a profile",
+      "specs": [
+        "36-conflicts.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "copy.failures",
+      "name": "Failures: an unreadable file prompts (Retry, Skip), the rest copies, the Error log exports and clears, History exports the failed list and retries it",
+      "specs": [
+        "37-failures.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "copy.content-collisions",
+      "name": "Collisions by content: Overwrite only if content differs leaves identical files alone; Skip if identical, else ask asks only about the changed one",
+      "specs": [
+        "38-content-collisions.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "copy.sidecar-verify",
+      "name": "Checksums: a sha256sum file dropped on the window verifies, then names a mismatch and a missing file",
+      "specs": [
+        "39-sidecar.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "footer.reaudit-drift",
+      "name": "Re-verify: drift named file by file (differs, missing, only at destination), the destination untouched",
+      "specs": [
+        "40-footer-tools.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "copy.conflicts-close",
+      "name": "Conflicts: closing the conflict dialog with files still pending skips them, and the copy ends",
+      "specs": [
+        "36-conflicts.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "relaunch.resume",
+      "name": "The restart: a copy under way when the app is killed outright resumes on its own after the next start and lands whole",
+      "specs": [
+        "98-relaunch-prepare.spec.ts",
+        "relaunch/10-restart.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "relaunch.licence",
+      "name": "The restart: the licence once accepted is not asked again",
+      "specs": [
+        "relaunch/10-restart.spec.ts"
+      ],
+      "commands": []
+    },
+    {
+      "id": "settings.bar",
+      "name": "Settings: Restore Defaults, OK, Cancel, Apply; nothing saved until Apply or OK, Escape and Cancel put it back, Restore Defaults fills the open tab",
+      "specs": [
+        "50-settings.spec.ts"
+      ],
+      "commands": []
     }
   ],
   "notDriven": {
@@ -465,7 +618,7 @@
     "bug_report_clear_crash": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
     "bug_report_preview": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
     "bug_report_simulate": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
-    "bug_report_submit": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
+    "bug_report_submit": "never: sends the bug report off the machine; the preview and the simulated crash stay local and are driven apart from it",
     "cancel_cloud_transfer": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
     "cancel_job": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
     "cancel_sync": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
@@ -485,7 +638,7 @@
     "delete_profile": "not yet driven: no app-leg spec yet (17.5k open, the delete area)",
     "discard_all_resumes": "not yet driven: no app-leg spec yet (17.5k open, the discard area)",
     "discard_resume": "not yet driven: no app-leg spec yet (17.5k open, the discard area)",
-    "drag_out_stage": "not yet driven: no app-leg spec yet (17.5k open, the drag area)",
+    "drag_out_stage": "never: a drag out of the window into Explorer; a Live-To-Do row (needs you)",
     "dropstack_add": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
     "dropstack_clear": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
     "dropstack_copy_all_to": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
@@ -530,17 +683,17 @@
     "merge_psd_layers": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
     "merge_video_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
     "merge_video_thumbnails": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "mobile_handle_remote_command": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_handle_remote_command": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
     "mobile_onboarding_dismiss": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
-    "mobile_pair_commit": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
-    "mobile_pair_sas": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
-    "mobile_pair_start": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
-    "mobile_pair_stop": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
-    "mobile_revoke": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
-    "mobile_send_test_push": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
+    "mobile_pair_commit": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
+    "mobile_pair_sas": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
+    "mobile_pair_start": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
+    "mobile_pair_stop": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
+    "mobile_revoke": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
+    "mobile_send_test_push": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
     "mount_backend_name": "not yet driven: no app-leg spec yet (17.5k open, the mount area)",
-    "mount_repo_snapshot": "not yet driven: no app-leg spec yet (17.5k open, the mount area)",
-    "mount_snapshot": "not yet driven: no app-leg spec yet (17.5k open, the mount area)",
+    "mount_repo_snapshot": "never: a mount needs WinFsp, a driver installed on the machine; a Live-To-Do row (needs you)",
+    "mount_snapshot": "never: a mount needs WinFsp, a driver installed on the machine; a Live-To-Do row (needs you)",
     "notifications_get": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
     "notifications_set": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
     "notifications_test": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
@@ -624,8 +777,8 @@
     "scan_pause": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
     "scan_resume": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
     "scan_start": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
-    "schedule_remove": "not yet driven: no app-leg spec yet (17.5k open, the schedule area)",
-    "schedule_save": "not yet driven: no app-leg spec yet (17.5k open, the schedule area)",
+    "schedule_remove": "never: writes real tasks into the machine's own Task Scheduler; a Live-To-Do row (needs you)",
+    "schedule_save": "never: writes real tasks into the machine's own Task Scheduler; a Live-To-Do row (needs you)",
     "select_versions_to_prune": "not yet driven: no app-leg spec yet (17.5k open, the select area)",
     "server_start": "not yet driven: no app-leg spec yet (17.5k open, the server area)",
     "server_stop": "not yet driven: no app-leg spec yet (17.5k open, the server area)",
@@ -646,7 +799,7 @@
     "sync_engine_get": "not yet driven: no app-leg spec yet (17.5k open, the sync area)",
     "sync_engine_set": "not yet driven: no app-leg spec yet (17.5k open, the sync area)",
     "system_locale": "not yet driven: no app-leg spec yet (17.5k open, the system area)",
-    "system_paste": "not yet driven: no app-leg spec yet (17.5k open, the system area)",
+    "system_paste": "never: reads the files on the machine's clipboard (the global paste hotkey); a Live-To-Do row (needs you)",
     "task_cancel": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
     "task_get": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
     "tasks_list": "not yet driven: no app-leg spec yet (17.5k open, the tasks area)",
@@ -657,11 +810,11 @@
     "undo_apply": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
     "undo_last_candidate": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
     "undo_plan": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
-    "unmount_repo_snapshot": "not yet driven: no app-leg spec yet (17.5k open, the unmount area)",
-    "unmount_snapshot": "not yet driven: no app-leg spec yet (17.5k open, the unmount area)",
+    "unmount_repo_snapshot": "never: a mount needs WinFsp, a driver installed on the machine; a Live-To-Do row (needs you)",
+    "unmount_snapshot": "never: a mount needs WinFsp, a driver installed on the machine; a Live-To-Do row (needs you)",
     "update_backend": "not yet driven: no app-leg spec yet (17.5k open, the update area)",
-    "updater_check_now": "not yet driven: no app-leg spec yet (17.5k open, the updater area)",
-    "updater_dismiss_version": "not yet driven: no app-leg spec yet (17.5k open, the updater area)",
+    "updater_check_now": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
+    "updater_dismiss_version": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
     "validate_schedule_spec": "not yet driven: no app-leg spec yet (17.5k open, the validate area)",
     "central_start_download": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
     "central_cancel_download": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
@@ -669,6 +822,7 @@
     "central_cancel_installs": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
     "central_launch_app": "never: downloads, installs or launches another Freally app on the machine; a Live-To-Do row (needs you)",
     "central_platform": "not yet driven: the More Freally apps spec claims it once it passes (17.5k open, the central area)",
-    "central_detect_installed": "not yet driven: the More Freally apps spec claims it once it passes (17.5k open, the central area)"
+    "central_detect_installed": "not yet driven: the More Freally apps spec claims it once it passes (17.5k open, the central area)",
+    "default_settings": "not yet driven: Settings → Restore Defaults; the settings sweep claims it once it passes (17.5k open, the settings bar)"
   }
 }

@@ -271,10 +271,12 @@ export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }
       ];
       // Dismiss what this test left open, so the next starts at rest: a
       // drawer over a modal needs more than one Escape, and each waits out
-      // its move (the longest, a panel's, is 320 ms).
+      // its move (the longest, a panel's, is 320 ms). Alert dialogs too (a
+      // conflict or an error prompt left unanswered by a failed test sat
+      // over the window and failed every test after it, 2026-11-17).
       for (let i = 0; i < 3; i += 1) {
         const open = await page
-          .locator("aside.drawer, [role=dialog]")
+          .locator("aside.drawer, [role=dialog], [role=alertdialog]")
           .count()
           .catch(() => 0);
         if (open === 0) break;

@@ -129,7 +129,8 @@ function robocopy(src, dst) {
   const run = spawnSync(
     'robocopy',
     [src, join(dst, basename(src)), '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:0', '/W:0'],
-    { stdio: 'ignore' },
+    // No console window flashing up on the desktop (the owner, 2026-11-17).
+    { stdio: 'ignore', windowsHide: true },
   );
   const took = seconds(t0);
   // robocopy: 0–7 are successes, 8 and up are failures.
@@ -141,7 +142,7 @@ function engine(src, dst) {
   const cli = join(releaseDir(), 'freally.exe');
   if (!existsSync(cli)) return null;
   const t0 = process.hrtime.bigint();
-  const run = spawnSync(cli, ['copy', '--quiet', src, dst], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const run = spawnSync(cli, ['copy', '--quiet', src, dst], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
   const took = seconds(t0);
   if (run.status !== 0) throw new Error(`freally copy failed (${run.status})`);
   return { seconds: took };

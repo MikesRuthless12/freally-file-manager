@@ -72,6 +72,15 @@ test("job menu: one running job paused and resumed; one held paused, prioritized
   const capped = { ...settings, network: { ...settings.network, mode: "fixed", fixedBytesPerSecond: 2 * 1024 * 1024 } };
   await invoke(page, "update_settings", { dto: capped });
   try {
+    // While a cap is on, the header says so; its badge opens Settings on Network.
+    const badge = page.locator("header").getByRole("button", { name: /Bandwidth limit active/ });
+    await expect(badge).toBeVisible();
+    await badge.click();
+    const sheet = page.getByRole("dialog").filter({ has: page.locator(".tabs") }).first();
+    await expect(sheet.locator(".tabs button.active")).toHaveText(/Network/);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
     // One job paused, then resumed: it goes on and finishes whole.
     await copySlowTo(paths("job-menu").dest);
     await pause();

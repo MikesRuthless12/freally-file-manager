@@ -59,11 +59,15 @@ export function problemsOf(root = UI, report = null, worked = null) {
   const ids = new Set(coverage.features.map((f) => f.id));
   if (ids.size !== coverage.features.length) problems.push('two features share an id');
   const specDir = join(root, 'e2e', 'app');
-  const specs = Object.fromEntries(
-    readdirSync(specDir)
-      .filter((f) => f.endsWith('.spec.ts'))
-      .map((f) => [f, readFileSync(join(specDir, f), 'utf8')]),
-  );
+  // The main pass's specs, and the restart pass's (`relaunch/`, named
+  // `relaunch/<file>` in the coverage list).
+  const specsIn = (dir, prefix) =>
+    existsSync(dir)
+      ? readdirSync(dir)
+          .filter((f) => f.endsWith('.spec.ts'))
+          .map((f) => [`${prefix}${f}`, readFileSync(join(dir, f), 'utf8')])
+      : [];
+  const specs = Object.fromEntries([...specsIn(specDir, ''), ...specsIn(join(specDir, 'relaunch'), 'relaunch/')]);
   const tagsIn = (text) => {
     const out = new Set();
     for (const [, , body] of text.matchAll(/(['`"])((?:(?!\1)[^\n])*)\1/g))
@@ -106,7 +110,9 @@ export function problemsOf(root = UI, report = null, worked = null) {
           for (const [, tag] of `${spec.title} `.matchAll(TAG)) passed.add(tag);
       for (const child of suite.suites ?? []) walk(child);
     };
-    for (const suite of report.suites ?? []) walk(suite);
+    // One report, or the main pass's and the restart pass's together.
+    for (const one of Array.isArray(report) ? report : [report])
+      for (const suite of one.suites ?? []) walk(suite);
     for (const id of ids) if (!passed.has(id)) problems.push(`${id}: no test of it passed`);
   }
   if (worked) {
@@ -121,9 +127,10 @@ export function problemsOf(root = UI, report = null, worked = null) {
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
-  const at = argv.indexOf('--report');
-  const reportPath = at >= 0 ? argv[at + 1] : null;
-  const report = reportPath ? JSON.parse(readFileSync(reportPath, 'utf8')) : null;
+  // `--report` once, or once per pass (the main pass's, the restart pass's).
+  const reportPaths = argv.flatMap((a, i) => (a === '--report' && argv[i + 1] ? [argv[i + 1]] : []));
+  const reportPath = reportPaths[0] ?? null;
+  const report = reportPaths.length ? reportPaths.map((p) => JSON.parse(readFileSync(p, 'utf8'))) : null;
   const wAt = argv.indexOf('--worked');
   const workedPath = wAt >= 0 ? argv[wAt + 1] : reportPath ? join(dirname(reportPath), 'e2e-app', 'worked.jsonl') : null;
   const worked =

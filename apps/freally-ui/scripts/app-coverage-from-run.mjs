@@ -9,7 +9,7 @@
  * Usage: node scripts/app-coverage-from-run.mjs [--report <report.json>]
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { argv } from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -21,14 +21,16 @@ const reportPath = at >= 0 ? argv[at + 1] : join(REPO, 'target', 'e2e-app', 'rep
 const workedPath = join(dirname(reportPath), 'e2e-app', 'worked.jsonl');
 const TAG = /(?:^|\s)@([a-z][a-z0-9.-]*[a-z0-9])(?=\s|$)/g;
 
-const report = JSON.parse(readFileSync(reportPath, 'utf8'));
 const passed = new Set();
 const walk = (suite) => {
   for (const spec of suite.specs ?? [])
     if (spec.tests?.some((t) => t.results?.some((r) => r.status === 'passed'))) passed.add(spec.title);
   for (const child of suite.suites ?? []) walk(child);
 };
-for (const suite of report.suites ?? []) walk(suite);
+// The main pass's report, and the restart pass's beside it when it ran.
+const restartPath = join(dirname(reportPath), 'report-restart.json');
+for (const path of [reportPath, ...(existsSync(restartPath) ? [restartPath] : [])])
+  for (const suite of JSON.parse(readFileSync(path, 'utf8')).suites ?? []) walk(suite);
 
 const worked = readFileSync(workedPath, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
 const byFeature = new Map();

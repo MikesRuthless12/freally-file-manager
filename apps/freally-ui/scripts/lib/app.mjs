@@ -78,7 +78,7 @@ function diagnose() {
       '-Command',
       'Get-CimInstance Win32_Process -Filter "name=\'msedgewebview2.exe\'" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(400, $_.CommandLine.Length)) }',
     ],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', windowsHide: true },
   );
   const lines = (ps.stdout ?? '').trim().split(/\r?\n/).filter(Boolean);
   console.error(`app: ${lines.length} msedgewebview2.exe process(es) running`);
@@ -94,9 +94,12 @@ function diagnose() {
  * @param {string} [options.exe] the binary to copy and run (the release app)
  * @param {string[]} [options.args] more arguments after `--portable`
  * @param {Record<string, string>} [options.env] more environment
+ * @param {boolean} [options.keep] start again on the profile the last start
+ *   left (its settings, history, journal and WebView2 storage), as a person
+ *   reopening the app would: the leg's restart pass
  * @returns {Promise<{ port: number, pid: number, endpoint: string, home: string, data: string, stop: () => void }>}
  */
-export async function startApp({ tool, exe = appExe(), args = [], env = {} }) {
+export async function startApp({ tool, exe = appExe(), args = [], env = {}, keep = false }) {
   if (process.platform !== 'win32') {
     throw new Error(`the release app is driven over WebView2's DevTools, on Windows only (this is ${process.platform})`);
   }
@@ -107,12 +110,16 @@ export async function startApp({ tool, exe = appExe(), args = [], env = {} }) {
   }
   const attempts = 4;
   for (let attempt = 1; ; attempt++) {
-    const home = emptied(join(scratchDir(tool), 'app'));
+    const kept = join(scratchDir(tool), 'app');
+    const reopen = keep && existsSync(join(kept, 'freally-ui.exe'));
+    const home = reopen ? kept : emptied(kept);
     const copy = join(home, 'freally-ui.exe');
-    copyFileSync(exe, copy);
-    // The privileged helper sits beside the app in an install.
-    const helper = join(dirname(exe), 'freally-helper.exe');
-    if (existsSync(helper)) copyFileSync(helper, join(home, 'freally-helper.exe'));
+    if (!reopen) {
+      copyFileSync(exe, copy);
+      // The privileged helper sits beside the app in an install.
+      const helper = join(dirname(exe), 'freally-helper.exe');
+      if (existsSync(helper)) copyFileSync(helper, join(home, 'freally-helper.exe'));
+    }
 
     const port = await freePort();
     console.log(`▶ starting ${copy} (CDP port ${port}, attempt ${attempt} of ${attempts})`);
@@ -134,7 +141,7 @@ export async function startApp({ tool, exe = appExe(), args = [], env = {} }) {
     });
     const stop = () => {
       // `/t`: WebView2's browser processes with it, so the next start has its own.
-      if (!exited) spawnSync('taskkill', ['/pid', String(app.pid), '/t', '/f'], { stdio: 'ignore' });
+      if (!exited) spawnSync('taskkill', ['/pid', String(app.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true });
     };
 
     const endpoint = `http://127.0.0.1:${port}`;

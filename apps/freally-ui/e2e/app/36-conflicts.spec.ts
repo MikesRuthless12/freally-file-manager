@@ -1,0 +1,141 @@
+/**
+ * A copy onto files that already exist, with "Ask every time": the pre-copy
+ * plan exported first, then the conflict dialog, each file answered its own
+ * way (overwrite, skip, keep both, a rule for its extension, all remaining),
+ * the quick hash asked, the rules saved as a profile, and every file on disk
+ * as its answer said. The tree and its old copy are the spec's own.
+ */
+
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { drop, expect, invoke, paths, test } from "./fixtures";
+import { ended } from "./tree";
+
+const NAMES = ["a.txt", "b.txt", "c.txt", "d.jpg", "e.txt"];
+
+test("conflicts: the plan exported, then every clash answered its own way and saved as a profile @copy.conflicts", async ({
+  page,
+  pickers,
+}) => {
+  test.setTimeout(120_000);
+  const base = paths("conflicts").dest;
+  rmSync(base, { recursive: true, force: true });
+  const src = join(base, "Clash");
+  const out = join(base, "out");
+  const old = join(out, "Clash");
+  mkdirSync(src, { recursive: true });
+  mkdirSync(old, { recursive: true });
+  const day = Date.now() / 1000 - 86_400;
+  for (const name of NAMES) {
+    writeFileSync(join(old, name), `old ${name}\n`);
+    utimesSync(join(old, name), day, day);
+    writeFileSync(join(src, name), `new ${name}, longer\n`);
+  }
+
+  await drop(page, [src]);
+  const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
+  await expect(dialog).toBeVisible();
+  const policy = dialog.getByLabel("If a file already exists:");
+  for (const v of ["skip", "overwrite", "overwrite-if-newer", "skip-identical-else-overwrite", "skip-identical-else-prompt", "keep-both", "prompt"])
+    await policy.selectOption(v);
+  await pickers.answer(out);
+  await dialog.getByRole("button", { name: "Pick destination" }).click();
+
+  // The plan, before anything is copied.
+  const plan = join(base, "plan.html");
+  await pickers.answer(plan);
+  const asked = Date.now();
+  await dialog.getByRole("button", { name: "Export plan" }).click();
+  await expect(page.locator(".toast").filter({ hasText: "Plan exported — 5 file(s), 0 filename finding(s)" })).toBeVisible({
+    timeout: 15_000,
+  });
+  console.log(`the plan exported in ${Date.now() - asked} ms`);
+  await expect.poll(() => existsSync(plan)).toBe(true);
+  expect(readFileSync(plan, "utf8")).toContain("d.jpg");
+
+  await dialog.getByRole("button", { name: "Start copying" }).click();
+  await expect(dialog).toBeHidden();
+
+  const clash = page.getByRole("alertdialog").filter({ hasText: "file conflicts in" });
+  await expect(clash).toBeVisible({ timeout: 30_000 });
+  const row = (name: string) => clash.getByRole("option").filter({ hasText: name });
+  const answer = async (name: string, action: string) => {
+    await expect(row(name)).toBeVisible({ timeout: 30_000 });
+    await row(name).getByRole("button").click();
+    await clash.locator(".row-actions").getByRole("button", { name: action, exact: true }).click();
+    await expect(row(name)).toContainText("✓");
+  };
+
+  // The quick hash on the first: the two differ.
+  await expect(row("a.txt")).toBeVisible({ timeout: 30_000 });
+  await row("a.txt").getByRole("button").click();
+  await clash.getByRole("button", { name: "Quick hash (SHA-256)" }).click();
+  await expect(clash.getByText("Different", { exact: true })).toBeVisible();
+
+  await answer("a.txt", "Overwrite");
+  await answer("b.txt", "Skip");
+  await answer("c.txt", "Keep both");
+  // d.jpg: a rule for its extension, then the rules kept as a profile.
+  await expect(row("d.jpg")).toBeVisible({ timeout: 30_000 });
+  await row("d.jpg").getByRole("button").click();
+  await clash.getByLabel("Apply to all of this extension").selectOption("skip");
+  await expect(row("d.jpg")).toContainText("✓");
+  await clash.getByRole("button", { name: "Save these rules as profile…" }).click();
+  await clash.getByPlaceholder("Profile name").fill("leg-conflicts");
+  await clash.locator(".profile-row").getByRole("button", { name: "Save these rules as profile…" }).click();
+  await expect(page.locator(".toast").filter({ hasText: "Conflict profile saved" })).toBeVisible();
+  // e.txt: whatever is left, overwritten.
+  await expect(row("e.txt")).toBeVisible({ timeout: 30_000 });
+  await clash.getByLabel("Apply to all remaining").selectOption("overwrite");
+  await expect(row("e.txt")).toContainText("✓");
+
+  const job = await ended(page, src);
+  expect(job.state, job.lastError ?? "").toBe("succeeded");
+  if (await clash.isVisible()) await clash.getByRole("button", { name: "Close" }).click();
+
+  const read = (name: string) => readFileSync(join(old, name), "utf8");
+  expect(read("a.txt"), "overwritten").toBe("new a.txt, longer\n");
+  expect(read("b.txt"), "skipped").toBe("old b.txt\n");
+  expect(read("c.txt"), "kept, beside the new").toBe("old c.txt\n");
+  expect(read("c_2.txt"), "the new one, renamed").toBe("new c.txt, longer\n");
+  expect(read("d.jpg"), "skipped by its rule").toBe("old d.jpg\n");
+  expect(read("e.txt"), "overwritten with the rest").toBe("new e.txt, longer\n");
+  expect(await invoke<string[]>(page, "list_conflict_profiles")).toContain("leg-conflicts");
+});
+
+test("conflicts: closing the dialog with files still pending skips them, and the copy ends @copy.conflicts-close", async ({
+  page,
+  pickers,
+}) => {
+  test.setTimeout(90_000);
+  const base = paths("conflicts-close").dest;
+  rmSync(base, { recursive: true, force: true });
+  const src = join(base, "Pending");
+  const old = join(base, "out", "Pending");
+  mkdirSync(src, { recursive: true });
+  mkdirSync(old, { recursive: true });
+  for (const name of ["p.txt", "q.txt"]) {
+    writeFileSync(join(src, name), `new ${name}\n`);
+    writeFileSync(join(old, name), `old ${name}\n`);
+  }
+  await drop(page, [src]);
+  const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("If a file already exists:").selectOption("prompt");
+  await pickers.answer(join(base, "out"));
+  await dialog.getByRole("button", { name: "Pick destination" }).click();
+  await dialog.getByRole("button", { name: "Start copying" }).click();
+
+  const clash = page.getByRole("alertdialog").filter({ hasText: "file conflicts in" });
+  await expect(clash).toBeVisible({ timeout: 30_000 });
+  // Closed with both still unanswered: the safe answer, Skip, for each, and
+  // the copy goes on to its end rather than waiting on questions no one
+  // can see any more.
+  await clash.getByRole("button", { name: "Close" }).click();
+  await expect(clash).toBeHidden();
+  const job = await ended(page, src, 30_000);
+  expect(job.state, job.lastError ?? "").toBe("succeeded");
+  expect(readFileSync(join(old, "p.txt"), "utf8")).toBe("old p.txt\n");
+  expect(readFileSync(join(old, "q.txt"), "utf8")).toBe("old q.txt\n");
+});
