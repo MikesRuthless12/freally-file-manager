@@ -23,7 +23,9 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   // A click on a control that is not there fails in 15 s, not at the
   // test's 90 s (a long copy waits with its own timeout).
-  use: { actionTimeout: 15_000 },
+  // A failed test keeps a picture of the window: a page of thousands of
+  // activity rows is too large for the text snapshot to be kept.
+  use: { actionTimeout: 15_000, screenshot: "only-on-failure" },
   reporter: [
     ["list"],
     ["json", { outputFile: process.env.FREALLY_APP_REPORT ?? "../../target/e2e-app/report.json" }],

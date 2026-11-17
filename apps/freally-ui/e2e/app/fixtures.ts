@@ -136,7 +136,17 @@ export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }
   app: [
     async ({}, use) => {
       if (!ENV.cdp) throw new Error("FREALLY_APP_CDP is not set: run the app leg with `pnpm test:e2e:app`");
-      const browser = await chromium.connectOverCDP(ENV.cdp);
+      // A worker restarted after a failed test reconnects to the same
+      // window; WebView2 sometimes leaves that handshake hanging, so each
+      // try gets 15 s and there are three.
+      let browser: Browser | null = null;
+      for (let attempt = 1; attempt <= 3 && !browser; attempt += 1) {
+        browser = await chromium.connectOverCDP(ENV.cdp, { timeout: 15_000 }).catch((error: Error) => {
+          if (attempt === 3) throw error;
+          return null;
+        });
+      }
+      if (!browser) throw new Error("no DevTools connection to the release app");
       const page = await mainWindow(browser);
       const app: App = { browser, page, answers: [], unanswered: [], calls: new Set(), failed: [] };
       // ⛔ Every OS dialog answered here, never the OS's: a queued answer, or

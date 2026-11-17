@@ -33,8 +33,10 @@ test("job menu: one running job paused, resumed, prioritized and cancelled @job.
   await dialog.getByRole("button", { name: "Pick destination" }).click();
   await dialog.getByRole("button", { name: "Start copying" }).click();
   const mine = async () => (await jobs(page)).filter((j) => norm(j.src) === norm(slow)).at(-1);
-  // Pause is offered only while a job runs.
+  // Pause is offered only while a job runs, and a menu is built from what
+  // the window knows when it opens: wait until the row itself says so.
   await expect.poll(async () => (await mine())?.state).toBe("running");
+  await expect(page.getByRole("row").filter({ hasText: "Slow" }).last()).toContainText(/running/i);
 
   await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Pause" }).click();
   await expect.poll(async () => (await mine())?.state).toBe("paused");
