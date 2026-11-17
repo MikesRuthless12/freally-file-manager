@@ -588,7 +588,7 @@
   <MobileOnboardingModal
     open={mobileOnboardingOpen}
     onClose={() => (mobileOnboardingOpen = false)}
-    onOpenSettings={openSettings}
+    onOpenSettings={() => openSettings("mobile")}
   />
 
   <!-- Phase 20: resume prompt for unfinished jobs from a prior crash -->
@@ -619,6 +619,23 @@
     --warn: #e4a040;
     --error: #d95757;
     --verify: #7a4fb3;
+    /* The names components ask for under other spellings: each one defined
+       here (or per theme below), so no component's own fallback, picked for
+       one theme, paints the other (found 2026-11-17: white text on white in
+       the Sync drawer, the repository wizard, the Task center).
+       tests/unit/theme-variables.test.ts */
+    --danger: var(--error);
+    --text-on-danger: #ffffff;
+    --color-accent: var(--accent);
+    --accent-hover: #3b74e0;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --font-mono: var(--mono);
+    --text: var(--fg);
+    --text-muted: var(--fg-dim);
+    --muted: var(--fg-dim);
+    --color-fg: var(--fg);
+    --color-muted: var(--fg-dim);
+    --color-panel: var(--surface);
   }
 
   :global(html) {
@@ -654,6 +671,17 @@
     --border: rgba(255, 255, 255, 0.12);
     --hover: rgba(255, 255, 255, 0.06);
     --row-selected: rgba(79, 140, 255, 0.18);
+    --muted-strong: #b4b4bc;
+    --surface-alt: rgba(255, 255, 255, 0.05);
+    --surface-2: rgba(255, 255, 255, 0.05);
+    --input-bg: #151518;
+    --button-bg: rgba(255, 255, 255, 0.07);
+    --button-bg-hover: rgba(255, 255, 255, 0.12);
+    --danger-bg: rgba(217, 87, 87, 0.12);
+    --success: #5fce72;
+    --warning: #e4a040;
+    --color-ok: #5fce72;
+    --color-warn: #e4a040;
   }
 
   :global(html:not([data-theme="dark"])) {
@@ -665,6 +693,17 @@
     --border: rgba(0, 0, 0, 0.1);
     --hover: rgba(0, 0, 0, 0.04);
     --row-selected: rgba(79, 140, 255, 0.1);
+    --muted-strong: #4a4a4a;
+    --surface-alt: rgba(0, 0, 0, 0.04);
+    --surface-2: rgba(128, 128, 128, 0.05);
+    --input-bg: #ffffff;
+    --button-bg: rgba(0, 0, 0, 0.04);
+    --button-bg-hover: rgba(0, 0, 0, 0.08);
+    --danger-bg: rgba(192, 0, 0, 0.05);
+    --success: #1e7d3a;
+    --warning: #b45309;
+    --color-ok: #1a6b1a;
+    --color-warn: #9a6600;
   }
 
   @media (prefers-contrast: more) {

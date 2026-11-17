@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = 無期限に保持。それ以外の値で
 settings-database-path = データベースのパス
 settings-database-path-default = （既定 — OS のデータディレクトリ）
 settings-reset-all = 既定値にリセット
+settings-ok = OK
+settings-apply = 適用
+settings-restore-defaults = 既定値に戻す
+settings-unsaved-changes = 未保存の変更
 settings-reset-confirm = すべての設定を既定値にリセットしますか？プロファイルには影響しません。
 
 # Profiles tab

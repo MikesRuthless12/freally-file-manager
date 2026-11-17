@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = हमेशा रखें। कोई 
 settings-database-path = डेटाबेस पथ
 settings-database-path-default = (डिफ़ॉल्ट — OS डेटा डायरेक्टरी)
 settings-reset-all = डिफ़ॉल्ट पर रीसेट करें
+settings-ok = ठीक है
+settings-apply = लागू करें
+settings-restore-defaults = डिफ़ॉल्ट पुनर्स्थापित करें
+settings-unsaved-changes = बिना सहेजे बदलाव
 settings-reset-confirm = हर वरीयता को उसके डिफ़ॉल्ट पर रीसेट करें? प्रोफ़ाइल अप्रभावित रहती हैं।
 
 # Profiles tab

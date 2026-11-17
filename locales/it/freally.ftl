@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = conserva per sempre. Qualsiasi altro valor
 settings-database-path = Percorso del database
 settings-database-path-default = (predefinito — directory dati del sistema operativo)
 settings-reset-all = Ripristina i valori predefiniti
+settings-ok = OK
+settings-apply = Applica
+settings-restore-defaults = Ripristina predefiniti
+settings-unsaved-changes = modifiche non salvate
 settings-reset-confirm = Ripristinare ogni preferenza al valore predefinito? I profili non vengono modificati.
 
 # Profiles tab

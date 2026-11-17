@@ -462,6 +462,10 @@ settings-history-retention-hint = 0 = keep forever. Any other value auto-purges 
 settings-database-path = Database path
 settings-database-path-default = (default — OS data directory)
 settings-reset-all = Reset to defaults
+settings-ok = OK
+settings-apply = Apply
+settings-restore-defaults = Restore Defaults
+settings-unsaved-changes = unsaved changes
 settings-reset-confirm = Reset every preference to its default? Profiles are unaffected.
 
 # Profiles tab

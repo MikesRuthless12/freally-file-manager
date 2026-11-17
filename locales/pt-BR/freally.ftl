@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = manter para sempre. Qualquer outro valor r
 settings-database-path = Caminho do banco de dados
 settings-database-path-default = (padrão — diretório de dados do SO)
 settings-reset-all = Restaurar padrões
+settings-ok = OK
+settings-apply = Aplicar
+settings-restore-defaults = Restaurar padrões
+settings-unsaved-changes = alterações não salvas
 settings-reset-confirm = Restaurar todas as preferências para o padrão? Os perfis não são afetados.
 
 # Profiles tab

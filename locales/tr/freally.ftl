@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = sonsuza dek tut. Diğer değerler, başlan
 settings-database-path = Veritabanı yolu
 settings-database-path-default = (varsayılan — işletim sistemi veri dizini)
 settings-reset-all = Varsayılanlara sıfırla
+settings-ok = Tamam
+settings-apply = Uygula
+settings-restore-defaults = Varsayılanları Geri Yükle
+settings-unsaved-changes = kaydedilmemiş değişiklikler
 settings-reset-confirm = Her tercih varsayılanına sıfırlansın mı? Profiller etkilenmez.
 
 # Profiles tab

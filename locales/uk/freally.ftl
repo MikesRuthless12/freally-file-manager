@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = зберігати назавжди. Бу�
 settings-database-path = Шлях до бази даних
 settings-database-path-default = (типово — каталог даних ОС)
 settings-reset-all = Скинути до типових
+settings-ok = OK
+settings-apply = Застосувати
+settings-restore-defaults = Відновити типові
+settings-unsaved-changes = незбережені зміни
 settings-reset-confirm = Скинути всі налаштування до типових? Профілі не зачіпаються.
 
 # Profiles tab

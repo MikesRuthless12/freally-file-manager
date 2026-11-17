@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = simpan selamanya. Nilai lain otomatis meng
 settings-database-path = Jalur basis data
 settings-database-path-default = (default — direktori data OS)
 settings-reset-all = Atur ulang ke default
+settings-ok = OK
+settings-apply = Terapkan
+settings-restore-defaults = Pulihkan Bawaan
+settings-unsaved-changes = perubahan belum disimpan
 settings-reset-confirm = Atur ulang setiap preferensi ke defaultnya? Profil tidak terpengaruh.
 
 # Profiles tab

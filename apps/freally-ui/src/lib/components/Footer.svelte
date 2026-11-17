@@ -304,7 +304,7 @@
     <button
       class="history icon-only"
       type="button"
-      onclick={openSettings}
+      onclick={() => openSettings()}
       aria-label={t("settings-title")}
       title={t("settings-title")}
     >

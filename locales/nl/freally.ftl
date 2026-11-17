@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = voor altijd bewaren. Elke andere waarde wi
 settings-database-path = Databasepad
 settings-database-path-default = (standaard — gegevensmap van besturingssysteem)
 settings-reset-all = Terugzetten naar standaard
+settings-ok = OK
+settings-apply = Toepassen
+settings-restore-defaults = Standaardwaarden herstellen
+settings-unsaved-changes = niet-opgeslagen wijzigingen
 settings-reset-confirm = Elke voorkeur terugzetten naar de standaard? Profielen blijven ongewijzigd.
 
 # Profiles tab

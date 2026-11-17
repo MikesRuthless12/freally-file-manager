@@ -49,7 +49,11 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    z-index: 80;
+    /* Above every drawer and dialog (85 up to 1000): a toast reports on
+       what was just done in one, and was drawn behind it, unseen. Only
+       the fleet cursor is higher. The stack itself takes no clicks.
+       tests/unit/stacking.test.ts */
+    z-index: 1100;
     pointer-events: none;
   }
 

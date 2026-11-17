@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = 永久保留。任何其他值都会在启
 settings-database-path = 数据库路径
 settings-database-path-default = （默认 — 操作系统数据目录）
 settings-reset-all = 重置为默认值
+settings-ok = 确定
+settings-apply = 应用
+settings-restore-defaults = 恢复默认值
+settings-unsaved-changes = 未保存的更改
 settings-reset-confirm = 将每项偏好设置重置为默认值？配置文件不受影响。
 
 # Profiles tab

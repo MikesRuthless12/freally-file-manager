@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = 영구 보존. 다른 값을 지정하면 
 settings-database-path = 데이터베이스 경로
 settings-database-path-default = (기본값 — OS 데이터 디렉터리)
 settings-reset-all = 기본값으로 초기화
+settings-ok = 확인
+settings-apply = 적용
+settings-restore-defaults = 기본값 복원
+settings-unsaved-changes = 저장되지 않은 변경 사항
 settings-reset-confirm = 모든 환경 설정을 기본값으로 초기화하시겠습니까? 프로필은 영향을 받지 않습니다.
 
 # Profiles tab

@@ -84,11 +84,20 @@
   } from "../ipc";
   import { i18nVersion, locale, setLocale, t } from "../i18n";
   import {
+    changedGroups,
+    dirtyTabs,
+    TAB_GROUPS,
+    withDefaults,
+    withGroup,
+    type SettingsGroup,
+  } from "../settings-draft";
+  import {
     closeSettings,
     pinnedDestinations,
     pushToast,
     refreshPinnedDestinations,
     settingsOpen,
+    settingsTabRequest,
     setErrorDisplayMode,
   } from "../stores";
   import {
@@ -154,7 +163,137 @@
   function switchTab(id: TabId) {
     activeTab = id;
   }
+
+  // Opened on a named tab (the bandwidth badge names Network, the power
+  // badge Power).
+  $effect(() => {
+    if ($settingsOpen && $settingsTabRequest) activeTab = $settingsTabRequest as TabId;
+  });
+  // Settings: Restore Defaults, OK, Apply, Cancel (the owner, 2026-11-17;
+  // `lib/settings-draft.ts`). `settings` is the draft the controls edit;
+  // `saved` is what is saved: read on opening, moved on by every save
+  // (Apply, OK, an action saving its own group, Reset to defaults, a
+  // profile loaded), so a Cancel after any of them goes back to that and no
+  // further. Nothing a control does saves anything.
   let settings = $state<SettingsDto | null>(null);
+  let saved = $state<SettingsDto | null>(null);
+  const settingsDirty = $derived(settings !== null && saved !== null && changedGroups(settings, saved).size > 0);
+  // (`dirty`, which counts the ffmpeg preference too, is declared beside it below.)
+  const unsavedTabs = $derived.by(() => {
+    const tabs = settings !== null && saved !== null ? dirtyTabs(settings, saved) : new Set<string>();
+    if (ffmpegDirty) tabs.add("collab");
+    return tabs;
+  });
+  // The language when the dialog opened (or was last saved): a language
+  // chosen and then cancelled goes back to it.
+  let savedLocale = "";
+  const snap = (s: SettingsDto): SettingsDto => JSON.parse(JSON.stringify(s)) as SettingsDto;
+
+  /// Take a save's answer as what is saved, and show it everywhere outside
+  /// the dialog that follows the settings.
+  function adoptSaved(next: SettingsDto) {
+    saved = snap(next);
+    savedLocale = $locale.code;
+    setInterfaceSounds(next.general.interfaceSounds ?? true, (next.general.interfaceSoundsVolume ?? 70) / 100);
+    setThemePreference(next.general.theme);
+    setErrorDisplayMode(next.general.errorDisplayMode);
+  }
+
+  /// What an action needs saved, and only that: `group` from the draft
+  /// over what is saved. The draft's other changes wait for Apply.
+  async function saveGroup(group: SettingsGroup): Promise<boolean> {
+    if (!settings || !saved) return false;
+    try {
+      const next = await updateSettings(withGroup(saved, settings, group));
+      adoptSaved(next);
+      settings = { ...snap(settings), [group]: snap(next)[group] } as SettingsDto;
+      return true;
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  }
+
+  /// Apply (and OK): save the whole draft.
+  async function saveSettings(): Promise<boolean> {
+    if (!settings) return false;
+    try {
+      const next = await updateSettings(settings);
+      adoptSaved(next);
+      settings = snap(next);
+      if (interceptStatus !== null) void loadInterceptStatus();
+      return true;
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  }
+
+  /// A control changed: nothing is saved. Only what is shown live while
+  /// choosing follows the draft (the theme, the sounds); Cancel puts it back.
+  function preview() {
+    if (!settings) return;
+    setThemePreference(settings.general.theme);
+    setInterfaceSounds(settings.general.interfaceSounds ?? true, (settings.general.interfaceSoundsVolume ?? 70) / 100);
+  }
+
+  async function apply() {
+    if (busy || !dirty) return;
+    busy = true;
+    try {
+      await saveAll();
+    } finally {
+      busy = false;
+    }
+  }
+
+  /// Everything with unsaved changes: the settings, the ffmpeg preference.
+  async function saveAll(): Promise<boolean> {
+    if (settingsDirty && !(await saveSettings())) return false;
+    if (ffmpegDirty && !(await saveFfmpegPrefs())) return false;
+    return true;
+  }
+
+  async function ok() {
+    if (busy) return;
+    busy = true;
+    try {
+      if (!dirty || (await saveAll())) closeSettings();
+    } finally {
+      busy = false;
+    }
+  }
+
+  /// Cancel, and every other way out (Escape, the close button, a click
+  /// outside): the draft goes back to what is saved, and so does everything
+  /// shown live while choosing.
+  function cancel() {
+    if (busy) return;
+    if (saved && settingsDirty) {
+      settings = snap(saved);
+      setThemePreference(saved.general.theme);
+      setInterfaceSounds(saved.general.interfaceSounds ?? true, (saved.general.interfaceSoundsVolume ?? 70) / 100);
+    }
+    if (ffmpegSaved && ffmpegDirty) {
+      ffmpegEnabled = ffmpegSaved.enabled;
+      ffmpegPath = ffmpegSaved.path;
+    }
+    if (savedLocale && $locale.code !== savedLocale) void setLocale(savedLocale);
+    closeSettings();
+  }
+
+  /// Restore Defaults: the open tab's settings as a fresh install has them,
+  /// shown as unsaved changes (Apply or OK saves them, Cancel drops them).
+  async function restoreDefaults() {
+    if (busy || !settings || !TAB_GROUPS[activeTab]) return;
+    try {
+      const defaults = await invoke<SettingsDto>("default_settings");
+      settings = withDefaults(settings, defaults, activeTab);
+      preview();
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
   let profiles = $state<ProfileInfoDto[]>([]);
   let profileNameInput = $state("");
   let busy = $state(false);
@@ -263,11 +402,15 @@
     return [...known, ...extra];
   });
 
-  // Load settings + profiles whenever the modal opens. Skip if we
-  // already have them — a modal close/re-open shouldn't cost a
-  // full IPC round-trip unless the user explicitly reset.
+  // Load settings + profiles every time the modal opens. The copy kept
+  // from an earlier opening is stale as soon as anything else writes the
+  // settings (the mobile onboarding's dismissal, a bridge write, another
+  // window), and every control here saves the whole copy back, so a
+  // stale copy undid those changes. Found by the app leg (2026-11-17,
+  // `@settings.server`: a server set up while the modal was closed
+  // started with the old, empty protocol list). One read per opening.
   $effect(() => {
-    if ($settingsOpen && settings === null) {
+    if ($settingsOpen) {
       void refresh();
     }
   });
@@ -286,6 +429,8 @@
         loadSystemStatus(),
       ]);
       settings = s;
+      saved = snap(s);
+      savedLocale = $locale.code;
       profiles = p;
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
@@ -294,38 +439,14 @@
     }
   }
 
-  /// Commit the current in-memory `settings` back to Rust. Called
-  /// after every control change (the controls write through `bind:`
-  /// to the `settings` state and then we push). We don't debounce
-  /// at this layer — the Rust `update_settings` handler is cheap and
-  /// TOML writes are atomic, so an 80 ms slider scrub triggers maybe
-  /// a dozen writes worst case.
-  async function pushSettings() {
-    if (!settings) return;
-    try {
-      const next = await updateSettings(settings);
-      settings = next;
-      setInterfaceSounds(next.general.interfaceSounds ?? true, (next.general.interfaceSoundsVolume ?? 70) / 100);
-      setThemePreference(next.general.theme);
-      // Mirror persisted UI-render preferences into the live store
-      // so components outside this modal (ErrorModal / ErrorPromptDrawer
-      // in App.svelte) re-render against the new value without a
-      // follow-up IPC round-trip.
-      setErrorDisplayMode(next.general.errorDisplayMode);
-    } catch (e) {
-      pushToast("error", e instanceof Error ? e.message : String(e));
-    }
-  }
-
   async function onLocaleChange(e: Event) {
     const target = e.currentTarget as HTMLSelectElement;
     const code = target.value;
     if (!settings) return;
     settings = { ...settings, general: { ...settings.general, language: code } };
-    // Hot-swap the webview BEFORE the server push so the rest of the
-    // modal re-renders in the new language immediately.
+    // Shown at once, so the person reads the dialog in the language they
+    // chose; saved only by Apply or OK, and Cancel puts the old one back.
     await setLocale(code);
-    await pushSettings();
   }
 
   // FFM-M01 — live copy-interceptor state for the Shell tab. Loaded
@@ -348,16 +469,14 @@
     }
   });
 
-  // Shell toggles route through here so the status line re-probes.
-  async function pushShellSettings() {
-    await pushSettings();
-    await loadInterceptStatus();
-  }
-
   async function onRevertCopyHandler() {
     try {
+      // An action: it saves the shell's settings itself. Taken in as
+      // saved, the draft's other changes kept.
       await shellRevertOsCopyHandler();
-      settings = await getSettings();
+      const fresh = await getSettings();
+      adoptSaved(fresh);
+      if (settings) settings = { ...snap(settings), shell: snap(fresh).shell };
       await loadInterceptStatus();
       pushToast("success", "toast-copy-handler-reverted");
     } catch (e) {
@@ -368,9 +487,11 @@
   async function onResetAll() {
     if (!(await askConfirm(t("settings-reset-confirm")))) return;
     try {
+      // Saved at once (it asked first): what is saved moves with it, so a
+      // Cancel afterwards cannot put the old settings back.
       const next = await resetSettings();
-      settings = next;
-      setErrorDisplayMode(next.general.errorDisplayMode);
+      adoptSaved(next);
+      settings = snap(next);
       pushToast("success", "toast-settings-reset");
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
@@ -394,9 +515,11 @@
 
   async function onLoadProfile(name: string) {
     try {
+      // An action: the profile is saved as it loads, and what is saved
+      // moves with it.
       const next = await loadProfile(name);
-      settings = next;
-      setErrorDisplayMode(next.general.errorDisplayMode);
+      adoptSaved(next);
+      settings = snap(next);
       pushToast("info", "toast-profile-loaded");
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
@@ -473,7 +596,7 @@
       ...settings,
       advanced: { ...settings.advanced, errorPolicy: next },
     };
-    void pushSettings();
+    preview();
   }
 
   // ---- Phase 45.6 — tray-pinned destinations ----------------------
@@ -539,7 +662,8 @@
       // user having to close+reopen the modal.
       if (settings) {
         const s = await getSettings();
-        settings = s;
+        adoptSaved(s);
+        settings = { ...snap(settings), updater: snap(s).updater };
       }
       if (res.isNewer) {
         pushToast("info", "toast-update-available");
@@ -562,6 +686,9 @@
    * to-end and surfaces the summary as a toast.
    */
   async function onAuditTestWrite() {
+    // The sink writes where the saved settings say: the audit settings on
+    // screen are saved first (only those).
+    if (!(await saveGroup("audit"))) return;
     try {
       await invoke("audit_test_write");
       pushToast("success", "toast-audit-test-write-ok");
@@ -571,6 +698,7 @@
   }
 
   async function onAuditVerifyChain() {
+    if (!(await saveGroup("audit"))) return;
     try {
       const report = (await invoke("audit_verify")) as {
         total: number;
@@ -591,16 +719,12 @@
   async function onDismissAvailable() {
     if (!lastCheck || !lastCheck.availableVersion) return;
     try {
+      // An action, saved by the backend: the draft and what is saved both
+      // take it, so it is not an unsaved change.
       await updaterDismissVersion(lastCheck.availableVersion);
-      if (settings) {
-        settings = {
-          ...settings,
-          updater: {
-            ...settings.updater,
-            dismissedVersion: lastCheck.availableVersion,
-          },
-        };
-      }
+      const dismissedVersion = lastCheck.availableVersion;
+      if (settings) settings = { ...settings, updater: { ...settings.updater, dismissedVersion } };
+      if (saved) saved = { ...saved, updater: { ...saved.updater, dismissedVersion } };
       lastCheck = null;
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
@@ -641,7 +765,9 @@
     try {
       // Persist the form first so `server_start` builds its config from
       // the values the user just edited.
-      await pushSettings();
+      // An action: the server starts from what is saved, so the server
+      // settings on screen are saved first (only those).
+      if (!(await saveGroup("server"))) return;
       serverState = await serverStart();
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
@@ -676,7 +802,7 @@
         webhooks: [...settings.server.webhooks, next],
       },
     };
-    void pushSettings();
+    preview();
   }
 
   function onRemoveWebhook(index: number) {
@@ -688,7 +814,7 @@
         webhooks: settings.server.webhooks.filter((_, i) => i !== index),
       },
     };
-    void pushSettings();
+    preview();
   }
 
   async function onPickServerRoot() {
@@ -700,7 +826,7 @@
           ...settings,
           server: { ...settings.server, root: picked },
         };
-        await pushSettings();
+        preview();
       }
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
@@ -721,19 +847,32 @@
         const prefs = await mergeFfmpegPrefsGet();
         ffmpegEnabled = prefs.enabled;
         ffmpegPath = prefs.path;
+        ffmpegSaved = { enabled: prefs.enabled, path: prefs.path };
       } catch (e) {
         console.error("[merge_ffmpeg_status]", e);
       }
     })();
   });
 
-  async function saveFfmpegPrefs(): Promise<void> {
+  // The ffmpeg preference is kept beside the settings, not in them, but it
+  // is one more setting of this dialog: an unsaved change until Apply or
+  // OK, put back by Cancel.
+  let ffmpegSaved = $state<{ enabled: boolean; path: string } | null>(null);
+  const ffmpegDirty = $derived(
+    ffmpegSaved !== null && (ffmpegSaved.enabled !== ffmpegEnabled || ffmpegSaved.path !== ffmpegPath),
+  );
+  const dirty = $derived(settingsDirty || ffmpegDirty);
+
+  async function saveFfmpegPrefs(): Promise<boolean> {
     try {
       await mergeFfmpegPrefsSet({ enabled: ffmpegEnabled, path: ffmpegPath });
+      ffmpegSaved = { enabled: ffmpegEnabled, path: ffmpegPath };
       // Re-probe: the path may now resolve, or stop resolving.
       ffmpeg = await mergeFfmpegStatus();
+      return true;
     } catch (e) {
       console.error("[merge_ffmpeg_prefs_set]", e);
+      return false;
     }
   }
 
@@ -874,7 +1013,7 @@
        registered at the window level by `use:escapeToClose` on the
        dialog below, so it fires wherever focus happens to be — which
        an `onkeydown` on this element could not do. -->
-  <div in:modalIn out:modalOut class="backdrop" role="presentation" onclick={closeSettings}>
+  <div in:modalIn out:modalOut class="backdrop" role="presentation" onclick={cancel}>
     {#key $i18nVersion}
     <div
       class="modal"
@@ -882,7 +1021,7 @@
       tabindex="-1"
       aria-modal="true"
       aria-labelledby="settings-title"
-      use:escapeToClose={closeSettings}
+      use:escapeToClose={cancel}
       onclick={(e) => e.stopPropagation()}
     >
       <header>
@@ -891,7 +1030,7 @@
           class="close"
           type="button"
           aria-label={t("action-close")}
-          onclick={closeSettings}
+          onclick={cancel}
         >
           <Icon name="x" size={16} />
         </button>
@@ -912,6 +1051,11 @@
                 onclick={() => switchTab(id)}
               >
                 {t(key)}
+                {#if unsavedTabs.has(id)}
+                  <span class="unsaved-dot" title={t("settings-unsaved-changes")} aria-label={t("settings-unsaved-changes")}
+                    >•</span
+                  >
+                {/if}
               </button>
             {/each}
           </div>
@@ -931,7 +1075,7 @@
                 <span class="label">{t("settings-section-theme")}</span>
                 <select
                   bind:value={settings.general.theme}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="auto">{t("settings-theme-auto")}</option>
                   <option value="light">{t("settings-theme-light")}</option>
@@ -944,7 +1088,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.general.interfaceSounds}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-interface-sounds")}</span>
               </label>
@@ -956,7 +1100,7 @@
                   max="100"
                   step="5"
                   bind:value={settings.general.interfaceSoundsVolume}
-                  onchange={pushSettings}
+                  onchange={preview}
                   disabled={settings.general.interfaceSounds === false}
                   aria-label={t("settings-interface-sounds-volume")}
                 />
@@ -1001,7 +1145,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.general.singleInstance}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-single-instance")}</span>
               </label>
@@ -1010,7 +1154,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.general.minimizeToTray}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-minimize-to-tray")}</span>
               </label>
@@ -1019,7 +1163,7 @@
                 <span class="label">{t("settings-error-display-mode")}</span>
                 <select
                   bind:value={settings.general.errorDisplayMode}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="modal">{t("settings-error-display-modal")}</option>
                   <option value="drawer">{t("settings-error-display-drawer")}</option>
@@ -1031,7 +1175,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.general.pasteShortcutEnabled}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-paste-shortcut")}</span>
               </label>
@@ -1040,7 +1184,7 @@
                 <input
                   type="text"
                   bind:value={settings.general.pasteShortcut}
-                  onchange={pushSettings}
+                  onchange={preview}
                   disabled={!settings.general.pasteShortcutEnabled}
                   placeholder="CmdOrCtrl+Shift+V"
                   spellcheck={false}
@@ -1052,7 +1196,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.general.clipboardWatcherEnabled}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-clipboard-watcher")}</span>
               </label>
@@ -1062,7 +1206,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.general.autoResumeInterrupted}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-auto-resume")}</span>
               </label>
@@ -1133,7 +1277,7 @@
                   <input
                     type="checkbox"
                     bind:checked={settings.dnd.springLoadEnabled}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                   <span class="label">{t("settings-dnd-spring-load")}</span>
                 </label>
@@ -1146,7 +1290,7 @@
                     max="2000"
                     step="50"
                     bind:value={settings.dnd.springLoadDelayMs}
-                    onchange={pushSettings}
+                    onchange={preview}
                     disabled={!settings.dnd.springLoadEnabled}
                   />
                 </label>
@@ -1155,7 +1299,7 @@
                   <input
                     type="checkbox"
                     bind:checked={settings.dnd.showDragThumbnails}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                   <span class="label">{t("settings-dnd-thumbnails")}</span>
                 </label>
@@ -1164,7 +1308,7 @@
                   <input
                     type="checkbox"
                     bind:checked={settings.dnd.highlightInvalidTargets}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                   <span class="label">{t("settings-dnd-invalid-highlight")}</span>
                 </label>
@@ -1179,7 +1323,7 @@
                 </span>
                 <select
                   bind:value={settings.transfer.sourceStability}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="off">
                     {t("settings-source-stability-off")}
@@ -1205,7 +1349,7 @@
                     if (!settings) return;
                     const v = parseInt((e.currentTarget as HTMLSelectElement).value, 10);
                     settings = { ...settings, transfer: { ...settings.transfer, bufferSizeBytes: v } };
-                    void pushSettings();
+                    preview();
                   }}
                 >
                   <option value="65536">64 KiB</option>
@@ -1221,7 +1365,7 @@
                 <span class="label">{t("settings-verify")}</span>
                 <select
                   bind:value={settings.transfer.verify}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="off">{t("settings-verify-off")}</option>
                   <option value="crc32">CRC32</option>
@@ -1239,7 +1383,7 @@
                 <span class="label">{t("settings-concurrency")}</span>
                 <select
                   bind:value={settings.transfer.concurrency}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="auto">{t("settings-concurrency-auto")}</option>
                   {#each [1, 2, 4, 8, 12, 16] as n (n)}
@@ -1252,7 +1396,7 @@
                 <span class="label">{t("settings-reflink")}</span>
                 <select
                   bind:value={settings.transfer.reflink}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="prefer">{t("settings-reflink-prefer")}</option>
                   <option value="avoid">{t("settings-reflink-avoid")}</option>
@@ -1264,7 +1408,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.transfer.fsyncOnClose}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-fsync-on-close")}</span>
               </label>
@@ -1273,7 +1417,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.transfer.preserveTimestamps}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-preserve-timestamps")}</span>
               </label>
@@ -1282,7 +1426,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.transfer.preservePermissions}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-preserve-permissions")}</span>
               </label>
@@ -1291,7 +1435,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.transfer.preserveAcls}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-preserve-acls")}</span>
               </label>
@@ -1300,7 +1444,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.transfer.preserveSparseness}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-preserve-sparseness")}</span>
               </label>
@@ -1309,7 +1453,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.transfer.forceParallelChunks}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-force-parallel-chunks")}</span>
               </label>
@@ -1323,7 +1467,7 @@
                   <input
                     type="checkbox"
                     bind:checked={settings.transfer.preserveSecurityMetadata}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                   <span class="label section-header"
                     >{t("settings-preserve-security-metadata")}</span
@@ -1338,7 +1482,7 @@
                     <input
                       type="checkbox"
                       bind:checked={settings.transfer.preserveMotw}
-                      onchange={pushSettings}
+                      onchange={preview}
                     />
                     <span class="label">
                       {t("settings-preserve-motw")}
@@ -1353,7 +1497,7 @@
                     <input
                       type="checkbox"
                       bind:checked={settings.transfer.preservePosixAcls}
-                      onchange={pushSettings}
+                      onchange={preview}
                     />
                     <span class="label">{t("settings-preserve-posix-acls")}</span>
                   </label>
@@ -1365,7 +1509,7 @@
                     <input
                       type="checkbox"
                       bind:checked={settings.transfer.preserveSelinuxContexts}
-                      onchange={pushSettings}
+                      onchange={preview}
                     />
                     <span class="label">{t("settings-preserve-selinux")}</span>
                   </label>
@@ -1377,7 +1521,7 @@
                     <input
                       type="checkbox"
                       bind:checked={settings.transfer.preserveResourceForks}
-                      onchange={pushSettings}
+                      onchange={preview}
                     />
                     <span class="label"
                       >{t("settings-preserve-resource-forks")}</span
@@ -1388,7 +1532,7 @@
                     <input
                       type="checkbox"
                       bind:checked={settings.transfer.appledoubleFallback}
-                      onchange={pushSettings}
+                      onchange={preview}
                     />
                     <span class="label">
                       {t("settings-appledouble-fallback")}
@@ -1401,7 +1545,7 @@
                 <span class="label">{t("settings-on-locked")}</span>
                 <select
                   bind:value={settings.transfer.onLocked}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="ask">{t("settings-on-locked-ask")}</option>
                   <option value="retry">{t("settings-on-locked-retry")}</option>
@@ -1419,7 +1563,7 @@
                   <span class="label">{t("settings-crypt-encryption-mode")}</span>
                   <select
                     bind:value={settings.crypt.encryptionMode}
-                    onchange={pushSettings}
+                    onchange={preview}
                   >
                     <option value="off">{t("settings-crypt-encryption-off")}</option>
                     <option value="passphrase">{t("settings-crypt-encryption-passphrase")}</option>
@@ -1435,7 +1579,7 @@
                     bind:value={settings.crypt.recipientsFile}
                     placeholder={t("settings-crypt-recipients-file-placeholder")}
                     disabled={settings.crypt.encryptionMode !== "recipients"}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                 </label>
 
@@ -1443,7 +1587,7 @@
                   <span class="label">{t("settings-crypt-compression-mode")}</span>
                   <select
                     bind:value={settings.crypt.compressionMode}
-                    onchange={pushSettings}
+                    onchange={preview}
                   >
                     <option value="off">{t("settings-crypt-compression-off")}</option>
                     <option value="always">{t("settings-crypt-compression-always")}</option>
@@ -1460,7 +1604,7 @@
                     max="22"
                     bind:value={settings.crypt.compressionLevel}
                     disabled={settings.crypt.compressionMode === "off"}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                 </label>
                 <p class="hint">{t("settings-crypt-compression-level-hint")}</p>
@@ -1472,7 +1616,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.filters.enabled}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-filters-enabled")}</span>
               </label>
@@ -1490,7 +1634,7 @@
                       .map((s) => s.trim())
                       .filter(Boolean);
                     settings = { ...settings, filters: { ...settings.filters, includeGlobs: lines } };
-                    void pushSettings();
+                    preview();
                   }}
                 ></textarea>
               </label>
@@ -1509,7 +1653,7 @@
                       .map((s) => s.trim())
                       .filter(Boolean);
                     settings = { ...settings, filters: { ...settings.filters, excludeGlobs: lines } };
-                    void pushSettings();
+                    preview();
                   }}
                 ></textarea>
               </label>
@@ -1529,7 +1673,7 @@
                     const v = (e.currentTarget as HTMLInputElement).value.trim();
                     const n = v === "" ? null : Math.max(0, parseInt(v, 10) || 0);
                     settings = { ...settings, filters: { ...settings.filters, minSizeBytes: n } };
-                    void pushSettings();
+                    preview();
                   }}
                 />
               </label>
@@ -1544,7 +1688,7 @@
                     const v = (e.currentTarget as HTMLInputElement).value.trim();
                     const n = v === "" ? null : Math.max(0, parseInt(v, 10) || 0);
                     settings = { ...settings, filters: { ...settings.filters, maxSizeBytes: n } };
-                    void pushSettings();
+                    preview();
                   }}
                 />
               </label>
@@ -1561,7 +1705,7 @@
                     if (!settings) return;
                     const secs = dateInputToSecs((e.currentTarget as HTMLInputElement).value);
                     settings = { ...settings, filters: { ...settings.filters, minMtimeUnixSecs: secs } };
-                    void pushSettings();
+                    preview();
                   }}
                 />
               </label>
@@ -1574,7 +1718,7 @@
                     if (!settings) return;
                     const secs = dateInputToSecs((e.currentTarget as HTMLInputElement).value);
                     settings = { ...settings, filters: { ...settings.filters, maxMtimeUnixSecs: secs } };
-                    void pushSettings();
+                    preview();
                   }}
                 />
               </label>
@@ -1586,7 +1730,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.filters.skipHidden}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-filters-skip-hidden")}</span>
               </label>
@@ -1594,7 +1738,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.filters.skipSystem}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-filters-skip-system")}</span>
               </label>
@@ -1602,7 +1746,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.filters.skipReadonly}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-filters-skip-readonly")}</span>
               </label>
@@ -1611,7 +1755,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.shell.contextMenuEnabled}
-                  onchange={pushShellSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-context-menu")}</span>
               </label>
@@ -1621,7 +1765,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.shell.interceptDefaultCopy}
-                  onchange={pushShellSettings}
+                  onchange={preview}
                   disabled={interceptStatus !== null && !interceptStatus.supported}
                 />
                 <span class="label">{t("settings-intercept-copy")}</span>
@@ -1650,7 +1794,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.shell.notifyOnCompletion}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-notify-completion")}</span>
               </label>
@@ -1659,7 +1803,7 @@
                 <span class="label">{t("settings-shred-method")}</span>
                 <select
                   bind:value={settings.secureDelete.method}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="zero">{t("settings-shred-zero")}</option>
                   <option value="random">{t("settings-shred-random")}</option>
@@ -1674,7 +1818,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.secureDelete.confirmTwice}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-shred-confirm-twice")}</span>
               </label>
@@ -1684,7 +1828,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.safety.confirmTrashDelete}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-safety-confirm-trash")}</span>
               </label>
@@ -1692,7 +1836,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.safety.moveSourceToTrash}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-safety-move-to-trash")}</span>
               </label>
@@ -1702,7 +1846,7 @@
                 <span class="label">{t("settings-log-level")}</span>
                 <select
                   bind:value={settings.advanced.logLevel}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="off">{t("settings-log-off")}</option>
                   <option value="error">Error</option>
@@ -1738,7 +1882,7 @@
                   min="0"
                   max="3650"
                   bind:value={settings.advanced.historyRetentionDays}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
               </label>
               <p class="hint">{t("settings-history-retention-hint")}</p>
@@ -1758,7 +1902,7 @@
                   <input
                     type="checkbox"
                     bind:checked={settings.mount.mountOnLaunch}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                   <span class="label">{t("settings-mount-on-launch")}</span>
                 </label>
@@ -1770,7 +1914,7 @@
                     bind:value={settings.mount.mountOnLaunchPath}
                     placeholder={t("settings-mount-on-launch-path-placeholder")}
                     disabled={!settings.mount.mountOnLaunch}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                 </label>
               {/if}
@@ -1783,7 +1927,7 @@
                   <input
                     type="checkbox"
                     bind:checked={settings.audit.enabled}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                   <span class="label">{t("settings-audit-enable")}</span>
                 </label>
@@ -1793,7 +1937,7 @@
                   <select
                     bind:value={settings.audit.format}
                     disabled={!settings.audit.enabled}
-                    onchange={pushSettings}
+                    onchange={preview}
                   >
                     <option value="json-lines">{t("settings-audit-format-json-lines")}</option>
                     <option value="csv">{t("settings-audit-format-csv")}</option>
@@ -1810,7 +1954,7 @@
                     bind:value={settings.audit.filePath}
                     placeholder={t("settings-audit-file-path-placeholder")}
                     disabled={!settings.audit.enabled}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                 </label>
 
@@ -1822,7 +1966,7 @@
                     step="1048576"
                     bind:value={settings.audit.maxSizeBytes}
                     disabled={!settings.audit.enabled}
-                    onchange={pushSettings}
+                    onchange={preview}
                   />
                 </label>
 
@@ -1836,7 +1980,7 @@
                         settings.audit.worm = (e.currentTarget as HTMLInputElement).checked
                           ? "on"
                           : "off";
-                        pushSettings();
+                        preview();
                       }
                     }}
                   />
@@ -1876,7 +2020,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.updater.autoCheck}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-updater-auto-check")}</span>
               </label>
@@ -1885,7 +2029,7 @@
                 <span class="label">{t("settings-updater-channel")}</span>
                 <select
                   bind:value={settings.updater.channel}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="stable">{t("settings-updater-channel-stable")}</option>
                   <option value="beta">{t("settings-updater-channel-beta")}</option>
@@ -1967,7 +2111,7 @@
                 <span class="label">{t("settings-network-mode")}</span>
                 <select
                   bind:value={settings.network.mode}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="off">{t("settings-network-mode-off")}</option>
                   <option value="fixed">{t("settings-network-mode-fixed")}</option>
@@ -1998,7 +2142,7 @@
                         ...settings,
                         network: { ...settings.network, fixedBytesPerSecond: bps },
                       };
-                      void pushSettings();
+                      preview();
                     }}
                   />
                 </label>
@@ -2012,7 +2156,7 @@
                     spellcheck={false}
                     placeholder="08:00,512k 12:00,off 13:00,512k 18:00,10M Sat-Sun,unlimited"
                     bind:value={settings.network.scheduleSpec}
-                    onchange={pushSettings}
+                    onchange={preview}
                   ></textarea>
                 </label>
                 <p class="hint">{t("settings-network-schedule-hint")}</p>
@@ -2038,7 +2182,7 @@
                         ...settings,
                         network: { ...settings.network, [field]: next },
                       };
-                      void pushSettings();
+                      preview();
                     }}
                   >
                     <option value="unchanged">{t("settings-network-auto-unchanged")}</option>
@@ -2094,15 +2238,11 @@
               <p class="hint">{t("merge-ffmpeg-hint")}</p>
               <label class="row">
                 <span class="label">{t("merge-ffmpeg-enable")}</span>
-                <input
-                  type="checkbox"
-                  bind:checked={ffmpegEnabled}
-                  onchange={() => void saveFfmpegPrefs()}
-                />
+                <input type="checkbox" bind:checked={ffmpegEnabled} />
               </label>
               <label>
                 {t("merge-ffmpeg-path")}
-                <input bind:value={ffmpegPath} onchange={() => void saveFfmpegPrefs()} />
+                <input bind:value={ffmpegPath} />
               </label>
               <p class="hint">
                 {ffmpeg?.available
@@ -2180,7 +2320,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.power.enabled}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
               </label>
 
@@ -2189,7 +2329,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.power.keepAwakeDuringJobs}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("settings-power-keep-awake")}</span>
               </label>
@@ -2210,7 +2350,7 @@
                         ...settings,
                         power: { ...settings.power, [field]: { kind } },
                       };
-                      void pushSettings();
+                      preview();
                     }}
                   >
                     <option value="continue">{t("settings-power-continue")}</option>
@@ -2233,7 +2373,7 @@
                       ...settings,
                       power: { ...settings.power, thermal: { kind } },
                     };
-                    void pushSettings();
+                    preview();
                   }}
                 >
                   <option value="continue">{t("settings-power-continue")}</option>
@@ -2243,7 +2383,7 @@
             {:else if activeTab === "remotes"}
               <RemotesTab />
             {:else if activeTab === "mobile"}
-              <MobilePanel bind:settings save={pushSettings} />
+              <MobilePanel bind:settings save={async () => { await saveGroup("mobile"); }} />
             {:else if activeTab === "provenance"}
               <ProvenanceTab />
             {:else if activeTab === "sanitize"}
@@ -2258,7 +2398,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.server.webdav}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">WebDAV</span>
               </label>
@@ -2266,7 +2406,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.server.http}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">HTTP</span>
               </label>
@@ -2274,7 +2414,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.server.s3}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">S3</span>
               </label>
@@ -2282,7 +2422,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.server.sftp}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">SFTP</span>
               </label>
@@ -2292,7 +2432,7 @@
                 <input
                   type="text"
                   bind:value={settings.server.bindAddr}
-                  onchange={pushSettings}
+                  onchange={preview}
                   placeholder="127.0.0.1:8080"
                   spellcheck={false}
                 />
@@ -2303,7 +2443,7 @@
                 <input
                   type="text"
                   bind:value={settings.server.root}
-                  onchange={pushSettings}
+                  onchange={preview}
                   placeholder="."
                   spellcheck={false}
                 />
@@ -2316,7 +2456,7 @@
                 <input
                   type="checkbox"
                   bind:checked={settings.server.readonly}
-                  onchange={pushSettings}
+                  onchange={preview}
                 />
                 <span class="label">{t("server-readonly")}</span>
               </label>
@@ -2325,7 +2465,7 @@
                 <span class="label">{t("server-auth-mode")}</span>
                 <select
                   bind:value={settings.server.auth.mode}
-                  onchange={pushSettings}
+                  onchange={preview}
                 >
                   <option value="none">{t("server-auth-none")}</option>
                   <option value="bearer">{t("server-auth-bearer")}</option>
@@ -2339,7 +2479,7 @@
                   <input
                     type="password"
                     bind:value={settings.server.auth.token}
-                    onchange={pushSettings}
+                    onchange={preview}
                     spellcheck={false}
                   />
                 </label>
@@ -2349,7 +2489,7 @@
                   <input
                     type="text"
                     bind:value={settings.server.auth.user}
-                    onchange={pushSettings}
+                    onchange={preview}
                     spellcheck={false}
                   />
                 </label>
@@ -2358,7 +2498,7 @@
                   <input
                     type="password"
                     bind:value={settings.server.auth.password}
-                    onchange={pushSettings}
+                    onchange={preview}
                     spellcheck={false}
                   />
                 </label>
@@ -2369,7 +2509,7 @@
                 <input
                   type="text"
                   bind:value={settings.server.otelEndpoint}
-                  onchange={pushSettings}
+                  onchange={preview}
                   placeholder="http://localhost:4318/v1/traces"
                   spellcheck={false}
                 />
@@ -2384,7 +2524,7 @@
                     <li class="webhook-row">
                       <select
                         bind:value={hook.target}
-                        onchange={pushSettings}
+                        onchange={preview}
                       >
                         <option value="slack">Slack</option>
                         <option value="discord">Discord</option>
@@ -2395,7 +2535,7 @@
                         type="text"
                         class="webhook-url"
                         bind:value={hook.url}
-                        onchange={pushSettings}
+                        onchange={preview}
                         placeholder={t("webhook-url")}
                         spellcheck={false}
                       />
@@ -2411,7 +2551,7 @@
                           type="text"
                           class="webhook-extra"
                           bind:value={hook.pushoverToken}
-                          onchange={pushSettings}
+                          onchange={preview}
                           placeholder={t("webhook-pushover-token")}
                           spellcheck={false}
                         />
@@ -2419,7 +2559,7 @@
                           type="text"
                           class="webhook-extra"
                           bind:value={hook.pushoverUser}
-                          onchange={pushSettings}
+                          onchange={preview}
                           placeholder={t("webhook-pushover-user")}
                           spellcheck={false}
                         />
@@ -2535,6 +2675,29 @@
           </div>
         </div>
       {/if}
+
+      <!-- Restore Defaults, OK, Cancel, Apply (the fleet's rule; Freally
+           Sourcerer the reference). Nothing is saved until Apply or OK. -->
+      <!-- A group, not a <footer>: the window has one footer, the app's own. -->
+      <div class="settings-bar" role="group" aria-label={t("settings-title")}>
+        <button
+          type="button"
+          onclick={restoreDefaults}
+          disabled={busy || settings === null || !TAB_GROUPS[activeTab]}
+        >
+          {t("settings-restore-defaults")}
+        </button>
+        <span class="spacer"></span>
+        <button type="button" class="primary" onclick={ok} disabled={busy || settings === null}>
+          {t("settings-ok")}
+        </button>
+        <button type="button" onclick={cancel} disabled={busy}>
+          {t("action-cancel")}
+        </button>
+        <button type="button" class="primary" onclick={apply} disabled={busy || !dirty}>
+          {t("settings-apply")}
+        </button>
+      </div>
     </div>
     {/key}
   </div>
@@ -2952,6 +3115,36 @@
 
   button.danger:hover:not(:disabled) {
     background: rgba(217, 87, 87, 0.08);
+  }
+
+  /* Restore Defaults · OK · Cancel · Apply */
+  .settings-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+  }
+
+  .settings-bar .spacer {
+    flex: 1;
+  }
+
+  .settings-bar button {
+    min-width: 80px;
+  }
+
+  .settings-bar button.primary {
+    background: var(--color-primary, #3faf6a);
+    border-color: var(--color-primary, #3faf6a);
+    color: var(--color-on-primary, #ffffff);
+  }
+
+  /* A tab with changes not yet saved. */
+  .unsaved-dot {
+    margin-inline-start: 4px;
+    color: var(--color-primary-ink, #2f8c55);
+    font-weight: 700;
   }
 
   .profile-list {

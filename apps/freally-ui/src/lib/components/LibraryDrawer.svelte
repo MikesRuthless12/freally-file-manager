@@ -62,6 +62,7 @@
     openRepositoryWizard,
     openTaskCenter,
     pushToast,
+    repos,
   } from "../stores";
 
   type SubView =
@@ -97,9 +98,20 @@
   let pruneKeepLast = $state(10);
   let compressionMode = $state("off");
 
-  // Refresh stats + snapshots whenever the drawer opens.
+  // Refresh stats + snapshots whenever the drawer opens, and whenever the
+  // active repository changes under it. The wizard ("Repository") opens
+  // over the drawer: a repository made, connected, switched to or forgotten
+  // there left the drawer showing the old one ("Repository unavailable"
+  // after the first was made) until it was closed and opened again. Found
+  // by the app leg (2026-11-17, `@library.backup`).
+  const activeRepo = $derived($repos.find((r) => r.active)?.id ?? null);
   $effect(() => {
     if ($libraryDrawerOpen) {
+      void activeRepo;
+      report = null;
+      compareFrom = null;
+      compareTo = null;
+      diffResult = null;
       void refresh();
       void loadCompression();
       void loadSources();
@@ -128,6 +140,11 @@
         compareFrom = snapshots[1].id;
         compareTo = snapshots[0].id;
       }
+      // The Overview's cards come from the same snapshots: a backup just
+      // made (the Sources tab calls this when one completes) shows there at
+      // once, not only after the drawer is opened again (found by the app
+      // leg, 2026-11-17, `@library.backup`).
+      void loadSources();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg === "repository-unavailable") {

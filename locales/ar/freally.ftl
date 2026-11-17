@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = الاحتفاظ إلى الأبد. أي �
 settings-database-path = مسار قاعدة البيانات
 settings-database-path-default = (افتراضي — دليل بيانات نظام التشغيل)
 settings-reset-all = إعادة التعيين إلى الإعدادات الافتراضية
+settings-ok = موافق
+settings-apply = تطبيق
+settings-restore-defaults = استعادة الإعدادات الافتراضية
+settings-unsaved-changes = تغييرات غير محفوظة
 settings-reset-confirm = إعادة تعيين كل تفضيل إلى قيمته الافتراضية؟ لن تتأثر الملفات الشخصية.
 
 # Profiles tab

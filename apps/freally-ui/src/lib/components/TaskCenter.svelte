@@ -105,7 +105,9 @@
     background: var(--surface, #1e1e1e);
     color: var(--text, #eee);
     box-shadow: -4px 0 16px rgba(0, 0, 0, 0.4);
-    z-index: 41;
+    /* Above the drawers (85-87): the Library opens it over itself.
+       tests/unit/stacking.test.ts */
+    z-index: 88;
     display: flex;
     flex-direction: column;
   }

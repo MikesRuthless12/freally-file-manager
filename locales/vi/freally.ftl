@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = giữ mãi mãi. Mọi giá trị khác s�
 settings-database-path = Đường dẫn cơ sở dữ liệu
 settings-database-path-default = (mặc định — thư mục dữ liệu của hệ điều hành)
 settings-reset-all = Đặt lại về mặc định
+settings-ok = OK
+settings-apply = Áp dụng
+settings-restore-defaults = Khôi phục mặc định
+settings-unsaved-changes = thay đổi chưa lưu
 settings-reset-confirm = Đặt lại mọi tùy chọn về mặc định? Các hồ sơ không bị ảnh hưởng.
 
 # Profiles tab

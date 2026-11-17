@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = хранить вечно. Любое др
 settings-database-path = Путь к базе данных
 settings-database-path-default = (по умолчанию — каталог данных ОС)
 settings-reset-all = Сбросить к значениям по умолчанию
+settings-ok = ОК
+settings-apply = Применить
+settings-restore-defaults = Восстановить по умолчанию
+settings-unsaved-changes = несохранённые изменения
 settings-reset-confirm = Сбросить все настройки к значениям по умолчанию? Профили не затрагиваются.
 
 # Profiles tab

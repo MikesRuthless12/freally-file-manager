@@ -363,7 +363,7 @@
             class="shape-badge power-badge"
             title={t("power-badge-tooltip")}
             aria-label={t("power-badge-tooltip")}
-            onclick={() => openSettings()}
+            onclick={() => openSettings("power")}
           >
             <span class="shape-icon" aria-hidden="true"
               >{powerAction?.kind === "pause" ? "⏸" : "▼"}</span
@@ -380,7 +380,7 @@
             class="shape-badge"
             title={t("shape-badge-tooltip")}
             aria-label={t("shape-badge-tooltip")}
-            onclick={() => openSettings()}
+            onclick={() => openSettings("network")}
           >
             <span class="shape-icon" aria-hidden="true">▼</span>
             <span class="shape-rate">{badgeLabel}</span>
@@ -480,6 +480,8 @@
     background: var(--header-bg, var(--surface, #fafafa));
     border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.18));
     box-sizing: border-box;
+    /* The toolbar folds its labels by the header's own width (below). */
+    container-type: inline-size;
   }
 
   .brand {
@@ -489,19 +491,62 @@
     justify-content: center;
   }
 
+  /* The summary keeps to its own column: what doesn't fit is cut there,
+     never drawn over the toolbar (found 2026-11-17: a speed badge across
+     Add files). e2e/header-layout.spec.ts. The 3 px padding keeps a
+     badge's focus ring inside the cut. */
   .summary {
     display: flex;
     align-items: center;
     gap: 10px;
     min-width: 0;
+    overflow: hidden;
+    padding: 3px;
   }
 
   .metrics {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 10px;
     min-width: 0;
+    overflow: hidden;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .metrics > * {
+    flex-shrink: 0;
+  }
+
+  /* A badge gives up its "· why" first, cut with an ellipsis; its title
+     and its name still say all of it. */
+  .metrics > .shape-badge,
+  .metrics > .smb-badge {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .shape-rate {
+    flex-shrink: 0;
+  }
+
+  .shape-source {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* A narrow window: the toolbar's pills show their icons only (each
+     keeps its name and its tooltip), so the summary has room. */
+  @container (max-width: 1080px) {
+    .pill-btn > span {
+      display: none;
+    }
+
+    .pill-btn {
+      padding: 6px 8px;
+    }
   }
 
   .metric {

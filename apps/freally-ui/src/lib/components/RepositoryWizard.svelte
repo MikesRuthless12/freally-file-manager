@@ -303,7 +303,9 @@
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.45);
-    z-index: 50;
+    /* Above the Library drawer that opens it (85); below Settings (92) and
+       the copy prompts (95). tests/unit/stacking.test.ts */
+    z-index: 89;
     border: 0;
   }
   .modal {
@@ -318,7 +320,7 @@
     color: var(--text, #eee);
     border-radius: 8px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-    z-index: 51;
+    z-index: 90;
     padding: 16px;
   }
   header {

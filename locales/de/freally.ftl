@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = für immer behalten. Jeder andere Wert ber
 settings-database-path = Datenbankpfad
 settings-database-path-default = (Standard — Datenverzeichnis des Betriebssystems)
 settings-reset-all = Auf Standard zurücksetzen
+settings-ok = OK
+settings-apply = Übernehmen
+settings-restore-defaults = Standard wiederherstellen
+settings-unsaved-changes = ungespeicherte Änderungen
 settings-reset-confirm = Jede Einstellung auf ihren Standard zurücksetzen? Profile sind nicht betroffen.
 
 # Profiles tab

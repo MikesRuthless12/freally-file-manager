@@ -353,7 +353,20 @@
     }
   }
 
-  function closeDialog(): void {
+  /// Close (✕, or Escape). A file still waiting for an answer is skipped
+  /// first, the safe answer, as the single-conflict prompt's Escape does:
+  /// the dialog only hid its rows, and the copy waited for ever on
+  /// questions no one could see any more (found by the app leg,
+  /// 2026-11-17, `@copy.conflicts-close`).
+  async function closeDialog(): Promise<void> {
+    const pending = rows.filter((r) => r.state.phase === "pending" && r.id !== null);
+    for (const row of pending) {
+      try {
+        await resolveCollision(row.id as number, "skip", null, false);
+      } catch (e) {
+        pushToast("error", e instanceof Error ? e.message : String(e));
+      }
+    }
     if (firstJobId !== null) clearConflictBatch(firstJobId);
     else clearConflictBatch();
   }

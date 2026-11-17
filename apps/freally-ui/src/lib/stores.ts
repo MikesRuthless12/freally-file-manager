@@ -377,7 +377,13 @@ export function closeTotalsDrawer(): void {
 export const settingsOpen: Readable<boolean> = {
   subscribe: settingsOpenStore.subscribe,
 };
-export function openSettings(): void {
+// The tab Settings should open on, when the opener names one (the header's
+// bandwidth badge opens it on Network, as its tooltip says). `null` keeps
+// whichever tab was open last.
+const settingsTabRequestStore = writable<string | null>(null);
+export const settingsTabRequest: Readable<string | null> = { subscribe: settingsTabRequestStore.subscribe };
+export function openSettings(tab?: string): void {
+  settingsTabRequestStore.set(tab ?? null);
   settingsOpenStore.set(true);
 }
 export function closeSettings(): void {

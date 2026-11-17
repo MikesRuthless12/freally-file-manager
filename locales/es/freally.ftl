@@ -466,6 +466,10 @@ settings-history-retention-hint = 0 = conservar para siempre. Cualquier otro val
 settings-database-path = Ruta de la base de datos
 settings-database-path-default = (predeterminada — directorio de datos del sistema)
 settings-reset-all = Restablecer valores predeterminados
+settings-ok = Aceptar
+settings-apply = Aplicar
+settings-restore-defaults = Restaurar valores predeterminados
+settings-unsaved-changes = cambios sin guardar
 settings-reset-confirm = ¿Restablecer todas las preferencias a sus valores predeterminados? Los perfiles no se ven afectados.
 
 # Profiles tab
