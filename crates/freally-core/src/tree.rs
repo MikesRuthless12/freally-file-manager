@@ -447,6 +447,68 @@ pub async fn move_file(
     Ok(report)
 }
 
+/// After a tree moved by one atomic rename: report every file it moved,
+/// as a copy does (`TreeStarted` with the totals, then each file's
+/// `Started` and `Completed`, from where it was to where it is now), so
+/// the caller's history holds a row per file (what Undo moves back) and
+/// the job's counts are true. Returns the files and bytes.
+///
+/// Found by the app leg (2026-11-17): the rename reported 0 files, so a
+/// folder moved on one volume had no file rows in history and nothing to
+/// undo. The walk reads metadata only, from the tree's new place; the
+/// files themselves were never read and are not now.
+async fn report_renamed_tree(
+    src_dir: &Path,
+    dst_dir: &Path,
+    events: &mpsc::Sender<CopyEvent>,
+) -> (u64, u64) {
+    let root = dst_dir.to_path_buf();
+    let moved: Vec<(PathBuf, u64)> = tokio::task::spawn_blocking(move || {
+        walkdir::WalkDir::new(&root)
+            .follow_links(false)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_file())
+            .filter_map(|e| {
+                let size = e.metadata().ok()?.len();
+                let rel = e.path().strip_prefix(&root).ok()?.to_path_buf();
+                Some((rel, size))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default();
+    let files = moved.len() as u64;
+    let bytes = moved.iter().map(|(_, size)| size).sum();
+    let _ = events
+        .send(CopyEvent::TreeStarted {
+            root_src: src_dir.to_path_buf(),
+            root_dst: dst_dir.to_path_buf(),
+            total_files: files,
+            total_bytes: bytes,
+        })
+        .await;
+    for (rel, size) in moved {
+        let src = src_dir.join(&rel);
+        let _ = events
+            .send(CopyEvent::Started {
+                src: src.clone(),
+                dst: dst_dir.join(&rel),
+                total_bytes: size,
+            })
+            .await;
+        let _ = events
+            .send(CopyEvent::Completed {
+                src,
+                bytes: size,
+                duration: Duration::ZERO,
+                rate_bps: 0,
+            })
+            .await;
+    }
+    (files, bytes)
+}
+
 /// Move `src_dir` to `dst_dir`. Rename first, fall back to
 /// `copy_tree` + bottom-up deletion on cross-device error.
 pub async fn move_tree(
@@ -463,17 +525,18 @@ pub async fn move_tree(
     if let Err(e) = validate_path_no_traversal(dst_dir) {
         return Err(CopyError::path_escape(src_dir, dst_dir, e));
     }
+    let renamed_at = Instant::now();
     match tokio::fs::rename(src_dir, dst_dir).await {
         Ok(()) => {
-            let meta = tokio::fs::metadata(dst_dir).await.ok();
-            let _ = meta; // we don't post-enumerate for report stats on atomic rename
+            let (files, bytes) = report_renamed_tree(src_dir, dst_dir, &events).await;
+            let duration = renamed_at.elapsed();
             let report = TreeReport {
                 root_src: src_dir.to_path_buf(),
                 root_dst: dst_dir.to_path_buf(),
-                files: 0,
-                bytes: 0,
-                duration: Duration::ZERO,
-                rate_bps: 0,
+                files,
+                bytes,
+                duration,
+                rate_bps: rate_bps(bytes, duration),
                 skipped: 0,
                 errored: 0,
                 // An atomic rename never reads the sources, so there
@@ -482,10 +545,10 @@ pub async fn move_tree(
             };
             let _ = events
                 .send(CopyEvent::TreeCompleted {
-                    files: 0,
-                    bytes: 0,
-                    duration: Duration::ZERO,
-                    rate_bps: 0,
+                    files,
+                    bytes,
+                    duration,
+                    rate_bps: report.rate_bps,
                 })
                 .await;
             return Ok(report);

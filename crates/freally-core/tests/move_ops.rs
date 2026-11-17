@@ -76,6 +76,64 @@ async fn move_tree_same_volume_is_atomic_rename() {
     assert_eq!(std::fs::read(dst.join("top.txt")).unwrap(), b"top");
 }
 
+/// Found by the app leg (2026-11-17, `@history.undo`): a folder moved on
+/// one volume is a single rename, and the engine reported 0 files for it.
+/// So the history recorded no file rows (Undo offered "0 of 0" to move
+/// back), and the job's row said 0 files. The rename still happens at
+/// once; the engine then reports every file it moved, as a copy does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_renamed_tree_reports_every_file_it_moved() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("src");
+    let dst = dir.path().join("dst");
+    std::fs::create_dir_all(src.join("a/b")).unwrap();
+    std::fs::create_dir_all(src.join("empty")).unwrap();
+    write_random(&src.join("a/b/f.bin"), 4096, 10);
+    std::fs::write(src.join("top.txt"), b"top").unwrap();
+    std::fs::write(src.join("a/mid.txt"), b"middle").unwrap();
+
+    let (tx, mut rx) = mpsc::channel::<CopyEvent>(4);
+    let ctrl = CopyControl::new();
+    let (src_task, dst_task) = (src.clone(), dst.clone());
+    let task = tokio::spawn(async move {
+        move_tree(&src_task, &dst_task, MoveOptions::default(), ctrl, tx).await
+    });
+    let mut started = Vec::new();
+    let mut completed = Vec::new();
+    let mut tree_started = None;
+    let mut tree_completed = None;
+    while let Some(evt) = rx.recv().await {
+        match evt {
+            CopyEvent::Started { src, dst, total_bytes } => started.push((src, dst, total_bytes)),
+            CopyEvent::Completed { src, bytes, .. } => completed.push((src, bytes)),
+            CopyEvent::TreeStarted { total_files, total_bytes, .. } => {
+                tree_started = Some((total_files, total_bytes))
+            }
+            CopyEvent::TreeCompleted { files, bytes, .. } => tree_completed = Some((files, bytes)),
+            _ => {}
+        }
+    }
+    let report = task.await.unwrap().unwrap();
+
+    assert!(!src.exists(), "the source tree is gone");
+    let total = 4096 + 3 + 6;
+    assert_eq!((report.files, report.bytes), (3, total));
+    assert_eq!(tree_started, Some((3, total)));
+    assert_eq!(tree_completed, Some((3, total)));
+    started.sort();
+    let want: Vec<(std::path::PathBuf, std::path::PathBuf, u64)> = vec![
+        (src.join("a").join("b").join("f.bin"), dst.join("a").join("b").join("f.bin"), 4096),
+        (src.join("a").join("mid.txt"), dst.join("a").join("mid.txt"), 6),
+        (src.join("top.txt"), dst.join("top.txt"), 3),
+    ];
+    assert_eq!(started, want, "each file, from where it was to where it is");
+    completed.sort();
+    assert_eq!(
+        completed,
+        want.iter().map(|(s, _, n)| (s.clone(), *n)).collect::<Vec<_>>()
+    );
+}
+
 #[tokio::test]
 async fn strict_rename_surfaces_rename_errors_as_is() {
     // With strict_rename = true, a broken parent becomes a hard
