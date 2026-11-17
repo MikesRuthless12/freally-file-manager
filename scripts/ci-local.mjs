@@ -183,6 +183,8 @@ if (!rustOnly && hasUi) {
   bgStep("ui: UI kit", "node scripts/check-ui-kit.mjs", uiDir);
   bgStep("ui: cursor kit", "node scripts/check-cursor-kit.mjs", uiDir);
   bgStep("ui: plot kit", "node scripts/check-plot-kit.mjs", uiDir);
+  // The family's shared hardware set, sounds and timing table (17.5b).
+  bgStep("ui: family art", "node scripts/family-art.mjs --check", uiDir);
 }
 
 // The docs site (docs/, built by the Freally site kit in docs/kit): plain Node,

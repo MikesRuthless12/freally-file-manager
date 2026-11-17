@@ -1,0 +1,48 @@
+{
+  "about": "The Freally family's one timing table for interface moves. Every app copies this file byte for byte to src/fx/motion.json; its animations read their durations and curves from it, and Freally/blender/ui_sfx.py builds each move's sound exactly as long as the move (owner, 2026-09-30: the sound lasts as long as the panel hiding/showing does). A new move is a new row here, then ui_sfx.py is run again: each sound is seeded by its own id, so adding a row never changes another row's WAV. Reduced motion has no move, so the 'still' row's tick plays instead.",
+  "version": 1,
+  "sampleRate": 48000,
+  "moves": {
+    "modal.open": {
+      "ms": 220,
+      "ease": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+      "sound": "ui_modal_open.wav",
+      "what": "a dialog, popover or settings sheet opening"
+    },
+    "modal.close": {
+      "ms": 180,
+      "ease": "cubic-bezier(0.4, 0, 1, 1)",
+      "sound": "ui_modal_close.wav",
+      "what": "a dialog, popover or settings sheet closing"
+    },
+    "panel.show": {
+      "ms": 320,
+      "ease": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+      "sound": "ui_panel_show.wav",
+      "what": "a docked panel sliding into view"
+    },
+    "panel.hide": {
+      "ms": 280,
+      "ease": "cubic-bezier(0.4, 0, 1, 1)",
+      "sound": "ui_panel_hide.wav",
+      "what": "a docked panel sliding away"
+    },
+    "panel.popOut": {
+      "ms": 280,
+      "ease": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+      "sound": "ui_panel_pop_out.wav",
+      "what": "a panel popping out into a window of its own"
+    },
+    "panel.popIn": {
+      "ms": 240,
+      "ease": "cubic-bezier(0.4, 0, 1, 1)",
+      "sound": "ui_panel_pop_in.wav",
+      "what": "a popped-out panel popping back in"
+    }
+  },
+  "still": {
+    "ms": 40,
+    "sound": "ui_tick.wav",
+    "what": "any of the moves above under reduced motion, which has no move"
+  }
+}

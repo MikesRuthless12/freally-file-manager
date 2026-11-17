@@ -1,0 +1,68 @@
+{
+  "set": "freally-ui-sfx",
+  "about": "The Freally family's interface sounds, made by Freally/blender/ui_sfx.py from the timing table below. Apps copy these files and never re-make them; each app's gate holds its copy to this manifest byte for byte.",
+  "by": "blender/ui_sfx.py",
+  "motion": {
+    "path": "ui-kit/src/fx/motion.json",
+    "bytes": 1855,
+    "sha256": "305dff604fbb0143f4447405b3d1301e2c543fbf9df8314a3553c012a42a9656"
+  },
+  "files": [
+    {
+      "path": "ui_modal_close.wav",
+      "move": "modal.close",
+      "ms": 180,
+      "frames": 8640,
+      "bytes": 17324,
+      "sha256": "2af9b6007e049fc10f0218624bca8cc939d377bf977869deab219de4e27f3055"
+    },
+    {
+      "path": "ui_modal_open.wav",
+      "move": "modal.open",
+      "ms": 220,
+      "frames": 10560,
+      "bytes": 21164,
+      "sha256": "5e481723d7240375c3735c8ca988cb735273f2d00a26a308b941636f7c2907d6"
+    },
+    {
+      "path": "ui_panel_hide.wav",
+      "move": "panel.hide",
+      "ms": 280,
+      "frames": 13440,
+      "bytes": 26924,
+      "sha256": "64963bdcbc15d3226a204b160e63223056403f756feac46624e5fdfb2cb27a4b"
+    },
+    {
+      "path": "ui_panel_pop_in.wav",
+      "move": "panel.popIn",
+      "ms": 240,
+      "frames": 11520,
+      "bytes": 23084,
+      "sha256": "1773068a8af0eabecdb0dfb8c9b48422cb83a664898ada81e19db575ba521448"
+    },
+    {
+      "path": "ui_panel_pop_out.wav",
+      "move": "panel.popOut",
+      "ms": 280,
+      "frames": 13440,
+      "bytes": 26924,
+      "sha256": "377ffcb54dbb63baabac9f835fa6e5cf837c0fd29588c48e33693c1a0e7a23af"
+    },
+    {
+      "path": "ui_panel_show.wav",
+      "move": "panel.show",
+      "ms": 320,
+      "frames": 15360,
+      "bytes": 30764,
+      "sha256": "3f5820b0a54dc3e643907c9af03cba1d17a5c1d36fb90fa99425962a5eecbcbf"
+    },
+    {
+      "path": "ui_tick.wav",
+      "move": "still",
+      "ms": 40,
+      "frames": 1920,
+      "bytes": 3884,
+      "sha256": "d38aa3a36bdd7e3254dfb017ff00e7650a2935e1f2eb7ee78369d8b8954d2b61"
+    }
+  ]
+}

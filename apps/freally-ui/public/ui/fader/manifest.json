@@ -1,0 +1,289 @@
+{
+  "note": "The Freally playbook's hardware set (blender/fader.py), dark and light. Written by `node scripts/family-art.mjs`; held by its `--check`.",
+  "variants": [
+    "dark",
+    "light"
+  ],
+  "files": [
+    {
+      "path": "dark/button_atlas.webp",
+      "bytes": 71324,
+      "sha256": "45b47db41fa9c5ab4a1fac073ff8139676778dfc8148ea0e9ecc91584a2b5ca8"
+    },
+    {
+      "path": "dark/fader_cap.webp",
+      "bytes": 2136,
+      "sha256": "0fe8ddb554211afcbeecb434d5e681372812cedc087479dbaa2e806f02db9a1f"
+    },
+    {
+      "path": "dark/fader_cap_shadow.webp",
+      "bytes": 9312,
+      "sha256": "a49b517cd84b44e9405fce9cb108a63207859d386564999c4cae885387b50b17"
+    },
+    {
+      "path": "dark/fader_track.webp",
+      "bytes": 8666,
+      "sha256": "3c47235ea0e6d7c903528515ef9d8d8b5f80bbd6fa49543c509272ad0b0f7845"
+    },
+    {
+      "path": "dark/hardware.json",
+      "bytes": 4087,
+      "sha256": "fd63bf3d3b35ee0f0c64ef48fb6233eeed03c71c0498bc304ae80380bf66fd96"
+    },
+    {
+      "path": "dark/knob_atlas.webp",
+      "bytes": 23992,
+      "sha256": "0ffaf60923f4acb1359dc26d4fc1693a25ad34e928f8737098e9da7b4e9222f4"
+    },
+    {
+      "path": "dark/knob_pointer.webp",
+      "bytes": 932,
+      "sha256": "370ceb1b54cb538b949f46a446f7a0dc34f7f677bbd6c359308ad8e10632dad4"
+    },
+    {
+      "path": "dark/knob_shadow.webp",
+      "bytes": 5134,
+      "sha256": "133eacde49cb8a7e4385320b31ae672d0c10abb00ea31d38f6bf26961141ba66"
+    },
+    {
+      "path": "dark/meter_bezel.webp",
+      "bytes": 8678,
+      "sha256": "a2c5164368b1ce28952f9425e80c2beb33514472c226d5be401709abdb11d58d"
+    },
+    {
+      "path": "dark/meter_cell_off_green.webp",
+      "bytes": 210,
+      "sha256": "65f3da2a400fe974f9965e22c8f0e4d54294a93f67c5bf08e69fc704a695c87a"
+    },
+    {
+      "path": "dark/meter_cell_off_green_across.webp",
+      "bytes": 188,
+      "sha256": "5b800b23fcf7a21a47ae5f2c6e5fa6ddad5b8df4a323d39d86d73e68f344543c"
+    },
+    {
+      "path": "dark/meter_cell_off_red.webp",
+      "bytes": 204,
+      "sha256": "cffe545b8d50a6f5b07fc935ce5738cf3e9c3bf794412309c0bb153b3d38d603"
+    },
+    {
+      "path": "dark/meter_cell_off_red_across.webp",
+      "bytes": 200,
+      "sha256": "d0faad4f3417eea6c63c9fead9994d57e44876228593a6c4f07d1d7da9883bb1"
+    },
+    {
+      "path": "dark/meter_cell_off_yellow.webp",
+      "bytes": 222,
+      "sha256": "8cf50e89c0d9d97e19965a09c49ad0e44718e70f4aac255e02469f22979d7042"
+    },
+    {
+      "path": "dark/meter_cell_off_yellow_across.webp",
+      "bytes": 194,
+      "sha256": "e922e90a12aa8269d917910746269ee6604f113f750a6786533026aa5ce8a73b"
+    },
+    {
+      "path": "dark/meter_cell_on_green.webp",
+      "bytes": 456,
+      "sha256": "8d95b52d3b17fefc343635fde2c7bb4db9a14c156cc7257127e8912d4f8fe266"
+    },
+    {
+      "path": "dark/meter_cell_on_green_across.webp",
+      "bytes": 422,
+      "sha256": "7c2479a8244f90bb7758f0e66baa714cf78b6583b73176e73e742c5ada58ecdb"
+    },
+    {
+      "path": "dark/meter_cell_on_red.webp",
+      "bytes": 430,
+      "sha256": "b3ab3be581ff02ece8e2f5c7fe2f45b6d1af98163df4502b3d6af13834824b7c"
+    },
+    {
+      "path": "dark/meter_cell_on_red_across.webp",
+      "bytes": 414,
+      "sha256": "4d233394e56dc18ee303749f1b3f47b389f3858e8ce7f7db024c0fca7b5161bf"
+    },
+    {
+      "path": "dark/meter_cell_on_yellow.webp",
+      "bytes": 458,
+      "sha256": "895cca8474bbdfa20995c8994eac9a35e57cb2169c506d6e9c088c88cf8d1ce2"
+    },
+    {
+      "path": "dark/meter_cell_on_yellow_across.webp",
+      "bytes": 424,
+      "sha256": "a5f4c01fc9f43e33b9aa0f5fc7abe56096630d904a8325bbfa4ba131bb1fb22d"
+    },
+    {
+      "path": "dark/meter_glass.webp",
+      "bytes": 502,
+      "sha256": "5650e80deef31a51bfc4d61ed909b794d8ede7229d5ad17ae32c10c27aea22f1"
+    },
+    {
+      "path": "dark/slider_thumb.webp",
+      "bytes": 2008,
+      "sha256": "ebc5fd91c6103e22e49fea856a8a771a887887632bd14089cd8d14141a060800"
+    },
+    {
+      "path": "dark/switch_knob.webp",
+      "bytes": 2550,
+      "sha256": "7796aa87a158297838e37420fac3c9683c40e8b77a2a3985ade0624fd15a1d1a"
+    },
+    {
+      "path": "dark/switch_knob_shadow.webp",
+      "bytes": 4670,
+      "sha256": "30699467c911119aaa012993ed521bc7bbef4fb27dd9c9e09e6973daca83ae4a"
+    },
+    {
+      "path": "dark/switch_track_off.webp",
+      "bytes": 5264,
+      "sha256": "016a43fb41dfb8f6ef2d8561ac36ccffc8bd63ab11b051124b957c3e00713397"
+    },
+    {
+      "path": "dark/switch_track_on.webp",
+      "bytes": 6348,
+      "sha256": "de30c7a0e2a691ee0e4681f8366081bfc270cb8be75b45b891a0193d5669ccd3"
+    },
+    {
+      "path": "dark/toggle_atlas.webp",
+      "bytes": 12178,
+      "sha256": "0a7b42b01e5f8c706c0074ddea3af02e85d022f0c29240c1a242a3c86a197f99"
+    },
+    {
+      "path": "light/button_atlas.webp",
+      "bytes": 66024,
+      "sha256": "76dad73d613ebcc7cf887e4f0e8ea3242b938cf9c83bbf0eee517e3d595780e7"
+    },
+    {
+      "path": "light/fader_cap.webp",
+      "bytes": 2078,
+      "sha256": "e2dc41f976c723951ebb809f2505ffdfe110487becfa32be44dfc228ae361558"
+    },
+    {
+      "path": "light/fader_cap_shadow.webp",
+      "bytes": 9312,
+      "sha256": "a49b517cd84b44e9405fce9cb108a63207859d386564999c4cae885387b50b17"
+    },
+    {
+      "path": "light/fader_track.webp",
+      "bytes": 7528,
+      "sha256": "9f2c2c4e2939a33629fa9a8505cfab9c60277347e796d748c3785014483b698a"
+    },
+    {
+      "path": "light/hardware.json",
+      "bytes": 4088,
+      "sha256": "2196c52860a58235a35e48b976245500fe6e580d5ce14e8418d9ba52afec4aac"
+    },
+    {
+      "path": "light/knob_atlas.webp",
+      "bytes": 23992,
+      "sha256": "0ffaf60923f4acb1359dc26d4fc1693a25ad34e928f8737098e9da7b4e9222f4"
+    },
+    {
+      "path": "light/knob_pointer.webp",
+      "bytes": 932,
+      "sha256": "370ceb1b54cb538b949f46a446f7a0dc34f7f677bbd6c359308ad8e10632dad4"
+    },
+    {
+      "path": "light/knob_shadow.webp",
+      "bytes": 5134,
+      "sha256": "133eacde49cb8a7e4385320b31ae672d0c10abb00ea31d38f6bf26961141ba66"
+    },
+    {
+      "path": "light/meter_bezel.webp",
+      "bytes": 10222,
+      "sha256": "ab4a1b78052bedee973d670b946a8ec1bfa34d354669be3df995c9f9ace66074"
+    },
+    {
+      "path": "light/meter_cell_off_green.webp",
+      "bytes": 210,
+      "sha256": "65f3da2a400fe974f9965e22c8f0e4d54294a93f67c5bf08e69fc704a695c87a"
+    },
+    {
+      "path": "light/meter_cell_off_green_across.webp",
+      "bytes": 188,
+      "sha256": "5b800b23fcf7a21a47ae5f2c6e5fa6ddad5b8df4a323d39d86d73e68f344543c"
+    },
+    {
+      "path": "light/meter_cell_off_red.webp",
+      "bytes": 204,
+      "sha256": "cffe545b8d50a6f5b07fc935ce5738cf3e9c3bf794412309c0bb153b3d38d603"
+    },
+    {
+      "path": "light/meter_cell_off_red_across.webp",
+      "bytes": 200,
+      "sha256": "d0faad4f3417eea6c63c9fead9994d57e44876228593a6c4f07d1d7da9883bb1"
+    },
+    {
+      "path": "light/meter_cell_off_yellow.webp",
+      "bytes": 222,
+      "sha256": "8cf50e89c0d9d97e19965a09c49ad0e44718e70f4aac255e02469f22979d7042"
+    },
+    {
+      "path": "light/meter_cell_off_yellow_across.webp",
+      "bytes": 194,
+      "sha256": "e922e90a12aa8269d917910746269ee6604f113f750a6786533026aa5ce8a73b"
+    },
+    {
+      "path": "light/meter_cell_on_green.webp",
+      "bytes": 456,
+      "sha256": "8d95b52d3b17fefc343635fde2c7bb4db9a14c156cc7257127e8912d4f8fe266"
+    },
+    {
+      "path": "light/meter_cell_on_green_across.webp",
+      "bytes": 422,
+      "sha256": "7c2479a8244f90bb7758f0e66baa714cf78b6583b73176e73e742c5ada58ecdb"
+    },
+    {
+      "path": "light/meter_cell_on_red.webp",
+      "bytes": 430,
+      "sha256": "b3ab3be581ff02ece8e2f5c7fe2f45b6d1af98163df4502b3d6af13834824b7c"
+    },
+    {
+      "path": "light/meter_cell_on_red_across.webp",
+      "bytes": 414,
+      "sha256": "4d233394e56dc18ee303749f1b3f47b389f3858e8ce7f7db024c0fca7b5161bf"
+    },
+    {
+      "path": "light/meter_cell_on_yellow.webp",
+      "bytes": 458,
+      "sha256": "895cca8474bbdfa20995c8994eac9a35e57cb2169c506d6e9c088c88cf8d1ce2"
+    },
+    {
+      "path": "light/meter_cell_on_yellow_across.webp",
+      "bytes": 424,
+      "sha256": "a5f4c01fc9f43e33b9aa0f5fc7abe56096630d904a8325bbfa4ba131bb1fb22d"
+    },
+    {
+      "path": "light/meter_glass.webp",
+      "bytes": 502,
+      "sha256": "5650e80deef31a51bfc4d61ed909b794d8ede7229d5ad17ae32c10c27aea22f1"
+    },
+    {
+      "path": "light/slider_thumb.webp",
+      "bytes": 1958,
+      "sha256": "c5badb4ecd816799b743283c4eaa776525bff8102d5364f04383b1fa55bdf12a"
+    },
+    {
+      "path": "light/switch_knob.webp",
+      "bytes": 2302,
+      "sha256": "29978c4511b80e662fd7a385b500e9b74d5c319ca79125c5c45cd1a290d3597c"
+    },
+    {
+      "path": "light/switch_knob_shadow.webp",
+      "bytes": 4670,
+      "sha256": "30699467c911119aaa012993ed521bc7bbef4fb27dd9c9e09e6973daca83ae4a"
+    },
+    {
+      "path": "light/switch_track_off.webp",
+      "bytes": 5264,
+      "sha256": "b1a231091aa126312d24a3ae71d51f4ab4df0b9ae648aa41729a569c9eb4a580"
+    },
+    {
+      "path": "light/switch_track_on.webp",
+      "bytes": 5748,
+      "sha256": "452c9221dec98cda5dfe7fd10af3d2e277f9e02e385ececdb684eecfd417b879"
+    },
+    {
+      "path": "light/toggle_atlas.webp",
+      "bytes": 12310,
+      "sha256": "299721976a6c214a296225cd83973c79dfbf654ed6faeea6c142c3e0c76af296"
+    }
+  ]
+}

@@ -30,5 +30,8 @@
 /apps/freally-ui/src/ui-kit/** -text
 /apps/freally-ui/src/cursor-kit/** -text
 /apps/freally-ui/src/plot-kit/** -text
+# The family's shared sets (roadmap 17.5b; `scripts/family-art.mjs --check`):
+/apps/freally-ui/public/ui/** -text
+/apps/freally-ui/src/fx/motion.json -text
 /apps/freally-ui/scripts/check-plot-kit.mjs -text
 /apps/freally-ui/scripts/check-cursor-kit.mjs -text
