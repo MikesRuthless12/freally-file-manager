@@ -115,7 +115,10 @@ impl History {
 
     /// Insert a new `jobs` row in the `"running"` status and return
     /// the assigned primary key. Later calls (`record_item`,
-    /// `record_finish`) use this id.
+    /// `record_finish`) use this id. A job given no start time
+    /// (`started_at_ms <= 0`, as a summary built from
+    /// `..Default::default()` is) is stamped with the clock, as
+    /// `record_finish` stamps the end.
     pub async fn record_start(&self, job: &JobSummary) -> Result<JobRowId, HistoryError> {
         let job = job.clone();
         let inner = self.inner.clone();
@@ -123,6 +126,11 @@ impl History {
             let conn = inner.conn.lock().expect("history conn poisoned");
             let src = path_to_str(&job.src_root);
             let dst = path_to_str(&job.dst_root);
+            let started_at_ms = if job.started_at_ms > 0 {
+                job.started_at_ms
+            } else {
+                now_ms_sync()
+            };
             conn.execute(
                 "INSERT INTO jobs
                     (kind, status, started_at_ms, finished_at_ms,
@@ -132,7 +140,7 @@ impl History {
                 params![
                     job.kind,
                     job.status,
-                    job.started_at_ms,
+                    started_at_ms,
                     job.finished_at_ms,
                     src,
                     dst,
@@ -868,6 +876,39 @@ mod tests {
         assert_eq!(items[2].size, 200);
     }
 
+    /// A job written without a start time (seven writers build their
+    /// summary from `..Default::default()`) is stamped with the clock:
+    /// a start of 0 dated the row 1970, sank it to the bottom of the
+    /// list, put 56 years in the totals' busy time and let "Purge >
+    /// 30 days" delete it the moment it was written (the app leg's
+    /// `@history.clear`, 2026-11-17).
+    #[tokio::test]
+    async fn record_start_stamps_the_clock_when_no_start_is_given() {
+        let h = fresh().await;
+        let before = now_ms_sync();
+        let id = h
+            .record_start(&JobSummary {
+                kind: "salvage".into(),
+                status: "running".into(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let after = now_ms_sync();
+        let row = h.get(id).await.unwrap().unwrap();
+        assert!(
+            (before..=after).contains(&row.started_at_ms),
+            "started_at_ms {} not stamped between {before} and {after}",
+            row.started_at_ms
+        );
+        assert_eq!(
+            h.purge_older_than(30).await.unwrap(),
+            0,
+            "a job just written is not 30 days old"
+        );
+        assert!(h.get(id).await.unwrap().is_some());
+    }
+
     #[tokio::test]
     async fn purge_older_than_drops_jobs_and_cascades_items() {
         let h = fresh().await;
@@ -897,7 +938,8 @@ mod tests {
     #[tokio::test]
     async fn search_limit_is_capped() {
         let h = fresh().await;
-        for i in 0..10 {
+        // From 1: a start of 0 means "not given" and takes the clock.
+        for i in 1..=10 {
             let mut j = dummy_job();
             j.started_at_ms = i;
             h.record_start(&j).await.unwrap();
@@ -910,8 +952,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(rows.len(), 3);
-        // Newest-first ordering — started_at_ms = 9 first.
-        assert_eq!(rows[0].started_at_ms, 9);
+        // Newest-first ordering — started_at_ms = 10 first.
+        assert_eq!(rows[0].started_at_ms, 10);
     }
 
     // ---------- many-file jobs: the writes must keep up ----------

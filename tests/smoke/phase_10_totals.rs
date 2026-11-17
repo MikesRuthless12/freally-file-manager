@@ -28,7 +28,9 @@ fn seed_job(i: usize) -> (JobSummary, &'static str, u64, u64) {
     //   - total_bytes = (i+1) * 1_000
     //   - files_ok  = (i % 4) + 1 on succeeded rows, 0 on failed
     let day = (i % 30) as i64;
-    let started = day * DAY_MS + (i as i64) * 1_000;
+    // +1 ms: a start of 0 means "not given" and takes the clock
+    // (`record_start`); the day buckets are the same.
+    let started = day * DAY_MS + (i as i64) * 1_000 + 1;
     let kind = if (i / 5) % 2 == 0 { "copy" } else { "move" };
     let is_fail = i % 7 == 6;
     let status: &'static str = if is_fail { "failed" } else { "succeeded" };

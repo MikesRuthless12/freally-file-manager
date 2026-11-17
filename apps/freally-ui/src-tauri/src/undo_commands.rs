@@ -248,7 +248,8 @@ pub async fn undo_apply(job_id: i64, state: State<'_, AppState>) -> Result<UndoR
             kind: undo_kind,
             status: "running".to_string(),
             // src/dst roots swapped vs the original so the drawer reads
-            // "undo-copy from <dst_root>". record_start stamps the clock.
+            // "undo-copy from <dst_root>". record_start stamps the clock
+            // (a start of 0 is "not given").
             src_root: original.dst_root.clone(),
             dst_root: original.src_root.clone(),
             ..Default::default()

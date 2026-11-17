@@ -29,7 +29,7 @@
 //! let row_id = history.record_start(&JobSummary {
 //!     kind: "copy".into(),
 //!     status: "running".into(),
-//!     started_at_ms: 0,
+//!     started_at_ms: 0, // 0: record_start stamps the clock
 //!     finished_at_ms: None,
 //!     src_root: std::path::PathBuf::from("/a"),
 //!     dst_root: std::path::PathBuf::from("/b"),

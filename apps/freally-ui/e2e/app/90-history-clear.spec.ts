@@ -14,6 +14,9 @@ test("history: purge keeps this run's rows; clear all asks twice and empties it 
   const before = await rows();
   expect(before).toBeGreaterThan(0);
 
+  // The bridge's own answer first: nothing of this run is 30 days old.
+  expect(await invoke<number>(page, "history_purge", { days: 30 }), "history_purge's reply").toBe(0);
+  expect(await rows()).toBe(before);
   await drawer.getByRole("button", { name: "Purge > 30 days" }).click();
   await expect(page.locator(".toast").filter({ hasText: /Purged\W*0\W*jobs older than 30 days/ })).toBeVisible();
   expect(await rows()).toBe(before);

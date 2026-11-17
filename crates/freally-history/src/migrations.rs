@@ -119,7 +119,7 @@ pub fn apply_pending(conn: &mut Connection) -> Result<(), HistoryError> {
 
     let mut current = read_version(conn)?;
     if current == CURRENT_SCHEMA_VERSION {
-        return Ok(());
+        return repair_unstamped_starts(conn);
     }
     if current > CURRENT_SCHEMA_VERSION {
         return Err(HistoryError::UnsupportedSchema(
@@ -138,7 +138,7 @@ pub fn apply_pending(conn: &mut Connection) -> Result<(), HistoryError> {
         tx.commit()?;
         current = *to;
         if current == CURRENT_SCHEMA_VERSION {
-            return Ok(());
+            return repair_unstamped_starts(conn);
         }
     }
 
@@ -151,6 +151,22 @@ pub fn apply_pending(conn: &mut Connection) -> Result<(), HistoryError> {
             CURRENT_SCHEMA_VERSION,
         ));
     }
+    Ok(())
+}
+
+/// Rows written before `record_start` stamped the clock carry a start of
+/// 0 (1970): they sank to the bottom of the list, put decades in the
+/// totals' busy time, and "Purge > 30 days" deleted them as soon as they
+/// were written. Each finished one takes its finish time, the nearest
+/// real moment it has. A data repair, not a schema step: it runs on
+/// every open (the start index finds nothing to do in one look) and
+/// leaves `user_version` alone, so an older build still opens the file.
+fn repair_unstamped_starts(conn: &Connection) -> Result<(), HistoryError> {
+    conn.execute(
+        "UPDATE jobs SET started_at_ms = finished_at_ms
+          WHERE started_at_ms <= 0 AND finished_at_ms IS NOT NULL AND finished_at_ms > 0",
+        [],
+    )?;
     Ok(())
 }
 
@@ -265,6 +281,41 @@ mod tests {
             )
             .unwrap();
         assert_eq!(n, 1, "v1→v2 migration didn't create versions");
+    }
+
+    /// Rows written before `record_start` stamped the clock carry a start
+    /// of 0 (1970). Opening the history repairs each finished one from its
+    /// finish time, the nearest real moment it has; a row with neither
+    /// is left as it is. Repairing again changes nothing.
+    #[test]
+    fn rows_written_without_a_start_take_their_finish_time() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply_pending(&mut conn).unwrap();
+        let insert = |started: i64, finished: Option<i64>| {
+            conn.execute(
+                "INSERT INTO jobs (kind, status, started_at_ms, finished_at_ms, src_root, dst_root)
+                 VALUES ('salvage', 'succeeded', ?1, ?2, '/s', '/d')",
+                rusqlite::params![started, finished],
+            )
+            .unwrap();
+            conn.last_insert_rowid()
+        };
+        let unstamped = insert(0, Some(1_763_000_000_000));
+        let stamped = insert(1_762_000_000_000, Some(1_762_000_005_000));
+        let unfinished = insert(0, None);
+
+        for _ in 0..2 {
+            apply_pending(&mut conn).unwrap();
+            let start = |id: i64| -> i64 {
+                conn.query_row("SELECT started_at_ms FROM jobs WHERE id = ?1", [id], |r| {
+                    r.get(0)
+                })
+                .unwrap()
+            };
+            assert_eq!(start(unstamped), 1_763_000_000_000);
+            assert_eq!(start(stamped), 1_762_000_000_000);
+            assert_eq!(start(unfinished), 0);
+        }
     }
 
     #[test]
