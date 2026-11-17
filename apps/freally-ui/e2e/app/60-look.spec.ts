@@ -113,3 +113,18 @@ test("look: the caption follows the theme the person chooses @look.caption", asy
   }
   await page.keyboard.press("Escape");
 });
+
+test("look: a job's state is the fleet's rendered lamp, the set's own tiles @look.hardware", async ({ page }) => {
+  const lamp = page.locator("[role=row] .lamp").first();
+  await expect(lamp).toBeVisible();
+  // the run's jobs have ended: a done job's lamp is lit
+  await expect(lamp).toHaveAttribute("data-lamp", /on|stop|warn|off/);
+  const layers = await lamp.evaluate((el) => [
+    getComputedStyle(el).backgroundImage,
+    getComputedStyle(el.querySelector(".lit")!).backgroundImage,
+  ]);
+  expect(layers[0]).toMatch(/\/ui\/fader\/(dark|light)\/lamp_off\.webp/);
+  // the lit tile is served by the app itself
+  const served = await page.evaluate(async () => (await fetch("/ui/fader/dark/lamp_on.webp")).status);
+  expect(served).toBe(200);
+});

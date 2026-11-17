@@ -266,6 +266,7 @@ for (const theme of ["dark", "light"] as const) {
       const spark = page.getByTestId("throughput-spark");
       if (await spark.count()) await shot(page, "throughput-close", theme, "[data-testid='throughput-spark']");
       await shot(page, "job-ring-close", theme, ".cell.ring");
+      await shot(page, "job-row-close", theme, "[role=row]");
       await shot(page, "file-rings-close", theme, "[role='list']");
     });
   });

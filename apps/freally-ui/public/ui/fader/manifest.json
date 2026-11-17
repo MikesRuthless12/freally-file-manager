@@ -27,8 +27,8 @@
     },
     {
       "path": "dark/hardware.json",
-      "bytes": 4087,
-      "sha256": "fd63bf3d3b35ee0f0c64ef48fb6233eeed03c71c0498bc304ae80380bf66fd96"
+      "bytes": 4420,
+      "sha256": "6feb05a1b6eec1650c149f4b6acd60fbaded6db0fdbe1ef668ae90ec6fa50454"
     },
     {
       "path": "dark/knob_atlas.webp",
@@ -44,6 +44,26 @@
       "path": "dark/knob_shadow.webp",
       "bytes": 5134,
       "sha256": "133eacde49cb8a7e4385320b31ae672d0c10abb00ea31d38f6bf26961141ba66"
+    },
+    {
+      "path": "dark/lamp_off.webp",
+      "bytes": 1350,
+      "sha256": "d4a00a0624bbc01d871695dc26b9075fc06cd99e97b4fe6cc2af9730286e1b02"
+    },
+    {
+      "path": "dark/lamp_on.webp",
+      "bytes": 1534,
+      "sha256": "9bb7fd686665f181c4b26d31348ef52e67803f4ff9d9e8e00aa31f87aab0250c"
+    },
+    {
+      "path": "dark/lamp_stop.webp",
+      "bytes": 1512,
+      "sha256": "0501ccc746dfcc7f25f31d24be1ca232062b7f0bbe6a84dbefac31652db11a4e"
+    },
+    {
+      "path": "dark/lamp_warn.webp",
+      "bytes": 1554,
+      "sha256": "7069a3ecb928739d66fb023fd04161bb0ed9d768452b21be12d4021c11280429"
     },
     {
       "path": "dark/meter_bezel.webp",
@@ -167,8 +187,8 @@
     },
     {
       "path": "light/hardware.json",
-      "bytes": 4088,
-      "sha256": "2196c52860a58235a35e48b976245500fe6e580d5ce14e8418d9ba52afec4aac"
+      "bytes": 4421,
+      "sha256": "e1c9f4d6ee1c2ed235927d5e3c26ab95d0f8dde266708be9e52f462f2e08099c"
     },
     {
       "path": "light/knob_atlas.webp",
@@ -184,6 +204,26 @@
       "path": "light/knob_shadow.webp",
       "bytes": 5134,
       "sha256": "133eacde49cb8a7e4385320b31ae672d0c10abb00ea31d38f6bf26961141ba66"
+    },
+    {
+      "path": "light/lamp_off.webp",
+      "bytes": 1532,
+      "sha256": "47e5b13669cff600c5bd937e16e4c1acd9ceafc80504e8dbb3dd440302f7e718"
+    },
+    {
+      "path": "light/lamp_on.webp",
+      "bytes": 1626,
+      "sha256": "7a038b3076c53cebc721207e69c5e145c38446d72652f2f60bfb2c7689bef09a"
+    },
+    {
+      "path": "light/lamp_stop.webp",
+      "bytes": 1636,
+      "sha256": "0faae3c177e48c1514f79b745c7f322780b89f4fc129c5d06197d88937c34564"
+    },
+    {
+      "path": "light/lamp_warn.webp",
+      "bytes": 1632,
+      "sha256": "1a706cbe717dbb8703b55e5b010d8dca2bdc513c2c95240f355a5cc3b7df28e5"
     },
     {
       "path": "light/meter_bezel.webp",

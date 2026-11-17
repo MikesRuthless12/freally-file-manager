@@ -211,5 +211,22 @@
       "blend": "screen",
       "opacity": 0.4
     }
+  },
+  "lamp": {
+    "tiles": {
+      "off": "lamp_off.webp",
+      "on": "lamp_on.webp",
+      "warn": "lamp_warn.webp",
+      "stop": "lamp_stop.webp"
+    },
+    "colours": {
+      "on": "#79d920",
+      "warn": "#f5cf3a",
+      "stop": "#ff3b30"
+    },
+    "tile": 10,
+    "lamp": 8,
+    "scale": 4,
+    "px": 40
   }
 }

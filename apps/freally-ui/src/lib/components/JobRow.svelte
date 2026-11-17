@@ -9,6 +9,7 @@
   import CircularProgress from "./CircularProgress.svelte";
   import FileKindIcon from "../icons/FileKindIcon.svelte";
   import StateBadge from "./StateBadge.svelte";
+  import StateLamp from "./StateLamp.svelte";
   import { i18nVersion, t } from "../i18n";
   import { fileIcon } from "../ipc";
   import {
@@ -170,6 +171,8 @@
       {etaDisplay}
     </div>
     <div class="cell status" role="cell">
+      <!-- The real hardware (17.5p): the set's rendered lamp beside the word. -->
+      <StateLamp state={job.state} />
       <StateBadge state={job.state} />
     </div>
   {/key}
@@ -296,6 +299,8 @@
 
   .status {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    gap: 6px;
   }
 </style>

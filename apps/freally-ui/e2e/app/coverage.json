@@ -440,6 +440,14 @@
         "60-look.spec.ts"
       ],
       "commands": []
+    },
+    {
+      "id": "look.hardware",
+      "name": "A job's state as the fleet's rendered lamp, from the shared hardware set",
+      "specs": [
+        "60-look.spec.ts"
+      ],
+      "commands": []
     }
   ],
   "notDriven": {
