@@ -1223,6 +1223,14 @@ fn enumerate_streaming(
     // enough entries to matter, without holding a huge batch in
     // memory. 100 k entries × ~500 B per Entry ≈ 50 MB peak.
     const CHUNK_SIZE: usize = 100_000;
+    // ⛔ The first chunks are small and grow: copies start while the walk
+    // goes on. One 100 000-entry chunk meant a tree under that size was
+    // walked whole (and every entry stat'ed) before its first file was
+    // copied, the copy workers idle meanwhile. Each chunk doubles, so a
+    // big tree reaches the full size within a few chunks and the
+    // dispatcher's per-chunk cost stays amortised.
+    const FIRST_CHUNK: usize = 256;
+    let mut chunk_limit = FIRST_CHUNK;
     const PROGRESS_EMIT_EVERY: u64 = 500;
 
     tracing::debug!(root = %root.display(), "tree::enumerate_streaming begin");
@@ -1326,7 +1334,8 @@ fn enumerate_streaming(
             kind,
         });
 
-        if current.entries.len() >= CHUNK_SIZE {
+        if current.entries.len() >= chunk_limit {
+            chunk_limit = (chunk_limit * 2).min(CHUNK_SIZE);
             let ready = std::mem::take(&mut current);
             if chunk_tx.blocking_send(ready).is_err() {
                 // Receiver dropped — dispatcher cancelled mid-walk.

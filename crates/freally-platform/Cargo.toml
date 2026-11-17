@@ -190,3 +190,9 @@ path = "../../tests/smoke/phase_42_integration.rs"
 [[test]]
 name = "phase_40_smb"
 path = "../../tests/smoke/phase_40_smb.rs"
+
+# Roadmap 17.5q — a folder of small files copies as fast as the system
+# can copy it: the engine's paths held to a share of `std::fs::copy`.
+[[test]]
+name = "phase_17_5q_small_files"
+path = "../../tests/smoke/phase_17_5q_small_files.rs"

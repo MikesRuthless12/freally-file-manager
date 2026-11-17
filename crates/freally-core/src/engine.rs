@@ -406,6 +406,7 @@ async fn copy_file_once(
     // documented limitation, follow-up phase to feed encoders inline.
     if !force_async_loop
         && opts.preserve_sparseness
+        && crate::sparse::may_have_holes(&src_metadata)
         && let Some(sparse_ops) = opts.sparse_ops.clone()
     {
         let total_len = src_metadata.len();
@@ -1136,6 +1137,7 @@ async fn run_verify_pass(
     if src_digest == dst_digest {
         let _ = events
             .send(CopyEvent::VerifyCompleted {
+                src: src_path.to_path_buf(),
                 algorithm: algorithm_name,
                 src_hex,
                 dst_hex,

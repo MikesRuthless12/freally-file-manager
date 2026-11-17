@@ -504,8 +504,15 @@ pub(crate) async fn run_job(job: RunJob) {
         }
     };
 
+    let engine_ms = job_started_at.elapsed().as_millis() as u64;
     drop(tx);
     let _ = forwarder.await;
+    tracing::info!(
+        id = id.as_u64(),
+        engine_ms,
+        drained_ms = job_started_at.elapsed().as_millis() as u64 - engine_ms,
+        "runner: the engine returned",
+    );
 
     // Terminal status for both the queue-level emit and the
     // history-level finish stamp.
@@ -731,16 +738,11 @@ async fn forward_events(
     // The shared `files_failed` atomic is bumped from the
     // `CopyEvent::FileError` branch; `run_job` reads it after the
     // engine returns to populate `record_finish`.
-    // Phase 9 — per-file history bookkeeping. `Started` sets the
-    // in-flight item; `VerifyCompleted` stashes its hash;
-    // `Completed` flushes it as a successful row. NOTE: in tree
-    // mode with `tree_concurrency > 1`, `Started`/`Completed` can
-    // interleave across files, so this single slot tracks "most
-    // recent Started" — adequate for single-file mode and for
-    // tree mode at concurrency=1, best-effort at higher
-    // concurrency. A proper fix needs `Completed` to carry `src`
-    // (engine-API change pending).
-    let mut current_item: Option<ItemInFlight> = None;
+    // Phase 9 — per-file history bookkeeping, by file: `Started` puts a
+    // file in flight, `VerifyCompleted` keeps its digest, `Completed` or
+    // `FileError` takes it out for its history row. Several files are in
+    // flight at once in a tree (`crate::outbox::InFlight`).
+    let mut in_flight = crate::outbox::InFlight::default();
 
     // Phase 13d — per-file UI activity feed. Monotonic `seq` gives
     // the frontend a stable ordering key so out-of-order emissions
@@ -749,7 +751,6 @@ async fn forward_events(
     // spam the event bus.
     let job_id_u64 = id.as_u64();
     let mut activity_seq: u64 = 0;
-    let mut last_activity_src: std::path::PathBuf = std::path::PathBuf::new();
     let mut last_progress_emit = std::time::Instant::now();
     let progress_min_interval = std::time::Duration::from_millis(120);
     // FFM-M23 — stability-guard verdicts awaiting the `Completed` that
@@ -764,7 +765,44 @@ async fn forward_events(
     let mut source_changed_by_src: std::collections::HashMap<std::path::PathBuf, String> =
         std::collections::HashMap::new();
 
-    while let Some(evt) = rx.recv().await {
+    // What this job has to tell the window and the history is gathered
+    // here and sent a few times a second, never once per file: the
+    // engine waits on this channel, so every message this loop awaits
+    // is time a folder of small files is not being copied.
+    let mut gathered = Gathered::default();
+    // Where this job's time went, said once at its end: how many events
+    // the engine sent, how long they took to handle, how long the sends
+    // to the window and the history took. The engine waits on this
+    // channel, so a slow loop here is a slow copy.
+    let mut tally = Tally::default();
+    let mut send_tick = tokio::time::interval(crate::outbox::SEND_EVERY);
+    send_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    loop {
+        let evt = tokio::select! {
+            // The tick first: it is ready ten times a second, so it
+            // never starves the events, and a busy channel never
+            // starves it.
+            biased;
+            _ = send_tick.tick() => {
+                let at = std::time::Instant::now();
+                gathered.send(&app, &state, id).await;
+                tally.sent(at);
+                continue;
+            }
+            evt = rx.recv() => match evt {
+                Some(evt) => evt,
+                // The engine is done: the last rows go out below.
+                None => break,
+            },
+        };
+        let at = std::time::Instant::now();
+        if gathered.is_full() {
+            gathered.send(&app, &state, id).await;
+            tally.sent(at);
+        }
+        let handled = std::time::Instant::now();
+        tally.events += 1;
         match evt {
             CopyEvent::Started {
                 src,
@@ -791,30 +829,19 @@ async fn forward_events(
                 // for both single-file jobs and per-file starts inside
                 // a tree (the engine emits Started for each file).
                 activity_seq += 1;
-                let _ = app.emit(
-                    crate::ipc::EVENT_FILE_ACTIVITY,
-                    crate::ipc::FileActivityDto {
-                        job_id: job_id_u64,
-                        seq: activity_seq,
-                        phase: "start",
-                        src: src.to_string_lossy().into_owned(),
-                        dst: dst.to_string_lossy().into_owned(),
-                        bytes_done: 0,
-                        bytes_total: total_bytes,
-                        is_dir: false,
-                        message: None,
-                    },
-                );
-                last_activity_src = src.clone();
+                gathered.activity.push(crate::ipc::FileActivityDto {
+                    job_id: job_id_u64,
+                    seq: activity_seq,
+                    phase: "start",
+                    src: src.to_string_lossy().into_owned(),
+                    dst: dst.to_string_lossy().into_owned(),
+                    bytes_done: 0,
+                    bytes_total: total_bytes,
+                    is_dir: false,
+                    message: None,
+                });
                 last_progress_emit = std::time::Instant::now();
-                if history_row.is_some() {
-                    let _ = total_bytes; // size is taken from the Completed event
-                    current_item = Some(ItemInFlight {
-                        src,
-                        dst,
-                        hash_hex: None,
-                    });
-                }
+                in_flight.started(src, dst);
             }
             CopyEvent::TreeEnumerating {
                 files_so_far,
@@ -836,16 +863,14 @@ async fn forward_events(
                     .map(|j| (j.bytes_done, j.files_done))
                     .unwrap_or((0, 0));
                 queue.set_progress(id, cur_bytes, bytes_so_far, cur_files, files_so_far);
-                emit_progress(
-                    &app,
-                    &state,
+                gathered.progress = Some(progress_dto(
                     id,
                     cur_bytes,
                     bytes_so_far,
                     cur_files,
                     files_so_far,
                     0,
-                );
+                ));
             }
             CopyEvent::TreeStarted {
                 total_files,
@@ -864,7 +889,7 @@ async fn forward_events(
                 // Without this the ring would sit at whatever the
                 // initial enqueue default was (`0 / 1`) until the
                 // first TreeProgress ticks in a few hundred ms later.
-                emit_progress(&app, &state, id, 0, total_bytes, 0, total_files, 0);
+                gathered.progress = Some(progress_dto(id, 0, total_bytes, 0, total_files, 0));
             }
             CopyEvent::Progress {
                 bytes,
@@ -890,29 +915,26 @@ async fn forward_events(
                     // late-attaching subscriber sees current bytes.
                     queue.set_progress(id, bytes, total, 0, 1);
                     if throttle_now {
-                        emit_progress(&app, &state, id, bytes, total, 0, 1, rate_bps);
+                        gathered.progress = Some(progress_dto(id, bytes, total, 0, 1, rate_bps));
                     }
                 }
                 // Rate-limited per-file progress tick for the
-                // activity list. This is the per-row bar that IS
-                // meant to follow the individual file — tree mode
-                // or not — so it stays outside the `if` above.
-                if throttle_now {
+                // activity list. The engine's per-file progress says
+                // how far, not which file: it goes on a row only when
+                // one file is in flight, never on whichever started last.
+                if throttle_now && let Some(sole) = in_flight.sole() {
                     activity_seq += 1;
-                    let _ = app.emit(
-                        crate::ipc::EVENT_FILE_ACTIVITY,
-                        crate::ipc::FileActivityDto {
-                            job_id: job_id_u64,
-                            seq: activity_seq,
-                            phase: "progress",
-                            src: last_activity_src.to_string_lossy().into_owned(),
-                            dst: String::new(),
-                            bytes_done: bytes,
-                            bytes_total: total,
-                            is_dir: false,
-                            message: None,
-                        },
-                    );
+                    gathered.activity.push(crate::ipc::FileActivityDto {
+                        job_id: job_id_u64,
+                        seq: activity_seq,
+                        phase: "progress",
+                        src: sole.to_string_lossy().into_owned(),
+                        dst: String::new(),
+                        bytes_done: bytes,
+                        bytes_total: total,
+                        is_dir: false,
+                        message: None,
+                    });
                     last_progress_emit = std::time::Instant::now();
                 }
             }
@@ -924,22 +946,22 @@ async fn forward_events(
                 rate_bps,
             } => {
                 queue.set_progress(id, bytes_done, bytes_total, files_done, files_total);
-                emit_progress(
-                    &app,
-                    &state,
+                gathered.progress = Some(progress_dto(
                     id,
                     bytes_done,
                     bytes_total,
                     files_done,
                     files_total,
                     rate_bps,
-                );
+                ));
             }
             CopyEvent::Paused => {
+                gathered.send(&app, &state, id).await;
                 let _ = app.emit(EVENT_JOB_PAUSED, JobIdDto { id: id.as_u64() });
                 emit_globals(&app, &state);
             }
             CopyEvent::Resumed => {
+                gathered.send(&app, &state, id).await;
                 let _ = app.emit(EVENT_JOB_RESUMED, JobIdDto { id: id.as_u64() });
                 emit_globals(&app, &state);
             }
@@ -955,28 +977,19 @@ async fn forward_events(
                 rate_bps,
             } => {
                 queue.set_progress(id, bytes, total, last_files_total, last_files_total);
-                emit_progress(
-                    &app,
-                    &state,
+                gathered.progress = Some(progress_dto(
                     id,
                     bytes,
                     total,
                     last_files_total,
                     last_files_total,
                     rate_bps,
-                );
+                ));
             }
-            CopyEvent::VerifyCompleted {
-                algorithm: _,
-                src_hex,
-                ..
-            } => {
-                // Stash the source hash on the in-flight item so
-                // Completed can persist it. Engine still returns
-                // the final Result separately.
-                if let Some(item) = current_item.as_mut() {
-                    item.hash_hex = Some(src_hex);
-                }
+            CopyEvent::VerifyCompleted { src, src_hex, .. } => {
+                // Keep the digest on its own file, for its history row
+                // and its copy certificate.
+                in_flight.verified(&src, src_hex);
             }
             CopyEvent::VerifyFailed { .. } => {
                 // Engine returns VerifyFailed as part of the final
@@ -1002,20 +1015,17 @@ async fn forward_events(
                     source_changed_by_src.insert(src.clone(), detail.clone());
                 }
                 activity_seq += 1;
-                let _ = app.emit(
-                    crate::ipc::EVENT_FILE_ACTIVITY,
-                    crate::ipc::FileActivityDto {
-                        job_id: job_id_u64,
-                        seq: activity_seq,
-                        phase: "source-changed",
-                        src: src.to_string_lossy().into_owned(),
-                        dst: String::new(),
-                        bytes_done: 0,
-                        bytes_total: 0,
-                        is_dir: false,
-                        message: Some(detail),
-                    },
-                );
+                gathered.activity.push(crate::ipc::FileActivityDto {
+                    job_id: job_id_u64,
+                    seq: activity_seq,
+                    phase: "source-changed",
+                    src: src.to_string_lossy().into_owned(),
+                    dst: String::new(),
+                    bytes_done: 0,
+                    bytes_total: 0,
+                    is_dir: false,
+                    message: Some(detail),
+                });
             }
             CopyEvent::Completed {
                 src: completed_src,
@@ -1056,28 +1066,26 @@ async fn forward_events(
                 // Per-file "done" ping — flip the row's icon to a
                 // checkmark on the frontend side.
                 activity_seq += 1;
-                let _ = app.emit(
-                    crate::ipc::EVENT_FILE_ACTIVITY,
-                    crate::ipc::FileActivityDto {
-                        job_id: job_id_u64,
-                        seq: activity_seq,
-                        phase: if torn.is_some() {
-                            "source-changed"
-                        } else {
-                            "done"
-                        },
-                        src: last_activity_src.to_string_lossy().into_owned(),
-                        dst: String::new(),
-                        bytes_done: bytes,
-                        bytes_total: bytes,
-                        is_dir: false,
-                        message: None,
+                gathered.activity.push(crate::ipc::FileActivityDto {
+                    job_id: job_id_u64,
+                    seq: activity_seq,
+                    phase: if torn.is_some() {
+                        "source-changed"
+                    } else {
+                        "done"
                     },
-                );
+                    src: completed_src.to_string_lossy().into_owned(),
+                    dst: String::new(),
+                    bytes_done: bytes,
+                    bytes_total: bytes,
+                    is_dir: false,
+                    message: None,
+                });
                 // Phase 9 — persist the item row. Only if history
-                // is active and we saw a matching `Started`.
-                if let (Some(row), Some(item)) = (history_row, current_item.take())
-                    && let Some(history) = &state.history
+                // is active and we saw this file's `Started`.
+                let finished = in_flight.finished(&completed_src);
+                if let (Some(row), Some(item)) = (history_row, finished.clone())
+                    && state.history.is_some()
                 {
                     // Phase 34 — record FileCopied in the audit sink
                     // before handing ownership of `item` to the
@@ -1087,14 +1095,14 @@ async fn forward_events(
                     crate::audit_commands::record_file_copied(
                         &state.audit,
                         &audit_job_id_local,
-                        &item.src,
+                        &completed_src,
                         &item.dst,
                         item.hash_hex.as_deref(),
                         bytes,
                     );
                     let entry = ItemRow {
                         job_row_id: row.as_i64(),
-                        src: item.src,
+                        src: completed_src,
                         dst: item.dst,
                         size: bytes,
                         // FFM-M23 — a torn copy gets its own status so
@@ -1111,17 +1119,19 @@ async fn forward_events(
                         error_msg: torn,
                         timestamp_ms: now_ms() as i64,
                     };
-                    let _ = history.record_item(&entry).await;
+                    gathered.items.push(entry);
                 } else {
-                    // Tree mode without history still wants the audit
-                    // file-copied record.
+                    // Without history the audit still wants its
+                    // file-copied record, with the file that finished.
                     let audit_job_id_local = format!("job-{job_id_u64}");
                     crate::audit_commands::record_file_copied(
                         &state.audit,
                         &audit_job_id_local,
-                        &last_activity_src,
-                        std::path::Path::new(""),
-                        None,
+                        &completed_src,
+                        finished
+                            .as_ref()
+                            .map_or(std::path::Path::new(""), |f| f.dst.as_path()),
+                        finished.as_ref().and_then(|f| f.hash_hex.as_deref()),
                         bytes,
                     );
                 }
@@ -1141,20 +1151,17 @@ async fn forward_events(
                 state.errors.log_auto(id.as_u64(), &err);
                 // Flip the row to an error icon in the live list.
                 activity_seq += 1;
-                let _ = app.emit(
-                    crate::ipc::EVENT_FILE_ACTIVITY,
-                    crate::ipc::FileActivityDto {
-                        job_id: job_id_u64,
-                        seq: activity_seq,
-                        phase: "error",
-                        src: err.src.to_string_lossy().into_owned(),
-                        dst: err.dst.to_string_lossy().into_owned(),
-                        bytes_done: 0,
-                        bytes_total: 0,
-                        is_dir: false,
-                        message: Some(err.message.clone()),
-                    },
-                );
+                gathered.activity.push(crate::ipc::FileActivityDto {
+                    job_id: job_id_u64,
+                    seq: activity_seq,
+                    phase: "error",
+                    src: err.src.to_string_lossy().into_owned(),
+                    dst: err.dst.to_string_lossy().into_owned(),
+                    bytes_done: 0,
+                    bytes_total: 0,
+                    is_dir: false,
+                    message: Some(err.message.clone()),
+                });
                 // Phase 9 — also record the item in history.
                 let kind_str = crate::errors::kind_name(err.kind);
                 // Phase 34 — mirror the item failure into the audit
@@ -1167,7 +1174,9 @@ async fn forward_events(
                     kind_str,
                     &err.message,
                 );
-                if let (Some(row), Some(history)) = (history_row, state.history.clone()) {
+                if let Some(row) = history_row
+                    && state.history.is_some()
+                {
                     let entry = ItemRow {
                         job_row_id: row.as_i64(),
                         src: err.src.clone(),
@@ -1179,12 +1188,10 @@ async fn forward_events(
                         error_msg: Some(err.message.clone()),
                         timestamp_ms: now_ms() as i64,
                     };
-                    let _ = history.record_item(&entry).await;
+                    gathered.items.push(entry);
                 }
-                // Drop any in-flight item that belonged to the
-                // failing file so a subsequent Completed from a
-                // later file doesn't inherit stale paths.
-                current_item = None;
+                // The failed file is no longer in flight; the others are.
+                in_flight.finished(&err.src);
             }
             CopyEvent::Collision(mut coll) => {
                 let job_id = id.as_u64();
@@ -1256,6 +1263,8 @@ async fn forward_events(
                     state
                         .collisions
                         .register(job_id, src_path.clone(), dst_path.clone(), tx);
+                // The prompt opens over a list that is up to date.
+                gathered.send(&app, &state, id).await;
                 let _ = app.emit(
                     EVENT_COLLISION_RAISED,
                     CollisionPromptDto {
@@ -1282,6 +1291,8 @@ async fn forward_events(
                 };
                 let err = prompt.err.clone();
                 let new_id = state.errors.register(job_id, err.clone(), tx);
+                // The prompt opens over a list that is up to date.
+                gathered.send(&app, &state, id).await;
                 let _ = app.emit(
                     EVENT_ERROR_RAISED,
                     ErrorPromptDto {
@@ -1364,6 +1375,88 @@ async fn forward_events(
             // an unknown lifecycle event.
             _ => {}
         }
+        tally.busy += handled.elapsed();
+    }
+    // Everything still held, before the runner says the job is over:
+    // the history must hold every file and the window its last count
+    // when `job-completed` arrives.
+    let at = std::time::Instant::now();
+    gathered.send(&app, &state, id).await;
+    tally.sent(at);
+    tracing::info!(
+        id = id.as_u64(),
+        events = tally.events,
+        handling_ms = tally.busy.as_millis() as u64,
+        sends = tally.sends,
+        sending_ms = tally.sending.as_millis() as u64,
+        wall_ms = tally.started.elapsed().as_millis() as u64,
+        "runner: the job's events, handled",
+    );
+}
+
+/// Where a job's event loop spent its time (see `forward_events`).
+struct Tally {
+    started: std::time::Instant,
+    events: u64,
+    busy: std::time::Duration,
+    sends: u64,
+    sending: std::time::Duration,
+}
+
+impl Default for Tally {
+    fn default() -> Self {
+        Self {
+            started: std::time::Instant::now(),
+            events: 0,
+            busy: std::time::Duration::ZERO,
+            sends: 0,
+            sending: std::time::Duration::ZERO,
+        }
+    }
+}
+
+impl Tally {
+    fn sent(&mut self, at: std::time::Instant) {
+        self.sends += 1;
+        self.sending += at.elapsed();
+    }
+}
+
+/// What a job has to tell the window and the history since the last
+/// send: the files' activity rows, their history rows, and the newest
+/// progress (a later one replaces an earlier one that was never sent).
+#[derive(Default)]
+struct Gathered {
+    activity: crate::outbox::ActivityBatch,
+    items: Vec<ItemRow>,
+    progress: Option<JobProgressDto>,
+}
+
+impl Gathered {
+    /// Enough rows are held that waiting for the tick would only grow
+    /// one message.
+    fn is_full(&self) -> bool {
+        self.activity.len() >= crate::outbox::SEND_AT_ROWS
+            || self.items.len() >= crate::outbox::SEND_AT_ROWS
+    }
+
+    /// Write the history rows in one transaction, and send the window
+    /// one message of activity rows and one progress.
+    async fn send(&mut self, app: &AppHandle, state: &AppState, id: JobId) {
+        if !self.items.is_empty() {
+            let rows = std::mem::take(&mut self.items);
+            if let Some(history) = &state.history
+                && let Err(e) = history.record_items(rows).await
+            {
+                tracing::warn!(error = %e, "history: a batch of item rows was not written");
+            }
+        }
+        if !self.activity.is_empty() {
+            let _ = app.emit(crate::ipc::EVENT_FILE_ACTIVITY_BATCH, self.activity.take());
+        }
+        if let Some(dto) = self.progress.take() {
+            send_progress(app, state, id, dto);
+        }
     }
 }
 
@@ -1371,27 +1464,27 @@ async fn forward_events(
 /// the live instantaneous figure; ETA is derived from bytes-remaining
 /// at that rate. When rate is 0 we return `None` — the frontend
 /// paints "calculating…" rather than a bogus infinity.
-#[allow(clippy::too_many_arguments)]
-fn emit_progress(
-    app: &AppHandle,
-    state: &AppState,
+fn progress_dto(
     id: JobId,
     bytes_done: u64,
     bytes_total: u64,
     files_done: u64,
     files_total: u64,
     rate_bps: u64,
-) {
-    let eta = eta_seconds(bytes_done, bytes_total, rate_bps);
-    let dto = JobProgressDto {
+) -> JobProgressDto {
+    JobProgressDto {
         id: id.as_u64(),
         bytes_done,
         bytes_total,
         files_done,
         files_total,
         rate_bps,
-        eta_seconds: eta,
-    };
+        eta_seconds: eta_seconds(bytes_done, bytes_total, rate_bps),
+    }
+}
+
+/// Send one progress to the window, with the globals it changes.
+fn send_progress(app: &AppHandle, state: &AppState, id: JobId, dto: JobProgressDto) {
     // Legacy event-bus emit. Every existing `listen('job:progress',
     // …)` surface keeps working off this; Phase 42 / Gap #14
     // introduced a parallel `Channel<T>` path below for opt-in
@@ -1589,16 +1682,6 @@ fn now_ms() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
-}
-
-/// In-flight per-file bookkeeping used by `forward_events` to
-/// pair a `Started { src, dst }` event with the matching
-/// `Completed` or `FileError` so the history's `items` row
-/// carries the right path + hash.
-struct ItemInFlight {
-    src: std::path::PathBuf,
-    dst: std::path::PathBuf,
-    hash_hex: Option<String>,
 }
 
 /// Phase 9 — insert the `jobs` row at job start. Returns `None` if

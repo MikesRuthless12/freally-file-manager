@@ -76,6 +76,7 @@ pub mod mobile_commands;
 pub mod mount_commands;
 mod notifications;
 pub mod offload_commands;
+mod outbox;
 pub mod plugin_commands;
 pub mod power;
 pub mod preflight_report;

@@ -1355,6 +1355,13 @@ export async function initStores(): Promise<() => void> {
     onEvent<FileActivityDto>(EVENTS.fileActivity, (p) => {
       queueActivityEvent(p);
     }),
+    // The runner's own gathering of the same rows: a job's files of
+    // the last moment in one message, in order. A folder of small
+    // files used to cross the bridge twice per file, which held this
+    // window's thread and, through the runner's channel, the copy.
+    onEvent<FileActivityDto[]>(EVENTS.fileActivityBatch, (batch) => {
+      for (const p of batch) queueActivityEvent(p);
+    }),
     // Post-Phase-12 paste-hotkey + clipboard-watcher. `count > 0`
     // with `paths` is a live detection ("files appeared on the
     // clipboard"); `count = 0` is the "hotkey fired but nothing to

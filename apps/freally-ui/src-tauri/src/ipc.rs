@@ -67,6 +67,11 @@ pub const EVENT_COLLISION_AUTO_RESOLVED: &str = "collision-auto-resolved";
 /// trees don't overwhelm the event bus.
 pub const EVENT_FILE_ACTIVITY: &str = "file-activity";
 
+/// The same rows, gathered: a job's activity of the last moment in one
+/// message, in order (`Vec<FileActivityDto>`). The runner sends only
+/// this one; the window still accepts a single `file-activity` too.
+pub const EVENT_FILE_ACTIVITY_BATCH: &str = "file-activity-batch";
+
 /// Post-Phase-12 — fired by both the paste hotkey (`global_paste.rs`)
 /// and the clipboard watcher (`clipboard_watcher.rs`) when files
 /// appear on the OS clipboard. Frontend decides whether to pop a

@@ -142,6 +142,9 @@ export const EVENTS = {
   collisionAutoResolved: "collision-auto-resolved",
   // Phase 13d
   fileActivity: "file-activity",
+  // The same rows, gathered: the runner sends the files of the last
+  // moment in one message instead of two per copied file.
+  fileActivityBatch: "file-activity-batch",
   // Post-Phase-12 paste hotkey + clipboard watcher
   clipboardFilesDetected: "clipboard-files-detected",
   // Phase 45 — named-queue registry events.

@@ -22,7 +22,7 @@
 //! ## Dual-emit pattern
 //!
 //! The runner today calls `app.emit(EVENT_JOB_PROGRESS, …)`. After
-//! this phase lands, [`runner::emit_progress`] *also* calls
+//! this phase lands, the runner's `send_progress` *also* calls
 //! [`ProgressChannelRegistry::try_send`] for the same DTO. When the
 //! frontend has not opted in (no channel registered for the job),
 //! `try_send` is a silent no-op. Existing UI surfaces that listen via
@@ -50,7 +50,7 @@
 //! lifecycle hooks if it becomes a leak in practice.
 //!
 //! When every UI surface is on the channel path, the parallel
-//! `app.emit(EVENT_JOB_PROGRESS, …)` in [`runner::emit_progress`] can
+//! `app.emit(EVENT_JOB_PROGRESS, …)` in the runner's `send_progress` can
 //! be removed in a follow-up phase.
 //!
 //! ## Shape

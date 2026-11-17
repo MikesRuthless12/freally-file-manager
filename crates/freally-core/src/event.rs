@@ -112,6 +112,11 @@ pub enum CopyEvent {
     /// Verify pass completed. The two hex strings are identical for
     /// the byte-exact path; differing strings imply mismatch.
     VerifyCompleted {
+        /// The source this verify pass was for. Carried explicitly for
+        /// the same reason `Completed` carries it: in a tree several
+        /// files are in flight on one channel, so the digest cannot be
+        /// paired with "the last file started".
+        src: PathBuf,
         /// Algorithm short name (e.g. `sha256`, `blake3`).
         algorithm: &'static str,
         /// Source hash, hex-encoded.
@@ -447,11 +452,13 @@ impl Clone for CopyEvent {
                 rate_bps: *rate_bps,
             },
             CopyEvent::VerifyCompleted {
+                src,
                 algorithm,
                 src_hex,
                 dst_hex,
                 duration,
             } => CopyEvent::VerifyCompleted {
+                src: src.clone(),
                 algorithm,
                 src_hex: src_hex.clone(),
                 dst_hex: dst_hex.clone(),

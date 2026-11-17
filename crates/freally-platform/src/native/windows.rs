@@ -197,6 +197,94 @@ const PROGRESS_MIN_BYTES: u64 = 16 * 1024;
 const PROGRESS_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 const ERROR_REQUEST_ABORTED: u32 = 1235;
 
+/// The watcher that tells a native copy's progress: it reads the byte
+/// count the copy's callback stores and sends a `CopyEvent::Progress`
+/// at most every [`PROGRESS_MIN_INTERVAL`].
+///
+/// ⛔ It ends when the copy returns, never at its next tick. It used to
+/// be told only by its own timer: the copy returned, and the caller
+/// then awaited a watcher that slept out the rest of its 50 ms before
+/// noticing. Every file copied through `CopyFileExW` with progress on
+/// (every file the app copies) cost at least that long, so a worker
+/// finished at most about twenty files a second however small they
+/// were: 10 000 files of 4 KiB took the app 212 s where robocopy took
+/// 9 (measured 2026-11-16). `--quiet` skipped the watcher, which is why
+/// the engine's benchmarks never saw it.
+struct ProgressWatch {
+    done: Arc<tokio::sync::Notify>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl ProgressWatch {
+    /// Start watching, or `None` where there is nothing to tell: the
+    /// caller asked for no progress, or the file is smaller than one
+    /// step of progress ([`PROGRESS_MIN_BYTES`]) and could never report
+    /// any. The copy's own callback (pause, cancel) is not this.
+    fn start(
+        disable_callback: bool,
+        total: u64,
+        ctx: &Arc<CallbackCtx>,
+        events: &mpsc::Sender<CopyEvent>,
+    ) -> Option<Self> {
+        if disable_callback || total < PROGRESS_MIN_BYTES {
+            return None;
+        }
+        let done = Arc::new(tokio::sync::Notify::new());
+        let done_for_poll = done.clone();
+        let events = events.clone();
+        let ctx = ctx.clone();
+        let started = Instant::now();
+        let task = tokio::spawn(async move {
+            // ⛔ The first tick is one interval away, never "now". An
+            // interval's immediate first tick still waits for the timer's
+            // next turn (up to a Windows timer quantum, 15.6 ms), and a
+            // watcher parked on it could not hear the copy return: every
+            // file of 16 KiB or more waited for it (measured 2026-11-16:
+            // 7 to 11 ms a file, a folder of medium files four times
+            // slower with progress on). Here the only thing awaited is
+            // the `select!`, so the copy's return is heard at once.
+            let mut ticker = tokio::time::interval_at(
+                tokio::time::Instant::now() + PROGRESS_MIN_INTERVAL,
+                PROGRESS_MIN_INTERVAL,
+            );
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut last_emit_bytes: u64 = 0;
+            loop {
+                tokio::select! {
+                    // The copy returned: nothing more to tell.
+                    _ = done_for_poll.notified() => break,
+                    _ = ticker.tick() => {}
+                }
+                let bytes = ctx.bytes.load(Ordering::Relaxed);
+                if bytes.saturating_sub(last_emit_bytes) >= PROGRESS_MIN_BYTES {
+                    let rate = super::fast_rate_bps(bytes, started.elapsed());
+                    let _ = events
+                        .send(CopyEvent::Progress {
+                            bytes,
+                            total,
+                            rate_bps: rate,
+                        })
+                        .await;
+                    last_emit_bytes = bytes;
+                }
+                // The caller left without `finish` (it handed the copy
+                // to another path): its context is gone, so stop.
+                if Arc::strong_count(&ctx) == 1 {
+                    break;
+                }
+            }
+        });
+        Some(Self { done, task })
+    }
+
+    /// The copy has returned. `notify_one` keeps its permit when the
+    /// watcher is not waiting at that instant, so the wake is never lost.
+    async fn finish(self) {
+        self.done.notify_one();
+        let _ = self.task.await;
+    }
+}
+
 // Stable Win32 ABI constants. windows-sys 0.59 ships these under
 // `Win32::System::WindowsProgramming` which would require an extra
 // feature flag — we just inline the ABI values to keep the dependency
@@ -519,52 +607,7 @@ pub(crate) async fn try_native_copy(
     // progress events. CLI `--quiet` and bench harnesses pass
     // `disable_callback = true`, in which case we skip both the
     // task spawn AND the per-chunk callback installation below.
-    let started = Instant::now();
-    let progress_task: Option<tokio::task::JoinHandle<()>> = if disable_callback {
-        None
-    } else {
-        let events_for_progress = events.clone();
-        let total_for_progress = total;
-        let ctx_for_poll = ctx.clone();
-        Some(tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(PROGRESS_MIN_INTERVAL);
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            let mut last_emit_bytes: u64 = 0;
-            // First tick fires immediately — skip it so the very first
-            // progress event carries a real delta.
-            ticker.tick().await;
-            loop {
-                ticker.tick().await;
-                let bytes = ctx_for_poll.bytes.load(Ordering::Relaxed);
-                if bytes == last_emit_bytes {
-                    // Either the copy just started or it's already done
-                    // and nobody has dropped the Arc yet. Either way no
-                    // emission needed.
-                    if Arc::strong_count(&ctx_for_poll) == 1 {
-                        break;
-                    }
-                    continue;
-                }
-                if bytes.saturating_sub(last_emit_bytes) >= PROGRESS_MIN_BYTES {
-                    let elapsed = started.elapsed();
-                    let rate = super::fast_rate_bps(bytes, elapsed);
-                    let _ = events_for_progress
-                        .send(CopyEvent::Progress {
-                            bytes,
-                            total: total_for_progress,
-                            rate_bps: rate,
-                        })
-                        .await;
-                    last_emit_bytes = bytes;
-                }
-                if Arc::strong_count(&ctx_for_poll) == 1 {
-                    // CopyFileExW has returned — the dispatcher dropped
-                    // its ctx clone. Stop polling.
-                    break;
-                }
-            }
-        }))
-    };
+    let progress = ProgressWatch::start(disable_callback, total, &ctx, &events);
 
     let src_w = wide(&src);
     let dst_w = wide(&dst);
@@ -675,9 +718,10 @@ pub(crate) async fn try_native_copy(
     })
     .await;
 
-    drop(ctx); // close progress channel
-    if let Some(task) = progress_task {
-        let _ = task.await;
+    drop(ctx);
+    // The copy has returned: the watcher ends now, not at its next tick.
+    if let Some(progress) = progress {
+        progress.finish().await;
     }
 
     match join {
@@ -889,45 +933,7 @@ async fn try_copy_file_2(
         cancel_flag: AtomicBool::new(false),
     });
 
-    let started = Instant::now();
-    let progress_task: Option<tokio::task::JoinHandle<()>> = if disable_callback {
-        None
-    } else {
-        let events_for_progress = events.clone();
-        let total_for_progress = total;
-        let ctx_for_poll = ctx.clone();
-        Some(tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(PROGRESS_MIN_INTERVAL);
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            let mut last_emit_bytes: u64 = 0;
-            ticker.tick().await;
-            loop {
-                ticker.tick().await;
-                let bytes = ctx_for_poll.bytes.load(Ordering::Relaxed);
-                if bytes == last_emit_bytes {
-                    if Arc::strong_count(&ctx_for_poll) == 1 {
-                        break;
-                    }
-                    continue;
-                }
-                if bytes.saturating_sub(last_emit_bytes) >= PROGRESS_MIN_BYTES {
-                    let elapsed = started.elapsed();
-                    let rate = super::fast_rate_bps(bytes, elapsed);
-                    let _ = events_for_progress
-                        .send(CopyEvent::Progress {
-                            bytes,
-                            total: total_for_progress,
-                            rate_bps: rate,
-                        })
-                        .await;
-                    last_emit_bytes = bytes;
-                }
-                if Arc::strong_count(&ctx_for_poll) == 1 {
-                    break;
-                }
-            }
-        }))
-    };
+    let progress = ProgressWatch::start(disable_callback, total, &ctx, &events);
 
     let src_w = wide(&src);
     let dst_w = wide(&dst);
@@ -967,8 +973,8 @@ async fn try_copy_file_2(
     .await;
 
     drop(ctx);
-    if let Some(task) = progress_task {
-        let _ = task.await;
+    if let Some(progress) = progress {
+        progress.finish().await;
     }
 
     match join {
@@ -1085,28 +1091,107 @@ pub(crate) fn is_ssd(path: &Path) -> Option<bool> {
     }
 }
 
-/// Best-effort filesystem-name probe.
+/// What a folder's volume is: its serial number and its file system
+/// (lowercase: `"ntfs"`, `"refs"`, `"exfat"`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct VolumeFacts {
+    pub(crate) serial: Option<u64>,
+    pub(crate) fs: Option<String>,
+}
+
+/// How long an answer about a folder's volume is kept. Long enough that
+/// a tree copy asks once for each folder, short enough that a drive
+/// swapped under the same letter is seen again within moments.
+const VOLUME_FACTS_KEPT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The most folders remembered at once; past it the memory starts over.
+const VOLUME_FACTS_MOST: usize = 1024;
+
+type VolumeMemory = std::collections::HashMap<PathBuf, (Instant, VolumeFacts)>;
+
+fn volume_memory() -> &'static std::sync::Mutex<VolumeMemory> {
+    static MEMORY: std::sync::OnceLock<std::sync::Mutex<VolumeMemory>> = std::sync::OnceLock::new();
+    MEMORY.get_or_init(|| std::sync::Mutex::new(VolumeMemory::new()))
+}
+
+/// Whether an answer asked at `asked` still stands at `now`.
+fn still_stands(asked: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(asked) < VOLUME_FACTS_KEPT
+}
+
+/// The folder whose volume a path is on: the path where it is a folder,
+/// else its parent (a file, or a file that is not made yet, is on its
+/// folder's volume).
+fn folder_of(path: &Path) -> &Path {
+    if path.is_dir() {
+        return path;
+    }
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => path,
+    }
+}
+
+/// The volume a path is on, asked of the system once for each folder
+/// and remembered for [`VOLUME_FACTS_KEPT`].
 ///
-/// Phase 43 — replaces the previous `powershell.exe Get-Volume`
-/// shell-out (~100–300 ms per invocation, multi-second on tree copies)
-/// with a direct `GetVolumeInformationW` Win32 call (~1–2 µs). This is
-/// on the dispatcher's hot path: every fast-copy probes the destination
-/// FS to decide whether to engage the explicit reflink stage. The PS
-/// variant was correct but its cost dominated the dispatcher when the
-/// new NTFS-skip-reflink optimisation started calling it unconditionally.
-///
-/// Returns the lowercase filesystem token (`"ntfs"`, `"refs"`, `"exfat"`,
-/// `"fat32"`, etc.) or `None` if the probe fails (unknown path,
-/// unmounted volume, permission denied at the volume root).
-pub(crate) fn filesystem_name(path: &Path) -> Option<String> {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
+/// ⛔ This is on the hot path of every copied file. The dispatcher, the
+/// topology probe and the cross-volume check each asked the system for
+/// the source's and the destination's volume themselves: six
+/// `GetVolumePathNameW` + `GetVolumeInformationW` pairs for one file,
+/// each of them a real call into the volume (a millisecond or more on a
+/// machine with a filter driver on the volume, not the microseconds the
+/// old comment here promised). On a folder of small files that was most
+/// of the time: the tree copy with progress off ran at a fifth of
+/// `std::fs::copy` done one file at a time (measured 2026-11-16).
+pub(crate) fn volume_facts(path: &Path) -> VolumeFacts {
+    let folder = folder_of(path);
+    // A relative folder means a different place when the process moves:
+    // it is asked every time.
+    if !folder.is_absolute() {
+        return ask_volume(folder);
+    }
+    let now = Instant::now();
+    {
+        let memory = volume_memory().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((asked, facts)) = memory.get(folder)
+            && still_stands(*asked, now)
+        {
+            return facts.clone();
+        }
+    }
+    let facts = ask_volume(folder);
+    let mut memory = volume_memory().lock().unwrap_or_else(|e| e.into_inner());
+    if memory.len() >= VOLUME_FACTS_MOST {
+        memory.clear();
+    }
+    memory.insert(folder.to_path_buf(), (now, facts.clone()));
+    facts
+}
+
+/// How many times the system was asked about each folder, for the tests.
+#[cfg(test)]
+fn asked_of_the_system() -> &'static std::sync::Mutex<std::collections::HashMap<PathBuf, usize>> {
+    static ASKED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<PathBuf, usize>>> =
+        std::sync::OnceLock::new();
+    ASKED.get_or_init(Default::default)
+}
+
+/// Ask the system: the folder's volume root (`GetVolumePathNameW`), then
+/// that volume's serial and file system in one `GetVolumeInformationW`.
+fn ask_volume(folder: &Path) -> VolumeFacts {
     use windows_sys::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW};
 
-    // Files that don't yet exist (typical for the destination of an
-    // in-flight copy) get probed via their parent directory.
-    let probe_target: &Path = if path.is_file() { path.parent()? } else { path };
-    let mut wide: Vec<u16> = OsStr::new(probe_target).encode_wide().collect();
+    #[cfg(test)]
+    {
+        *asked_of_the_system()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(folder.to_path_buf())
+            .or_default() += 1;
+    }
+
+    let mut wide: Vec<u16> = OsStr::new(folder).encode_wide().collect();
     wide.push(0);
 
     // Step 1 — resolve any subpath to its volume root (e.g.
@@ -1118,22 +1203,23 @@ pub(crate) fn filesystem_name(path: &Path) -> Option<String> {
     let path_ok =
         unsafe { GetVolumePathNameW(wide.as_ptr(), root_buf.as_mut_ptr(), root_buf.len() as u32) };
     if path_ok == 0 {
-        return None;
+        return VolumeFacts::default();
     }
 
-    // Step 2 — ask the volume what filesystem it carries. We only
-    // care about the FS name string; the serial-number / max-component
-    // / flags out-parameters get NULL pointers.
+    // Step 2 — the volume's serial number and the file system it
+    // carries, together.
+    let mut serial: u32 = 0;
     let mut fs_name_buf: [u16; 64] = [0; 64];
     // SAFETY: `root_buf` was NUL-terminated by GetVolumePathNameW;
-    // `fs_name_buf` is sized to fit every documented FS name string;
-    // the unused out-parameters take NULL per the Win32 contract.
+    // `serial` lives for the call; `fs_name_buf` is sized to fit every
+    // documented FS name string; the unused out-parameters take NULL
+    // per the Win32 contract.
     let ok = unsafe {
         GetVolumeInformationW(
             root_buf.as_ptr(),
             std::ptr::null_mut(),
             0,
-            std::ptr::null_mut(),
+            &mut serial,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             fs_name_buf.as_mut_ptr(),
@@ -1141,23 +1227,141 @@ pub(crate) fn filesystem_name(path: &Path) -> Option<String> {
         )
     };
     if ok == 0 {
-        return None;
+        return VolumeFacts::default();
     }
 
     // The buffer is NUL-terminated; trim before lossy-decoding.
     let len = fs_name_buf.iter().position(|&c| c == 0).unwrap_or(0);
-    if len == 0 {
-        return None;
-    }
-    let s = String::from_utf16_lossy(&fs_name_buf[..len])
+    let fs = String::from_utf16_lossy(&fs_name_buf[..len])
         .trim()
         .to_ascii_lowercase();
-    if s.is_empty() { None } else { Some(s) }
+    VolumeFacts {
+        serial: Some(serial as u64),
+        fs: if fs.is_empty() { None } else { Some(fs) },
+    }
+}
+
+/// Best-effort filesystem-name probe.
+///
+/// Returns the lowercase filesystem token (`"ntfs"`, `"refs"`, `"exfat"`,
+/// `"fat32"`, etc.) or `None` if the probe fails (unknown path,
+/// unmounted volume, permission denied at the volume root). Files that
+/// don't yet exist (typical for the destination of an in-flight copy)
+/// are answered for their folder. See [`volume_facts`].
+pub(crate) fn filesystem_name(path: &Path) -> Option<String> {
+    volume_facts(path).fs
+}
+
+/// The serial number of the volume a path is on, or `None` if the probe
+/// fails. See [`volume_facts`].
+pub(crate) fn volume_serial(path: &Path) -> Option<u64> {
+    volume_facts(path).serial
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ⛔ The fault behind a folder of medium files copying four times
+    /// slower with progress on: the watcher sat in its interval's
+    /// "immediate" first tick, which only fires on the timer's next turn
+    /// (up to a Windows timer quantum, 15.6 ms), so a copy that returned
+    /// first waited that long for the watcher to hear it. Measured
+    /// 2026-11-16: 870 of 1 200 files waited 7 to 11 ms each.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_copy_that_returns_is_not_held_by_its_progress_watcher() {
+        let (tx, mut rx) = mpsc::channel::<CopyEvent>(64);
+        let reader = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+        const FILES: u32 = 40;
+        let started = Instant::now();
+        for _ in 0..FILES {
+            let ctx = Arc::new(CallbackCtx {
+                ctrl: CopyControl::new(),
+                bytes: AtomicU64::new(0),
+                cancel_flag: AtomicBool::new(false),
+            });
+            let watch = ProgressWatch::start(false, 1024 * 1024, &ctx, &tx).expect("watching");
+            // the copy returns at once
+            drop(ctx);
+            watch.finish().await;
+        }
+        let took = started.elapsed();
+        drop(tx);
+        let _ = reader.await;
+        assert!(
+            took < std::time::Duration::from_millis(u64::from(FILES) * 2),
+            "{FILES} copies that returned at once waited {took:?} for their watchers"
+        );
+    }
+
+    fn asks_about(folder: &Path) -> usize {
+        asked_of_the_system()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(folder)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// The fault: six questions to the system for every copied file. A
+    /// folder's volume is asked once, whatever is asked about in it: the
+    /// folder, a file in it, a file that is not made yet (a copy's
+    /// destination), its serial or its file system.
+    #[test]
+    fn a_folder_is_asked_about_its_volume_once() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let folder = tmp.path();
+        let file = folder.join("here.bin");
+        std::fs::write(&file, b"x").expect("write");
+        let not_yet = folder.join("not-made-yet.bin");
+
+        let before = asks_about(folder);
+        let serial = volume_serial(folder);
+        for _ in 0..50 {
+            assert_eq!(volume_serial(&file), serial);
+            assert_eq!(volume_serial(&not_yet), serial);
+            assert_eq!(volume_serial(folder), serial);
+            assert!(filesystem_name(&not_yet).is_some());
+        }
+        assert!(serial.is_some(), "a real folder has a volume");
+        assert_eq!(asks_about(folder) - before, 1);
+    }
+
+    #[test]
+    fn a_file_is_on_its_folders_volume_and_each_folder_is_its_own_question() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let inner = tmp.path().join("inner");
+        std::fs::create_dir(&inner).expect("mkdir");
+        let file = inner.join("f.bin");
+        std::fs::write(&file, b"x").expect("write");
+        assert_eq!(folder_of(&file), inner.as_path());
+        assert_eq!(folder_of(&inner), inner.as_path());
+        assert_eq!(folder_of(&inner.join("nope.bin")), inner.as_path());
+        // the same volume, asked for each folder on its own
+        assert_eq!(volume_serial(&file), volume_serial(tmp.path()));
+        assert_eq!(asks_about(&inner), 1);
+    }
+
+    #[test]
+    fn an_answer_stands_for_a_few_seconds_and_no_longer() {
+        let asked = Instant::now();
+        assert!(still_stands(asked, asked));
+        assert!(still_stands(
+            asked,
+            asked + std::time::Duration::from_secs(4)
+        ));
+        assert!(!still_stands(asked, asked + VOLUME_FACTS_KEPT));
+        assert!(!still_stands(
+            asked,
+            asked + std::time::Duration::from_secs(60)
+        ));
+    }
+
+    #[test]
+    fn a_path_on_no_volume_has_no_facts() {
+        let facts = volume_facts(Path::new("\\\\?\\Z:\\does\\not\\exist"));
+        assert_eq!(facts, VolumeFacts::default());
+    }
 
     use crate::topology::{BusType, MediaClass, VolumeTopology};
 

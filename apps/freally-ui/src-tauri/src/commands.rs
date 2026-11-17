@@ -554,7 +554,7 @@ pub fn cancel_all(state: State<'_, AppState>) -> Result<(), String> {
 
 /// Phase 42 / Gap #14 — register a frontend-supplied
 /// [`tauri::ipc::Channel`] for a specific job's hot-path progress
-/// stream. After this returns, [`crate::runner::emit_progress`]
+/// stream. After this returns, the runner's `send_progress`
 /// dual-emits: the legacy `app.emit(EVENT_JOB_PROGRESS, …)` keeps
 /// firing for back-compat, and `state.progress_channels.try_send` also
 /// pushes the same DTO into the channel.

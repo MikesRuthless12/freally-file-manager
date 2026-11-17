@@ -45,6 +45,41 @@ impl ByteRange {
     }
 }
 
+/// Whether a file can hold holes at all, read from the metadata the copy
+/// already has: the probe for its extents (an open, an ioctl, a hop to
+/// the blocking pool) is only worth making when this says yes.
+///
+/// - Windows: only a file with the sparse attribute
+///   (`FILE_ATTRIBUTE_SPARSE_FILE`) has holes; NTFS and ReFS allocate
+///   every other file whole.
+/// - Unix: a file with holes has fewer blocks allocated than its length
+///   needs (`st_blocks` counts 512-byte units); a file whose blocks
+///   cover its length has none.
+/// - Elsewhere: unknown, so yes, and the probe decides.
+///
+/// Every copied file took the probe before; on a folder of small files
+/// that was an extra open and close per file in the app.
+pub fn may_have_holes(metadata: &std::fs::Metadata) -> bool {
+    if !metadata.is_file() || metadata.len() == 0 {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_SPARSE_FILE: u32 = 0x200;
+        metadata.file_attributes() & FILE_ATTRIBUTE_SPARSE_FILE != 0
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        metadata.blocks().saturating_mul(512) < metadata.len()
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        true
+    }
+}
+
 /// Summed allocated bytes across a slice of extents.
 ///
 /// Cheap helper used by the engine to decide whether the source is
@@ -134,6 +169,22 @@ impl SparsenessMismatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The probe is skipped only where the file cannot have holes: a
+    /// plain written file, an empty one, a folder.
+    #[test]
+    fn a_plain_file_an_empty_one_and_a_folder_have_no_holes_to_look_for() {
+        let tmp = std::env::temp_dir().join(format!("freally-holes-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let plain = tmp.join("plain.bin");
+        std::fs::write(&plain, vec![7u8; 64 * 1024]).unwrap();
+        let empty = tmp.join("empty.bin");
+        std::fs::write(&empty, b"").unwrap();
+        assert!(!may_have_holes(&std::fs::metadata(&plain).unwrap()));
+        assert!(!may_have_holes(&std::fs::metadata(&empty).unwrap()));
+        assert!(!may_have_holes(&std::fs::metadata(&tmp).unwrap()));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn byte_range_end_saturates() {
