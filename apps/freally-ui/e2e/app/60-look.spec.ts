@@ -72,11 +72,18 @@ test("look: a drawer moves by the family's timing table, its sounds loaded from 
         .map((e) => e.name)
         .filter((n) => /\/ui\/sfx\/ui\/.+\.wav$/.test(n)),
     );
-  await page.locator("footer").getByRole("button", { name: "Totals" }).click();
-  const drawer = page.getByRole("complementary", { name: "Totals" });
-  // The panel move is running the moment the drawer appears.
-  const moving = await drawer.evaluate((el) => el.getAnimations().length);
+  // Clicked and sampled in the same frame: on a busy machine the 320 ms
+  // move can be over before a separate check arrives.
+  const moving = await page.evaluate(async () => {
+    const button = Array.from(document.querySelectorAll("footer button")).find(
+      (b) => b.getAttribute("aria-label") === "Totals",
+    ) as HTMLButtonElement | undefined;
+    button?.click();
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    return document.querySelector("aside.drawer")?.getAnimations().length ?? -1;
+  });
   expect(moving, "the drawer slides in").toBeGreaterThan(0);
+  const drawer = page.getByRole("complementary", { name: "Totals" });
   await expect(drawer).toBeVisible();
   await expect.poll(async () => (await sounds()).length, { message: "the sounds were fetched from the app" }).toBeGreaterThan(0);
   await drawer.getByRole("button", { name: "Close" }).click();

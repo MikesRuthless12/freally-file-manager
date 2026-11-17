@@ -38,11 +38,14 @@ test("job menu: one running job paused, resumed, prioritized and cancelled @job.
   await expect.poll(async () => (await mine())?.state).toBe("running");
   await expect(page.getByRole("row").filter({ hasText: "Slow" }).last()).toContainText(/running/i);
 
+  const row = () => page.getByRole("row").filter({ hasText: "Slow" }).last();
   await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Pause" }).click();
   await expect.poll(async () => (await mine())?.state).toBe("paused");
+  await expect(row()).toContainText(/paused/i);
   await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Resume" }).click();
   await expect.poll(async () => (await mine())?.state).toMatch(/running|succeeded/);
   if ((await mine())?.state === "running") {
+    await expect(row()).toContainText(/running/i);
     await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Prioritize" }).click();
     await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Cancel" }).click();
   }
