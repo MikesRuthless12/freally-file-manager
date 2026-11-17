@@ -13,12 +13,6 @@ export type Selection = { kind: "new" } | { kind: "job"; id: number } | { kind: 
 
 export const selection = writable<Selection>({ kind: "new" });
 
-/** Whether a job that has just started takes the pane: from the new job's
- *  view (owner, 2026-11-17: "this part should switch as soon as the copying
- *  starts"), never from another job or a past one being looked at. Pure. */
-export function startTakesPane(kind: Selection["kind"]): boolean {
-  return kind === "new";
-}
 
 /** The history column shown or folded away (the title bar's button). */
 export const railOpen = writable(true);

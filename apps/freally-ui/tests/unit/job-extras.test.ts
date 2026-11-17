@@ -55,11 +55,3 @@ describe("copiedTo", () => {
   });
 });
 
-describe("a job that starts takes the pane", () => {
-  it("from the new job's view, never from another job looked at", async () => {
-    const { startTakesPane } = await import("../../src/lib/window-selection");
-    expect(startTakesPane("new"), "the new job's view: it switches").toBe(true);
-    expect(startTakesPane("job"), "another job looked at: it stays").toBe(false);
-    expect(startTakesPane("history"), "a past job looked at: it stays").toBe(false);
-  });
-});
