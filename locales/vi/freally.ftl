@@ -31,6 +31,8 @@ action-add-folders = Thêm thư mục
 # Phase 13d — activity feed
 activity-title = Hoạt động
 activity-follow = Tự động cuộn
+activity-show-label = Hiển thị
+activity-show-all = Tất cả mục
 activity-follow-hint = Giữ tệp đang sao chép trong tầm nhìn
 activity-clear = Xóa danh sách hoạt động
 activity-empty = Chưa có hoạt động tệp nào.

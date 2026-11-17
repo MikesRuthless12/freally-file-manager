@@ -31,6 +31,8 @@ action-add-folders = 添加文件夹
 # Phase 13d — activity feed
 activity-title = 活动
 activity-follow = 自动滚动
+activity-show-label = 显示
+activity-show-all = 所有项目
 activity-follow-hint = 始终显示正在复制的文件
 activity-clear = 清空活动列表
 activity-empty = 暂无文件活动。

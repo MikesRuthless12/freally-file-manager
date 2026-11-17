@@ -31,6 +31,8 @@ action-add-folders = Додати папки
 # Phase 13d — activity feed
 activity-title = Активність
 activity-follow = Автопрокручування
+activity-show-label = Показати
+activity-show-all = Усі елементи
 activity-follow-hint = Тримати файл, що копіюється, на виду
 activity-clear = Очистити список активності
 activity-empty = Поки що немає активності з файлами.

@@ -225,6 +225,25 @@ test("window: a running job's head, TeraCopy's way: it opens as the copy starts,
 
       await head.getByTestId("running-pause").click();
       await expect.poll(async () => (await mine())?.state).toBe("running");
+      // The File list's Show, each choice: only those rows listed.
+      const show = page.getByTestId("activity-show");
+      const phases = () =>
+        page
+          .getByTestId("job-pane")
+          .getByRole("listitem")
+          .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-phase") ?? ""));
+      const wanted: Record<string, (p: string) => boolean> = {
+        done: (p) => p === "done",
+        flight: (p) => p === "start" || p === "progress",
+        failed: (p) => p === "error" || p === "source-changed",
+        all: () => true,
+      };
+      for (const [choice, fits] of Object.entries(wanted)) {
+        await show.selectOption(choice);
+        await expect.poll(async () => (await phases()).every(fits), { message: `Show: ${choice}` }).toBe(true);
+      }
+      expect((await phases()).length, "All items lists the rows").toBeGreaterThan(0);
+
       // Past a thousand copied, the count is grouped with a comma.
       await expect(head.getByTestId("running-figures")).toContainText(/1,\d{3}/, { timeout: 30_000 });
 

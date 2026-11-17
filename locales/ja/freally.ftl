@@ -31,6 +31,8 @@ action-add-folders = フォルダーを追加
 # Phase 13d — activity feed
 activity-title = アクティビティ
 activity-follow = 自動スクロール
+activity-show-label = 表示
+activity-show-all = すべての項目
 activity-follow-hint = コピー中のファイルを表示し続ける
 activity-clear = アクティビティ一覧をクリア
 activity-empty = ファイルアクティビティはまだありません。

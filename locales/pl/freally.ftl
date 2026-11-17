@@ -31,6 +31,8 @@ action-add-folders = Dodaj foldery
 # Phase 13d — activity feed
 activity-title = Aktywność
 activity-follow = Automatyczne przewijanie
+activity-show-label = Pokaż
+activity-show-all = Wszystkie elementy
 activity-follow-hint = Pokazuj kopiowany właśnie plik
 activity-clear = Wyczyść listę aktywności
 activity-empty = Brak aktywności plików.

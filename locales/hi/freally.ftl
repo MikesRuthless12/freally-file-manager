@@ -31,6 +31,8 @@ action-add-folders = फ़ोल्डर जोड़ें
 # Phase 13d — activity feed
 activity-title = गतिविधि
 activity-follow = ऑटो-स्क्रॉल
+activity-show-label = दिखाएँ
+activity-show-all = सभी आइटम
 activity-follow-hint = कॉपी हो रही फ़ाइल को दिखाई देता रखें
 activity-clear = गतिविधि सूची साफ़ करें
 activity-empty = अभी तक कोई फ़ाइल गतिविधि नहीं।

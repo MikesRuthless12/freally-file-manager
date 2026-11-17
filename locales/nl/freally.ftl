@@ -31,6 +31,8 @@ action-add-folders = Mappen toevoegen
 # Phase 13d — activity feed
 activity-title = Activiteit
 activity-follow = Automatisch scrollen
+activity-show-label = Tonen
+activity-show-all = Alle items
 activity-follow-hint = Het bestand dat wordt gekopieerd in beeld houden
 activity-clear = Activiteitenlijst wissen
 activity-empty = Nog geen bestandsactiviteit.

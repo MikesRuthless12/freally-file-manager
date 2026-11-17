@@ -31,6 +31,8 @@ action-add-folders = إضافة مجلدات
 # Phase 13d — activity feed
 activity-title = النشاط
 activity-follow = تمرير تلقائي
+activity-show-label = عرض
+activity-show-all = كل العناصر
 activity-follow-hint = إبقاء الملف الجاري نسخه ظاهرًا
 activity-clear = مسح قائمة النشاط
 activity-empty = لا يوجد نشاط للملفات بعد.

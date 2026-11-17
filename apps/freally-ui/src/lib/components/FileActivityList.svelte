@@ -34,6 +34,23 @@
   let { fill = false }: { fill?: boolean } = $props();
 
   let rows = $derived($sortedFileActivity);
+
+  // In the File list tab, TeraCopy's way (owner, 2026-11-17, "to look
+  // like this"): which rows show. All of them, the files in flight, the
+  // files copied, or the ones that failed or changed under the copy.
+  type Show = "all" | "flight" | "done" | "failed";
+  let show = $state<Show>("all");
+  const shown = $derived(
+    show === "all"
+      ? rows
+      : rows.filter((r) =>
+          show === "flight"
+            ? r.phase === "start" || r.phase === "progress"
+            : show === "done"
+              ? r.phase === "done"
+              : r.phase === "error" || r.phase === "source-changed",
+        ),
+  );
   let open = $derived($activityOpen);
   let sortMode = $derived($activitySort);
   // Sort is only valid before a copy begins or after it ends.
@@ -62,7 +79,7 @@
   const follow = oncePerFrame(() => {
     const list = listEl;
     if (!list || !open || !$activityFollow) return;
-    const idx = activeRowIndex(rows);
+    const idx = activeRowIndex(shown);
     const row = idx >= 0 ? (list.children[idx] as HTMLElement | undefined) : undefined;
     if (!row) {
       list.scrollTop = list.scrollHeight;
@@ -74,7 +91,7 @@
 
   $effect(() => {
     // Every change to the rows (a new row, a file's progress) reruns this.
-    void rows;
+    void shown;
     if (!open || !listEl || !$activityFollow) return;
     if (followPaused(scrolledByHandAt, Date.now())) return;
     follow();
@@ -154,6 +171,17 @@
           <span>{t("activity-follow")}</span>
         </label>
       {/if}
+      {#if open && fill}
+        <label class="sort show">
+          <span>{t("activity-show-label")}</span>
+          <select value={show} onchange={(e) => (show = e.currentTarget.value as Show)} data-testid="activity-show">
+            <option value="all">{t("activity-show-all")}</option>
+            <option value="flight">{t("window-compact-in-flight")}</option>
+            <option value="done">{t("window-files-done")}</option>
+            <option value="failed">{t("window-files-failed")}</option>
+          </select>
+        </label>
+      {/if}
       {#if open && rows.length > 0}
         <button
           class="clear"
@@ -177,7 +205,7 @@
       {#if rows.length === 0}
         <div class="empty">{#key $i18nVersion}{t("activity-empty")}{/key}</div>
       {:else}
-        {#each rows as r (r.key)}
+        {#each shown as r (r.key)}
           <div class="row" role="listitem" data-phase={r.phase}>
             <span class="ring" aria-hidden="true">
               {#if r.phase === "error"}
@@ -197,10 +225,10 @@
               {/if}
             </span>
             <span class="paths">
-              <span class="path src" title={r.src}>
-                {truncatePath(r.src, 48)}
+              <span class="path src" title={r.dst ? `${r.src} → ${r.dst}` : r.src}>
+                {fill ? r.src : truncatePath(r.src, 48)}
               </span>
-              {#if r.dst}
+              {#if r.dst && !fill}
                 <span class="arrow" aria-hidden="true">→</span>
                 <span class="path dst" title={r.dst}>
                   {truncatePath(r.dst, 48)}
@@ -224,7 +252,7 @@
                 </span>
                 {#if r.bytesTotal > 0}
                   <span class="pct muted size-readout">
-                    {formatBytes(r.bytesTotal)} / {formatBytes(r.bytesTotal)}
+                    {#if fill}{formatBytes(r.bytesTotal)}{:else}{formatBytes(r.bytesTotal)} / {formatBytes(r.bytesTotal)}{/if}
                   </span>
                 {/if}
               {:else if r.bytesTotal > 0}
@@ -516,6 +544,51 @@
 
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* The File list tab: TeraCopy's airy list, a whole path to a row. */
+  .fill header {
+    height: 34px;
+    font-size: 12px;
+  }
+
+  .fill .title,
+  .fill .sort,
+  .fill .follow,
+  .fill .sort select {
+    font-size: 12px;
+  }
+
+  .fill .show {
+    margin-inline-start: auto;
+  }
+
+  .fill .rows {
+    font-size: 13px;
+  }
+
+  .fill .row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    padding: 6px 14px;
+    contain-intrinsic-size: 30px;
+  }
+
+  .fill .row[data-phase="progress"],
+  .fill .row[data-phase="start"] {
+    padding-left: 11px;
+  }
+
+  .fill .path {
+    max-width: none;
+  }
+
+  .fill .meta {
+    font-family: var(--plot-mono, var(--mono));
+    font-size: 12px;
+  }
+
+  .fill .size-readout {
+    min-width: 96px;
   }
 
   @keyframes spin {

@@ -31,6 +31,8 @@ action-add-folders = Klasör ekle
 # Phase 13d — activity feed
 activity-title = Etkinlik
 activity-follow = Otomatik kaydırma
+activity-show-label = Göster
+activity-show-all = Tüm öğeler
 activity-follow-hint = Kopyalanan dosyayı görünür tut
 activity-clear = Etkinlik listesini temizle
 activity-empty = Henüz dosya etkinliği yok.

@@ -31,6 +31,8 @@ action-add-folders = Tambah folder
 # Phase 13d — activity feed
 activity-title = Aktivitas
 activity-follow = Gulir otomatis
+activity-show-label = Tampilkan
+activity-show-all = Semua item
 activity-follow-hint = Tetap tampilkan file yang sedang disalin
 activity-clear = Bersihkan daftar aktivitas
 activity-empty = Belum ada aktivitas berkas.
