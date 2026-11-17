@@ -2033,6 +2033,11 @@ export async function filelistPlan(
   return invoke<ImportGroup[]>("filelist_plan", { paths, relativeRoot });
 }
 
+/** Make the sub-folders a structure-preserving import copies into. */
+export async function filelistPrepareDirs(destination: string, relDirs: string[]): Promise<void> {
+  return invoke<void>("filelist_prepare_dirs", { destination, relDirs });
+}
+
 // ---------------------------------------------------------------------
 // FFM-M14 — preflight / dry-run report export.
 // ---------------------------------------------------------------------

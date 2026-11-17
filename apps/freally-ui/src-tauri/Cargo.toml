@@ -255,6 +255,11 @@ windows-sys = { version = "0.59", features = [
 # pipe so a same-user hostile process can't forge `{argv: [...] }`
 # job-injection messages. `sha2` is already a top-level dep above
 # (Phase 34); `hmac` and `getrandom` come in here.
+# The "More Freally apps" panel's engine (vendor/freally-central,
+# EMBEDDING.md step 2): detection, verified downloads, installs and
+# launches behind the embedded panel. The panel was embedded without it,
+# so every one of those calls failed (found 2026-11-16 by the app leg).
+freally-central-engine = { path = "../../../vendor/freally-central/crates/freally-central-engine", version = "0.7" }
 hmac = "0.12"
 getrandom = "0.2"
 # FFM-M01 — the shell-extension registry layer, so the app can arm /

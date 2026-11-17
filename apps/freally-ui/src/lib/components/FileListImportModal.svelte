@@ -19,6 +19,7 @@
   import { closeFileListImport, pushToast } from "../stores";
   import {
     filelistPlan,
+    filelistPrepareDirs,
     pickFolders,
     startCopy,
     startMove,
@@ -60,6 +61,12 @@
         preserveStructure ? relativeRoot : "",
       );
       const run = kind === "move" ? startMove : startCopy;
+      // Each kept folder must exist before its job is queued: a copy
+      // refuses a destination that is not a folder yet.
+      await filelistPrepareDirs(
+        destination,
+        groups.map((g) => g.relDir).filter((d) => d.length > 0),
+      );
       for (const group of groups) {
         const dst = group.relDir
           ? `${destination}/${group.relDir}`

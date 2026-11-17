@@ -302,9 +302,70 @@ pub fn filelist_plan(
         .collect())
 }
 
+/// The sub-folders a structure-preserving import copies into, created
+/// under `destination` before its jobs are queued. `start_copy` refuses a
+/// destination that is not an existing folder, so without this an import
+/// that keeps its folders failed on every group but the flat one (found
+/// 2026-11-16 by the app leg: `err-destination-not-directory`). Each
+/// `rel_dirs` entry must stay inside `destination`: no root, no drive, no
+/// `..`.
+pub fn prepare_dirs(destination: &std::path::Path, rel_dirs: &[String]) -> Result<(), String> {
+    use std::path::Component;
+    if !destination.is_dir() {
+        return Err("err-destination-not-directory".to_string());
+    }
+    for rel in rel_dirs {
+        let rel_path = std::path::Path::new(rel);
+        if rel.trim().is_empty() {
+            continue;
+        }
+        if rel_path
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
+        {
+            return Err("err-path-escapes-root".to_string());
+        }
+        std::fs::create_dir_all(destination.join(rel_path)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// [`prepare_dirs`] over IPC: the destination through the IPC gate.
+#[tauri::command]
+pub fn filelist_prepare_dirs(destination: String, rel_dirs: Vec<String>) -> Result<(), String> {
+    let root = validate_ipc_path(&destination).map_err(|e| e.to_string())?;
+    prepare_dirs(&root, &rel_dirs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_import_that_keeps_its_folders_has_them_made_under_the_destination() {
+        let d = tempfile::tempdir().unwrap();
+        prepare_dirs(d.path(), &["2026/Edits".into(), "".into(), "2026".into()]).unwrap();
+        assert!(d.path().join("2026").join("Edits").is_dir());
+    }
+
+    #[test]
+    fn a_planned_folder_never_climbs_out_of_the_destination() {
+        let d = tempfile::tempdir().unwrap();
+        for bad in ["../outside", "a/../../b", "/abs", r"C:\x"] {
+            assert!(prepare_dirs(d.path(), &[bad.into()]).is_err(), "{bad}");
+        }
+        assert!(!d.path().parent().unwrap().join("outside").exists());
+    }
+
+    #[test]
+    fn a_missing_destination_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let missing = d.path().join("nope");
+        assert_eq!(
+            prepare_dirs(&missing, &["a".into()]),
+            Err("err-destination-not-directory".to_string())
+        );
+    }
 
     #[test]
     fn txt_skips_blanks_and_comments() {

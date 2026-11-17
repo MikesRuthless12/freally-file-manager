@@ -579,6 +579,9 @@ pub fn run() {
             crate::global_paste::handle_paste_press(app);
         };
 
+    // The "More Freally apps" panel's engine state (EMBEDDING.md step 2).
+    builder = freally_central_engine::attach(builder);
+
     builder
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -654,6 +657,14 @@ pub fn run() {
             eula::eula_decline_quit,
             // Roadmap 17.5f — the caption follows the theme, draws no title.
             caption::caption_set,
+            // The "More Freally apps" panel's engine (vendor/freally-central).
+            freally_central_engine::detect::central_detect_installed,
+            freally_central_engine::download::central_start_download,
+            freally_central_engine::download::central_cancel_download,
+            freally_central_engine::install::central_install_apps,
+            freally_central_engine::install::central_cancel_installs,
+            freally_central_engine::install::central_launch_app,
+            freally_central_engine::central_platform,
             // FFM-M01 — Explorer copy-verb takeover status + revert,
             // and the paste chooser's plain "System copy / move".
             shell_commands::shell_copy_intercept_status,
@@ -686,6 +697,7 @@ pub fn run() {
             // FFM-M13 — file-list import as a copy source.
             filelist_commands::filelist_import,
             filelist_commands::filelist_plan,
+            filelist_commands::filelist_prepare_dirs,
             // FFM-M14 — preflight / dry-run report export.
             preflight_report::export_preflight_report,
             // FFM-M15 — damaged-media salvage (explicit, never automatic).
