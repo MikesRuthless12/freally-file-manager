@@ -134,6 +134,12 @@ pub(crate) async fn run_job(job: RunJob) {
     };
     queue.start(id);
     let _ = app.emit(EVENT_JOB_STARTED, JobIdDto { id: id.as_u64() });
+    // Paused while it waited its turn: it starts paused, as it was left
+    // (the engine below waits on the same pause).
+    if ctrl.is_paused() {
+        queue.pause_job(id);
+        let _ = app.emit(EVENT_JOB_PAUSED, JobIdDto { id: id.as_u64() });
+    }
     emit_globals(&app, &state);
 
     // FFM-M05 — inhibit sleep for the lifetime of this job when the

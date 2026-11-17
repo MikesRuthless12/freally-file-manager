@@ -29,3 +29,21 @@ export function followPaused(lastScrolledByHandAt: number, now: number, pauseMs 
 export function scrollTopToCentre(o: { rowTop: number; rowHeight: number; viewHeight: number }): number {
   return Math.max(0, Math.round(o.rowTop + o.rowHeight / 2 - o.viewHeight / 2));
 }
+
+/**
+ * `work` run on the next frame, however many times it is asked for before
+ * that frame: one waits at a time, and it reads what is newest when it
+ * runs (found 2026-11-17: one callback per change, each holding its own
+ * rows, piled up to gigabytes while frames did not run).
+ */
+export function oncePerFrame(work: () => void, frame: (cb: () => void) => void = requestAnimationFrame): () => void {
+  let waiting = false;
+  return () => {
+    if (waiting) return;
+    waiting = true;
+    frame(() => {
+      waiting = false;
+      work();
+    });
+  };
+}

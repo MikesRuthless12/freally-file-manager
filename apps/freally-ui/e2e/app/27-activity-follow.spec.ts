@@ -42,13 +42,17 @@ test("auto-scroll: the activity list follows the file being copied; off, it stay
     const follow = page.getByRole("checkbox", { name: "Auto-scroll" });
     await expect(follow).toBeChecked();
 
-    const before = (await jobs(page)).length;
     await drop(page, [slow]);
     const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
     await pickers.answer(dest);
     await dialog.getByRole("button", { name: "Pick destination" }).click();
     await dialog.getByRole("button", { name: "Start copying" }).click();
-    await expect.poll(async () => (await jobs(page)).length).toBe(before + 1);
+    // Its own job, by where it goes (the queue keeps a fixed number of
+    // finished jobs, so a count can stay the same as one leaves).
+    const into = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+    await expect
+      .poll(async () => (await jobs(page)).some((j) => !!j.dst && into(j.dst).startsWith(into(dest))))
+      .toBe(true);
 
     // The job list shows the newest job: scrolled to its end.
     await expect

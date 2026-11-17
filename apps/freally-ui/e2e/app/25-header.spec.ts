@@ -7,7 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { drop, expect, paths, test } from "./fixtures";
+import { drop, expect, invoke, paths, test } from "./fixtures";
 import { census, ended, jobs } from "./tree";
 
 const header = (page: import("@playwright/test").Page) => page.locator("header").first();
@@ -67,25 +67,36 @@ test("pause all, resume all, cancel all: a running job held, moved on, and stopp
   pickers,
 }) => {
   const { queue, dest } = paths("queue");
-  await drop(page, [queue]);
-  await expect(staging(page)).toBeVisible();
-  await pickers.answer(dest);
-  await staging(page).getByRole("button", { name: "Pick destination" }).click();
-  await staging(page).getByRole("button", { name: "Start copying" }).click();
-  const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-  const mine = async () => (await jobs(page)).filter((j) => norm(j.src) === norm(queue)).at(-1);
-  await expect.poll(async () => (await mine())?.state).toMatch(/running|pending/);
+  // The app's own speed cap, 2 MiB/s while this test runs, so the job is
+  // still running when Pause all is pressed (uncapped, its 24 MB copy can
+  // end in a second; found 2026-11-17). Put back after.
+  const settings = await invoke<{ network: Record<string, unknown> }>(page, "get_settings");
+  await invoke(page, "update_settings", {
+    dto: { ...settings, network: { ...settings.network, mode: "fixed", fixedBytesPerSecond: 2 * 1024 * 1024 } },
+  });
+  try {
+    await drop(page, [queue]);
+    await expect(staging(page)).toBeVisible();
+    await pickers.answer(dest);
+    await staging(page).getByRole("button", { name: "Pick destination" }).click();
+    await staging(page).getByRole("button", { name: "Start copying" }).click();
+    const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+    const mine = async () => (await jobs(page)).filter((j) => norm(j.src) === norm(queue)).at(-1);
+    await expect.poll(async () => (await mine())?.state).toMatch(/running|pending/);
 
-  await header(page).getByRole("button", { name: "Pause all jobs" }).click();
-  await expect.poll(async () => (await mine())?.state).toBe("paused");
-  const held = (await mine())!.filesDone;
-  await page.waitForTimeout(600);
-  expect((await mine())!.filesDone, "nothing copies while paused").toBe(held);
+    await header(page).getByRole("button", { name: "Pause all jobs" }).click();
+    await expect.poll(async () => (await mine())?.state).toBe("paused");
+    const held = (await mine())!.filesDone;
+    await page.waitForTimeout(600);
+    expect((await mine())!.filesDone, "nothing copies while paused").toBe(held);
 
-  await header(page).getByRole("button", { name: "Resume all jobs" }).click();
-  await expect.poll(async () => (await mine())?.state).toMatch(/running|succeeded/);
+    await header(page).getByRole("button", { name: "Resume all jobs" }).click();
+    await expect.poll(async () => (await mine())?.state).toMatch(/running|succeeded/);
 
-  await header(page).getByRole("button", { name: "Cancel all jobs" }).click();
-  const job = await ended(page, queue);
-  expect(["cancelled", "succeeded"]).toContain(job.state);
+    await header(page).getByRole("button", { name: "Cancel all jobs" }).click();
+    const job = await ended(page, queue);
+    expect(["cancelled", "succeeded"]).toContain(job.state);
+  } finally {
+    await invoke(page, "update_settings", { dto: settings });
+  }
 });

@@ -46,13 +46,17 @@ test("job menu: one running job paused and resumed; one held paused, prioritized
   const row = () => jobRow(page, "Slow");
   /** Copy the Slow tree to `dest`, and wait until its row says it runs. */
   async function copySlowTo(dest: string) {
-    const before = (await jobs(page)).length;
     await drop(page, [slow]);
     const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
     await pickers.answer(dest);
     await dialog.getByRole("button", { name: "Pick destination" }).click();
     await dialog.getByRole("button", { name: "Start copying" }).click();
-    await expect.poll(async () => (await jobs(page)).length).toBe(before + 1);
+    // Its own job, by where it goes (the queue keeps a fixed number of
+    // finished jobs, so a count can stay the same as one leaves).
+    const into = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+    await expect
+      .poll(async () => (await jobs(page)).some((j) => !!j.dst && into(j.dst).startsWith(into(dest))))
+      .toBe(true);
     // Pause is offered only while a job runs, and a menu is built from what
     // the window knows when it opens: wait until the row itself says so.
     await expect.poll(async () => (await mine())?.state).toBe("running");

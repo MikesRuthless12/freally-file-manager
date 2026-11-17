@@ -176,7 +176,7 @@
       {:else if $fileActivity.length === 0 && $jobs.length === 0}
         <EmptyState />
       {:else}
-        <FileActivityList />
+        <FileActivityList fill />
       {/if}
     {:else if tab === "target"}
       <TargetTab />

@@ -41,3 +41,25 @@ describe("following the copy", () => {
     expect(scrollTopToCentre({ rowTop: 20, rowHeight: 30, viewHeight: 300 })).toBe(0);
   });
 });
+
+import { oncePerFrame } from "../../src/lib/follow";
+
+/**
+ * Found 2026-11-17 by the app leg: following queued a frame callback on
+ * every change to the rows (hundreds a second in a copy of 11,000 files),
+ * each holding its own copy of the rows; with frames not running (the
+ * window covered), they piled up to gigabytes. One waits at a time.
+ */
+describe("one follow per frame", () => {
+  it("many changes before a frame run the work once, and again after", () => {
+    const queued: (() => void)[] = [];
+    let ran = 0;
+    const schedule = oncePerFrame(() => ran++, (cb) => queued.push(cb));
+    for (let i = 0; i < 500; i++) schedule();
+    expect(queued).toHaveLength(1);
+    queued.shift()!();
+    expect(ran).toBe(1);
+    schedule();
+    expect(queued).toHaveLength(1, "a later change waits for the next frame");
+  });
+});

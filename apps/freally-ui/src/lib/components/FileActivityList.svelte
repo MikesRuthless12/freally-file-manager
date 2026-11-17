@@ -15,7 +15,7 @@
   import CircularProgress from "./CircularProgress.svelte";
   import Icon from "../icons/Icon.svelte";
   import { i18nVersion, t } from "../i18n";
-  import { activeRowIndex, followPaused, scrollTopToCentre } from "../follow";
+  import { activeRowIndex, followPaused, oncePerFrame, scrollTopToCentre } from "../follow";
   import {
     activityFollow,
     activityOpen,
@@ -29,6 +29,9 @@
     type ActivitySortMode,
   } from "../stores";
   import { formatBytes, truncatePath } from "../format";
+
+  /** In the job pane's File list tab: the list fills the tab. */
+  let { fill = false }: { fill?: boolean } = $props();
 
   let rows = $derived($sortedFileActivity);
   let open = $derived($activityOpen);
@@ -54,24 +57,27 @@
   let listEl: HTMLDivElement | null = $state(null);
   let scrolledByHandAt = 0;
 
+  // On the next frame, so the scroll lands after the rows have rendered;
+  // once per frame however many changes came, reading the newest rows.
+  const follow = oncePerFrame(() => {
+    const list = listEl;
+    if (!list || !open || !$activityFollow) return;
+    const idx = activeRowIndex(rows);
+    const row = idx >= 0 ? (list.children[idx] as HTMLElement | undefined) : undefined;
+    if (!row) {
+      list.scrollTop = list.scrollHeight;
+      return;
+    }
+    const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    list.scrollTop = scrollTopToCentre({ rowTop: top, rowHeight: row.offsetHeight, viewHeight: list.clientHeight });
+  });
+
   $effect(() => {
     // Every change to the rows (a new row, a file's progress) reruns this.
-    const current = rows;
+    void rows;
     if (!open || !listEl || !$activityFollow) return;
     if (followPaused(scrolledByHandAt, Date.now())) return;
-    // rAF so the scroll lands after the rows have rendered.
-    requestAnimationFrame(() => {
-      const list = listEl;
-      if (!list) return;
-      const idx = activeRowIndex(current);
-      const row = idx >= 0 ? (list.children[idx] as HTMLElement | undefined) : undefined;
-      if (!row) {
-        list.scrollTop = list.scrollHeight;
-        return;
-      }
-      const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
-      list.scrollTop = scrollTopToCentre({ rowTop: top, rowHeight: row.offsetHeight, viewHeight: list.clientHeight });
-    });
+    follow();
   });
 
   // A person's own scrolling: the wheel, a drag of the bar, the keys.
@@ -104,7 +110,7 @@
   }
 </script>
 
-<section class="activity" class:collapsed={!open}>
+<section class="activity" class:collapsed={!open} class:fill>
   {#key $i18nVersion}
     <header aria-label={t("activity-title")}>
       <button
@@ -245,6 +251,12 @@
 
   .activity.collapsed {
     flex: 0 0 auto;
+  }
+
+  /* The File list tab: the whole tab, not a strip of it. */
+  .activity.fill:not(.collapsed) {
+    flex: 1 1 auto;
+    max-height: none;
   }
 
   .activity:not(.collapsed) {
