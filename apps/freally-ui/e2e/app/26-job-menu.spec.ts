@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
 
-import { drop, expect, paths, test } from "./fixtures";
+import { drop, expect, invoke, paths, test } from "./fixtures";
 import { ended, jobs } from "./tree";
 
 const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
@@ -64,25 +64,36 @@ test("job menu: one running job paused and resumed; one held paused, prioritized
     await expect(row()).toContainText(/paused/i);
   }
 
-  // One job paused, then resumed: it goes on and finishes whole.
-  await copySlowTo(paths("job-menu").dest);
-  await pause();
-  await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Resume" }).click();
-  await expect.poll(async () => (await mine())?.state).toMatch(/running|succeeded/);
-  expect((await ended(page, slow)).state).toBe("succeeded");
-  await expect(row()).toContainText(/done/i);
+  // The app's own speed cap (Settings → bandwidth, Fixed), 2 MiB/s while
+  // this test runs: a job of the Slow tree then takes about 15 s, so its
+  // menus act on a running job and never race its end (uncapped, on an
+  // idle machine, the tree copies whole in a second or two). Put back after.
+  const settings = await invoke<{ network: Record<string, unknown> }>(page, "get_settings");
+  const capped = { ...settings, network: { ...settings.network, mode: "fixed", fixedBytesPerSecond: 2 * 1024 * 1024 } };
+  await invoke(page, "update_settings", { dto: capped });
+  try {
+    // One job paused, then resumed: it goes on and finishes whole.
+    await copySlowTo(paths("job-menu").dest);
+    await pause();
+    await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Resume" }).click();
+    await expect.poll(async () => (await mine())?.state).toMatch(/running|succeeded/);
+    expect((await ended(page, slow)).state).toBe("succeeded");
+    await expect(row()).toContainText(/done/i);
 
-  // A second job held paused, so it cannot finish under its menu (on an
-  // idle machine the whole tree copies in a few seconds): prioritized, then
-  // cancelled.
-  await copySlowTo(paths("job-menu-2").dest);
-  await pause();
-  await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Prioritize" }).click();
-  const menu = await menuOn(page, "Slow");
-  await expect(menu.getByRole("menuitem", { name: "Stop prioritizing" })).toBeVisible();
-  await menu.getByRole("menuitem", { name: "Cancel" }).click();
-  expect((await ended(page, slow)).state).toBe("cancelled");
-  await expect(row()).toContainText(/cancelled/i);
+    // A second job held paused, so it cannot finish under its menu (on an
+    // idle machine the whole tree copies in a few seconds): prioritized, then
+    // cancelled.
+    await copySlowTo(paths("job-menu-2").dest);
+    await pause();
+    await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Prioritize" }).click();
+    const menu = await menuOn(page, "Slow");
+    await expect(menu.getByRole("menuitem", { name: "Stop prioritizing" })).toBeVisible();
+    await menu.getByRole("menuitem", { name: "Cancel" }).click();
+    expect((await ended(page, slow)).state).toBe("cancelled");
+    await expect(row()).toContainText(/cancelled/i);
+  } finally {
+    await invoke(page, "update_settings", { dto: settings });
+  }
 });
 
 test("job menu: SHA-256 checksums written beside a finished copy, then the job removed @job.checksums", async ({
