@@ -120,6 +120,14 @@ pub fn sync_context_menu_registration(enabled: bool) -> Result<(), String> {
     }
 }
 
+/// Elsewhere the file manager's entries (Finder's, Nautilus's, Nemo's) are
+/// the installer's: nothing to write here, as the comment above says (found
+/// 2026-11-17: the Linux build failed, the stand-in had gone missing).
+#[cfg(not(windows))]
+pub fn sync_context_menu_registration(_enabled: bool) -> Result<(), String> {
+    Ok(())
+}
+
 /// At every start: the Explorer entries match the setting and point at
 /// this app (found 2026-11-17: nothing registered them on a fresh
 /// install; they were written only when the Settings switch was flipped).

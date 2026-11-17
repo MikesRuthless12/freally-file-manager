@@ -232,24 +232,51 @@ mod backend_linux {
         fn un_inhibit(&self, cookie: u32) -> zbus::Result<()>;
     }
 
+    /// zbus's blocking calls start a runtime of their own and panic on a
+    /// thread already driving one: the copy runner takes the lock on a tokio
+    /// worker (found 2026-11-17 in the Linux end to end, every copy job
+    /// died). So each call runs on a thread of its own, joined at once.
+    fn off_runtime<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        std::thread::Builder::new()
+            .name("freally-wake-lock".into())
+            .spawn(work)
+            .ok()?
+            .join()
+            .ok()
+    }
+
     impl Inner {
         pub fn acquire() -> Result<Self, WakeLockError> {
-            let conn = blocking::Connection::session()
-                .map_err(|e| WakeLockError::Unavailable(format!("dbus session: {e}")))?;
-            let proxy = ScreenSaverProxyBlocking::new(&conn)
-                .map_err(|e| WakeLockError::Unavailable(format!("ScreenSaver proxy: {e}")))?;
-            let cookie = proxy
-                .inhibit("Freally File Manager", "Mobile companion connected")
-                .map_err(|e| WakeLockError::Platform(format!("Inhibit: {e}")))?;
-            Ok(Self { conn, cookie })
+            off_runtime(|| {
+                let conn = blocking::Connection::session()
+                    .map_err(|e| WakeLockError::Unavailable(format!("dbus session: {e}")))?;
+                let proxy = ScreenSaverProxyBlocking::new(&conn)
+                    .map_err(|e| WakeLockError::Unavailable(format!("ScreenSaver proxy: {e}")))?;
+                let cookie = proxy
+                    .inhibit(
+                        "Freally File Manager",
+                        "Keeping the computer awake while files copy",
+                    )
+                    .map_err(|e| WakeLockError::Platform(format!("Inhibit: {e}")))?;
+                Ok(Self { conn, cookie })
+            })
+            .unwrap_or_else(|| {
+                Err(WakeLockError::Platform(
+                    "the wake-lock thread failed".into(),
+                ))
+            })
         }
     }
 
     impl Drop for Inner {
         fn drop(&mut self) {
-            if let Ok(proxy) = ScreenSaverProxyBlocking::new(&self.conn) {
-                let _ = proxy.un_inhibit(self.cookie);
-            }
+            let conn = self.conn.clone();
+            let cookie = self.cookie;
+            let _ = off_runtime(move || {
+                if let Ok(proxy) = ScreenSaverProxyBlocking::new(&conn) {
+                    let _ = proxy.un_inhibit(cookie);
+                }
+            });
         }
     }
 
@@ -289,6 +316,27 @@ use backend_other::Inner;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The copy runner takes the lock on a tokio worker (found 2026-11-17 in
+    /// the Linux end to end: zbus's blocking calls start a runtime of their
+    /// own, panicked there, and every copy job died). Taken and released
+    /// there, it must not panic, whatever the bus says.
+    #[test]
+    fn taken_and_released_inside_a_runtime() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            tokio::spawn(async {
+                if let Ok(lock) = acquire_keep_awake() {
+                    lock.release();
+                }
+            })
+            .await
+            .expect("the wake-lock panicked on a runtime worker");
+        });
+    }
 
     #[test]
     fn acquire_and_release_does_not_panic() {

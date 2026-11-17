@@ -101,14 +101,23 @@ pub fn is_file_manager(wm_class: &str) -> bool {
 /// A window title that is a folder (Thunar, PCManFM and Nemo can show the
 /// full path), or `None`. Pure but for the existence check.
 pub fn folder_in_title(title: &str) -> Option<PathBuf> {
-    // "/home/me/Pictures - File Manager" → "/home/me/Pictures"
-    let first = title.split(" - ").next().unwrap_or(title).trim();
-    let expanded = if let Some(rest) = first.strip_prefix('~') {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(rest.trim_start_matches('/')))?
-    } else {
-        PathBuf::from(first)
-    };
-    (expanded.is_absolute() && expanded.is_dir()).then_some(expanded)
+    // "/home/me/Pictures - File Manager" (Thunar, PCManFM): the part before
+    // a dash; "Pictures - /home/me/Pictures" (Nemo's full-path titles): the
+    // part after one. Every split is tried, so a folder whose own name has a
+    // " - " in it is still found.
+    let mut candidates = vec![title];
+    for (at, _) in title.match_indices(" - ") {
+        candidates.push(&title[..at]);
+        candidates.push(&title[at + 3..]);
+    }
+    candidates.into_iter().map(str::trim).find_map(|part| {
+        let expanded = if let Some(rest) = part.strip_prefix('~') {
+            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(rest.trim_start_matches('/')))?
+        } else {
+            PathBuf::from(part)
+        };
+        (expanded.is_absolute() && expanded.is_dir()).then_some(expanded)
+    })
 }
 
 /// Finder's answer for its insertion location (`osascript`), as a folder.
@@ -183,6 +192,20 @@ mod tests {
             "a bare name is not a place"
         );
         assert_eq!(folder_in_title("/no/such/folder - Files"), None);
+    }
+
+    /// Nemo with full-path titles names its window "name - /the/full/path"
+    /// (found 2026-11-17 in the Linux end to end: the destination was not
+    /// read, and the paste asked where instead of copying).
+    #[test]
+    fn nemo_names_the_folder_after_a_dash() {
+        let here = std::env::temp_dir();
+        let name = here
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let title = format!("{name} - {}", here.display());
+        assert_eq!(folder_in_title(&title), Some(here));
     }
 
     #[test]

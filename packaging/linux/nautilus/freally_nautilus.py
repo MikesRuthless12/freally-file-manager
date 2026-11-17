@@ -15,7 +15,17 @@
 # Licence: proprietary (same as the rest of this repo), source-visible.
 
 import gi
-gi.require_version("Nautilus", "3.0")
+
+# Nautilus 43+ (GNOME 43 on, Ubuntu 24.04's 46) speaks the 4.0 API and has
+# it loaded before the extensions; older ones speak 3.0. Asking for 3.0 on a
+# 4.0 Nautilus raised, and the extension never loaded (found 2026-11-17 in
+# the Linux end to end, on Nautilus 46).
+for _version in ("4.0", "3.0"):
+    try:
+        gi.require_version("Nautilus", _version)
+        break
+    except ValueError:
+        continue
 from gi.repository import GObject, Nautilus  # noqa: E402
 import shlex
 import subprocess

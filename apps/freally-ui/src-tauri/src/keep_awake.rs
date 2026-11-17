@@ -56,7 +56,9 @@ impl KeepAwake {
     /// like the mobile toggle) but the count still rises so a matching
     /// `disarm` stays balanced.
     pub fn arm(&self) {
-        let mut st = self.inner.lock().expect("keep-awake poisoned");
+        // A panic once never stops every later job (found 2026-11-17: one
+        // panic here poisoned the lock and every job after it panicked).
+        let mut st = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         st.count += 1;
         if st.count == 1 && st.lock.is_none() {
             match freally_platform::acquire_keep_awake() {
@@ -70,7 +72,9 @@ impl KeepAwake {
     /// 1 → 0 transition. Balanced against `arm`; an unmatched `disarm`
     /// (count already 0) is a no-op.
     pub fn disarm(&self) {
-        let mut st = self.inner.lock().expect("keep-awake poisoned");
+        // A panic once never stops every later job (found 2026-11-17: one
+        // panic here poisoned the lock and every job after it panicked).
+        let mut st = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         if st.count == 0 {
             return;
         }
