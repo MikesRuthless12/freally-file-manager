@@ -18,9 +18,18 @@ async function openHistory(page: Page) {
   return drawer;
 }
 
-/** The golden path's copy: the row whose destination is the copy spec's. */
+/**
+ * The golden path's copy: the row of kind Copy whose destination is the
+ * copy spec's. Its kind as well as its path: the checksums the job menu
+ * writes into that copy are a history row of their own (kind Checksum,
+ * source `dest/copy/Photos`), newer, so first.
+ */
 const copyRow = (drawer: ReturnType<Page["getByRole"]>) =>
-  drawer.getByRole("row").filter({ hasText: /dest[\\/]copy/ }).first();
+  drawer
+    .getByRole("row")
+    .filter({ hasText: /dest[\\/]copy/ })
+    .filter({ has: drawer.page().getByRole("cell", { name: "Copy", exact: true }) })
+    .first();
 
 test("history: every job of the run is a row, newest first, its numbers right @history.list", async ({ page }) => {
   const drawer = await openHistory(page);
