@@ -24,6 +24,11 @@
  * interface in the Linux container). Elsewhere it prints SKIPPED, with why.
  *
  * Usage: node scripts/e2e-app.mjs [--no-build] [--exe <path>] [-- playwright args]
+ *
+ * Playwright's arguments come after `--`: a re-run of the red specs only is
+ * `-- 26-job-menu.spec.ts` (file names, matched against the path) or
+ * `-- --grep "@job\.menu"`. Without the `--` they are ignored and the whole
+ * leg runs.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -49,6 +54,23 @@ const value = (name) => {
 };
 const dashdash = args.indexOf('--');
 const extra = dashdash >= 0 ? args.slice(dashdash + 1) : [];
+// A partial run keeps the run's precondition: the footer's "When done" set
+// to Keep open (`10-when-done`, first in file order). A fresh profile's
+// default is Exit (the owner's), and the app would close itself the moment
+// the run's first copy ended, failing every spec after it.
+const WHEN_DONE = { file: '10-when-done.spec.ts', tag: '@shell\\.when-done' };
+{
+  const files = extra.filter((a) => /\.spec\.ts/.test(a));
+  if (files.length && !files.some((a) => a.includes('when-done'))) extra.push(WHEN_DONE.file);
+  const at = extra.findIndex((a) => a === '-g' || a === '--grep' || a.startsWith('--grep='));
+  if (at >= 0) {
+    if (extra[at].startsWith('--grep=')) {
+      if (!extra[at].includes('when-done')) extra[at] = `${extra[at]}|${WHEN_DONE.tag}`;
+    } else if (extra[at + 1] && !extra[at + 1].includes('when-done')) {
+      extra[at + 1] = `${extra[at + 1]}|${WHEN_DONE.tag}`;
+    }
+  }
+}
 const pnpm = platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 
 function run(label, cmd, cmdArgs, opts = {}) {
