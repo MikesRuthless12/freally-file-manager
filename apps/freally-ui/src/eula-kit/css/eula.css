@@ -1,0 +1,277 @@
+/*
+ * ⛔⛔ THE FREALLY EULA FORM: its look (the owner, 2026-11-17: "i want all the EULA forms to be
+ * uniform across my apps like in Freally File Manager, not all different from one app to the
+ * other"; "im talking about how it looks"). Freally File Manager's first-run gate, as it was drawn
+ * (EulaGate.svelte): a panel 680 px wide on the window's ground, its title and the agreement's
+ * version on one line, a line under them, the agreement in a box of its own, and at its foot the
+ * hint on the left and Decline and I Agree on the right.
+ *
+ * ⚠ Its colours are the fleet's two themes (Freally Bugs/ui-kit): the ground, the surface, the
+ * border, the text and Freally green. Agree was File Manager's blue, from before the ui-kit; it
+ * is the fleet's green, with the ui-kit's ink on a green fill (black, never white). An app with no
+ * ui-kit gets File Manager's own colours, and green.
+ *
+ * ⛔ Synced into each app, never edited there (check-eula-kit.mjs). Its font is its own, so the
+ * form reads the same in every app whatever the app's own face.
+ */
+
+.eula-gate {
+  --eula-ground: var(--color-bg, #fafafa);
+  --eula-panel: var(--color-surface, #ffffff);
+  --eula-edge: var(--color-border, rgb(0 0 0 / 10%));
+  --eula-ink: var(--color-text, #1f1f1f);
+  --eula-dim: var(--color-text-2, #6a6a6a);
+  --eula-accent: var(--color-primary, #79d920);
+  --eula-on-accent: var(--color-on-primary, #090c09);
+  --eula-accent-ink: var(--color-primary-ink, #2d6a06);
+  --eula-focus: var(--color-focus, var(--eula-accent-ink));
+  --eula-error: var(--color-error, #d95757);
+  --eula-wash: color-mix(in srgb, var(--eula-ink) 5%, transparent);
+  --eula-face: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --eula-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 16px;
+  background: var(--eula-ground);
+  color: var(--eula-ink);
+  font-family: var(--eula-face);
+  font-size: 13px;
+  line-height: normal;
+  text-align: start;
+}
+
+/* ⚠ File Manager's dark, where an app has no ui-kit (the ui-kit's own tokens win where it has). */
+:root[data-theme='dark'] .eula-gate {
+  --eula-ground: var(--color-bg, #18181a);
+  --eula-panel: var(--color-surface, #202024);
+  --eula-edge: var(--color-border, rgb(255 255 255 / 12%));
+  --eula-ink: var(--color-text, #ececec);
+  --eula-dim: var(--color-text-2, #a0a0a8);
+  --eula-accent-ink: var(--color-primary-ink, #79d920);
+  --eula-error: var(--color-error, #f87171);
+}
+
+.eula-gate *,
+.eula-gate *::before,
+.eula-gate *::after {
+  box-sizing: border-box;
+}
+
+.eula-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 680px;
+  max-height: 100%;
+  padding: 18px;
+  background: var(--eula-panel);
+  border: 1px solid var(--eula-edge);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 25%);
+  animation: eula-in 160ms ease-out;
+}
+
+.eula-panel:focus {
+  outline: none;
+}
+
+@keyframes eula-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eula-panel {
+    animation: none;
+  }
+}
+
+:root[data-motion='reduced'] .eula-panel,
+:root[data-reduced-motion='true'] .eula-panel {
+  animation: none;
+}
+
+.eula-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eula-title {
+  margin: 0;
+  color: var(--eula-ink);
+  font-family: var(--eula-face);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.eula-version {
+  flex-shrink: 0;
+  color: var(--eula-dim);
+  font-family: var(--eula-mono);
+  font-size: 10px;
+}
+
+.eula-intro,
+.eula-body {
+  margin: 0;
+  color: var(--eula-dim);
+  font-size: 12px;
+}
+
+/* The agreement, in a box of its own. ⚠ Reachable by the keyboard (its tabindex) so its arrow
+   and page keys can scroll it to the end, which is what lets I Agree be pressed. */
+.eula-text {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--eula-ground);
+  border: 1px solid var(--eula-edge);
+  border-radius: 6px;
+  color: var(--eula-ink);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.eula-text:focus-visible {
+  outline: 2px solid var(--eula-focus);
+  outline-offset: 2px;
+}
+
+.eula-text h2 {
+  margin: 8px 0 6px;
+  color: var(--eula-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.eula-text h3 {
+  margin: 10px 0 4px;
+  color: var(--eula-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.eula-text p {
+  margin: 4px 0;
+}
+
+.eula-text .eula-quote {
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--eula-accent-ink);
+  font-style: italic;
+}
+
+.eula-text ul,
+.eula-text ol {
+  margin: 4px 0;
+  padding-inline-start: 18px;
+}
+
+.eula-text li {
+  margin: 2px 0;
+}
+
+.eula-text hr {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--eula-edge);
+}
+
+.eula-text strong {
+  color: var(--eula-ink);
+  font-weight: 700;
+}
+
+.eula-text code {
+  padding: 0 3px;
+  background: var(--eula-wash);
+  border-radius: 3px;
+  font-family: var(--eula-mono);
+  font-size: 10px;
+}
+
+.eula-error {
+  margin: 0;
+  color: var(--eula-error);
+  font-size: 11px;
+}
+
+.eula-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eula-hint {
+  color: var(--eula-dim);
+  font-size: 10px;
+}
+
+.eula-actions {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.eula-button {
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-family: var(--eula-face);
+  font-size: 12px;
+  line-height: normal;
+  cursor: pointer;
+}
+
+.eula-button:focus-visible {
+  outline: 2px solid var(--eula-focus);
+  outline-offset: 2px;
+}
+
+.eula-button[data-kind='secondary'] {
+  background: transparent;
+  border: 1px solid var(--eula-edge);
+  color: var(--eula-ink);
+  font-weight: 400;
+}
+
+.eula-button[data-kind='secondary']:hover:not(:disabled) {
+  border-color: var(--eula-error);
+  color: var(--eula-error);
+}
+
+.eula-button[data-kind='primary'] {
+  background: var(--eula-accent);
+  border: 1px solid transparent;
+  color: var(--eula-on-accent);
+  font-weight: 600;
+}
+
+.eula-button[data-kind='primary']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--eula-accent) 88%, var(--eula-ink));
+}
+
+.eula-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}

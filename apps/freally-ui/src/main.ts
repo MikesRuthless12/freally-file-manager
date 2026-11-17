@@ -9,6 +9,8 @@ import "./cursor-kit/cursor.css";
 // ⛔ The fleet's display (`src/plot-kit`, synced from `Freally Bugs/plot-kit`):
 // every drawing from data wears its pen. After the tokens, which it follows.
 import "./plot-kit/css/plot.css";
+// The fleet's EULA form (`Freally Bugs/eula-kit`), after the app's tokens.
+import "./eula-kit/css/eula.css";
 // Every checkbox and radio: off gray, under the pointer white, on green (17.5j).
 import "./styles/toggles.css";
 import { preloadInterfaceSounds } from "./lib/fx/sound";

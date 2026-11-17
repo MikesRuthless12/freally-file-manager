@@ -24,6 +24,6 @@
     "src/**/*.svelte.ts",
     "src/**/*.svelte.js"
   ],
-  "exclude": ["src/cursor-kit/**", "src/ui-kit/**", "src/plot-kit/**"],
+  "exclude": ["src/cursor-kit/**", "src/ui-kit/**", "src/plot-kit/**", "src/eula-kit/core/**"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

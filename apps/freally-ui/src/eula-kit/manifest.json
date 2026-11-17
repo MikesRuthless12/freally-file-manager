@@ -1,0 +1,18 @@
+{
+  "version": "66667429fbd8",
+  "layers": {
+    "core": "e22ac4696463",
+    "css": "212611d08479",
+    "svelte": "33c0d33d37c6"
+  },
+  "files": {
+    "core/eula.d.ts": "be3f247a8c26ae7f3f7e0667309b4724f47263c69c972adafd50e84aac27ad29",
+    "core/eula.js": "bcc32ab2deab7066414496158920ec0c79478836ada7523b88946f5c9ba107f4",
+    "css/eula.css": "39466e6447735c905fe11cf6a3475fd2b8a621bf134ae253217b716a35af5383",
+    "svelte/EulaForm.svelte": "3d91815756546c287524c96dbdd543492bb6d92a682db904f5aa135fa23186b9",
+    "svelte/EulaNotice.svelte": "550fe4cdadb26e99635c4a26436a0d8d2fa4efe3266f2652602d6371250865f0",
+    "svelte/EulaText.svelte": "dd5d8be716f678aa8867df2e3004348ab73cb841757fd0f1482557b8bea450e2",
+    "svelte/index.d.ts": "530268acf87ed48867de464a1bcb8433297307789f56349b310acac7c10f1f97",
+    "svelte/index.js": "83032b3026aa42fa2e0a77ce61170f55148f6c9c782ec0a12bae581476111f9e"
+  }
+}
