@@ -36,14 +36,5 @@ export default defineConfig({
   },
   resolve: {
     conditions: ["browser"],
-    // The vendored panel is out-of-tree (repo-root vendor/); dedupe forces its
-    // bare imports onto this project's single installed copy.
-    dedupe: ["react", "react-dom", "@tauri-apps/api"],
-    alias: {
-      "@freally/central-panel": fileURLToPath(
-        new URL("../../vendor/freally-central/ui/src/panel", import.meta.url),
-      ),
-    },
   },
-  esbuild: { jsx: "automatic", jsxImportSource: "react" },
 });

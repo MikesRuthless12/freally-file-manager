@@ -199,11 +199,6 @@ REVIEW-BACKLOG.md
 # apps/freally-ui/src-tauri/icons/) and nothing in the build reads it.
 /icon/
 
-# Forward-looking feature roadmap for the separate Freally Central
-# product. Unshipped-product planning, same class as docs/ROADMAP.md
-# above, and this repo is public.
-/vendor/freally-central/Freally-Central-Feature-Roadmap.md
-
 # cargo-mutants run output. Regenerated per run and machine-specific.
 /mutants.out/
 /mutants.out.old/

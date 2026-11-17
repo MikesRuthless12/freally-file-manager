@@ -48,16 +48,12 @@ test("library: the Library drawer opens on its overview and every tab, and close
   await expect(drawer).toBeHidden();
 });
 
-test("more apps: the Freally apps panel opens and closes @footer.more-apps", async ({ page, guard }) => {
-  // ⚠ The panel's live catalog (vendor/freally-central, catalog/loader.ts)
-  // moved: github.io answers 301 to freallyproducts.com, which answers 503,
-  // and the redirect carries no CORS header. The panel falls back to its
-  // bundled catalog by design; the Central project fixes the address
-  // (reported 2026-11-17).
-  guard.allowConsole(/freally-central\.json.*CORS|CORS.*freally-central\.json|Failed to load resource/);
-  await footer(page).getByRole("button", { name: "More Freally apps" }).click();
-  const panel = page.getByRole("dialog").filter({ hasText: /Freally/ }).last();
-  await expect(panel).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
+test("the footer offers no catalog of other apps @footer.no-other-apps", async ({ page }) => {
+  // Owner, 2026-11-17: "why in the heck did this app show the old icons from
+  // other apps … i do not have the app that allows you to download all in
+  // one place … it shouldn't be". The "More Freally apps" panel (another
+  // product's catalog, its old icons) is gone, footer button and all.
+  await expect(footer(page).getByRole("button")).not.toHaveCount(0);
+  await expect(footer(page).getByRole("button", { name: /More Freally apps/i })).toHaveCount(0);
+  expect(await page.locator("text=/Freally Central/i").count()).toBe(0);
 });
