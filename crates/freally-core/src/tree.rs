@@ -167,6 +167,7 @@ pub async fn copy_tree_from_scan(
                 let events_task = events.clone();
                 let opts_file = opts.file.clone();
                 let collision = opts.collision.clone();
+                let resume_since = opts.file.resume_since_ms;
                 let bytes_done_task = bytes_done.clone();
                 let files_done_task = files_done.clone();
                 let skipped_task = skipped.clone();
@@ -189,13 +190,18 @@ pub async fn copy_tree_from_scan(
                         message: "scan tree copy semaphore closed".to_string(),
                     })?;
 
-                    let decision = collision::resolve(
-                        &collision,
-                        &entry_src_task,
-                        &entry_dst_task,
-                        &events_task,
-                    )
-                    .await;
+                    let decision = match resume_since {
+                        Some(since)
+                            if collision::left_by_crashed_run(&entry_src_task, &entry_dst_task, since)
+                                .await =>
+                        {
+                            collision::Decision::Write(entry_dst_task.clone())
+                        }
+                        _ => {
+                            collision::resolve(&collision, &entry_src_task, &entry_dst_task, &events_task)
+                                .await
+                        }
+                    };
 
                     let outcome: Result<FileOutcome, CopyError> = match decision {
                         Decision::Skip => {
@@ -877,6 +883,7 @@ async fn copy_tree_inner(
             let events_task = events.clone();
             let opts_file = opts.file.clone();
             let collision = opts.collision.clone();
+            let resume_since = opts.file.resume_since_ms;
             let src_root_task = src_root.clone();
             let dst_root_task = dst_root.clone();
             let bytes_done_task = bytes_done.clone();
@@ -898,8 +905,12 @@ async fn copy_tree_inner(
                 })?;
 
                 let dst_initial = dst_root_task.join(&entry.rel);
-                let decision =
-                    collision::resolve(&collision, &entry.src, &dst_initial, &events_task).await;
+                let decision = match resume_since {
+                    Some(since) if collision::left_by_crashed_run(&entry.src, &dst_initial, since).await => {
+                        collision::Decision::Write(dst_initial.clone())
+                    }
+                    _ => collision::resolve(&collision, &entry.src, &dst_initial, &events_task).await,
+                };
 
                 let outcome: Result<FileOutcome, CopyError> = match decision {
                     Decision::Skip => {

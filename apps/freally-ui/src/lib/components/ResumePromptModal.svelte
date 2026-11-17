@@ -79,6 +79,9 @@
       await invoke<number[]>(cmd, {
         sources: [row.srcRoot],
         destination: row.destination ?? row.dstRoot,
+        // The files the crash left half-made are recopied, not skipped
+        // as "already there" (found by the restart pass, 2026-11-17).
+        options: { resumeSinceMs: row.startedAtMs },
       });
       // Drop the row from the modal once re-enqueued; the journal
       // entry stays alive so the new copy_file invocation's

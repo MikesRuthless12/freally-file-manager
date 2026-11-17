@@ -231,3 +231,44 @@ async fn prompt_without_receiver_treats_as_skip() {
     assert_eq!(report.skipped, 1);
     assert_eq!(std::fs::read(dst.join("f.txt")).unwrap(), b"DST");
 }
+
+/// Crash-resume (found by the app leg's restart pass, 2026-11-17: after a
+/// kill mid-copy, the resumed copy skipped four files the crash had left
+/// empty, as "already there", and reported success). A file changed
+/// after the crashed job started and not identical to its source is that
+/// job's own half-made output: recopied, whatever the collision rule. A
+/// finished copy (identical) and a file that was there before the job
+/// (older) keep the rule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_resume_recopies_what_the_crashed_run_left_half_made_and_keeps_everything_else() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("src");
+    let dst = dir.path().join("dst");
+    prep(&src, &dst);
+    for (name, body) in [("done.txt", "DONE"), ("empty.txt", "EMPTY"), ("half.txt", "HALF-WRITTEN"), ("theirs.txt", "SOURCE")] {
+        std::fs::write(src.join(name), body).unwrap();
+    }
+    std::fs::write(dst.join("done.txt"), "DONE").unwrap();
+    std::fs::write(dst.join("empty.txt"), "").unwrap();
+    std::fs::write(dst.join("half.txt"), "HALF").unwrap();
+    std::fs::write(dst.join("theirs.txt"), "THEIRS").unwrap();
+
+    let now = std::time::SystemTime::now();
+    let started = now - Duration::from_secs(60);
+    let before = FileTime::from_system_time(now - Duration::from_secs(3_600));
+    set_file_mtime(dst.join("done.txt"), before).unwrap();
+    set_file_mtime(dst.join("theirs.txt"), before).unwrap();
+    let started_ms = started.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+
+    let opts = TreeOptions {
+        collision: CollisionPolicy::Skip,
+        file: freally_core::CopyOptions { resume_since_ms: Some(started_ms), ..Default::default() },
+        ..Default::default()
+    };
+    let (report, _) = run_tree(&src, &dst, opts).await;
+    report.unwrap();
+    assert_eq!(std::fs::read(dst.join("empty.txt")).unwrap(), b"EMPTY", "left empty by the crash");
+    assert_eq!(std::fs::read(dst.join("half.txt")).unwrap(), b"HALF-WRITTEN", "left half-written by the crash");
+    assert_eq!(std::fs::read(dst.join("done.txt")).unwrap(), b"DONE");
+    assert_eq!(std::fs::read(dst.join("theirs.txt")).unwrap(), b"THEIRS", "there before the job: the rule (skip) holds");
+}

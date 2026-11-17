@@ -374,6 +374,12 @@ pub struct CopyOptions {
     /// Defaults to `0`. Tree wrappers pass through `file_idx` from
     /// the walker.
     pub journal_file_idx: u64,
+    /// Crash-resume (a tree): the interrupted job's start (ms since the
+    /// epoch). A destination file changed at or after it and not
+    /// identical to its source is that job's own half-made output and is
+    /// recopied, whatever the collision rule says; everything else keeps
+    /// the rule.
+    pub resume_since_ms: Option<i64>,
     /// Phase 21 — bandwidth-shaping sink.
     ///
     /// When `Some`, the engine calls `shape.permit(read_len).await`
@@ -791,6 +797,7 @@ impl Default for CopyOptions {
             snapshot_hook: None,
             journal: None,
             journal_file_idx: 0,
+            resume_since_ms: None,
             shape: None,
             preserve_sparseness: true,
             paranoid_verify: false,

@@ -109,6 +109,25 @@ pub(crate) async fn resolve(
 /// is treated as "not identical" so the caller falls back to its
 /// overwrite/prompt branch rather than silently skipping a file it
 /// couldn't verify.
+/// Crash-resume: whether `dst` is the half-made output of the job that
+/// started at `since_ms` and was cut short: changed at or after that start,
+/// and not identical to its source. Such a file is recopied whatever the
+/// collision rule (found 2026-11-17: four files a kill left empty were
+/// skipped as "already there", and the resumed job reported success). A
+/// finished copy is identical (or keeps its source's older date); a file
+/// that was there before the job is older: both keep the rule.
+pub(crate) async fn left_by_crashed_run(src: &Path, dst: &Path, since_ms: i64) -> bool {
+    let Ok(meta) = tokio::fs::metadata(dst).await else {
+        return false;
+    };
+    let changed_ms = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(i64::MIN, |d| d.as_millis() as i64);
+    changed_ms >= since_ms && !files_identical(src, dst).await
+}
+
 async fn files_identical(src: &Path, dst: &Path) -> bool {
     use tokio::io::{AsyncReadExt, BufReader};
 
