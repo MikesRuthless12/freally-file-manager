@@ -50,7 +50,7 @@
 
   import { invoke } from "@tauri-apps/api/core";
 
-  import { initI18n, t } from "./lib/i18n";
+  import { i18nVersion, initI18n, t } from "./lib/i18n";
   import { initTheme } from "./lib/theme";
   import {
     closeSyncDrawer,
@@ -101,6 +101,12 @@
   // initial `pending_resumes()` IPC returns; an empty array means
   // "no work to resume" and the modal stays hidden.
   let pendingResumes: PendingResumeDto[] = $state([]);
+  // The window's name, read again once the translations land: read once,
+  // before them, it stayed "{window-title}" (found by the app leg, 2026-11-18).
+  const windowTitle = $derived.by(() => {
+    void $i18nVersion;
+    return t("window-title");
+  });
   let autoResume: boolean = $state(false);
 
   // Phase 37 follow-up #2 — first-launch mobile-companion
@@ -465,7 +471,7 @@
   });
 </script>
 
-<main class="app" aria-label={t("window-title")}>
+<main class="app" aria-label={windowTitle}>
   {#if eula && !eula.accepted}
   <!-- First-run EULA gate: the main UI below stays unmounted until
        the current version is accepted (or the app quits). -->

@@ -18,13 +18,13 @@ use std::sync::{Arc, Mutex};
 
 use freally_core::{Job, JobId};
 use freally_power::{
-    NetworkClass, PowerAction, PowerBus, PowerEvent, PowerPolicies, PowerReason, PowerState,
-    ScopedActions, apply_event, compute_action, compute_scoped_actions,
+    PowerAction, PowerBus, PowerPolicies, PowerReason, PowerState, ScopedActions, apply_event,
+    compute_action, compute_scoped_actions,
 };
 use freally_settings::{PowerPoliciesSettings, PowerRuleChoice, ThermalRuleChoice};
 use freally_shape::{ByteRate, Shape};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter};
 
 use crate::state::AppState;
 
@@ -405,88 +405,8 @@ fn apply_shape_cap(shape: &Shape, bytes_per_second: u64) {
 }
 
 // ---------------------------------------------------------------------
-// IPC: test-only + runtime-side event injection
+// IPC: the runtime-side power action
 // ---------------------------------------------------------------------
-
-/// Wire-form of [`PowerEvent`] accepted by [`inject_power_event`].
-/// Tagged-object under the `event` key so the frontend's
-/// `{ event: "..." }` dispatch matches the DTOs that ship elsewhere.
-/// A discriminator-tag name of `event` avoids colliding with
-/// `ThermalChanged`'s own `kind` field.
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
-#[serde(rename_all = "camelCase", tag = "event")]
-pub enum PowerEventDto {
-    BatteryStateChanged {
-        on_battery: bool,
-        percent: f32,
-    },
-    NetworkClassChanged {
-        class: String,
-    },
-    PresentationStateChanged {
-        presenting: bool,
-    },
-    FullscreenChanged {
-        fullscreen: bool,
-    },
-    ThermalChanged {
-        throttling: bool,
-        #[serde(default)]
-        kind: String,
-    },
-}
-
-impl PowerEventDto {
-    fn into_event(self) -> PowerEvent {
-        match self {
-            Self::BatteryStateChanged {
-                on_battery,
-                percent,
-            } => PowerEvent::BatteryStateChanged {
-                on_battery,
-                percent,
-            },
-            Self::NetworkClassChanged { class } => PowerEvent::NetworkClassChanged {
-                class: parse_network_class(&class),
-            },
-            Self::PresentationStateChanged { presenting } => {
-                PowerEvent::PresentationStateChanged { presenting }
-            }
-            Self::FullscreenChanged { fullscreen } => PowerEvent::FullscreenChanged { fullscreen },
-            Self::ThermalChanged { throttling, kind } => PowerEvent::ThermalChanged {
-                throttling,
-                kind: parse_thermal_kind(&kind),
-            },
-        }
-    }
-}
-
-fn parse_network_class(s: &str) -> NetworkClass {
-    match s {
-        "metered" => NetworkClass::Metered,
-        "cellular" => NetworkClass::Cellular,
-        _ => NetworkClass::Unmetered,
-    }
-}
-
-fn parse_thermal_kind(s: &str) -> freally_power::ThermalKind {
-    match s {
-        "x86-cpuid" => freally_power::ThermalKind::X86Cpuid,
-        "os-reported" => freally_power::ThermalKind::OsReported,
-        _ => freally_power::ThermalKind::Unknown,
-    }
-}
-
-/// Fire a synthetic [`PowerEvent`] onto the AppState bus. The runner
-/// subscriber reacts exactly as it would to a real poller-emitted
-/// event. Exposed as a stable IPC command so the Phase 31 smoke test
-/// and debugging tools can exercise the pause-path end-to-end
-/// without the OS FFI probes.
-#[tauri::command]
-pub fn inject_power_event(event: PowerEventDto, state: State<'_, AppState>) -> Result<(), String> {
-    state.power_bus.inject(event.into_event());
-    Ok(())
-}
 
 /// Resolve the runner's current power-driven action without waiting
 /// for the subscriber task to process another event. Returns what

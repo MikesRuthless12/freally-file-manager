@@ -141,6 +141,16 @@
       ]
     },
     {
+      "id": "history.mount",
+      "name": "History: a snapshot offered to mount only where the build can mount (this build has no backend, and offers none)",
+      "specs": [
+        "30-history.spec.ts"
+      ],
+      "commands": [
+        "mount_backend_name"
+      ]
+    },
+    {
       "id": "header.add",
       "name": "Add files and Add folders: what was picked is staged",
       "specs": [
@@ -286,6 +296,64 @@
       ]
     },
     {
+      "id": "settings.collab",
+      "name": "Settings → Collaboration: a member's key made and added, the verification code, a file sealed for the team and opened with their secret, the member removed (asked first)",
+      "specs": [
+        "57-collab.spec.ts"
+      ],
+      "commands": [
+        "portable_credentials_unlock",
+        "collab_generate_identity",
+        "collab_add_member",
+        "collab_roster",
+        "collab_sas",
+        "collab_encrypt",
+        "collab_decrypt",
+        "collab_remove_member"
+      ]
+    },
+    {
+      "id": "settings.recovery",
+      "name": "Settings → Server: the browser recovery page turned on by Apply, answering with its token, a new token refusing the old link, turned off by OK",
+      "specs": [
+        "58-recovery.spec.ts"
+      ],
+      "commands": [
+        "recovery_status",
+        "recovery_apply",
+        "recovery_rotate_token",
+        "update_settings"
+      ]
+    },
+    {
+      "id": "settings.remotes-transfer",
+      "name": "Settings → Remotes: a file sent to a remote by its object key and fetched back from it, byte for byte",
+      "specs": [
+        "59-remotes.spec.ts"
+      ],
+      "commands": [
+        "add_backend",
+        "list_backends",
+        "copy_local_to_backend",
+        "copy_backend_to_local",
+        "remove_backend",
+        "active_cloud_transfer_count"
+      ]
+    },
+    {
+      "id": "settings.conflict-profiles",
+      "name": "Settings → Transfer: a saved conflict profile listed, made the one every new job starts with (a clash answered by its rule, unasked), back to asking, then deleted",
+      "specs": [
+        "36-conflicts.spec.ts"
+      ],
+      "commands": [
+        "save_conflict_profile",
+        "list_conflict_profiles",
+        "set_active_conflict_profile",
+        "delete_conflict_profile"
+      ]
+    },
+    {
       "id": "settings.sweep",
       "name": "Settings: every checkbox and select both ways, read back from the store",
       "specs": [
@@ -373,7 +441,8 @@
       "specs": [
         "70-bench.spec.ts"
       ],
-      "commands": []
+      "commands": [],
+      "webkit": "never: the release engine's own speed on this PC's disk; the interface draws no part of it that the other WebKit tests do not"
     },
     {
       "id": "footer.error-log",
@@ -519,6 +588,43 @@
       "commands": []
     },
     {
+      "id": "sync.conflicts",
+      "name": "Sync: conflicts settled from the conflict view (Keep left, Keep right, Keep both), each as it says on disk",
+      "specs": [
+        "46-sync.spec.ts"
+      ],
+      "commands": [
+        "add_sync_pair",
+        "start_sync",
+        "sync_resolve_conflict",
+        "list_sync_pairs",
+        "remove_sync_pair"
+      ]
+    },
+    {
+      "id": "sync.pause",
+      "name": "Sync: a running pass paused and resumed from its pair, nothing arriving while paused, then ending whole",
+      "specs": [
+        "46-sync.spec.ts"
+      ],
+      "commands": [
+        "pause_sync",
+        "resume_sync",
+        "start_sync"
+      ]
+    },
+    {
+      "id": "sync.engine",
+      "name": "Sync: the conflict engine switched to the three-tree machine and back, saved at once",
+      "specs": [
+        "46-sync.spec.ts"
+      ],
+      "commands": [
+        "sync_engine_get",
+        "sync_engine_set"
+      ]
+    },
+    {
       "id": "settings.favorites",
       "name": "Settings → Favorites: a copy's pair remembered, made a favorite, removed",
       "specs": [
@@ -544,11 +650,34 @@
     },
     {
       "id": "settings.audit",
-      "name": "Settings → Advanced: the audit log takes a test write and verifies its chain",
+      "name": "Settings → Advanced: the audit log takes a test write and verifies its chain; the sink says where it writes; another log verified (an intact copy passes, a changed one fails)",
       "specs": [
         "55-settings-flows.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "audit_status",
+        "audit_verify_file"
+      ]
+    },
+    {
+      "id": "settings.schedule-check",
+      "name": "Settings → Network: the bandwidth schedule read as it is typed, its rules counted or why not",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": [
+        "validate_schedule_spec"
+      ]
+    },
+    {
+      "id": "settings.crypt-status",
+      "name": "Settings → Transfer: what new copies will do with encryption and compression, as saved",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": [
+        "crypt_status"
+      ]
     },
     {
       "id": "settings.reset",
@@ -564,7 +693,10 @@
       "specs": [
         "47-library.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "repository_prune_preview",
+        "sources_update"
+      ]
     },
     {
       "id": "library.keys",
@@ -621,6 +753,20 @@
         "36-conflicts.spec.ts"
       ],
       "commands": []
+    },
+    {
+      "id": "copy.compare",
+      "name": "Conflicts: two versions compared from the conflict dialog (an image blended and its changes lit, two waveforms, a PDF's pages); the Sync drawer's conflicts the same",
+      "specs": [
+        "36-conflicts.spec.ts"
+      ],
+      "commands": [
+        "merge_detect",
+        "merge_image_compare",
+        "merge_image_blend",
+        "merge_audio_compare",
+        "merge_pdf_compare"
+      ]
     },
     {
       "id": "relaunch.resume",
@@ -689,7 +835,8 @@
       "commands": [
         "copy_rivals_list",
         "copy_rivals_remove"
-      ]
+      ],
+      "webkit": "never: other Windows copy handlers (TeraCopy's DLL in Explorer's handler lists) exist only on Windows, where WebView2 runs the interface"
     },
     {
       "id": "shell.system-paste",
@@ -710,7 +857,8 @@
       "commands": [
         "shell_package_status",
         "shell_package_set"
-      ]
+      ],
+      "webkit": "never: Windows 11's first right-click menu is a Windows package; there is no WebKit side to it"
     },
     {
       "id": "relaunch.paste-cold",
@@ -834,16 +982,20 @@
         "28-window.spec.ts"
       ],
       "commands": []
+    },
+    {
+      "id": "library.versions-prune",
+      "name": "Library → Versions: older versions of a file pruned, keeping the newest N, counted and asked first",
+      "specs": [
+        "47-library.spec.ts"
+      ],
+      "commands": []
     }
   ],
   "notDriven": {
-    "add_backend": "not yet driven: no app-leg spec yet (17.5k open, the add area)",
     "add_conflict_rule": "not yet driven: no app-leg spec yet (17.5k open, the add area)",
-    "add_sync_pair": "not yet driven: no app-leg spec yet (17.5k open, the add area)",
-    "audit_status": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
     "audit_test_write": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
     "audit_verify": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
-    "audit_verify_file": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
     "autostart_set": "never: writes the machine's own login items (HKCU Run), outside the scratch profile; a Live-To-Do row",
     "available_locales": "not yet driven: no app-leg spec yet (17.5k open, the available area)",
     "backup_now": "not yet driven: no app-leg spec yet (17.5k open, the backup area)",
@@ -852,33 +1004,19 @@
     "bug_report_preview": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
     "bug_report_simulate": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
     "bug_report_submit": "never: sends the bug report off the machine; the preview and the simulated crash stay local and are driven apart from it",
-    "cancel_cloud_transfer": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
     "cancel_sync": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
     "clear_error_log": "not yet driven: no app-leg spec yet (17.5k open, the clear area)",
-    "collab_add_member": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
-    "collab_decrypt": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
-    "collab_encrypt": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
-    "collab_generate_identity": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
-    "collab_remove_member": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
-    "collab_sas": "not yet driven: no app-leg spec yet (17.5k open, the collab area)",
     "compute_tree_diff": "not yet driven: no app-leg spec yet (17.5k open, the compute area)",
-    "copy_backend_to_local": "not yet driven: no app-leg spec yet (17.5k open, the copy area)",
-    "copy_local_to_backend": "not yet driven: no app-leg spec yet (17.5k open, the copy area)",
-    "crypt_status": "not yet driven: no app-leg spec yet (17.5k open, the crypt area)",
     "current_conflict_rules": "not yet driven: no app-leg spec yet (17.5k open, the current area)",
-    "delete_conflict_profile": "not yet driven: no app-leg spec yet (17.5k open, the delete area)",
     "delete_profile": "not yet driven: no app-leg spec yet (17.5k open, the delete area)",
     "discard_all_resumes": "not yet driven: no app-leg spec yet (17.5k open, the discard area)",
     "discard_resume": "not yet driven: no app-leg spec yet (17.5k open, the discard area)",
-    "drag_out_stage": "never: a drag out of the window into Explorer; a Live-To-Do row (needs you)",
     "dropstack_add": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
     "dropstack_clear": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
     "dropstack_copy_all_to": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
     "dropstack_list": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
     "dropstack_move_all_to": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
     "dropstack_remove": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
-    "dropstack_toggle_window": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
-    "effective_buffer_size": "not yet driven: no app-leg spec yet (17.5k open, the effective area)",
     "eject_volume": "never: ejects a real removable drive; a Live-To-Do row (needs a USB drive)",
     "elevate_batch_apply": "never: raises a UAC consent the owner must answer; a Live-To-Do row",
     "elevate_batch_ledger": "not yet driven: no app-leg spec yet (17.5k open, the elevate area)",
@@ -887,7 +1025,6 @@
     "export_failed_items": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
     "export_preflight_report": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
     "export_profile": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
-    "favorites_record_pair": "not yet driven: no app-leg spec yet (17.5k open, the favorites area)",
     "favorites_remove": "not yet driven: no app-leg spec yet (17.5k open, the favorites area)",
     "favorites_save": "not yet driven: no app-leg spec yet (17.5k open, the favorites area)",
     "filename_doctor_apply": "not yet driven: no app-leg spec yet (17.5k open, the filename area)",
@@ -897,24 +1034,15 @@
     "history_rerun": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
     "history_totals": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
     "import_profile": "not yet driven: no app-leg spec yet (17.5k open, the import area)",
-    "inject_power_event": "never: a test door for the power probes, compiled for their unit tests",
     "job_failed_items": "not yet driven: no app-leg spec yet (17.5k open, the job area)",
-    "list_conflict_profiles": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
     "list_directory": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
-    "list_live_mirrors": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
-    "list_mounts": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
+    "list_mounts": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
     "list_roots": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
     "list_versions": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
     "load_profile": "not yet driven: no app-leg spec yet (17.5k open, the load area)",
-    "merge_audio_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "merge_detect": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "merge_handoff": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "merge_image_blend": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "merge_image_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "merge_pdf_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "merge_psd_layers": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "merge_video_compare": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
-    "merge_video_thumbnails": "not yet driven: no app-leg spec yet (17.5k open, the merge area)",
+    "merge_psd_layers": "never in the app leg: it writes its media byte by byte, and a PSD or an MP4 is beyond that; the crate's own tests read real ones, and the WebKit leg (copy.compare) drives the view",
+    "merge_video_compare": "never in the app leg: it writes its media byte by byte, and a PSD or an MP4 is beyond that; the crate's own tests read real ones, and the WebKit leg (copy.compare) drives the view",
+    "merge_video_thumbnails": "never in the app leg: it writes its media byte by byte, and a PSD or an MP4 is beyond that; the crate's own tests read real ones, and the WebKit leg (copy.compare) drives the view",
     "mobile_handle_remote_command": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
     "mobile_onboarding_dismiss": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
     "mobile_pair_commit": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
@@ -923,15 +1051,13 @@
     "mobile_pair_stop": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
     "mobile_revoke": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
     "mobile_send_test_push": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
-    "mount_backend_name": "not yet driven: no app-leg spec yet (17.5k open, the mount area)",
-    "mount_repo_snapshot": "never: a mount needs WinFsp, a driver installed on the machine; a Live-To-Do row (needs you)",
-    "mount_snapshot": "never: a mount needs WinFsp, a driver installed on the machine; a Live-To-Do row (needs you)",
+    "mount_repo_snapshot": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
+    "mount_snapshot": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
     "notifications_get": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
     "notifications_set": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
     "notifications_test": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
     "path_sizes_individual": "not yet driven: no app-leg spec yet (17.5k open, the path area)",
     "pause_job": "not yet driven: no app-leg spec yet (17.5k open, the pause area)",
-    "pause_sync": "not yet driven: no app-leg spec yet (17.5k open, the pause area)",
     "pending_resumes": "not yet driven: no app-leg spec yet (17.5k open, the pending area)",
     "plugin_disable": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
     "plugin_enable": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
@@ -940,28 +1066,19 @@
     "plugin_install_from_url": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
     "plugin_revoke_capability": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
     "portable_credentials_lock": "not yet driven: no app-leg spec yet (17.5k open, the portable area)",
-    "portable_credentials_unlock": "not yet driven: no app-leg spec yet (17.5k open, the portable area)",
     "post_completion_action": "never: shut down, log off and sleep act on the machine itself; the choice is driven (shell.when-done), its effect is a Live-To-Do row",
-    "prune_versions": "not yet driven: no app-leg spec yet (17.5k open, the prune area)",
+    "prune_versions": "never until a version is recorded: nothing in the app records a file's versions yet (Phase 42 never hooked into copies; the owner decides, roadmap 17.5m part 3); the WebKit leg (library.versions-prune) drives the controls",
     "queue_boost_job": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "queue_clear_boost": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "queue_get_pinned": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "queue_merge": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_move_job": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "queue_pin_destination": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "queue_route_job": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "queue_set_affinity": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "queue_set_f2_mode": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "queue_unpin_destination": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
     "quick_hash_for_collision": "not yet driven: no app-leg spec yet (17.5k open, the quick area)",
-    "recovery_apply": "not yet driven: no app-leg spec yet (17.5k open, the recovery area)",
-    "recovery_rotate_token": "not yet driven: no app-leg spec yet (17.5k open, the recovery area)",
-    "recovery_status": "not yet driven: no app-leg spec yet (17.5k open, the recovery area)",
-    "register_progress_channel": "not yet driven: no app-leg spec yet (17.5k open, the register area)",
-    "remove_backend": "not yet driven: no app-leg spec yet (17.5k open, the remove area)",
-    "remove_sync_pair": "not yet driven: no app-leg spec yet (17.5k open, the remove area)",
     "render_offload_template": "not yet driven: no app-leg spec yet (17.5k open, the render area)",
-    "repository_active": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
     "repository_add_key": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
     "repository_change_password": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
     "repository_compact": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
@@ -978,7 +1095,6 @@
     "repository_list_keys": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
     "repository_prune": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
     "repository_prune_policy": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_prune_preview": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
     "repository_remote_set": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
     "repository_remove_key": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
     "repository_repair": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
@@ -996,43 +1112,28 @@
     "restore_paths": "not yet driven: no app-leg spec yet (17.5k open, the restore area)",
     "restore_preview": "not yet driven: no app-leg spec yet (17.5k open, the restore area)",
     "resume_job": "not yet driven: no app-leg spec yet (17.5k open, the resume area)",
-    "resume_sync": "not yet driven: no app-leg spec yet (17.5k open, the resume area)",
     "retry_elevated": "never: raises a UAC consent the owner must answer; a Live-To-Do row",
     "reveal_in_folder": "never: opens an Explorer window on the owner's desktop; a Live-To-Do row (needs you watching)",
     "sanitize_capabilities_cmd": "not yet driven: no app-leg spec yet (17.5k open, the sanitize area)",
     "sanitize_free_space_trim": "never: TRIMs a real drive's free space; a Live-To-Do row",
     "sanitize_run": "never: overwrites a whole real drive; a Live-To-Do row (needs a spare drive)",
-    "save_conflict_profile": "not yet driven: no app-leg spec yet (17.5k open, the save area)",
     "save_profile": "not yet driven: no app-leg spec yet (17.5k open, the save area)",
-    "scan_cancel": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
-    "scan_list_unfinished": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
-    "scan_pause": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
-    "scan_resume": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
-    "scan_start": "not yet driven: no app-leg spec yet (17.5k open, the scan area)",
     "schedule_remove": "never: writes real tasks into the machine's own Task Scheduler; a Live-To-Do row (needs you)",
     "schedule_save": "never: writes real tasks into the machine's own Task Scheduler; a Live-To-Do row (needs you)",
-    "select_versions_to_prune": "not yet driven: no app-leg spec yet (17.5k open, the select area)",
+    "select_versions_to_prune": "never until a version is recorded: nothing in the app records a file's versions yet (Phase 42 never hooked into copies; the owner decides, roadmap 17.5m part 3); the WebKit leg (library.versions-prune) drives the controls",
     "server_start": "not yet driven: no app-leg spec yet (17.5k open, the server area)",
     "server_stop": "not yet driven: no app-leg spec yet (17.5k open, the server area)",
-    "set_active_conflict_profile": "not yet driven: no app-leg spec yet (17.5k open, the set area)",
-    "shell_revert_os_copy_handler": "never: rewrites Explorer's own copy handler in the machine's registry; a Live-To-Do row",
     "sidecar_verify": "not yet driven: no app-leg spec yet (17.5k open, the sidecar area)",
-    "smb_compression_state": "not yet driven: no app-leg spec yet (17.5k open, the smb area)",
     "snapshot_tree": "not yet driven: no app-leg spec yet (17.5k open, the snapshot area)",
     "sources_add": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
     "sources_list": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
     "sources_remove": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
     "sources_set_retention": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
     "sources_set_schedule": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
-    "sources_update": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
     "start_live_mirror": "not yet driven: no app-leg spec yet (17.5k open, the start area)",
-    "start_sync": "not yet driven: no app-leg spec yet (17.5k open, the start area)",
     "stop_live_mirror": "not yet driven: no app-leg spec yet (17.5k open, the stop area)",
-    "sync_engine_get": "not yet driven: no app-leg spec yet (17.5k open, the sync area)",
-    "sync_engine_set": "not yet driven: no app-leg spec yet (17.5k open, the sync area)",
     "system_locale": "not yet driven: no app-leg spec yet (17.5k open, the system area)",
     "task_cancel": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
-    "task_get": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
     "tasks_list": "not yet driven: no app-leg spec yet (17.5k open, the tasks area)",
     "test_backend_connection": "not yet driven: no app-leg spec yet (17.5k open, the test area)",
     "thumbnail_for": "not yet driven: no app-leg spec yet (17.5k open, the thumbnail area)",
@@ -1041,12 +1142,11 @@
     "undo_apply": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
     "undo_last_candidate": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
     "undo_plan": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
-    "unmount_repo_snapshot": "never: a mount needs WinFsp, a driver installed on the machine; a Live-To-Do row (needs you)",
-    "unmount_snapshot": "never: a mount needs WinFsp, a driver installed on the machine; a Live-To-Do row (needs you)",
+    "unmount_repo_snapshot": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
+    "unmount_snapshot": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
     "update_backend": "not yet driven: no app-leg spec yet (17.5k open, the update area)",
     "updater_check_now": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
     "updater_dismiss_version": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
-    "validate_schedule_spec": "not yet driven: no app-leg spec yet (17.5k open, the validate area)",
-    "shell_copy_intercept_status": "unwired: no control calls it (the Settings shell tab reads its state another way); the RC wiring check (17.5m part 3) wires or removes it"
+    "cancel_cloud_transfers": "never in the app leg: a transfer the leg can make (a local folder) ends before a click can land; the WebKit leg (settings.remotes-transfer) drives Cancel with a transfer held running"
   }
 }

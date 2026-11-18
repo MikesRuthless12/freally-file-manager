@@ -23,6 +23,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { escapeToClose } from "../a11y";
+  import { mergeDetect } from "../ipc";
+  import MergeCompare from "./MergeCompare.svelte";
   import { t } from "../i18n";
   import type {
     SyncPairDto,
@@ -207,6 +209,80 @@
   async function cancelPair(id: string) {
     try {
       await invoke("cancel_sync", { pairId: id });
+      paused = { ...paused, [id]: false };
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  // Paused runs, by pair id (a pass parked mid-way, Resume picks it up).
+  let paused: Record<string, boolean> = $state({});
+
+  async function pauseOrResume(id: string) {
+    error = null;
+    const resume = paused[id] === true;
+    try {
+      await invoke(resume ? "resume_sync" : "pause_sync", { pairId: id });
+      paused = { ...paused, [id]: !resume };
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  // The merge previews (Phase 53): the file as it stands against the copy
+  // kept beside it, where the file's kind has a preview.
+  let previewable = $state<Record<string, boolean>>({});
+  let comparing = $state<{ a: string; b: string } | null>(null);
+  function fileOf(c: SyncConflictDto): string | null {
+    const pair = pairs.find((p) => p.id === c.pairId);
+    if (!pair) return null;
+    const sep = pair.left.includes("\\") ? "\\" : "/";
+    return `${pair.left.replace(/[\\/]+$/, "")}${sep}${c.relpath.split("/").join(sep)}`;
+  }
+  $effect(() => {
+    for (const c of focusedPairId ? conflictsFor(focusedPairId) : []) {
+      const kept = c.loserPreservationPath;
+      if (kept in previewable) continue;
+      previewable = { ...previewable, [kept]: false };
+      mergeDetect(kept)
+        .then((d) => (previewable = { ...previewable, [kept]: d.hasPreview }))
+        .catch(() => {});
+    }
+  });
+
+  /** A conflict settled: the kept side stays (see `sync_resolve_conflict`). */
+  async function settle(c: SyncConflictDto, keep: "left" | "right" | "both") {
+    error = null;
+    try {
+      await invoke("sync_resolve_conflict", {
+        pairId: c.pairId,
+        relpath: c.relpath,
+        preservationPath: c.loserPreservationPath,
+        keep,
+      });
+      conflictsByPair = {
+        ...conflictsByPair,
+        [c.pairId]: conflictsFor(c.pairId).filter((x) => x.relpath !== c.relpath),
+      };
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  // Which engine decides conflicts: the three-tree state machine, or the
+  // version-vector matrix. Applies from each pair's next run.
+  let triTree: boolean | null = $state(null);
+  onMount(() => {
+    invoke<boolean>("sync_engine_get")
+      .then((on) => (triTree = on))
+      .catch((e) => (error = String(e)));
+  });
+
+  async function setEngine(on: boolean) {
+    error = null;
+    try {
+      await invoke("sync_engine_set", { enabled: on });
+      triTree = on;
     } catch (e) {
       error = String(e);
     }
@@ -278,6 +354,19 @@
           {t("sync-refresh")}
         </button>
       </div>
+      {#if triTree !== null}
+        <label class="engine">
+          <input
+            type="checkbox"
+            class="hw-switch"
+            role="switch"
+            checked={triTree}
+            onchange={(e) => void setEngine((e.currentTarget as HTMLInputElement).checked)}
+          />
+          <span>{t("sync-engine-tri-tree")}</span>
+        </label>
+        <p class="hint">{t("sync-engine-tri-tree-hint")}</p>
+      {/if}
     </header>
 
     {#if error}
@@ -392,22 +481,20 @@
                   <code>{c.loserPreservationPath}</code>
                 </div>
                 <div class="actions">
-                  <button type="button" disabled>
+                  <button type="button" disabled={focused?.running} onclick={() => void settle(c, "left")}>
                     {t("sync-resolve-keep-left")}
                   </button>
-                  <button type="button" disabled>
+                  <button type="button" disabled={focused?.running} onclick={() => void settle(c, "right")}>
                     {t("sync-resolve-keep-right")}
                   </button>
-                  <button type="button" disabled>
+                  <button type="button" disabled={focused?.running} onclick={() => void settle(c, "both")}>
                     {t("sync-resolve-keep-both")}
                   </button>
-                  <button
-                    type="button"
-                    disabled
-                    title={t("sync-resolve-phase-53-tooltip")}
-                  >
-                    {t("sync-resolve-three-way")}
-                  </button>
+                  {#if previewable[c.loserPreservationPath] && fileOf(c)}
+                    <button type="button" onclick={() => (comparing = { a: fileOf(c) ?? "", b: c.loserPreservationPath })}>
+                      {t("merge-compare-open")}
+                    </button>
+                  {/if}
                 </div>
               </li>
             {/each}
@@ -457,6 +544,9 @@
             </div>
             <div class="actions">
               {#if p.running}
+                <button type="button" onclick={() => void pauseOrResume(p.id)}>
+                  {paused[p.id] ? t("sync-resume") : t("sync-pause")}
+                </button>
                 <button type="button" onclick={() => void cancelPair(p.id)}>
                   {t("sync-cancel")}
                 </button>
@@ -498,6 +588,16 @@
   </div>
 </div>
 
+{#if comparing}
+  <MergeCompare
+    a={comparing.a}
+    b={comparing.b}
+    aLabel={t("merge-compare-file")}
+    bLabel={t("merge-compare-kept")}
+    onClose={() => (comparing = null)}
+  />
+{/if}
+
 <style>
   .backdrop {
     position: fixed;
@@ -532,6 +632,12 @@
   .toolbar {
     display: flex;
     gap: 0.5rem;
+  }
+  .engine {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
   }
   .error {
     background: rgba(220, 60, 60, 0.15);

@@ -486,6 +486,9 @@ pub async fn dropstack_remove(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<bool, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let registry = state.dropstack.clone();
     let removed = registry
         .remove(Path::new(&path))
@@ -514,7 +517,6 @@ pub async fn dropstack_list(state: State<'_, AppState>) -> Result<Vec<DropStackE
 
 /// Open (or focus) the Drop Stack window. Creates it lazily the
 /// first time — subsequent calls just raise + focus.
-#[tauri::command]
 pub async fn dropstack_toggle_window(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(DROPSTACK_WINDOW_LABEL) {
         let visible = win.is_visible().unwrap_or(false);
@@ -559,6 +561,9 @@ pub async fn dropstack_copy_all_to(
     state: State<'_, AppState>,
     destination: String,
 ) -> Result<Vec<String>, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&destination).map_err(|e| e.to_string())?;
     dispatch_all(app, state, destination, freally_core::JobKind::Copy).await
 }
 
@@ -570,6 +575,7 @@ pub async fn dropstack_move_all_to(
     state: State<'_, AppState>,
     destination: String,
 ) -> Result<Vec<String>, String> {
+    crate::ipc_safety::validate_ipc_path(&destination).map_err(|e| e.to_string())?;
     dispatch_all(app, state, destination, freally_core::JobKind::Move).await
 }
 

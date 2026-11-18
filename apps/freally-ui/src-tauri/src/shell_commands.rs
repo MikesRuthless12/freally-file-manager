@@ -12,24 +12,7 @@
 //! reports `supported: false`.
 
 use serde::Serialize;
-use tauri::State;
 
-use crate::state::AppState;
-
-/// What the Settings UI needs to reflect the true interceptor state —
-/// which can drift from the stored flag (the handler DLL may not be
-/// registered, or another tool may have cleared the override).
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CopyInterceptStatus {
-    /// The platform can intercept the OS copy verb at all (Windows only).
-    pub supported: bool,
-    /// The Freally copy handler is class-registered — i.e. context-menu
-    /// integration is installed. Interception cannot arm without it.
-    pub handler_registered: bool,
-    /// Our override is currently the active copy handler.
-    pub active: bool,
-}
 
 /// Apply or revert the copy interceptor to match `enabled`.
 ///
@@ -141,29 +124,6 @@ pub fn ensure_context_menu_registration(enabled: bool) {
     }
 }
 
-/// Probe the live interceptor state for the Settings UI.
-#[tauri::command]
-pub fn shell_copy_intercept_status() -> CopyInterceptStatus {
-    #[cfg(windows)]
-    {
-        use freally_shellext::consts::CLSID_COPY_STR;
-        use freally_shellext::registry;
-        CopyInterceptStatus {
-            supported: true,
-            handler_registered: registry::clsid_registered(CLSID_COPY_STR),
-            active: registry::copy_interceptor_active(),
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        CopyInterceptStatus {
-            supported: false,
-            handler_registered: false,
-            active: false,
-        }
-    }
-}
-
 // ---------------------------------------------------------------------
 // FFM-M01 — paste chooser "System copy / move".
 // ---------------------------------------------------------------------
@@ -271,27 +231,6 @@ pub async fn system_paste(
     })
     .await
     .map_err(|e| format!("system paste task failed: {e}"))?
-}
-
-/// One-click revert to the OS copy handler: remove the override and clear
-/// the stored flag so the two stay consistent. Idempotent.
-#[tauri::command]
-pub fn shell_revert_os_copy_handler(state: State<'_, AppState>) -> Result<(), String> {
-    sync_copy_interceptor(false)?;
-    // Persist-first, then swap the live flag — mirrors `eula_accept`.
-    let mut next = state.settings_snapshot();
-    next.shell.intercept_default_copy = false;
-    let path = state.settings_path.as_ref();
-    if !path.as_os_str().is_empty() {
-        next.save_to(path).map_err(|e| e.to_string())?;
-    }
-    state
-        .settings
-        .write()
-        .map_err(|_| "settings-lock-poisoned".to_string())?
-        .shell
-        .intercept_default_copy = false;
-    Ok(())
 }
 
 #[cfg(test)]

@@ -123,6 +123,10 @@ pub async fn compute_tree_diff(
     dst: String,
     opts: DryRunOptionsDto,
 ) -> Result<TreeDiffDto, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&src).map_err(|e| e.to_string())?;
+    crate::ipc_safety::validate_ipc_path(&dst).map_err(|e| e.to_string())?;
     let src_path = std::path::PathBuf::from(src);
     let dst_path = std::path::PathBuf::from(dst);
     let opts: DryRunOptions = opts.into();

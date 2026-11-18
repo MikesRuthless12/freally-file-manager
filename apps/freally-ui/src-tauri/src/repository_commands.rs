@@ -314,6 +314,9 @@ pub async fn repository_export_report(
     top_n: usize,
     format: String,
 ) -> Result<(), String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let repo = state.repository().ok_or("repository-unavailable")?;
     let content = tokio::task::spawn_blocking(move || -> Result<String, String> {
         if format == "md" {
@@ -692,17 +695,6 @@ pub fn repository_list(state: tauri::State<'_, AppState>) -> Vec<RepoEntryDto> {
         .collect()
 }
 
-/// The active repository, if one is registered + selected.
-#[tauri::command]
-pub fn repository_active(state: tauri::State<'_, AppState>) -> Option<RepoEntryDto> {
-    let s = state.settings_snapshot();
-    s.repository
-        .repos
-        .iter()
-        .find(|e| e.id == s.repository.active)
-        .map(|e| repo_entry_dto(e, &s.repository.active))
-}
-
 /// Create a NEW repository at `path`, register it, and make it active.
 #[tauri::command]
 pub fn repository_create(
@@ -711,6 +703,9 @@ pub fn repository_create(
     path: String,
     password: Option<String>,
 ) -> Result<RepoEntryDto, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let mut repo =
         freally_chunk::Repository::create(std::path::Path::new(&path), password.as_deref())
             .map_err(|e| e.to_string())?;
@@ -731,6 +726,9 @@ pub fn repository_connect(
     path: String,
     password: Option<String>,
 ) -> Result<RepoEntryDto, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let repo = open_or_reuse(&state, &path, password.as_deref())?;
     register_and_activate(&state, name, path, repo)
 }
@@ -1332,6 +1330,12 @@ pub async fn restore_preview(
     paths: Vec<String>,
     dst_root: String,
 ) -> Result<Vec<RestoreConflictDto>, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    for p in &paths {
+        crate::ipc_safety::validate_ipc_path(p).map_err(|e| e.to_string())?;
+    }
+    crate::ipc_safety::validate_ipc_path(&dst_root).map_err(|e| e.to_string())?;
     let repo = state.repository().ok_or("repository-unavailable")?;
     let dst = std::path::PathBuf::from(dst_root);
     let strip = restore_strip_prefix(&paths);
@@ -1362,6 +1366,12 @@ pub async fn restore_paths(
     dst_root: String,
     conflict: String,
 ) -> Result<RestoreReportDto, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    for p in &paths {
+        crate::ipc_safety::validate_ipc_path(p).map_err(|e| e.to_string())?;
+    }
+    crate::ipc_safety::validate_ipc_path(&dst_root).map_err(|e| e.to_string())?;
     let repo = state.repository().ok_or("repository-unavailable")?;
     let dst = std::path::PathBuf::from(dst_root);
     let policy = parse_conflict(&conflict);

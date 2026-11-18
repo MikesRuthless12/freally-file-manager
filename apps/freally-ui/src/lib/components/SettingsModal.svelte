@@ -27,6 +27,7 @@
   import { setInterfaceSounds } from "../fx/sound";
   import { setThemePreference } from "../theme";
   import { save as saveDialog, open as openDialog } from "@tauri-apps/plugin-dialog";
+  import { formatBytes } from "../format";
   import { escapeToClose } from "../a11y";
   import { isOpenableUrl, parseReleaseNotes } from "../release-notes";
   import { invoke } from "@tauri-apps/api/core";
@@ -51,6 +52,7 @@
 
   import Icon from "../icons/Icon.svelte";
   import MobilePanel from "./MobilePanel.svelte";
+  import ConflictProfilesSection from "./ConflictProfilesSection.svelte";
   import ProvenanceTab from "./ProvenanceTab.svelte";
   import HardButton from "./controls/HardButton.svelte";
   import RemotesTab from "./RemotesTab.svelte";
@@ -120,6 +122,7 @@
     serverStatus,
     serverStop,
     updateSettings,
+    validateScheduleSpec,
     updaterCheckNow,
     updaterDismissVersion,
     // Build 3 — FFM-M21 portable status, FFM-M24 launch at login.
@@ -179,6 +182,22 @@
   // profile loaded), so a Cancel after any of them goes back to that and no
   // further. Nothing a control does saves anything.
   let settings = $state<SettingsDto | null>(null);
+
+  // The bandwidth schedule, read as it is typed: how many rules, or why not.
+  let scheduleCheck = $state<{ ok: boolean; text: string } | null>(null);
+  $effect(() => {
+    const spec = settings?.network?.mode === "schedule" ? settings.network.scheduleSpec : null;
+    if (spec == null) {
+      scheduleCheck = null;
+      return;
+    }
+    const timer = setTimeout(() => {
+      validateScheduleSpec(spec)
+        .then((count) => (scheduleCheck = { ok: true, text: t("settings-network-schedule-valid", { count }) }))
+        .catch((e) => (scheduleCheck = { ok: false, text: t("settings-network-schedule-invalid", { error: String(e) }) }));
+    }, 250);
+    return () => clearTimeout(timer);
+  });
   let saved = $state<SettingsDto | null>(null);
   const settingsDirty = $derived(settings !== null && saved !== null && changedGroups(settings, saved).size > 0);
   // (`dirty`, which counts the ffmpeg preference too, is declared beside it below.)
@@ -222,9 +241,12 @@
     if (!settings) return false;
     const wasDefault = saved?.shell.pasteEngine === "freally";
     try {
+      const recoveryBefore = JSON.stringify(saved?.recovery ?? null);
       const next = await updateSettings(settings);
       adoptSaved(next);
       settings = snap(next);
+      // The recovery page starts or stops as its saved settings say.
+      if (JSON.stringify(next.recovery ?? null) !== recoveryBefore) await refreshRecovery(true);
       // Freally just made the default: another app's copy handler
       // (TeraCopy…) would still answer Explorer first. Ask once.
       if (next.shell.pasteEngine === "freally" && !wasDefault) void checkCopyRivals();
@@ -290,6 +312,33 @@
 
   /// Restore Defaults: the open tab's settings as a fresh install has them,
   /// shown as unsaved changes (Apply or OK saves them, Cancel drops them).
+  // The browser recovery page (Phase 39): its live state, and the two
+  // actions that act at once (show the address, a new token).
+  type RecoveryStatus = { serverActive: boolean; boundPort: number; token: string; url: string | null };
+  let recovery = $state<RecoveryStatus | null>(null);
+  let recoveryShown = $state(false);
+  async function refreshRecovery(apply = false) {
+    try {
+      recovery = (await invoke(apply ? "recovery_apply" : "recovery_status")) as RecoveryStatus;
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+  $effect(() => {
+    if (activeTab === "server" && recovery === null) void refreshRecovery();
+  });
+  async function rotateRecoveryToken() {
+    if (!(await askConfirm(t("settings-recovery-rotate-confirm")))) return;
+    try {
+      recovery = (await invoke("recovery_rotate_token")) as RecoveryStatus;
+      // The token is a saved setting: what is saved, and the draft, take it.
+      if (saved?.recovery) saved = { ...saved, recovery: { ...saved.recovery, token: recovery.token } };
+      if (settings?.recovery) settings = { ...settings, recovery: { ...settings.recovery, token: recovery.token } };
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function restoreDefaults() {
     if (busy || !settings || !TAB_GROUPS[activeTab]) return;
     try {
@@ -716,10 +765,61 @@
     try {
       await invoke("audit_test_write");
       pushToast("success", "toast-audit-test-write-ok");
+      await refreshAuditStatus();
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
     }
   }
+
+  // What the audit sink is doing as saved (read again on the tab, and
+  // after a test write): writing where, or why not.
+  type AuditStatus = { enabled: boolean; sinkActive: boolean; path: string; bytesWritten: number };
+  let auditStatus = $state<AuditStatus | null>(null);
+  async function refreshAuditStatus() {
+    try {
+      auditStatus = (await invoke("audit_status")) as AuditStatus;
+    } catch (e) {
+      console.error("[audit_status]", e);
+    }
+  }
+  $effect(() => {
+    if (activeTab === "advanced" && saved) void refreshAuditStatus();
+  });
+
+  /** Verify a log other than the one in use (a rotated or exported one). */
+  async function onAuditVerifyFile() {
+    if (!settings) return;
+    const picked = await openDialog({ multiple: false, directory: false, title: t("settings-audit-verify-file") });
+    if (typeof picked !== "string") return;
+    try {
+      const report = (await invoke("audit_verify_file", { path: picked, format: settings?.audit?.format ?? "json-lines" })) as {
+        total: number;
+        mismatches: number;
+        missing: number;
+      };
+      const ok = report.mismatches === 0 && report.missing === 0;
+      pushToast(ok ? "success" : "error", ok ? "toast-audit-verify-ok" : "toast-audit-verify-failed");
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  // What new copies will do with encryption and compression, as saved.
+  type CryptStatus = {
+    encryptionActive: boolean;
+    compressionActive: boolean;
+    recipientKinds: string[];
+    denyExtensionCount: number;
+    effectiveLevel: number;
+  };
+  let cryptStatus = $state<CryptStatus | null>(null);
+  $effect(() => {
+    if (activeTab !== "transfer" || !saved) return;
+    void saved.crypt;
+    invoke("crypt_status")
+      .then((st) => (cryptStatus = st as CryptStatus))
+      .catch((e) => console.error("[crypt_status]", e));
+  });
 
   async function onAuditVerifyChain() {
     if (!(await saveGroup("audit"))) return;
@@ -938,16 +1038,19 @@
       collabRecipient = "";
       await collabRefresh();
     } catch (e) {
-      console.error("[collab_add_member]", e);
+      // Said, never only logged: a locked credential file, a bad key.
+      pushToast("error", e instanceof Error ? e.message : String(e));
     }
   }
 
   async function collabRemove(label: string): Promise<void> {
+    // Revoking is for good (forward-only): asked first.
+    if (!(await askConfirm(t("collab-remove-confirm", { name: label })))) return;
     try {
       await collabRemoveMember(label);
       await collabRefresh();
     } catch (e) {
-      console.error("[collab_remove_member]", e);
+      pushToast("error", e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -957,7 +1060,36 @@
       collabNewSecret = pair[0];
       collabRecipient = pair[1];
     } catch (e) {
-      console.error("[collab_generate_identity]", e);
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  // Team files: a file sealed for every member, or one opened with your
+  // own identity secret. Actions: they write at once, beside the file.
+  let collabSecret = $state("");
+  async function collabEncryptFile(): Promise<void> {
+    const src = await openDialog({ multiple: false, directory: false, title: t("collab-encrypt-file") });
+    if (typeof src !== "string") return;
+    const dst = await saveDialog({ defaultPath: `${src}.team`, title: t("collab-encrypt-file") });
+    if (!dst) return;
+    try {
+      await invoke("collab_encrypt", { path: src, dst });
+      pushToast("success", "toast-collab-encrypted");
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+  async function collabDecryptFile(): Promise<void> {
+    if (!collabSecret.trim()) return;
+    const src = await openDialog({ multiple: false, directory: false, title: t("collab-decrypt-file") });
+    if (typeof src !== "string") return;
+    const dst = await saveDialog({ defaultPath: src.replace(/\.team$/, ""), title: t("collab-decrypt-file") });
+    if (!dst) return;
+    try {
+      await invoke("collab_decrypt", { path: src, dst, secret: collabSecret.trim() });
+      pushToast("success", "toast-collab-decrypted");
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -1655,8 +1787,20 @@
               </label>
               <p class="hint">{t("settings-on-locked-hint")}</p>
 
+              <ConflictProfilesSection />
+
               <h4 class="subheading">{t("settings-crypt-heading")}</h4>
               <p class="hint">{t("settings-crypt-hint")}</p>
+              {#if cryptStatus}
+                <p class="hint" role="status" data-testid="crypt-status">
+                  {cryptStatus.encryptionActive
+                    ? t("settings-crypt-status-encrypting", { count: cryptStatus.recipientKinds.length, kinds: [...new Set(cryptStatus.recipientKinds)].join(", ") })
+                    : t("settings-crypt-status-not-encrypting")}
+                  {cryptStatus.compressionActive
+                    ? t("settings-crypt-status-compressing", { level: cryptStatus.effectiveLevel, skipped: cryptStatus.denyExtensionCount })
+                    : t("settings-crypt-status-not-compressing")}
+                </p>
+              {/if}
 
               {#if settings.crypt}
                 <label class="row">
@@ -2173,7 +2317,17 @@
                   >
                     {t("settings-audit-verify-chain")}
                   </button>
+                  <button type="button" class="secondary" onclick={onAuditVerifyFile}>
+                    {t("settings-audit-verify-file")}
+                  </button>
                 </div>
+                {#if auditStatus?.enabled}
+                  <p class="hint" class:warn={!auditStatus.sinkActive} role="status" data-testid="audit-status">
+                    {auditStatus.sinkActive
+                      ? t("settings-audit-status-writing", { path: auditStatus.path, bytes: formatBytes(auditStatus.bytesWritten) })
+                      : t("settings-audit-status-closed")}
+                  </p>
+                {/if}
               {/if}
 
               <div class="row end">
@@ -2330,6 +2484,9 @@
                   ></textarea>
                 </label>
                 <p class="hint">{t("settings-network-schedule-hint")}</p>
+                {#if scheduleCheck}
+                  <p class="hint" class:warn={!scheduleCheck.ok} role="status" data-testid="schedule-check">{scheduleCheck.text}</p>
+                {/if}
               {/if}
 
               <p class="section-header">{t("settings-network-auto-header")}</p>
@@ -2403,6 +2560,19 @@
                 <p class="hint">{t("collab-identity-once")}</p>
                 <pre class="collab-secret">{collabNewSecret}</pre>
               {/if}
+
+              <h4>{t("collab-files-heading")}</h4>
+              <p class="hint">{t("collab-files-hint")}</p>
+              <button type="button" disabled={!collab || collab.members.length === 0} onclick={() => void collabEncryptFile()}>
+                {t("collab-encrypt-file")}
+              </button>
+              <label>
+                {t("collab-your-secret")}
+                <input type="password" autocomplete="off" bind:value={collabSecret} />
+              </label>
+              <button type="button" disabled={!collabSecret.trim()} onclick={() => void collabDecryptFile()}>
+                {t("collab-decrypt-file")}
+              </button>
 
               <h4>{t("merge-heading")}</h4>
               <p class="hint">{t("merge-ffmpeg-hint")}</p>
@@ -2807,6 +2977,50 @@
                   <span class="label">{t("server-metrics-url")}</span>
                   <span class="muted">{serverState.metricsUrl}</span>
                 </div>
+              {/if}
+
+              {#if settings.recovery}
+                <h4 class="subheading">{t("settings-recovery-heading")}</h4>
+                <p class="hint">{t("settings-recovery-hint")}</p>
+                <label class="row check">
+                  <input type="checkbox" class="hw-switch" role="switch" bind:checked={settings.recovery.enabled} onchange={preview} />
+                  <span class="label">{t("settings-recovery-enable")}</span>
+                </label>
+                <label class="row">
+                  <span class="label">{t("settings-recovery-bind-address")}</span>
+                  <input type="text" spellcheck={false} bind:value={settings.recovery.bindAddress} onchange={preview} />
+                </label>
+                <label class="row">
+                  <span class="label">{t("settings-recovery-port")}</span>
+                  <input type="number" min="0" max="65535" bind:value={settings.recovery.port} onchange={preview} />
+                </label>
+                <label class="row check">
+                  <input type="checkbox" class="hw-switch" role="switch" bind:checked={settings.recovery.allowNonLoopback} onchange={preview} />
+                  <span class="label">{t("settings-recovery-allow-non-loopback")}</span>
+                </label>
+                {#if settings.recovery.allowNonLoopback}
+                  <p class="hint warn" role="alert">{t("settings-recovery-non-loopback-warning")}</p>
+                {/if}
+                <div class="row" data-testid="recovery-status">
+                  <span class="label">
+                    {recovery?.serverActive
+                      ? t("settings-recovery-running", { port: recovery.boundPort })
+                      : t("settings-recovery-stopped")}
+                  </span>
+                </div>
+                {#if recovery?.serverActive}
+                  <div class="row">
+                    <button type="button" class="secondary" onclick={() => (recoveryShown = !recoveryShown)}>
+                      {t("settings-recovery-show-url")}
+                    </button>
+                    <button type="button" class="secondary" onclick={() => void rotateRecoveryToken()}>
+                      {t("settings-recovery-rotate-token")}
+                    </button>
+                  </div>
+                  {#if recoveryShown && recovery.url}
+                    <code class="recovery-url" data-testid="recovery-url">{recovery.url}</code>
+                  {/if}
+                {/if}
               {/if}
             {:else if activeTab === "schedules"}
               <SchedulerPanel />

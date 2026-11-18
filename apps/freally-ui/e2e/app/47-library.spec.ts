@@ -111,6 +111,14 @@ test("library: a repository made, backed up twice, verified, compared, restored,
   await source.getByRole("button", { name: "Prune now" }).click();
   await expect(toast(page, "Nothing to prune")).toBeVisible();
 
+  // The source edited in place: what it leaves out, saved; its name kept.
+  await source.getByRole("button", { name: "Edit" }).click();
+  await source.getByLabel("Leave out (patterns, comma-separated)").fill("*.tmp, cache/**");
+  await source.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(async () => (await invoke<{ label: string; excludeGlobs: string[] }[]>(page, "sources_list")).find((x) => x.label === "Documents")?.excludeGlobs)
+    .toEqual(["*.tmp", "cache/**"]);
+
   // Overview: the source's card, two snapshots.
   await tab(drawer, "Overview");
   await expect(drawer.getByRole("listitem").filter({ hasText: "Documents" })).toContainText("2 snapshots");
@@ -275,4 +283,18 @@ test("library: a repository's access keys added, a recovery key made, the passph
   // Left as the leg found it: no repository.
   await wizard.getByRole("listitem").filter({ hasText: "Leg keys" }).getByRole("button", { name: "Forget" }).click();
   await expect(wizard.getByRole("listitem").filter({ hasText: "Leg keys" })).toBeHidden();
+});
+
+test("library: older versions of a file are pruned only where versions exist; with none recorded, none is offered @library.versions-prune", async ({
+  page,
+}) => {
+  // Nothing in the app records a file's versions yet (the owner's call,
+  // roadmap 17.5m part 3), so the leg sees the empty view; the WebKit leg
+  // drives the prune itself.
+  const drawer = await openLibrary(page);
+  await tab(drawer, "Versions");
+  await drawer.getByPlaceholder("Destination path…").fill(paths("library").dest);
+  await drawer.getByRole("button", { name: "Show versions" }).click();
+  await expect(drawer.getByText("No versions for this path")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Prune older versions" })).toHaveCount(0);
 });

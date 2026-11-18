@@ -90,9 +90,9 @@ export async function activeCloudTransferCount(): Promise<number> {
   return invoke<number>("active_cloud_transfer_count");
 }
 
-// Phase 31b — cancel one in-flight cloud transfer by its registry id.
-export async function cancelCloudTransfer(id: number): Promise<boolean> {
-  return invoke<boolean>("cancel_cloud_transfer", { id });
+// Phase 31b — cancel every cloud transfer in flight; how many were.
+export async function cancelCloudTransfers(): Promise<number> {
+  return invoke<number>("cancel_cloud_transfers");
 }
 
 export async function listJobs(): Promise<JobDto[]> {
@@ -238,12 +238,6 @@ export async function updateSettings(dto: SettingsDto): Promise<SettingsDto> {
 
 export async function resetSettings(): Promise<SettingsDto> {
   return invoke<SettingsDto>("reset_settings");
-}
-
-/// Debug hook used by the Phase 12 smoke test; returns the clamped
-/// buffer size the engine would use given current settings.
-export async function effectiveBufferSize(): Promise<number> {
-  return invoke<number>("effective_buffer_size");
 }
 
 export async function listProfiles(): Promise<ProfileInfoDto[]> {
@@ -415,9 +409,10 @@ export async function currentConflictRules(
   return invoke<ConflictProfileDto>("current_conflict_rules", { jobId });
 }
 
-/** List saved conflict-profile names (alphabetical). */
-export async function listConflictProfiles(): Promise<string[]> {
-  return invoke<string[]>("list_conflict_profiles");
+/** The saved conflict profiles (names, alphabetical) and the one every
+ *  new job starts with (`null`: none, every clash is asked). */
+export async function listConflictProfiles(): Promise<{ names: string[]; active: string | null }> {
+  return invoke<{ names: string[]; active: string | null }>("list_conflict_profiles");
 }
 
 /** Save `profile` under `name`, replacing any existing entry. */
@@ -441,10 +436,10 @@ export async function setActiveConflictProfile(
 }
 
 // -------------------------------------------------------------------
-// Phase 29 — destination picker + drag-out staging.
+// Phase 29 — destination picker.
 // -------------------------------------------------------------------
 
-import type { DirChildDto, DragOutStagedDto } from "./types";
+import type { DirChildDto } from "./types";
 
 /** List the immediate subdirectories of `path`. */
 export async function listDirectory(path: string): Promise<DirChildDto[]> {
@@ -454,15 +449,6 @@ export async function listDirectory(path: string): Promise<DirChildDto[]> {
 /** List the filesystem roots (drive letters on Windows; `/` on Unix). */
 export async function listRoots(): Promise<DirChildDto[]> {
   return invoke<DirChildDto[]>("list_roots");
-}
-
-/** Drag-out staging stub — validates paths still exist on disk so the
- *  frontend can decide whether to emit an OS-native drag or fall back
- *  to the in-app drop target. */
-export async function dragOutStage(
-  paths: string[],
-): Promise<DragOutStagedDto> {
-  return invoke<DragOutStagedDto>("drag_out_stage", { paths });
 }
 
 // ---------------------------------------------------------------------
@@ -610,25 +596,6 @@ export async function copyBackendToLocal(
 // ---------------------------------------------------------------------
 // Phase 40 — SMB compression probe + cloud-VM offload-template wizard.
 // ---------------------------------------------------------------------
-
-/** Wire shape for `freally_platform::smb::SmbCompressionState`.
- *  `algorithm` is `null` on every host today; the field is plumbed
- *  for forward compatibility once the kernel surfaces the negotiated
- *  algorithm to user mode. */
-export type SmbCompressionStateDto = {
-  supported: boolean;
-  algorithm: string | null;
-};
-
-/** Probe a destination path. UNC dests on Windows return
- *  `{ supported: true, algorithm: null }`; everything else returns
- *  `{ supported: false, algorithm: null }`. Pure path-prefix check —
- *  no syscalls. */
-export async function smbCompressionState(
-  dstPath: string,
-): Promise<SmbCompressionStateDto> {
-  return invoke<SmbCompressionStateDto>("smb_compression_state", { dstPath });
-}
 
 /** Knob set the wizard hands to `render_offload_template`.
  *  Mirrors `freally_cloud::offload::OffloadOpts`. */
@@ -795,6 +762,17 @@ export async function unmountSnapshot(jobRowId: number): Promise<void> {
  *  real kernel callbacks ship in Phase 33d). */
 export async function mountBackendName(): Promise<string> {
   return invoke<string>("mount_backend_name");
+}
+
+/** Phase 49m — mount repository snapshot `snapshotId` at `mountpoint`
+ *  (only where the build has a mount backend). */
+export async function mountRepoSnapshot(snapshotId: number, mountpoint: string): Promise<MountDto> {
+  return invoke<MountDto>("mount_repo_snapshot", { snapshotId, mountpoint });
+}
+
+/** Unmount a repository snapshot mounted by `mountRepoSnapshot`. */
+export async function unmountRepoSnapshot(snapshotId: number): Promise<void> {
+  await invoke("unmount_repo_snapshot", { snapshotId });
 }
 
 // ---------------------------------------------------------------------
@@ -1027,10 +1005,6 @@ export async function tasksList(): Promise<TaskDto[]> {
   return invoke<TaskDto[]>("tasks_list");
 }
 
-export async function taskGet(id: number): Promise<TaskDto | null> {
-  return invoke<TaskDto | null>("task_get", { id });
-}
-
 export async function taskCancel(id: number): Promise<boolean> {
   return invoke<boolean>("task_cancel", { id });
 }
@@ -1052,10 +1026,6 @@ export type RepoEntryDto = {
 
 export async function repositoryList(): Promise<RepoEntryDto[]> {
   return invoke<RepoEntryDto[]>("repository_list");
-}
-
-export async function repositoryActive(): Promise<RepoEntryDto | null> {
-  return invoke<RepoEntryDto | null>("repository_active");
 }
 
 export async function repositoryCreate(
@@ -1490,6 +1460,19 @@ export async function listVersions(
   return invoke<VersionRecordDto[]>("list_versions", { dstPath });
 }
 
+/** A per-file version retention rule, as `version_commands` reads it. */
+export type VersionRetentionDto = { kind: "last-n"; n: number } | { kind: "older-than-days"; days: number };
+
+/** The version rows `policy` would remove for `dstPath` (nothing removed). */
+export async function selectVersionsToPrune(dstPath: string, policy: VersionRetentionDto, nowMs: number): Promise<number[]> {
+  return invoke<number[]>("select_versions_to_prune", { dstPath, policy, nowMs });
+}
+
+/** Remove the version rows `policy` selects for `dstPath`; how many went. */
+export async function pruneVersions(dstPath: string, policy: VersionRetentionDto, nowMs: number): Promise<number> {
+  return invoke<number>("prune_versions", { dstPath, policy, nowMs });
+}
+
 /**
  * A backup source's retention policy (Phase 49e). Mirrors
  * `freally_settings::RetentionSettings` — a serde tagged enum keyed on
@@ -1715,16 +1698,6 @@ export interface CopyInterceptStatus {
   supported: boolean;
   handlerRegistered: boolean;
   active: boolean;
-}
-
-/** Probe whether the copy interceptor is supported / installed / active. */
-export async function shellCopyInterceptStatus(): Promise<CopyInterceptStatus> {
-  return invoke<CopyInterceptStatus>("shell_copy_intercept_status");
-}
-
-/** One-click revert to the OS copy handler (clears the stored flag too). */
-export async function shellRevertOsCopyHandler(): Promise<void> {
-  await invoke("shell_revert_os_copy_handler");
 }
 
 /** Completion report of a plain "System copy / move" paste. */
@@ -2241,14 +2214,6 @@ export async function queueSetAffinity(
   return invoke<AffinityGroupDto[]>("queue_set_affinity", { groups });
 }
 
-/** FFM-M19 — move one pending job to a different drive queue. */
-export async function queueMoveJob(
-  jobId: number,
-  dstQueueId: number,
-): Promise<void> {
-  return invoke<void>("queue_move_job", { jobId, dstQueueId });
-}
-
 /** FFM-M19 — pause running siblings. Returns the ids actually paused,
  *  which `queueClearBoost` needs so a job the user paused by hand
  *  before the boost is not resumed with them. */
@@ -2285,19 +2250,6 @@ export async function favoritesRemove(id: string): Promise<FavoriteDto[]> {
 /** FFM-M20 — the MRU source→destination ring, newest first. */
 export async function favoritesRecentPairs(): Promise<RecentPairDto[]> {
   return invoke<RecentPairDto[]>("favorites_recent_pairs");
-}
-
-/** FFM-M20 — remember a pair the user just ran. */
-export async function favoritesRecordPair(
-  source: string,
-  destination: string,
-  usedAtMs: number,
-): Promise<RecentPairDto[]> {
-  return invoke<RecentPairDto[]>("favorites_record_pair", {
-    source,
-    destination,
-    usedAtMs,
-  });
 }
 
 /** FFM-M21 — where this install writes, and what it may therefore do. */

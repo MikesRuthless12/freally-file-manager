@@ -207,8 +207,12 @@ test("look: the command keys and the on/off switches are the hardware set's rend
   await toggle.click();
   expect(await track()).toMatch(was ? /switch_track_off/ : /switch_track_on/);
   await toggle.click(); // back as it was (Cancel would put it back too)
-  // The bar's four keys.
-  for (const name of ["Restore Defaults", "OK", "Cancel", "Apply"])
-    await expect(modal.locator(".freally-hard-button").filter({ hasText: new RegExp(`^${name}$`, "i") }).first()).toBeVisible();
+  // The bar's four keys, each the rendered key.
+  const bar = modal.getByRole("group", { name: "Settings" });
+  for (const name of ["Restore Defaults", "OK", "Cancel", "Apply"]) {
+    const k = bar.getByRole("button", { name, exact: true });
+    await expect(k).toBeVisible();
+    await expect(k).toHaveClass(/freally-hard-button/);
+  }
   await modal.getByRole("button", { name: "Cancel", exact: true }).click();
 });

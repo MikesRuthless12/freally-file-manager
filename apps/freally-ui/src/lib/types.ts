@@ -799,6 +799,18 @@ export interface SettingsDto {
   /// Always present on the wire (the Rust DTO serializes it with a
   /// serde default).
   server: ServerSettingsDto;
+  /// Phase 39 — the browser recovery page (Settings → Server).
+  recovery?: RecoverySettingsDto;
+}
+
+/** Phase 39 — wire form of `freally_settings::RecoverySettings`. */
+export interface RecoverySettingsDto {
+  enabled: boolean;
+  bindAddress: string;
+  /** 0: the system picks a free port on first start, then it is kept. */
+  port: number;
+  token: string;
+  allowNonLoopback: boolean;
 }
 
 /** Phase 48 — wire form of `freally_settings::ServerSettings`. */
@@ -1080,11 +1092,6 @@ export interface DirChildDto {
   name: string;
   path: string;
   writable: boolean;
-}
-
-export interface DragOutStagedDto {
-  paths: string[];
-  count: number;
 }
 
 /// Wire form of `freally_settings::DndSettings`. Mirrored in

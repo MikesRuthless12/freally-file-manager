@@ -182,6 +182,12 @@ pub fn queue_route_job(
     src: String,
     dst: Option<String>,
 ) -> Result<RoutedJobDto, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&src).map_err(|e| e.to_string())?;
+    if let Some(dst) = dst.as_deref() {
+        crate::ipc_safety::validate_ipc_path(dst).map_err(|e| e.to_string())?;
+    }
     queue_route_job_impl(state.inner(), &kind, &src, dst.as_deref())
 }
 
@@ -217,6 +223,9 @@ pub fn queue_pin_destination<R: Runtime>(
     label: String,
     path: String,
 ) -> Result<Vec<PinnedDestinationDto>, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let result = queue_pin_destination_impl(state.inner(), &label, &path)?;
     if let Err(e) = crate::rebuild_tray_menu(&app) {
         eprintln!("[queue-pin] tray menu rebuild failed: {e}");
@@ -592,24 +601,8 @@ pub fn apply_persisted_affinity(state: &AppState) {
 // so no job is ever `Pending` and queue order is display-only. Both
 // commands would have reported success while changing nothing the user
 // could observe. Re-shipping them needs a real per-queue permit pool
-// that starts jobs in queue order.
-
-/// `queue_move_job(job_id, dst_queue_id)` — move one pending job to a
-/// different drive queue.
-#[tauri::command]
-pub fn queue_move_job(
-    state: tauri::State<'_, AppState>,
-    job_id: u64,
-    dst_queue_id: u64,
-) -> Result<(), String> {
-    state
-        .queues
-        .move_job_to_queue(
-            freally_core::JobId::from_u64(job_id),
-            QueueId::from_u64(dst_queue_id),
-        )
-        .map_err(|e| e.to_string())
-}
+// that starts jobs in queue order. (`queue_move_job` went the same way at
+// the RC wiring check, 2026-11-18: a waiting job is never there to move.)
 
 /// Resolve a queue from the raw id the IPC boundary hands us.
 ///

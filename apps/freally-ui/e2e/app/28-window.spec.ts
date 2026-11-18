@@ -45,6 +45,9 @@ async function capped(page: Page, run: () => Promise<void>, bytesPerSecond = 4 *
 }
 
 test("window: a finished job is a card in the history column; opened, its files show in the pane @window.history-rail", async ({ page }) => {
+  // The window's landmark is named for the app, once the translations land
+  // (it was read once, before them, and stayed "{window-title}").
+  await expect(page.getByRole("main").first()).toHaveAttribute("aria-label", /^Freally File Manager\b/);
   const src = smallTree("WindowCard");
   const { dest } = paths("window-card");
   await invoke(page, "start_copy", { sources: [src], destination: dest });

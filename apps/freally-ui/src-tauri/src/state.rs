@@ -18,8 +18,6 @@ use freally_shape::Shape;
 use crate::clipboard_watcher::WatcherHandle;
 use crate::collisions::CollisionRegistry;
 use crate::errors::ErrorRegistry;
-use crate::progress_channel::ProgressChannelRegistry;
-use crate::scan_commands::ScanRegistry;
 
 /// Broadcast channel capacity for the legacy default queue. Mirrors
 /// `freally_core::queue::DEFAULT_BROADCAST_CAPACITY`, which is
@@ -77,10 +75,6 @@ pub struct AppState {
     /// Phase 49j — registry of long, cancellable tasks (gc / compaction /
     /// migration) backing the Tasks & progress center.
     pub tasks: crate::tasks::TaskRegistry,
-    /// Phase 19a — active scan-control handles keyed by scan id.
-    /// Populated on `scan_start`, drained by the scanner task when
-    /// it exits (normal / cancelled / failed).
-    pub scans: ScanRegistry,
     /// Phase 20 — durable resume journal. `None` when the redb file
     /// open failed at startup (read-only profile, locked DB, etc.);
     /// the runner skips checkpointing in that case but otherwise
@@ -153,14 +147,6 @@ pub struct AppState {
     /// running job. Independent of `wake_lock` (the mobile toggle) so
     /// neither releases the other. Armed/disarmed by the runner.
     pub job_keep_awake: std::sync::Arc<crate::keep_awake::KeepAwake>,
-    /// Phase 42 / Gap #14 — frontend-supplied per-job progress
-    /// channels. Empty by default; populated when the UI invokes
-    /// `register_progress_channel(jobId, channel)` after `start_copy`.
-    /// The runner dual-emits — the legacy `app.emit(EVENT_JOB_PROGRESS,
-    /// …)` keeps firing so existing `listen('job:progress', …)`
-    /// surfaces work unchanged. See `progress_channel.rs` for the
-    /// migration path forward.
-    pub progress_channels: ProgressChannelRegistry,
     /// Phase 39 — browser-accessible recovery UI. Holds the live
     /// `freally_recovery::JoinHandle` while the user has Settings →
     /// Advanced → "Recovery web UI" enabled; `None` when the toggle
@@ -273,7 +259,6 @@ impl AppState {
             clipboard_watcher: Arc::new(Mutex::new(None)),
             backups_running: Arc::new(Mutex::new(std::collections::HashSet::new())),
             tasks: crate::tasks::TaskRegistry::default(),
-            scans: ScanRegistry::new(),
             journal: None,
             startup_unfinished: Arc::new(Mutex::new(Vec::new())),
             // Default-unlimited Shape; the lib.rs startup hook calls
@@ -317,7 +302,6 @@ impl AppState {
             // Phase 42 / Gap #14 — empty channel registry; frontend
             // opts in per-job via the `register_progress_channel`
             // command (see `progress_channel.rs`).
-            progress_channels: ProgressChannelRegistry::new(),
             // Phase 39 — idle recovery server. `recovery_apply` at
             // boot (and on every `update_settings`) flips this to
             // `Some` when the user has the toggle on.

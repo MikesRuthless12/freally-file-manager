@@ -1,6 +1,6 @@
 //! Phase 49j — tasks & progress center.
 //!
-//! A [`TaskRegistry`] (mirroring the `ScanRegistry` idiom) is the single
+//! A [`TaskRegistry`] is the single
 //! place long, mutating, cancellable operations — gc / compaction (49i),
 //! backups, migration — report progress, completion, failure, and
 //! cancellation. The record store is **AppHandle-free** (the emit methods
@@ -234,12 +234,6 @@ impl TaskRegistry {
 #[tauri::command]
 pub fn tasks_list(state: tauri::State<'_, crate::state::AppState>) -> Vec<TaskDto> {
     state.tasks.list()
-}
-
-/// One task by id, if known.
-#[tauri::command]
-pub fn task_get(state: tauri::State<'_, crate::state::AppState>, id: u64) -> Option<TaskDto> {
-    state.tasks.get(TaskId(id))
 }
 
 /// Request cooperative cancellation of a running task. Returns false if the

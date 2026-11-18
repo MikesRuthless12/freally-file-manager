@@ -73,6 +73,7 @@ pub mod clock;
 pub mod control;
 pub mod db;
 pub mod engine;
+pub mod settle;
 pub mod error;
 pub mod tri_tree;
 pub mod types;

@@ -32,7 +32,7 @@ export const TAB_GROUPS: Readonly<Record<string, readonly SettingsGroup[]>> = {
   network: ["network"],
   power: ["power"],
   mobile: ["mobile"],
-  server: ["server"],
+  server: ["server", "recovery"],
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

@@ -242,22 +242,6 @@ pub fn merge_video_thumbnails(
     Ok(frames.iter().map(|f| data_url(f)).collect())
 }
 
-/// `merge_handoff(target, base, local, remote)` — write the three
-/// versions out for an external editor.
-#[tauri::command]
-pub fn merge_handoff(
-    target: String,
-    base: String,
-    local: String,
-    remote: String,
-) -> Result<freally_mergeview::handoff::HandoffSet, String> {
-    let t = validate_ipc_path(&target).map_err(|e| e.to_string())?;
-    let (_, b) = read_gated(&base)?;
-    let (_, l) = read_gated(&local)?;
-    let (_, r) = read_gated(&remote)?;
-    freally_mergeview::handoff::write_set(&t, &b, &l, &r).map_err(|e| e.to_string())
-}
-
 /// The ffmpeg opt-in, as the Settings pane edits it.
 #[derive(Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

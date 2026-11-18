@@ -1,12 +1,7 @@
-//! Phase 40 Part B — Tauri IPC commands for the SMB compression probe
-//! + cloud-VM offload-template wizard.
+//! Phase 40 Part B — Tauri IPC command for the cloud-VM offload-template
+//! wizard. (The SMB compression probe's command was retired at the RC
+//! wiring check, 2026-11-18: no pane showed it.)
 //!
-//! Two commands:
-//!
-//! - `smb_compression_state(dst_path)` returns the typed
-//!   [`SmbCompressionStateDto`] so the Svelte Settings panel can show
-//!   "🗜 SMB compression eligible" / "❌ SMB compression unsupported"
-//!   prose for an arbitrary destination path the user pastes in.
 //! - `render_offload_template(format, src, dst, opts)` returns the
 //!   rendered template body the user pastes into their cloud
 //!   provider's console / `terraform apply`. Four formats:
@@ -14,55 +9,12 @@
 //!   Templates do not embed credentials — see
 //!   [`freally_cloud::offload`] for the threat model.
 
-use std::path::PathBuf;
-
 use freally_cloud::backend::Backend;
 use freally_cloud::offload::{
     OffloadOpts, render_aws_terraform, render_az_arm, render_cloudinit_template,
     render_gcp_deployment,
 };
-use freally_platform::smb::{SmbCompressionAlgo, SmbCompressionState, negotiate_smb_compression};
 use serde::{Deserialize, Serialize};
-
-/// Wire shape for [`SmbCompressionState`] across the IPC boundary.
-/// Mirrors the Rust struct field names in camelCase so the Svelte
-/// caller can read `state.supported` / `state.algorithm`.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SmbCompressionStateDto {
-    pub supported: bool,
-    /// Stable wire string when the kernel surfaces the negotiated
-    /// algorithm (`"xpress-lz77"` / `"xpress-huffman"` / `"lznt1"`),
-    /// `None` otherwise. Today the value is `None` on every host —
-    /// see the [`freally_platform::smb`] type-level note.
-    pub algorithm: Option<String>,
-}
-
-impl From<SmbCompressionState> for SmbCompressionStateDto {
-    fn from(state: SmbCompressionState) -> Self {
-        Self {
-            supported: state.supported,
-            algorithm: state
-                .algorithm
-                .as_ref()
-                .map(SmbCompressionAlgo::wire)
-                .map(str::to_string),
-        }
-    }
-}
-
-/// `smb_compression_state(dst_path)` — probe the destination path the
-/// user typed into the Settings panel. Returns
-/// `{ supported: false, algorithm: null }` for local volumes, non-
-/// Windows hosts, and long-path-prefixed local paths
-/// (`\\?\C:\...`); returns `{ supported: true, algorithm: null }` for
-/// UNC destinations on Windows. The probe is a path-prefix check —
-/// no syscalls, no network round-trips.
-#[tauri::command]
-pub async fn smb_compression_state(dst_path: String) -> Result<SmbCompressionStateDto, String> {
-    let path = PathBuf::from(dst_path);
-    Ok(negotiate_smb_compression(&path).into())
-}
 
 /// Wire-stable selector for the four output formats. Mirrors the
 /// `OffloadTemplateFormat` Svelte enum in `RemotesTab.svelte`.
@@ -117,26 +69,6 @@ mod tests {
                 root: String::new(),
             }),
         }
-    }
-
-    #[tokio::test]
-    async fn smb_compression_state_local_path_unsupported() {
-        let dto = smb_compression_state(r"C:\Users\me\dst.bin".to_string())
-            .await
-            .expect("ok");
-        assert!(!dto.supported);
-        assert_eq!(dto.algorithm, None);
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn smb_compression_state_unc_path_supported() {
-        let dto = smb_compression_state(r"\\fileserver\share\dst.bin".to_string())
-            .await
-            .expect("ok");
-        assert!(dto.supported);
-        // Algorithm intentionally None until kernel probe lands.
-        assert_eq!(dto.algorithm, None);
     }
 
     #[tokio::test]

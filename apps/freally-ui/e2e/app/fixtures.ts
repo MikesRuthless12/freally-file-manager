@@ -247,6 +247,10 @@ export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }
         let answer: unknown = null;
         if (app.answers.length > 0) answer = app.answers.shift();
         else app.unanswered.push(cmd);
+        // A yes/no: since tauri-plugin-dialog 2.8, `window.confirm` asks
+        // `plugin:dialog|message` with OkCancel buttons and goes ahead only
+        // on "Ok" (a `true` here read as No: found 2026-11-18).
+        if (/\|message$/.test(cmd) && typeof answer === "boolean") answer = answer ? "Ok" : "Cancel";
         await route.fulfill({
           status: 200,
           headers: {

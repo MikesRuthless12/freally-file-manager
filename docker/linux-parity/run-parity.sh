@@ -53,4 +53,29 @@ step "overlay-lint" cargo run --locked -p xtask -- overlay-lint
 # tests that never build on Windows.
 step "test"         cargo test --locked --workspace --no-fail-fast
 
+# THE WEBKIT LEG (roadmap 17.5l): every feature once in WebKit, on the
+# interface as it ships. Only at the RC marks (v1.0.0-rc, v2.0.0-rc), the
+# owner's word: RUN_WEBKIT=1. A red test is re-run by itself with
+# WEBKIT_GREP="@copy.drop|@history.list".
+if [ "${RUN_WEBKIT:-0}" = "1" ]; then
+  webkit() {
+    cd /work/apps/freally-ui || return 1
+    # the pnpm the lockfile was made with (as docker/linux-e2e/run.sh does)
+    corepack prepare pnpm@10.34.5 --activate || return 1
+    # node_modules is the container's own volume (README), never the host's
+    CI=true pnpm install --frozen-lockfile || return 1
+    if [ -n "${WEBKIT_GREP:-}" ]; then
+      pnpm exec playwright test -c playwright.webkit.config.ts --grep "${WEBKIT_GREP}"
+    else
+      pnpm exec playwright test -c playwright.webkit.config.ts
+    fi
+  }
+  step "e2e (Playwright, WebKit)" webkit
+  cd /work
+else
+  echo "=== e2e (Playwright, WebKit) ==="
+  echo "SKIP: the WebKit leg runs at the RC marks only (RUN_WEBKIT=1), the owner's word"
+  echo
+fi
+
 echo "EXITCODE=${FAILED}"

@@ -110,26 +110,9 @@ fn every_locale_carries_the_new_key() {
 /// This list is a **ratchet**: it may shrink, never grow. Adding a new
 /// ungated path-taking command fails the test, and fixing one of these
 /// fails it too until the entry is removed.
-const PRE_EXISTING_UNGATED: &[(&str, &str)] = &[
-    ("backup_commands.rs", "sources_add"),
-    ("backup_commands.rs", "sources_update"),
-    ("dropstack.rs", "dropstack_remove"),
-    ("dropstack.rs", "dropstack_copy_all_to"),
-    ("offload_commands.rs", "smb_compression_state"),
-    ("offload_commands.rs", "render_offload_template"),
-    ("preview_commands.rs", "compute_tree_diff"),
-    ("queue_commands.rs", "queue_route_job"),
-    ("queue_commands.rs", "queue_pin_destination"),
-    ("repository_commands.rs", "repository_export_report"),
-    ("repository_commands.rs", "repository_create"),
-    ("repository_commands.rs", "repository_connect"),
-    ("repository_commands.rs", "restore_preview"),
-    ("repository_commands.rs", "restore_paths"),
-    ("scan_commands.rs", "scan_start"),
-    ("version_commands.rs", "list_versions"),
-    ("version_commands.rs", "select_versions_to_prune"),
-    ("version_commands.rs", "prune_versions"),
-];
+// Empty since 2026-11-18: every command that takes a path gates it. A
+// new one that does not fails the tripwire; there is no list to add it to.
+const PRE_EXISTING_UNGATED: &[(&str, &str)] = &[];
 
 #[test]
 fn command_path_args_pass_through_the_gate() {
@@ -173,7 +156,19 @@ fn command_path_args_pass_through_the_gate() {
         for block in body.split("#[tauri::command]").skip(1) {
             let sig_end = block.find('{').unwrap_or(block.len());
             let signature = &block[..sig_end];
-            if !suspicious_kw.iter().any(|kw| signature.contains(kw)) {
+            // A path is a string or a path on the wire: `src: Backend` (a
+            // cloud backend's whole description) is not one (RC mark,
+            // 2026-11-18: `render_offload_template` was frozen here for
+            // two such structs).
+            let path_typed = suspicious_kw.iter().any(|kw| {
+                signature.match_indices(kw).any(|(at, _)| {
+                    let ty = signature[at + kw.len()..].trim_start();
+                    ["String", "PathBuf", "&str", "Vec<String>", "Vec<PathBuf>", "Option<String>", "Option<PathBuf>"]
+                        .iter()
+                        .any(|t| ty.starts_with(t))
+                })
+            });
+            if !path_typed {
                 continue;
             }
             audited += 1;

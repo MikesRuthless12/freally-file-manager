@@ -51,6 +51,20 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
       | sh -s -- -y --default-toolchain ${RUST_VERSION} --component clippy,rustfmt \
     && chmod -R a+w ${RUSTUP_HOME} ${CARGO_HOME}
 
+# THE WEBKIT LEG (roadmap 17.5l): Node 22 with pnpm (the interface's
+# build) and Playwright's WebKit, the engine of macOS's WKWebView and
+# Linux's WebKitGTK, with the system libraries it needs. The Playwright
+# version is the interface's own (apps/freally-ui/package.json); its
+# browsers live where the non-root user reads them.
+ARG PLAYWRIGHT_VERSION=1.59.1
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && corepack enable \
+    && npx --yes playwright@${PLAYWRIGHT_VERSION} install --with-deps webkit \
+    && chmod -R a+rx /ms-playwright \
+    && rm -rf /var/lib/apt/lists/*
+
 # Run as a NON-ROOT user.
 #
 # This is not hygiene, it is correctness. Root bypasses file permissions
@@ -75,8 +89,10 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 # empty root-owned directory that uid 1000 could not write, and every
 # cargo step died with "failed to create directory ... Permission
 # denied".
-RUN mkdir -p /target ${CARGO_HOME}/registry \
-    && chown -R 1000:1000 /target ${CARGO_HOME}/registry
+# …and the WebKit leg's node_modules volume (17.5l): the Linux install
+# never lands in the Windows host's node_modules through the bind mount.
+RUN mkdir -p /target ${CARGO_HOME}/registry /work/apps/freally-ui/node_modules \
+    && chown -R 1000:1000 /target ${CARGO_HOME}/registry /work
 
 USER 1000:1000
 WORKDIR /work

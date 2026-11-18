@@ -854,7 +854,7 @@ async fn forward_events(
             biased;
             _ = send_tick.tick() => {
                 let at = std::time::Instant::now();
-                gathered.send(&app, &state, id).await;
+                gathered.send(&app, &state).await;
                 tally.sent(at);
                 continue;
             }
@@ -866,7 +866,7 @@ async fn forward_events(
         };
         let at = std::time::Instant::now();
         if gathered.is_full() {
-            gathered.send(&app, &state, id).await;
+            gathered.send(&app, &state).await;
             tally.sent(at);
         }
         let handled = std::time::Instant::now();
@@ -1024,12 +1024,12 @@ async fn forward_events(
                 ));
             }
             CopyEvent::Paused => {
-                gathered.send(&app, &state, id).await;
+                gathered.send(&app, &state).await;
                 let _ = app.emit(EVENT_JOB_PAUSED, JobIdDto { id: id.as_u64() });
                 emit_globals(&app, &state);
             }
             CopyEvent::Resumed => {
-                gathered.send(&app, &state, id).await;
+                gathered.send(&app, &state).await;
                 let _ = app.emit(EVENT_JOB_RESUMED, JobIdDto { id: id.as_u64() });
                 emit_globals(&app, &state);
             }
@@ -1332,7 +1332,7 @@ async fn forward_events(
                         .collisions
                         .register(job_id, src_path.clone(), dst_path.clone(), tx);
                 // The prompt opens over a list that is up to date.
-                gathered.send(&app, &state, id).await;
+                gathered.send(&app, &state).await;
                 let _ = app.emit(
                     EVENT_COLLISION_RAISED,
                     CollisionPromptDto {
@@ -1360,7 +1360,7 @@ async fn forward_events(
                 let err = prompt.err.clone();
                 let new_id = state.errors.register(job_id, err.clone(), tx);
                 // The prompt opens over a list that is up to date.
-                gathered.send(&app, &state, id).await;
+                gathered.send(&app, &state).await;
                 let _ = app.emit(
                     EVENT_ERROR_RAISED,
                     ErrorPromptDto {
@@ -1449,7 +1449,7 @@ async fn forward_events(
     // the history must hold every file and the window its last count
     // when `job-completed` arrives.
     let at = std::time::Instant::now();
-    gathered.send(&app, &state, id).await;
+    gathered.send(&app, &state).await;
     tally.sent(at);
     tracing::info!(
         id = id.as_u64(),
@@ -1510,7 +1510,7 @@ impl Gathered {
 
     /// Write the history rows in one transaction, and send the window
     /// one message of activity rows and one progress.
-    async fn send(&mut self, app: &AppHandle, state: &AppState, id: JobId) {
+    async fn send(&mut self, app: &AppHandle, state: &AppState) {
         if !self.items.is_empty() {
             let rows = std::mem::take(&mut self.items);
             if let Some(history) = &state.history
@@ -1523,7 +1523,7 @@ impl Gathered {
             let _ = app.emit(crate::ipc::EVENT_FILE_ACTIVITY_BATCH, self.activity.take());
         }
         if let Some(dto) = self.progress.take() {
-            send_progress(app, state, id, dto);
+            send_progress(app, state, dto);
         }
     }
 }
@@ -1552,17 +1552,8 @@ fn progress_dto(
 }
 
 /// Send one progress to the window, with the globals it changes.
-fn send_progress(app: &AppHandle, state: &AppState, id: JobId, dto: JobProgressDto) {
-    // Legacy event-bus emit. Every existing `listen('job:progress',
-    // …)` surface keeps working off this; Phase 42 / Gap #14
-    // introduced a parallel `Channel<T>` path below for opt-in
-    // hot-path subscribers without breaking the listeners.
-    let _ = app.emit(EVENT_JOB_PROGRESS, dto.clone());
-    // Phase 42 / Gap #14 — best-effort dual-emit into the per-job
-    // `tauri::ipc::Channel<JobProgressDto>` if the frontend has
-    // opted in via `register_progress_channel`. Silent no-op when
-    // no channel is registered (the steady state until UI migrates).
-    let _ = state.progress_channels.try_send(id, dto);
+fn send_progress(app: &AppHandle, state: &AppState, dto: JobProgressDto) {
+    let _ = app.emit(EVENT_JOB_PROGRESS, dto);
     emit_globals(app, state);
 }
 

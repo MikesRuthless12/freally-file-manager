@@ -170,12 +170,6 @@ pub fn stop_live_mirror(pair_id: String, state: tauri::State<'_, AppState>) -> R
     }
 }
 
-/// Snapshot of pair ids currently in live mode.
-#[tauri::command]
-pub fn list_live_mirrors(state: tauri::State<'_, AppState>) -> Vec<String> {
-    state.live_mirrors.active_ids()
-}
-
 async fn run_loop(
     pair_id: String,
     cfg: freally_settings::SyncPairConfig,

@@ -6,10 +6,18 @@
   // are collected once at save time and flow straight through to the
   // OS keychain via `add_backend` / `update_backend`; they never
   // round-trip back on `list_backends`.
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
+  import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+  import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+  import { formatBytes } from "../format";
+  import { pushToast } from "../stores";
   import { t } from "../i18n";
   import {
+    activeCloudTransferCount,
     addBackend,
+    cancelCloudTransfers,
+    copyBackendToLocal,
+    copyLocalToBackend,
     defaultOffloadOpts,
     emptyBackendConfig,
     listBackends,
@@ -242,6 +250,46 @@
     }
   }
 
+  // A file sent to a remote, or fetched from one, by its object key.
+  // Actions: they run at once; Cancel stops every transfer in flight.
+  let keyFor = $state<Record<string, string>>({});
+  let transfers = $state(0);
+  let unlistenTransfers: UnlistenFn | null = null;
+  onMount(() => {
+    activeCloudTransferCount()
+      .then((n) => (transfers = n))
+      .catch(() => {});
+    listen<number>("cloud-transfers-changed", (e) => (transfers = e.payload))
+      .then((un) => (unlistenTransfers = un))
+      .catch(() => {});
+  });
+  onDestroy(() => unlistenTransfers?.());
+
+  async function onUpload(name: string) {
+    const picked = await openDialog({ multiple: false, directory: false, title: t("remote-upload") });
+    if (typeof picked !== "string") return;
+    const key = (keyFor[name] ?? "").trim() || (picked.split(/[\\/]/).pop() ?? "");
+    try {
+      const bytes = await copyLocalToBackend(name, picked, key);
+      pushToast("success", t("remote-uploaded", { key, size: formatBytes(bytes) }));
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function onDownload(name: string) {
+    const key = (keyFor[name] ?? "").trim();
+    if (!key) return;
+    const dst = await saveDialog({ defaultPath: key.split("/").pop(), title: t("remote-download") });
+    if (!dst) return;
+    try {
+      const bytes = await copyBackendToLocal(name, key, dst);
+      pushToast("success", t("remote-downloaded", { key, size: formatBytes(bytes) }));
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function onTest(name: string) {
     testing[name] = true;
     try {
@@ -363,6 +411,19 @@
                 {t("remote-remove")}
               </button>
             </div>
+            <div class="transfer">
+              <input
+                type="text"
+                spellcheck={false}
+                placeholder={t("remote-key-placeholder")}
+                aria-label={t("remote-key", { name: b.name })}
+                bind:value={keyFor[b.name]}
+              />
+              <button type="button" onclick={() => void onUpload(b.name)}>{t("remote-upload")}</button>
+              <button type="button" disabled={!(keyFor[b.name] ?? "").trim()} onclick={() => void onDownload(b.name)}>
+                {t("remote-download")}
+              </button>
+            </div>
             {#if testResults[b.name]}
               {#if testResults[b.name].ok}
                 <div class="test-result ok">{t("remote-test-success")}</div>
@@ -378,6 +439,13 @@
           </li>
         {/each}
       </ul>
+    {/if}
+
+    {#if transfers > 0}
+      <p class="transfers" role="status" data-testid="cloud-transfers">
+        {t("remote-transfers-running", { count: transfers })}
+        <button type="button" onclick={() => void cancelCloudTransfers()}>{t("action-cancel")}</button>
+      </p>
     {/if}
 
     {#if !showForm}
@@ -665,6 +733,21 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .transfer {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .transfer input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .transfers {
+    display: flex;
+    gap: 8px;
+    align-items: center;
   }
   .backend-row {
     display: grid;

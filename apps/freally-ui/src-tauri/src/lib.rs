@@ -88,7 +88,6 @@ pub mod plugin_commands;
 pub mod power;
 pub mod preflight_report;
 pub mod preview_commands;
-pub mod progress_channel;
 pub mod queue_commands;
 pub mod reaudit_commands;
 pub mod recovery_commands;
@@ -100,7 +99,6 @@ pub mod runas;
 pub mod runner;
 pub mod salvage_commands;
 pub mod sanitize_commands;
-pub mod scan_commands;
 /// FFM-M17 — install / list / remove user-level scheduled runs.
 pub mod schedule_commands;
 pub mod server_commands;
@@ -719,7 +717,6 @@ pub fn run() {
             caption::caption_set,
             // FFM-M01 — Explorer copy-verb takeover status + revert,
             // and the paste chooser's plain "System copy / move".
-            shell_commands::shell_copy_intercept_status,
             shell::shell_take_pending,
             rival_handlers::copy_rivals_list,
             rival_handlers::copy_rivals_remove,
@@ -732,7 +729,6 @@ pub fn run() {
             splash::splash_seen,
             paste_chooser::paste_choose,
             windows_copy::explorer_icon,
-            shell_commands::shell_revert_os_copy_handler,
             shell_commands::system_paste,
             // FFM-M02 — transactional undo (preview + apply + Ctrl+Z).
             undo_commands::undo_plan,
@@ -785,7 +781,6 @@ pub fn run() {
             // Phase 42 / Gap #14 — Tauri 2.0 Channel<T> opt-in for
             // hot-path progress. Frontend stays on `listen` until a
             // future phase migrates it.
-            commands::register_progress_channel,
             commands::list_jobs,
             commands::globals,
             commands::file_icon,
@@ -817,7 +812,6 @@ pub fn run() {
             commands::default_settings,
             commands::update_settings,
             commands::reset_settings,
-            commands::effective_buffer_size,
             commands::list_profiles,
             commands::save_profile,
             commands::load_profile,
@@ -835,11 +829,6 @@ pub fn run() {
             commands::updater_check_now,
             commands::updater_dismiss_version,
             // Phase 19a — disk-backed scan lifecycle.
-            scan_commands::scan_start,
-            scan_commands::scan_pause,
-            scan_commands::scan_resume,
-            scan_commands::scan_cancel,
-            scan_commands::scan_list_unfinished,
             // Phase 20 — durable resume journal surface.
             commands::pending_resumes,
             commands::discard_resume,
@@ -866,24 +855,21 @@ pub fn run() {
             sync_commands::pause_sync,
             sync_commands::resume_sync,
             sync_commands::cancel_sync,
+            sync_commands::sync_resolve_conflict,
             // Phase 26 — live-mirror loop lifecycle.
             live_mirror::start_live_mirror,
             live_mirror::stop_live_mirror,
-            live_mirror::list_live_mirrors,
             // Phase 28 — tray-resident Drop Stack.
             dropstack::dropstack_add,
             dropstack::dropstack_remove,
             dropstack::dropstack_clear,
             dropstack::dropstack_list,
-            dropstack::dropstack_toggle_window,
             dropstack::dropstack_copy_all_to,
             dropstack::dropstack_move_all_to,
             // Phase 29 — destination picker + drag-out staging.
             commands::list_directory,
             commands::list_roots,
-            commands::drag_out_stage,
             // Phase 31 — power-aware copying test-inject IPC.
-            power::inject_power_event,
             // Phase 32 — cloud backend matrix CRUD + test-connection.
             cloud_commands::list_backends,
             cloud_commands::add_backend,
@@ -893,7 +879,7 @@ pub fn run() {
             // Phase 32c — local <-> backend transfer.
             cloud_commands::copy_local_to_backend,
             cloud_commands::copy_backend_to_local,
-            cloud_commands::cancel_cloud_transfer,
+            cloud_commands::cancel_cloud_transfers,
             cloud_commands::active_cloud_transfer_count,
             bugreport::bug_report_context,
             bugreport::bug_report_preview,
@@ -909,7 +895,6 @@ pub fn run() {
             mergeview_commands::merge_pdf_compare,
             mergeview_commands::merge_ffmpeg_status,
             mergeview_commands::merge_video_thumbnails,
-            mergeview_commands::merge_handoff,
             mergeview_commands::merge_ffmpeg_prefs_get,
             mergeview_commands::merge_ffmpeg_prefs_set,
             collab_commands::collab_roster,
@@ -959,7 +944,6 @@ pub fn run() {
             server_commands::server_stop,
             // Phase 40 Part B — SMB compression probe + cloud-VM
             // offload-template wizard.
-            offload_commands::smb_compression_state,
             offload_commands::render_offload_template,
             // Phase 41 — pre-execution tree-diff preview.
             preview_commands::compute_tree_diff,
@@ -982,7 +966,6 @@ pub fn run() {
             repository_commands::repository_compact,
             // Phase 49k — multi-repository management.
             repository_commands::repository_list,
-            repository_commands::repository_active,
             repository_commands::repository_create,
             repository_commands::repository_connect,
             repository_commands::repository_set_active,
@@ -995,7 +978,6 @@ pub fn run() {
             repository_commands::repository_repair,
             // Phase 49j — tasks & progress center.
             tasks::tasks_list,
-            tasks::task_get,
             tasks::task_cancel,
             // Phase 49c — backup sources ("Back up now").
             backup_commands::sources_list,
@@ -1050,7 +1032,6 @@ pub fn run() {
             queue_commands::queue_get_affinity,
             queue_commands::queue_set_affinity,
             // FFM-M19 — per-job priority and queue move.
-            queue_commands::queue_move_job,
             queue_commands::queue_boost_job,
             queue_commands::queue_clear_boost,
             // FFM-M17 — install / list / remove user-level schedules.
@@ -1062,7 +1043,6 @@ pub fn run() {
             favorites_commands::favorites_save,
             favorites_commands::favorites_remove,
             favorites_commands::favorites_recent_pairs,
-            favorites_commands::favorites_record_pair,
             // FFM-M21 + FFM-M24 — portable status, launch at login.
             system_commands::portable_status,
             system_commands::autostart_status,

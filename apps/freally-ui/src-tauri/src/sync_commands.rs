@@ -411,6 +411,46 @@ pub fn cancel_sync(pair_id: String, state: tauri::State<'_, AppState>) -> Result
     }
 }
 
+/// Settle a conflict the engine already resolved (the conflict view's
+/// Keep left / Keep right / Keep both): `keep` is `"left"`, `"right"` or
+/// `"both"`. See `freally_sync::settle` for what each does on disk; the
+/// kept copy must be the pair's own conflict copy, beside the file.
+#[tauri::command]
+pub fn sync_resolve_conflict(
+    pair_id: String,
+    relpath: String,
+    preservation_path: String,
+    keep: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    let kept_copy = crate::ipc_safety::validate_ipc_path(&preservation_path).map_err(crate::ipc_safety::err_string)?;
+    let keep = match keep.as_str() {
+        "left" => freally_sync::settle::Keep::Left,
+        "right" => freally_sync::settle::Keep::Right,
+        "both" => freally_sync::settle::Keep::Both,
+        other => return Err(format!("unknown side to keep: {other}")),
+    };
+    if state.syncs.get(&pair_id).is_some() {
+        return Err(format!("pair {pair_id} is running; settle its conflicts when it ends"));
+    }
+    let cfg = state
+        .settings_snapshot()
+        .sync
+        .pairs
+        .iter()
+        .find(|p| p.id == pair_id)
+        .cloned()
+        .ok_or_else(|| format!("unknown pair id: {pair_id}"))?;
+    freally_sync::settle::settle_conflict(
+        &PathBuf::from(&cfg.left),
+        &PathBuf::from(&cfg.right),
+        &relpath,
+        &kept_copy,
+        keep,
+    )
+    .map_err(|e| e.to_string())
+}
+
 // ---------------------------------------------------------------------
 // Event forwarding
 // ---------------------------------------------------------------------

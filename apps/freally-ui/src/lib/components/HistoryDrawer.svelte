@@ -24,7 +24,10 @@
     historyPurge,
     historyRerun,
     historySearch,
+    listMounts,
+    mountBackendName,
     mountSnapshot,
+    unmountSnapshot,
     undoPlan,
     jobFailedItems,
     exportFailedItems,
@@ -304,6 +307,33 @@
     }
   }
 
+  // A snapshot mounts only where this build has a mount backend (WinFsp,
+  // FUSE). The default build has none: it would say "mounted" while
+  // nothing appeared on disk, so the action is not offered there.
+  let mountBackend = $state<string | null>(null);
+  let mounted = $state<Set<number>>(new Set());
+  async function refreshMounts() {
+    mounted = new Set(((await listMounts()) ?? []).map((m) => m.jobRowId));
+  }
+  $effect(() => {
+    if (mountBackend !== null) return;
+    mountBackendName()
+      .then((name) => {
+        mountBackend = name;
+        if (name && name !== "noop") return refreshMounts();
+      })
+      .catch((e) => console.error("[mount_backend_name]", e));
+  });
+
+  async function unmountRow(row: HistoryJobDto) {
+    try {
+      await unmountSnapshot(row.rowId);
+      await refreshMounts();
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function mountRow(row: HistoryJobDto) {
     try {
       const picked = await openDialog({
@@ -316,6 +346,7 @@
       }
       const dto = await mountSnapshot(row.rowId, picked);
       pushToast("success", t("mount-toast-mounted", { path: dto.mountpoint }));
+      await refreshMounts();
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       pushToast("error", t("mount-toast-failed", { reason }));
@@ -524,17 +555,26 @@
                   <Icon name="refresh" size={13} />
                   <span>{t("history-rerun")}</span>
                 </button>
-                <button
-                  type="button"
-                  class="tiny"
-                  onclick={() => mountRow(row)}
-                  aria-label={t("mount-action-mount")}
-                  title={t("mount-heading")}
-                  disabled={row.status !== "succeeded"}
-                >
-                  <Icon name="folder" size={13} />
-                  <span>{t("mount-action-mount")}</span>
-                </button>
+                {#if mountBackend && mountBackend !== "noop"}
+                  {#if mounted.has(row.rowId)}
+                    <button type="button" class="tiny" onclick={() => unmountRow(row)} aria-label={t("mount-action-unmount")}>
+                      <Icon name="folder" size={13} />
+                      <span>{t("mount-action-unmount")}</span>
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="tiny"
+                      onclick={() => mountRow(row)}
+                      aria-label={t("mount-action-mount")}
+                      title={t("mount-heading")}
+                      disabled={row.status !== "succeeded"}
+                    >
+                      <Icon name="folder" size={13} />
+                      <span>{t("mount-action-mount")}</span>
+                    </button>
+                  {/if}
+                {/if}
                 <button
                   type="button"
                   class="tiny"

@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
 
-import { expect, paths, test } from "./fixtures";
+import { expect, invoke, paths, test } from "./fixtures";
 
 async function openHistory(page: Page) {
   await page.locator("footer").getByRole("button", { name: "History" }).click();
@@ -103,4 +103,22 @@ test("history: Re-verify of a job just copied finds no drift @history.reverify",
   await expect(result).toBeVisible({ timeout: 30_000 });
   await expect(result.getByRole("heading")).toHaveText("No drift — the trees match");
   await result.getByRole("button", { name: "Close" }).click();
+});
+
+test("history: a snapshot is offered to mount only where the build can mount; this build says it cannot, and offers none @history.mount", async ({
+  page,
+}) => {
+  // The shipped build has no mount backend (WinFsp / FUSE are not compiled
+  // in). It used to offer Mount anyway and say "mounted" while nothing
+  // appeared on disk (found by the RC wiring check, 2026-11-18).
+  const backend = await invoke<string>(page, "mount_backend_name");
+  const drawer = await openHistory(page);
+  const row = copyRow(drawer);
+  await expect(row.getByRole("button", { name: "Re-verify" })).toBeVisible();
+  if (backend === "noop") {
+    await expect(row.getByRole("button", { name: "Mount snapshot" })).toHaveCount(0);
+  } else {
+    await expect(row.getByRole("button", { name: "Mount snapshot" })).toBeVisible();
+    expect(await invoke<unknown[]>(page, "list_mounts")).toEqual([]);
+  }
 });

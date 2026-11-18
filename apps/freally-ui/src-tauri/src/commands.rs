@@ -553,45 +553,6 @@ pub fn cancel_all(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
-/// Phase 42 / Gap #14 — register a frontend-supplied
-/// [`tauri::ipc::Channel`] for a specific job's hot-path progress
-/// stream. After this returns, the runner's `send_progress`
-/// dual-emits: the legacy `app.emit(EVENT_JOB_PROGRESS, …)` keeps
-/// firing for back-compat, and `state.progress_channels.try_send` also
-/// pushes the same DTO into the channel.
-///
-/// Frontend usage:
-///
-/// ```ts
-/// import { Channel, invoke } from '@tauri-apps/api/core';
-///
-/// const ids = await invoke<number[]>('start_copy', { sources, destination });
-/// const channel = new Channel<JobProgressDto>();
-/// channel.onmessage = (dto) => { /* update UI */ };
-/// await invoke('register_progress_channel', { jobId: ids[0], channel });
-/// ```
-///
-/// The `jobId` does not need to correspond to a live job —
-/// registering for an id that completes before any progress fires is
-/// harmless. The registry has no auto-eviction; future work can add a
-/// teardown call to the runner's terminal-state hooks if leaks become
-/// observable.
-#[tauri::command]
-pub fn register_progress_channel(
-    job_id: u64,
-    channel: tauri::ipc::Channel<crate::ipc::JobProgressDto>,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    // Look up the live `JobId` by its `u64` form. The shadowed
-    // binding mirrors the existing `pause_job` / `resume_job`
-    // shape — `self::job_id` errors when the queue has no record of
-    // the id, which is the right shape here too (registering for a
-    // phantom job is almost certainly a bug worth surfacing).
-    let id = self::job_id(job_id, &state)?;
-    state.progress_channels.register(id, channel);
-    Ok(())
-}
-
 #[tauri::command]
 pub fn list_jobs(state: State<'_, AppState>) -> Vec<JobDto> {
     list_jobs_impl(state.inner())
@@ -680,12 +641,6 @@ pub fn available_locales() -> Vec<String> {
 #[tauri::command]
 pub fn system_locale() -> String {
     crate::i18n::system_locale()
-}
-
-fn job_id(id: u64, state: &State<'_, AppState>) -> Result<freally_core::JobId, String> {
-    find_queue_for_job(id, state.inner())
-        .map(|(jid, _q)| jid)
-        .ok_or_else(|| format!("unknown job id: {id}"))
 }
 
 /// Phase 45.7 — locate the queue that owns the job with the given
@@ -1650,15 +1605,6 @@ pub fn reset_settings(state: State<'_, AppState>) -> Result<crate::ipc::Settings
     Ok((&next).into())
 }
 
-/// Debug hook used by the Phase 12 smoke test. Returns the clamped
-/// buffer size the engine would actually use given the current
-/// `transfer.buffer_size_bytes`. Lets the test round-trip "change
-/// to 4 MiB" without spinning up a real copy.
-#[tauri::command]
-pub fn effective_buffer_size(state: State<'_, AppState>) -> u64 {
-    state.settings_snapshot().transfer.effective_buffer_size() as u64
-}
-
 /// Phase 15 — hit the configured updater endpoint for the current
 /// channel, parse the manifest, and report back whether the advertised
 /// version is strictly newer than the running binary.
@@ -2598,13 +2544,28 @@ pub fn current_conflict_rules(
     state.collisions.rules_for(job_id).unwrap_or_default()
 }
 
-/// List saved conflict-profile names (alphabetical). Reads from the
+/// The saved conflict profiles as Settings lists them: their names
+/// (alphabetical) and the one every new job starts with, if any.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictProfilesDto {
+    pub names: Vec<String>,
+    pub active: Option<String>,
+}
+
+fn conflict_profiles_listing(cp: &freally_settings::ConflictProfileSettings) -> ConflictProfilesDto {
+    ConflictProfilesDto {
+        names: cp.profiles.keys().cloned().collect(),
+        active: cp.active.clone(),
+    }
+}
+
+/// List saved conflict profiles and the active one. Reads from the
 /// live settings — same source of truth the runner consults at job
 /// start.
 #[tauri::command]
-pub fn list_conflict_profiles(state: State<'_, AppState>) -> Vec<String> {
-    let live = state.settings_snapshot();
-    live.conflict_profiles.profiles.keys().cloned().collect()
+pub fn list_conflict_profiles(state: State<'_, AppState>) -> ConflictProfilesDto {
+    conflict_profiles_listing(&state.settings_snapshot().conflict_profiles)
 }
 
 /// Save `profile` under `name`. Overwrites an existing entry — the
@@ -2817,37 +2778,26 @@ pub async fn list_roots() -> Result<Vec<DirChildDto>, String> {
     .map_err(|e| e.to_string())?
 }
 
-// ---------------------------------------------------------------------
-// Phase 29 — drag-out stub. Given a list of paths already staged
-// elsewhere (e.g. Drop Stack entries), emit an IPC event the frontend
-// can bridge into the OS drag-source. Cross-platform native OLE /
-// NSPasteboardItem wiring is tracked as Phase 29b and requires a
-// third-party crate add; the stub lets the Svelte layer set up the
-// drag-image + HTML5 fallback today so in-app drop targets work.
-// ---------------------------------------------------------------------
+#[cfg(test)]
+mod conflict_profiles_tests {
+    use super::*;
 
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DragOutStagedDto {
-    pub paths: Vec<String>,
-    pub count: usize,
-}
-
-#[tauri::command]
-pub async fn drag_out_stage(paths: Vec<String>) -> Result<DragOutStagedDto, String> {
-    // Phase 17e — every drag-out path runs through the lexical
-    // gate. A traversal-laden member rejects the whole batch
-    // (consistent with `start_copy`'s "fail the whole list on the
-    // first bad path" policy).
-    let validated = validate_ipc_paths(&paths).map_err(err_string)?;
-    // Then drop entries that no longer exist on disk.
-    let kept: Vec<String> = validated
-        .into_iter()
-        .filter(|p| p.exists())
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    Ok(DragOutStagedDto {
-        count: kept.len(),
-        paths: kept,
-    })
+    #[test]
+    fn the_listing_names_every_profile_and_the_active_one() {
+        let mut cp = freally_settings::ConflictProfileSettings::default();
+        assert_eq!(
+            conflict_profiles_listing(&cp),
+            ConflictProfilesDto { names: vec![], active: None }
+        );
+        cp.profiles.insert("photos".into(), freally_settings::ConflictProfile::default());
+        cp.profiles.insert("archive".into(), freally_settings::ConflictProfile::default());
+        cp.active = Some("photos".into());
+        assert_eq!(
+            conflict_profiles_listing(&cp),
+            ConflictProfilesDto {
+                names: vec!["archive".into(), "photos".into()],
+                active: Some("photos".into()),
+            }
+        );
+    }
 }

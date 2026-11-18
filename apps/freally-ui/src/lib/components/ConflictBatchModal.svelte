@@ -32,6 +32,7 @@
   import { escapeToClose } from "../a11y";
   import Icon from "../icons/Icon.svelte";
   import FileKindIcon from "../icons/FileKindIcon.svelte";
+  import MergeCompare from "./MergeCompare.svelte";
   import { i18nVersion, t } from "../i18n";
   import { formatBytes } from "../format";
   import { unattended } from "../job-extras";
@@ -39,6 +40,7 @@
     addConflictRule,
     currentConflictRules,
     quickHashForCollision,
+    mergeDetect,
     resolveCollision,
     saveConflictProfile,
     thumbnailFor,
@@ -151,6 +153,18 @@
           void ensureThumb(r.src, 240);
         });
     });
+  });
+
+  // The merge previews (Phase 53): Compare is offered where the file's
+  // kind has a preview (an image, a PSD, audio, video, a PDF).
+  let previewable = $state<Record<string, boolean>>({});
+  let comparing = $state<ConflictBatchRow | null>(null);
+  $effect(() => {
+    const row = selected;
+    if (!row || row.dst in previewable) return;
+    mergeDetect(row.dst)
+      .then((d) => (previewable = { ...previewable, [row.dst]: d.hasPreview }))
+      .catch(() => (previewable = { ...previewable, [row.dst]: false }));
   });
 
   // Compute SHA-256 for both sides of `row` on demand. Runs the two
@@ -530,6 +544,9 @@
                   disabled={hashBusy}
                   onclick={() => selected && computeHashes(selected)}
                 >{t("collision-modal-hash-check")}</button>
+                {#if selected && previewable[selected.dst]}
+                  <button type="button" class="btn" onclick={() => (comparing = selected)}>{t("merge-compare-open")}</button>
+                {/if}
                 {#if hashBusy}
                   <span class="hash-verdict">{t("collision-modal-hash-computing")}</span>
                 {:else if selectedHashVerdict !== null}
@@ -721,6 +738,16 @@
       </div>
     {/key}
   </div>
+{/if}
+
+{#if comparing}
+  <MergeCompare
+    a={comparing.dst}
+    b={comparing.src}
+    aLabel={t("merge-compare-existing")}
+    bLabel={t("merge-compare-incoming")}
+    onClose={() => (comparing = null)}
+  />
 {/if}
 
 <style>

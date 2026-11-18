@@ -25,7 +25,12 @@
   import { i18nVersion, t } from "../i18n";
   import { formatBytes } from "../format";
   import {
+    mountBackendName,
+    mountRepoSnapshot,
+    unmountRepoSnapshot,
     listVersions,
+    pruneVersions,
+    selectVersionsToPrune,
     repositoryCompact,
     repositoryReplicate,
     repositoryRemoteGet,
@@ -163,6 +168,28 @@
     }
     try {
       versions = await listVersions(path);
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  // Older versions of the file pruned, keeping the newest N: what would go
+  // is counted first, and asked.
+  let keepVersions = $state(3);
+  async function pruneOldVersions() {
+    const path = versionPath.trim();
+    if (!path) return;
+    const policy = { kind: "last-n" as const, n: Math.max(1, Math.floor(keepVersions)) };
+    try {
+      const doomed = await selectVersionsToPrune(path, policy, Date.now());
+      if (doomed.length === 0) {
+        pushToast("info", t("library-version-prune-none"));
+        return;
+      }
+      if (!(await askConfirm(t("library-version-prune-confirm", { count: doomed.length })))) return;
+      const removed = await pruneVersions(path, policy, Date.now());
+      pushToast("success", t("library-version-pruned", { count: removed }));
+      await loadVersions();
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
     }
@@ -361,6 +388,33 @@
       pushToast("error", e instanceof Error ? e.message : String(e));
     } finally {
       editBusy = false;
+    }
+  }
+
+  // A snapshot mounts only where this build has a mount backend (as in
+  // History): the default build has none, and offers no Mount.
+  let mountBackend = $state<string | null>(null);
+  let mountedSnaps = $state<Set<number>>(new Set());
+  $effect(() => {
+    if (mountBackend !== null) return;
+    mountBackendName()
+      .then((name) => (mountBackend = name))
+      .catch((e) => console.error("[mount_backend_name]", e));
+  });
+  async function toggleMount(id: number) {
+    try {
+      if (mountedSnaps.has(id)) {
+        await unmountRepoSnapshot(id);
+        mountedSnaps = new Set([...mountedSnaps].filter((x) => x !== id));
+        return;
+      }
+      const picked = await openDialog({ directory: true, multiple: false, title: t("mount-picker-title") });
+      if (typeof picked !== "string") return;
+      const dto = await mountRepoSnapshot(id, picked);
+      mountedSnaps = new Set([...mountedSnaps, id]);
+      pushToast("success", t("mount-toast-mounted", { path: dto.mountpoint }));
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -647,6 +701,11 @@
                     <button type="button" onclick={() => (restoreSnapshotId = s.id)}>
                       {t("restore-browse")}
                     </button>
+                    {#if mountBackend && mountBackend !== "noop"}
+                      <button type="button" onclick={() => void toggleMount(s.id)}>
+                        {mountedSnaps.has(s.id) ? t("mount-action-unmount") : t("mount-action-mount")}
+                      </button>
+                    {/if}
                     <button type="button" class="danger" onclick={() => forget(s.id)}>
                       {t("snapshot-forget")}
                     </button>
@@ -772,6 +831,13 @@
                 </li>
               {/each}
             </ul>
+            <div class="version-bar">
+              <label>
+                {t("library-version-keep")}
+                <input type="number" min="1" bind:value={keepVersions} />
+              </label>
+              <button type="button" onclick={() => void pruneOldVersions()}>{t("library-version-prune")}</button>
+            </div>
           {/if}
         {/if}
       {/if}

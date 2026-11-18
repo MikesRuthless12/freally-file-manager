@@ -32,6 +32,24 @@ docker run --rm --name freally-parity `
   freally-linux-parity:latest bash /work/docker/linux-parity/run-parity.sh
 ```
 
+## The WebKit leg (roadmap 17.5l), at the RC marks only
+
+Every feature once in WebKit (macOS's and Linux's engine), on the interface
+as it ships. Add `-e RUN_WEBKIT=1` and a volume over `node_modules`, so the
+container's Linux install never reaches the Windows host's:
+
+```powershell
+docker run --rm --name freally-parity --memory 7424m `
+  -v "C:\Users\miken\Desktop\Havoc Software\Freally File Manager:/work" `
+  -v freally-linux-target:/target `
+  -v freally-cargo-registry:/usr/local/cargo/registry `
+  -v freally-linux-node:/work/apps/freally-ui/node_modules `
+  -e CARGO_TARGET_DIR=/target -e RUN_WEBKIT=1 `
+  freally-linux-parity:latest bash /work/docker/linux-parity/run-parity.sh
+```
+
+A red test re-run by itself: `-e WEBKIT_GREP="@copy\.drop"`.
+
 ## Why it runs as a non-root user
 
 Root bypasses file permissions on Linux. Any test asserting that a

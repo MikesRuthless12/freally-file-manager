@@ -216,9 +216,19 @@ export const test = base.extend<Fixtures>({
         if (!handler) {
           throw new Error("[freally e2e] no handler for invoke('" + cmd + "')");
         }
-        return await handler(args);
+        // The default handler is told the command too (a list where a list is meant).
+        return await (handler as (a: typeof args, c: string) => unknown)(args, cmd);
       };
 
+      // Tauri's event plugin keeps its own internals beside the bridge: an
+      // unlisten (a dialog closing) calls into them (WebKit's guard caught
+      // the missing piece, 2026-11-18).
+      (window as unknown as { __TAURI_EVENT_PLUGIN_INTERNALS__: unknown }).__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+        unregisterListener: (event: string, eventId: number) => {
+          listenersByEvent.get(event)?.delete(eventId);
+          callbacks.delete(eventId);
+        },
+      };
       (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
         invoke,
         transformCallback,
@@ -278,7 +288,7 @@ export const test = base.extend<Fixtures>({
     // that only asserts on, say, the drop-stack flow doesn't have
     // to pre-register `globals`, `list_jobs`, etc. Specs that need
     // a different shape override these by name.
-    await page.addInitScript((seed: { en: Record<string, string> }) => {
+    await page.addInitScript((seed: { en: Record<string, string>; settings: unknown }) => {
       const reg = window.__freally_e2e__ as unknown as {
         setHandler: (cmd: string, h: (args: Record<string, unknown> | undefined) => unknown) => void;
         setHandlerIfMissing: (cmd: string, h: (args: Record<string, unknown> | undefined) => unknown) => void;
@@ -347,7 +357,12 @@ export const test = base.extend<Fixtures>({
       // *previous* pane's DOM on screen — so a spec that opens Filters
       // and asserts on what it finds is really asserting against
       // Transfer, and passes.
-      reg.setHandlerIfMissing("get_settings", () => fullSettings());
+      // The value itself, carried in: a handler body is sent into the page,
+      // where `fullSettings` does not exist (every boot's first read threw
+      // "fullSettings is not defined" until 2026-11-18, the WebKit leg's
+      // guard the first to notice).
+      const settings = seed.settings;
+      reg.setHandlerIfMissing("get_settings", () => settings);
       reg.setHandlerIfMissing("pending_resumes", () => []);
       reg.setHandlerIfMissing("plugin:dialog|open", () => null);
       // Build 3 (FFM-M17–M24) added these to the boot and
@@ -410,8 +425,9 @@ export const test = base.extend<Fixtures>({
         hasCrash: false,
       }));
       reg.setHandlerIfMissing("bug_report_pending", () => null);
+      reg.setHandlerIfMissing("list_conflict_profiles", () => ({ names: [], active: null }));
       reg.setDefaultHandler(noop);
-    }, { en: enTranslations });
+    }, { en: enTranslations, settings: fullSettings() });
 
     const fixture: TauriFixture = {
       async handle(cmd, handler) {

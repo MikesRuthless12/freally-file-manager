@@ -114,15 +114,6 @@ pub const EVENT_SMB_COMPRESSION_ACTIVE: &str = "smb-compression-active";
 // pill re-renders without polling.
 pub const EVENT_SHAPE_RATE_CHANGED: &str = "shape-rate-changed";
 
-// Phase 19a — disk-backed scan lifecycle bus.
-pub const EVENT_SCAN_STARTED: &str = "scan-started";
-pub const EVENT_SCAN_PROGRESS: &str = "scan-progress";
-pub const EVENT_SCAN_BATCH: &str = "scan-batch";
-pub const EVENT_SCAN_PAUSED: &str = "scan-paused";
-pub const EVENT_SCAN_RESUMED: &str = "scan-resumed";
-pub const EVENT_SCAN_COMPLETED: &str = "scan-completed";
-pub const EVENT_SCAN_CANCELLED: &str = "scan-cancelled";
-pub const EVENT_SCAN_FAILED: &str = "scan-failed";
 
 // ---------------------------------------------------------------------
 // Phase 25 — two-way sync lifecycle events.
@@ -1769,75 +1760,6 @@ pub struct CompressionSavingsDto {
 pub struct SmbCompressionActiveDto {
     pub job_id: u64,
     pub algo: String,
-}
-
-/// Phase 19a — `scan-started` payload.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScanStartedDto {
-    pub scan_id: String,
-    pub root: String,
-    pub db_path: String,
-}
-
-/// Phase 19a — `scan-progress` payload. Running counters emitted
-/// every `ScanOptions::progress_every` committed files.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScanProgressDto {
-    pub scan_id: String,
-    pub files_discovered: u64,
-    pub bytes_discovered: u64,
-    pub files_written: u64,
-    pub files_hashed: u64,
-}
-
-/// Phase 19a — `scan-batch` payload, fired after each 1000-row
-/// transaction flush. The `lastRelPath` doubles as a live "last
-/// file I saw" status line.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScanBatchDto {
-    pub scan_id: String,
-    pub batch_size: u32,
-    pub files_committed: u64,
-    pub last_rel_path: String,
-}
-
-/// Phase 19a — `scan-completed` payload. Final counters + scan DB
-/// path so the frontend can immediately trigger a copy from the
-/// same database without a round-trip query.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScanCompletedDto {
-    pub scan_id: String,
-    pub db_path: String,
-    pub root: String,
-    pub files: u64,
-    pub bytes: u64,
-    pub hashed_files: u64,
-    pub duration_ms: u64,
-}
-
-/// Phase 19a — `scan-failed` payload.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScanFailedDto {
-    pub scan_id: String,
-    pub message: String,
-}
-
-/// Phase 19a — one row of `main.db::active_scans`, surfaced to the
-/// frontend so it can offer to resume a pending scan at launch.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ActiveScanDto {
-    pub scan_id: String,
-    pub db_path: String,
-    pub job_id: Option<String>,
-    pub created_at_ms: i64,
-    /// `"Running" | "Paused" | "Complete" | "Cancelled" | "Failed"`.
-    pub status: String,
 }
 
 // ---------------------------------------------------------------------

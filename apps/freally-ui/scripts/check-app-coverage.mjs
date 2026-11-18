@@ -126,6 +126,21 @@ export function problemsOf(root = UI, report = null, worked = null) {
       for (const command of feature.commands ?? [])
         if (!called.has(command)) problems.push(`${feature.id} claims ${command}, which no test of the run called`);
   }
+  // THE WEBKIT LEG (17.5l): every feature once in WebKit (`e2e/webkit/`, a
+  // `feature("<id>", …)` test), or why it cannot be (`webkit: "never: …"`).
+  const webkitDir = join(root, 'e2e', 'webkit');
+  const inWebkit = new Set(
+    (existsSync(webkitDir) ? readdirSync(webkitDir).filter((f) => f.endsWith('.spec.ts')) : []).flatMap((f) =>
+      [...readFileSync(join(webkitDir, f), 'utf8').matchAll(/\bfeature\("([a-z][\w.-]*)"/g)].map((m) => m[1]),
+    ),
+  );
+  for (const feature of coverage.features) {
+    const never = /^never:/.test(String(feature.webkit ?? ''));
+    if (!inWebkit.has(feature.id) && !never) problems.push(`${feature.id}: no WebKit test (e2e/webkit/), and no reason it cannot have one`);
+    if (inWebkit.has(feature.id) && never) problems.push(`${feature.id}: a WebKit test, yet marked never`);
+  }
+  for (const id of inWebkit) if (!ids.has(id)) problems.push(`e2e/webkit: ${id} is no feature`);
+
   const holes = Object.entries(notDriven).filter(([, why]) => !/^never:/.test(String(why)));
   return { problems, holes, coverage, commands, driven };
 }

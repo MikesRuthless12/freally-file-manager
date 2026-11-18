@@ -73,3 +73,13 @@ describe("what the Library drawer opens is drawn above it", () => {
     expect(zOf("RestoreModal", ".overlay")).toBeGreaterThan(drawer);
   });
 });
+
+/** The merge previews open from the conflict dialog and from the Sync drawer: drawn above both. */
+describe("the compare view is drawn above what opens it", () => {
+  it("above the conflict dialog and the Sync drawer, under the toasts", () => {
+    const compare = zOf("MergeCompare", ".backdrop");
+    expect(compare).toBeGreaterThan(zOf("ConflictBatchModal", ".backdrop"));
+    expect(compare).toBeGreaterThan(zOf("SyncDrawer", ".backdrop"));
+    expect(compare).toBeLessThan(zOf("Toast", ".stack"));
+  });
+});

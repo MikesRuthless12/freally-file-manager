@@ -116,6 +116,9 @@ pub fn sources_add(
     skip_hidden: bool,
     state: tauri::State<'_, AppState>,
 ) -> Result<SourceConfigDto, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     if path.trim().is_empty() {
         return Err("backup source path is required".to_string());
     }
@@ -152,6 +155,9 @@ pub fn sources_update(
     exclude_globs: Vec<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<SourceConfigDto, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let mut guard = state.settings.write().map_err(|e| e.to_string())?;
     let dto = {
         let src = guard

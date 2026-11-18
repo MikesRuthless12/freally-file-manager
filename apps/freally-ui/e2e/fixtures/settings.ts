@@ -54,7 +54,23 @@ export function fullSettings(overrides: Record<string, unknown> = {}): Record<st
       dedupMode: "auto-ladder",
       dedupHardlinkPolicy: "off",
       dedupPrescan: false,
+      forceParallelChunks: false,
+      sourceStability: "warn",
     },
+    scan: {
+      hashDuringScan: false,
+      databasePath: null,
+      autoDeleteAfterDays: 7,
+      maxScansToKeep: 50,
+    },
+    dnd: {
+      springLoadEnabled: true,
+      springLoadDelayMs: 650,
+      showDragThumbnails: true,
+      highlightInvalidTargets: true,
+    },
+    mount: { mountOnLaunch: false, mountOnLaunchPath: "" },
+    provenance: { enableByDefault: false, showAfterJob: true, tsaUrl: "" },
     shell: {
       contextMenuEnabled: false,
       interceptDefaultCopy: false,
@@ -111,12 +127,14 @@ export function fullSettings(overrides: Record<string, unknown> = {}): Record<st
       filePath: "/tmp/audit.log",
       maxSizeBytes: 10485760,
       worm: "off",
+      syslogDestination: "",
     },
     crypt: {
       encryptionMode: "off",
       recipientsFile: "",
       compressionMode: "off",
       compressionLevel: 3,
+      compressionExtraDeny: [],
     },
     // Phase 31 / Phase 26 — both are non-optional on the wire, so the
     // Power and Server panes bind straight through them.
@@ -152,6 +170,7 @@ export function fullSettings(overrides: Record<string, unknown> = {}): Record<st
       apnsTeamId: "",
       apnsKeyId: "",
       fcmServiceAccountJson: "",
+      apnsBundleId: "",
     },
     ...overrides,
   };

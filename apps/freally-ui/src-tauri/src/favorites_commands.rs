@@ -237,18 +237,6 @@ pub fn favorites_recent_pairs(state: tauri::State<'_, AppState>) -> Vec<RecentPa
     favorites_recent_pairs_impl(state.inner())
 }
 
-/// `favorites_record_pair(source, destination)` — remember a
-/// source→destination pair the user just ran.
-#[tauri::command]
-pub fn favorites_record_pair(
-    state: tauri::State<'_, AppState>,
-    source: String,
-    destination: String,
-    used_at_ms: i64,
-) -> Result<Vec<RecentPairDto>, String> {
-    favorites_record_pair_impl(state.inner(), &source, &destination, used_at_ms)
-}
-
 // ---------------------------------------------------------------------
 // Implementations — public for tests
 // ---------------------------------------------------------------------

@@ -12,7 +12,7 @@
  * machine's own Task Scheduler (`schedule_save`, a Live-To-Do row).
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
@@ -175,7 +175,7 @@ test("settings: the server starts on loopback, serves its folder and /metrics, a
   });
 });
 
-test("settings: the audit log takes a test write and verifies its chain @settings.audit", async ({ page }) => {
+test("settings: the audit log takes a test write and verifies its chain @settings.audit", async ({ page, pickers }) => {
   const log = join(paths("audit").dest, "audit.jsonl");
   rmSync(log, { force: true });
   await keepingSettings(page, async () => {
@@ -195,6 +195,49 @@ test("settings: the audit log takes a test write and verifies its chain @setting
     await expect.poll(() => existsSync(log)).toBe(true);
     await modal.getByRole("button", { name: "Verify chain" }).click();
     await expect(toast(page, "Audit chain verified intact")).toBeVisible();
+    // The sink as saved: writing to that log, its size so far.
+    const status = modal.getByTestId("audit-status");
+    await expect(status).toContainText(log);
+    await expect(status).toContainText(/Writing to/);
+    // Another log verified: a copy of this one is intact; one with a line
+    // changed is not.
+    const copy = join(paths("settings-audit").dest, "copy.log");
+    copyFileSync(log, copy);
+    await pickers.answer(copy);
+    await modal.getByRole("button", { name: "Verify another log…" }).click();
+    await expect(toast(page, "Audit chain verified intact").last()).toBeVisible();
+    // One record's content changed: its hash no longer chains.
+    const lines = readFileSync(copy, "utf8").split("\n");
+    lines[0] = lines[0].replace(/"/, '"x');
+    writeFileSync(copy, lines.join("\n"));
+    await pickers.answer(copy);
+    await modal.getByRole("button", { name: "Verify another log…" }).click();
+    await expect(toast(page, "Audit chain verification reported mismatches")).toBeVisible();
+  });
+});
+
+test("settings: the bandwidth schedule is read as it is typed: its rules counted, or why not @settings.schedule-check", async ({ page }) => {
+  await keepingSettings(page, async () => {
+    const modal = await openTab(page, "Network");
+    await modal.getByRole("combobox").filter({ has: page.locator("option[value=schedule]") }).first().selectOption("schedule");
+    const box = modal.locator("textarea").first();
+    await box.fill("08:00,512k 12:00,off 18:00,10M");
+    await expect(modal.getByTestId("schedule-check")).toHaveText("3 rule(s) read.");
+    await box.fill("25:99,fast");
+    await expect(modal.getByTestId("schedule-check")).toContainText("Not a schedule yet");
+    await modal.getByRole("button", { name: "Cancel", exact: true }).click();
+  });
+});
+
+test("settings: Transfer says what new copies will do with encryption and compression, as saved @settings.crypt-status", async ({ page }) => {
+  await keepingSettings(page, async (original) => {
+    const crypt = { ...(original.crypt as Record<string, unknown>), encryptionMode: "off", compressionMode: "always", compressionLevel: 5 };
+    await invoke(page, "update_settings", { dto: { ...original, crypt } });
+    const modal = await openTab(page, "Transfer");
+    const status = modal.getByTestId("crypt-status");
+    await expect(status).toContainText("As saved: new copies are not encrypted.");
+    await expect(status).toContainText(/Compressed at level 5/);
+    await modal.getByRole("button", { name: "Cancel", exact: true }).click();
   });
 });
 

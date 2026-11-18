@@ -12,6 +12,7 @@
   import { onMount, onDestroy } from "svelte";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
+  import { askConfirm } from "../ask";
   import { t } from "../i18n";
   import {
     backupNow,
@@ -20,7 +21,9 @@
     notificationsSet,
     notificationsTest,
     repositoryPrune,
+    repositoryPrunePreview,
     sourcesAdd,
+    sourcesUpdate,
     sourcesList,
     sourcesRemove,
     sourcesSetRetention,
@@ -155,6 +158,27 @@
     }
   }
 
+  // A source edited in place: its name and what it leaves out.
+  let editing = $state<{ id: string; label: string; excludes: string } | null>(null);
+  function startEdit(src: SourceConfigDto) {
+    editing = { id: src.id, label: src.label, excludes: src.excludeGlobs.join(", ") };
+  }
+  async function saveEdit(src: SourceConfigDto) {
+    if (!editing) return;
+    try {
+      await sourcesUpdate(
+        src.id,
+        editing.label.trim() || src.label,
+        src.path,
+        editing.excludes.split(",").map((g) => g.trim()).filter(Boolean),
+      );
+      editing = null;
+      await reload();
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function removeSource(id: string) {
     try {
       await sourcesRemove(id);
@@ -217,6 +241,14 @@
 
   async function pruneNow(id: string) {
     try {
+      // Which snapshots the source's retention would remove, asked first:
+      // nothing is pruned on one press.
+      const doomed = await repositoryPrunePreview(id, Date.now());
+      if (doomed.length === 0) {
+        pushToast("info", t("backup-prune-none"));
+        return;
+      }
+      if (!(await askConfirm(t("backup-prune-confirm", { count: doomed.length })))) return;
       const r = await repositoryPrune(id, Date.now());
       if (r.snapshotsRemoved === 0) {
         pushToast("info", t("backup-prune-none"));
@@ -329,7 +361,17 @@
       <li>
         <div class="row">
           <div class="info">
-            <span class="label">{s.label}</span>
+            {#if editing?.id === s.id}
+              <input class="edit-label" aria-label={t("backup-edit-name")} bind:value={editing.label} />
+              <input
+                class="edit-excludes"
+                aria-label={t("backup-edit-excludes")}
+                placeholder={t("backup-edit-excludes")}
+                bind:value={editing.excludes}
+              />
+            {:else}
+              <span class="label">{s.label}</span>
+            {/if}
             <span class="meta" title={s.path}>{s.path}</span>
             <span class="meta">
               {#if s.lastRunAt}
@@ -347,6 +389,12 @@
             >
               {t("backup-now")}
             </button>
+            {#if editing?.id === s.id}
+              <button type="button" onclick={() => void saveEdit(s)}>{t("action-save")}</button>
+              <button type="button" onclick={() => (editing = null)}>{t("action-cancel")}</button>
+            {:else}
+              <button type="button" disabled={!!progress[s.id]} onclick={() => startEdit(s)}>{t("action-edit")}</button>
+            {/if}
             <button
               type="button"
               class="danger"

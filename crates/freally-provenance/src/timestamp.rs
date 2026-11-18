@@ -73,10 +73,9 @@ pub(crate) fn request(
     if reply.content_length().is_some_and(|n| n > ANSWER_LIMIT) {
         return Err(failed(format!("{tsa_url}: an answer too large to be a timestamp")));
     }
-    let bytes = reply.bytes().map_err(|e| failed(format!("{tsa_url}: {e}")))?;
-    if bytes.len() as u64 > ANSWER_LIMIT {
-        return Err(failed(format!("{tsa_url}: an answer too large to be a timestamp")));
-    }
+    // Read through the limit: a chunked answer has no length to check
+    // first, and must never be held whole past it.
+    let bytes = read_bounded(reply, ANSWER_LIMIT)?;
     let (token_der, info) = parse_response(&bytes)?;
     if info.imprint != imprint {
         return Err(failed("the TSA stamped another hash than the manifest's"));
@@ -102,6 +101,20 @@ pub(crate) fn verify(
         return Err(failed("the timestamp stamps another manifest"));
     }
     Ok(())
+}
+
+/// A TSA's answer, read to at most `limit` bytes.
+fn read_bounded(reader: impl std::io::Read, limit: u64) -> Result<Vec<u8>, ProvenanceError> {
+    use std::io::Read as _;
+    let mut out = Vec::new();
+    reader
+        .take(limit + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| failed(format!("reading the answer: {e}")))?;
+    if out.len() as u64 > limit {
+        return Err(failed("an answer too large to be a timestamp"));
+    }
+    Ok(out)
 }
 
 // --- DER, written --------------------------------------------------------
@@ -338,6 +351,16 @@ mod tests {
         assert_eq!(&req[20..24], &[0x05, 0x00, 0x04, 0x20]);
         assert_eq!(&req[req.len() - 7..], &[0x02, 0x02, 0x01, 0x02, 0x01, 0x01, 0xff]);
         assert_eq!(req.len(), 2 + 0x3d);
+    }
+
+    /// A TSA that answers without end (chunked, no length) is read only to
+    /// the limit, then refused: never held in memory whole.
+    #[test]
+    fn an_answer_without_end_is_refused_past_its_limit() {
+        let err = read_bounded(std::io::repeat(0x30), ANSWER_LIMIT).unwrap_err();
+        assert!(err.to_string().contains("too large"), "{err}");
+        let small = read_bounded(&[0x30u8, 0x00][..], ANSWER_LIMIT).unwrap();
+        assert_eq!(small, vec![0x30, 0x00]);
     }
 
     #[test]

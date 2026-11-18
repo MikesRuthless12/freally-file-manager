@@ -647,11 +647,13 @@ where
     }
 }
 
-/// Cancel an in-flight cloud transfer by its registry id (the UI cancel
-/// button). Returns `true` if a matching active transfer was aborted.
+/// Cancel every cloud transfer in flight (the Remotes pane's Cancel).
+/// The window never learns a transfer's registry id (a transfer answers
+/// only when it ends), so the cancel is for all of them. Returns how many
+/// were aborted.
 #[tauri::command]
-pub fn cancel_cloud_transfer(id: u64, state: tauri::State<'_, AppState>) -> bool {
-    state.cloud_transfers.cancel(id)
+pub fn cancel_cloud_transfers(state: tauri::State<'_, AppState>) -> usize {
+    state.cloud_transfers.cancel_all()
 }
 
 /// Number of cloud transfers currently in flight. The front-end reads

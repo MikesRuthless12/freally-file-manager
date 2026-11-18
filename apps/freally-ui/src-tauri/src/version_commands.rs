@@ -100,6 +100,9 @@ pub async fn list_versions(
     state: tauri::State<'_, AppState>,
     dst_path: String,
 ) -> Result<Vec<VersionRecordDto>, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&dst_path).map_err(|e| e.to_string())?;
     let Some(history) = state.history.as_ref() else {
         return Ok(Vec::new());
     };
@@ -132,6 +135,9 @@ pub async fn select_versions_to_prune(
     policy: RetentionPolicyDto,
     now_ms: i64,
 ) -> Result<Vec<i64>, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&dst_path).map_err(|e| e.to_string())?;
     let Some(history) = state.history.as_ref() else {
         return Ok(Vec::new());
     };
@@ -167,6 +173,9 @@ pub async fn prune_versions(
     policy: RetentionPolicyDto,
     now_ms: i64,
 ) -> Result<u64, String> {
+    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+    // is refused with its NUL, control characters or `..` segments.
+    crate::ipc_safety::validate_ipc_path(&dst_path).map_err(|e| e.to_string())?;
     let Some(history) = state.history.as_ref() else {
         return Ok(0);
     };
