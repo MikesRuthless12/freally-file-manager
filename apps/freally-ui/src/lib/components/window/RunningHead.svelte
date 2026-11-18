@@ -12,7 +12,7 @@
   import CircularProgress from "../CircularProgress.svelte";
   import Icon from "./Icon.svelte";
   import { areaTo, countScale, inkUrl, lineThrough } from "../../../plot-kit/core/plot.js";
-  import { Inks, nextInkPrefix, Now, Plot, Screen, Shape } from "../../../plot-kit/svelte/index.js";
+  import { Inks, nextInkPrefix, Now, Plot, Shape } from "../../../plot-kit/svelte/index.js";
   import { formatBytes, formatCount, formatEta, formatPercent, formatRate, progressRatio } from "../../format";
   import { t } from "../../i18n";
   import { cancelJob, pauseJob, resumeJob } from "../../ipc";
@@ -49,15 +49,18 @@
   const paused = $derived(job.state === "paused");
   const inLine = $derived($globals.activeJobs + $globals.queuedJobs + $globals.pausedJobs);
 
-  // The speed graph: nothing is drawn before there are two samples.
-  const W = 480;
-  const H = 120;
+  // The speed graph, faint across the whole head behind its labels, in the
+  // head's own pixels so its lines stay crisp at any width (owner,
+  // 2026-11-17: "can it go with a transparent background … like Teracopy's
+  // does in the background of the labels?"). Nothing before two samples.
+  let W = $state(0);
+  let H = $state(0);
   const PAD = 10;
   const DOT = 3;
   const inks = nextInkPrefix();
   const points = $derived.by(() => {
     const samples = $speedSamples[job.id] ?? [];
-    if (samples.length < 2) return [];
+    if (samples.length < 2 || W < 2 || H < 2) return [];
     const most = samples.reduce((m, v) => Math.max(m, v), 0);
     const scale = countScale(most, H, PAD, 1);
     const step = (W - DOT - 1) / (samples.length - 1);
@@ -75,22 +78,20 @@
 </script>
 
 <section class="live" aria-label={t("window-running")} data-testid="running-head">
-  {#if points.length >= 2 && last}
-    <div class="graph">
-      <Screen title={t("window-speed-graph")} label={t("window-speed-graph")} size="small" testId="running-speed">
-        <Plot width={W} height={H}>
-          <Inks {inks} top={PAD} foot={H} />
-          <Shape
-            {points}
-            fills={[{ d: areaTo(points, H), ink: inkUrl(inks, "body") }]}
-            line={lineThrough(points)}
-            weight="fine"
-          />
-          <Now x={last.x} y={last.y} r={DOT} />
-        </Plot>
-      </Screen>
-    </div>
-  {/if}
+  <div class="graph" bind:clientWidth={W} bind:clientHeight={H} role="img" aria-label={t("window-speed-graph")} data-testid="running-speed">
+    {#if points.length >= 2 && last}
+      <Plot width={W} height={H}>
+        <Inks {inks} top={PAD} foot={H} />
+        <Shape
+          {points}
+          fills={[{ d: areaTo(points, H), ink: inkUrl(inks, "body") }]}
+          line={lineThrough(points)}
+          weight="fine"
+        />
+        <Now x={last.x} y={last.y} r={DOT} />
+      </Plot>
+    {/if}
+  </div>
 
   <span class="verb" aria-hidden="true"><Icon name={job.kind === "move" ? "move" : "copy"} size={40} /></span>
 
@@ -184,20 +185,27 @@
     background: var(--color-bg, var(--bg));
   }
 
-  /* The speed, behind the figures, on the right half of the head. */
+  /* The speed, faint across the whole head behind its labels, with no box
+     around it: TeraCopy's way, as the owner asked. */
   .graph {
     position: absolute;
     z-index: -1;
-    inset-block: 8px;
-    inset-inline-end: 10px;
-    inline-size: min(46%, 520px);
-    display: flex;
-    align-items: flex-end;
+    inset: 0;
     pointer-events: none;
   }
 
-  .graph :global(.plot-screen) {
+  .graph :global(.plot) {
+    display: block;
     inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .graph :global(.plot-fill) {
+    fill-opacity: 0.28;
+  }
+
+  .graph :global(.plot-line) {
+    stroke-opacity: 0.6;
   }
 
   .verb {
@@ -222,6 +230,10 @@
     white-space: nowrap;
     font-size: 14px;
     color: var(--color-text, var(--fg));
+    /* Read over the graph's line: a halo of the ground, as the figures. */
+    text-shadow:
+      0 0 3px var(--color-bg, var(--bg)),
+      0 0 6px var(--color-bg, var(--bg));
   }
 
   .in-line {

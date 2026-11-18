@@ -120,8 +120,9 @@ for (const theme of ["dark", "light"] as const)
     // The running head (owner, 2026-11-17: TeraCopy's running view, "with
     // commas for the numbers"): some seconds of speed, the files in flight
     // and two that failed, sent as the engine sends them.
-    const dir = "C:\\Users\\me\\Pictures\\2026\\Raw";
-    const into = "D:\\Backup\\Pictures\\2026\\Raw";
+    // Paths as long as the owner's, so one that runs under the graph shows.
+    const dir = "C:\\Users\\me\\Desktop\\Havoc Software (2)\\Havoc Software\\Freally\\renders\\hardware\\dark\\frames";
+    const into = "C:\\Users\\me\\Downloads\\Havoc Software (2)\\Havoc Software\\Freally\\renders\\hardware\\dark\\frames";
     const file = (seq: number, name: string, phase: string, done: number, total: number, message: string | null = null) =>
       tauri.emit("file-activity", { jobId: 41, seq, phase, src: `${dir}\\${name}`, dst: `${into}\\${name}`, bytesDone: done, bytesTotal: total, isDir: false, message });
     await file(1, "IMG_0398.CR3", "done", 31e6, 31e6);
@@ -144,6 +145,24 @@ for (const theme of ["dark", "light"] as const)
     }
     await expect(page.getByTestId("running-head")).toBeVisible();
     await expect(page.getByTestId("running-figures")).toContainText(/1,20\d,\d{3}/);
+    // The speed is drawn faintly across the whole head, behind its labels,
+    // with no box around it (owner, 2026-11-17, on the release app: "the
+    // green is overlapping my labels"; "can it go with a transparent
+    // background … like Teracopy's does in the background of the labels?"),
+    // at the window's usual width and a narrow one.
+    const head = page.getByTestId("running-head");
+    for (const width of [1280, 1000]) {
+      await page.setViewportSize({ width, height: 780 });
+      await page.waitForTimeout(200);
+      const graph = await head.getByTestId("running-speed").boundingBox();
+      const whole = await head.boundingBox();
+      expect(graph!.width, `at ${width} px, the graph spans the head`).toBeGreaterThanOrEqual(whole!.width - 2);
+      expect(graph!.height, `at ${width} px, the graph spans the head`).toBeGreaterThanOrEqual(whole!.height - 2);
+      expect(await head.locator(".plot-screen").count(), "no box around the graph").toBe(0);
+      const fill = await head.locator(".plot-fill").first().evaluate((el) => Number(getComputedStyle(el).fillOpacity));
+      expect(fill, "the fill is faint: the labels read over it").toBeLessThanOrEqual(0.35);
+    }
+    await page.setViewportSize({ width: 1280, height: 780 });
     await shot(page, "1-running", theme);
 
     await page.getByTestId("history-card").nth(1).getByRole("button").first().click();
