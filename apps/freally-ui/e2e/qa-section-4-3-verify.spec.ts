@@ -12,7 +12,7 @@
  * (covered by `cargo test -p freally-core --test phase_03_verify`).
  */
 
-import { expect, test } from "./fixtures/test";
+import { applySettings, expect, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 
 
@@ -45,6 +45,7 @@ test.describe("§4.3 Verify", () => {
     await verifySelect.selectOption("blake3");
 
     // The change handler dispatches `update_settings` with the new dto.
+    await applySettings(page);
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { transfer?: { verify?: string } } | undefined;
     expect(dto?.transfer?.verify).toBe("blake3");
@@ -112,8 +113,16 @@ test.describe("§4.3 Verify", () => {
       },
     });
 
-    // Explorer's "Hash with Freally File Manager" verb / `freally --hash`.
-    await tauri.emit("hash-inspect", { paths: ["/tmp/one.bin", "/tmp/two.bin"] });
+    // Explorer's "Hash with Freally File Manager" verb / `freally --hash`:
+    // the event says a request waits; the window takes it from the app
+    // (`shell_take_pending`, so one sent while the window loads is not lost).
+    await tauri.handle("shell_take_pending", () => {
+      const w = window as unknown as { __hashHanded?: boolean };
+      if (w.__hashHanded) return [];
+      w.__hashHanded = true;
+      return [{ kind: "hash", paths: ["/tmp/one.bin", "/tmp/two.bin"] }];
+    });
+    await tauri.emit("hash-inspect", null);
 
     const inspector = page.getByRole("dialog").filter({ hasText: /hash inspector/i });
     await expect(inspector).toBeVisible({ timeout: 5_000 });

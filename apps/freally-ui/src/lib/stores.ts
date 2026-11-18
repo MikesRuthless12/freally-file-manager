@@ -11,6 +11,7 @@ import { setThemePreference } from "./theme";
 import { derived, get, writable, type Readable } from "svelte/store";
 
 import { t } from "./i18n";
+import { formatCount } from "./format";
 import {
   enumerateTreeFiles,
   getSettings,
@@ -51,6 +52,7 @@ import {
   type GlobalsDto,
   type JobDto,
   type JobFailedDto,
+  type ProvenanceManifestDto,
   type JobIdDto,
   type JobProgressDto,
   type PinnedDestinationDto,
@@ -260,7 +262,8 @@ export async function takeShellRequests(): Promise<void> {
   } catch {
     return;
   }
-  for (const request of requests) {
+  // An answer that is not a list (an older app) is no request.
+  for (const request of Array.isArray(requests) ? requests : []) {
     if (request.paths.length === 0) continue;
     if (request.kind === "hash") openHashInspector(request.paths);
     else await routeShellEnqueue(request);
@@ -1363,6 +1366,17 @@ export async function initStores(): Promise<() => void> {
         etaSeconds: 0,
       }));
       pushToast("success", "toast-job-done");
+    }),
+    // Roadmap 17.5t — Settings → Forensic's "Show manifest after each
+    // completed job": where it was written, signed or not, and why it
+    // carries no timestamp when one was asked for.
+    onEvent<ProvenanceManifestDto>(EVENTS.provenanceManifest, (p) => {
+      const body = t(p.signed ? "provenance-job-completed-body" : "provenance-job-completed-unsigned-body", {
+        count: formatCount(p.files),
+        path: p.path,
+      });
+      pushToast("success", `${t("provenance-job-completed-title")}: ${body}`, 8000);
+      if (p.stampError) pushToast("info", t("provenance-stamp-failed", { reason: p.stampError }), 8000);
     }),
     onEvent<JobFailedDto>(EVENTS.jobFailed, (p) => {
       updateJob(p.id, (job) => ({

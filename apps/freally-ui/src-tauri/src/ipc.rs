@@ -713,6 +713,10 @@ pub struct SettingsDto {
     /// round-trip cleanly when a newer UI reads them.
     #[serde(default)]
     pub crypt: CryptDto,
+    /// Roadmap 17.5t — Settings → Forensic chain-of-custody. Marked
+    /// `#[serde(default)]` so older persisted settings round-trip cleanly.
+    #[serde(default)]
+    pub provenance: ProvenanceDto,
     /// Phase 37 — mobile companion (pairing + push). Marked
     /// `#[serde(default)]` so older persisted settings round-trip
     /// cleanly when a newer UI reads them.
@@ -1130,6 +1134,41 @@ impl From<CryptDto> for freally_settings::CryptSettings {
             compression_mode: d.compression_mode,
             compression_level: d.compression_level,
             compression_extra_deny: d.compression_extra_deny,
+        }
+    }
+}
+
+/// Roadmap 17.5t — wire form of `freally_settings::ProvenanceSettings`.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProvenanceDto {
+    pub enable_by_default: bool,
+    pub show_after_job: bool,
+    pub tsa_url: String,
+}
+
+impl Default for ProvenanceDto {
+    fn default() -> Self {
+        freally_settings::ProvenanceSettings::default().into()
+    }
+}
+
+impl From<freally_settings::ProvenanceSettings> for ProvenanceDto {
+    fn from(s: freally_settings::ProvenanceSettings) -> Self {
+        Self {
+            enable_by_default: s.enable_by_default,
+            show_after_job: s.show_after_job,
+            tsa_url: s.tsa_url,
+        }
+    }
+}
+
+impl From<ProvenanceDto> for freally_settings::ProvenanceSettings {
+    fn from(d: ProvenanceDto) -> Self {
+        Self {
+            enable_by_default: d.enable_by_default,
+            show_after_job: d.show_after_job,
+            tsa_url: d.tsa_url.trim().to_string(),
         }
     }
 }
@@ -2090,6 +2129,7 @@ impl From<&freally_settings::Settings> for SettingsDto {
             mount: s.mount.clone().into(),
             audit: s.audit.clone().into(),
             crypt: s.crypt.clone().into(),
+            provenance: s.provenance.clone().into(),
             mobile: s.mobile.clone().into(),
             recovery: s.recovery.clone().into(),
             server: s.server.clone().into(),
@@ -2318,6 +2358,7 @@ impl SettingsDto {
         s.mount = self.mount.into();
         s.audit = self.audit.into();
         s.crypt = self.crypt.into();
+        s.provenance = self.provenance.into();
         s.mobile = self.mobile.into();
         s.recovery = self.recovery.into();
         s.server = self.server.into();

@@ -1083,9 +1083,15 @@ provenance-job-completed-title = प्रोवेनेंस मैनिफ�
 provenance-job-completed-body = { $count } फ़ाइलें साइन की गईं → { $path }
 provenance-verify-clean = { $count } फ़ाइलों के लिए मैनिफ़ेस्ट मान्य; हस्ताक्षर { $sig }; merkle रूट ठीक।
 provenance-verify-tampered = मैनिफ़ेस्ट अमान्य — { $tampered } से छेड़छाड़ हुई, { $missing } गायब।
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Phase 43 — इस क्रिया के लिए IPC वायरिंग एक फ़ॉलो-अप कमिट में आएगी।
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = { $count } फ़ाइलें दर्ज, बिना हस्ताक्षर → { $path }
+provenance-stamp-failed = मैनिफ़ेस्ट बिना टाइमस्टैम्प के लिखा गया: { $reason }
+provenance-settings-keys-none = अभी कोई हस्ताक्षर कुंजी नहीं: मैनिफ़ेस्ट बिना हस्ताक्षर के लिखे जाते हैं।
+provenance-settings-keys-replace-confirm = हस्ताक्षर कुंजी बदलें? पुरानी कुंजी से हस्ताक्षरित मैनिफ़ेस्ट केवल उसकी सार्वजनिक कुंजी से सत्यापित हो सकेंगे।
+provenance-settings-keys-made = एक नई हस्ताक्षर कुंजी बनाई गई।
+provenance-settings-keys-imported = हस्ताक्षर कुंजी आयात की गई।
+provenance-settings-keys-exported = सार्वजनिक कुंजी सहेजी गई।
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

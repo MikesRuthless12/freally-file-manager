@@ -4,6 +4,10 @@
  * the real webview computed.
  */
 
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { expect, test } from "./fixtures";
 
 const GREENISH = (rgb: string) => {
@@ -90,10 +94,49 @@ test("look: a drawer moves by the family's timing table, its sounds loaded from 
   await expect(drawer).toBeHidden();
 });
 
-test("look: the caption follows the theme the person chooses @look.caption", async ({ page }) => {
+/**
+ * The title bar as Windows drew it (roadmap 17.5ac / 17.5f): CDP sees only
+ * the page, so the window's own frame is photographed off the screen
+ * (`scripts/lib/window-shot.ps1`) and its bar's colour read: the theme's
+ * ground, in dark and in light.
+ */
+function photographBar(name: string): { caption: string; png: string } {
+  const png = test.info().outputPath(`caption-${name}.png`);
+  const out = spawnSync(
+    "powershell",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(UI, "scripts", "lib", "window-shot.ps1"), "-ProcessId", PID, "-Out", png],
+    { encoding: "utf8", windowsHide: true },
+  );
+  if (out.status !== 0) throw new Error(`window-shot: ${out.stderr || out.stdout}`);
+  return { ...JSON.parse(out.stdout.trim().split(/\r?\n/).at(-1) ?? "{}"), png };
+}
+const UI = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const PID = process.env.FREALLY_APP_PID ?? "";
+const channels = (c: string) => (c.match(/[0-9a-f]{2}/gi) ?? []).map((h) => parseInt(h, 16));
+const near = (a: number[], b: number[]) => a.length === 3 && a.every((v, i) => Math.abs(v - b[i]) <= 3);
+
+test("look: the caption follows the theme the person chooses @look.caption", async ({ page }, info) => {
   const asked: { dark: boolean }[] = [];
   const onRequest = (r: { url(): string; postData(): string | null }) => {
     if (/ipc\.localhost\/caption_set/.test(r.url())) asked.push(JSON.parse(r.postData() ?? "{}"));
+  };
+  // The page's own ground, as the browser computes it.
+  const ground = () =>
+    page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.background = "var(--color-bg)";
+      document.body.append(probe);
+      const rgb = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return (rgb.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+    });
+  const barIs = async (name: string) => {
+    if (!PID) return; // a run without the launcher's process id: the request alone is checked
+    await page.waitForTimeout(400); // Windows repaints the frame
+    const want = await ground();
+    const shot = photographBar(name);
+    await info.attach(`caption-${name}`, { path: shot.png, contentType: "image/png" });
+    expect(near(channels(shot.caption), want), `the ${name} bar is the theme's ground: ${shot.caption} vs rgb(${want})`).toBe(true);
   };
   page.on("request", onRequest);
   await page.locator("footer").getByRole("button", { name: /settings/i }).click();
@@ -104,9 +147,11 @@ test("look: the caption follows the theme the person chooses @look.caption", asy
     await theme.selectOption("dark");
     await expect.poll(() => asked.at(-1)?.dark).toBe(true);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await barIs("dark");
     await theme.selectOption("light");
     await expect.poll(() => asked.at(-1)?.dark).toBe(false);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await barIs("light");
   } finally {
     await theme.selectOption(was).catch(() => {});
     page.off("request", onRequest);
@@ -127,4 +172,43 @@ test("look: a job's state is the fleet's rendered lamp, the set's own tiles @loo
   // the lit tile is served by the app itself
   const served = await page.evaluate(async () => (await fetch("/ui/fader/dark/lamp_on.webp")).status);
   expect(served).toBe(200);
+});
+
+test("look: the command keys and the on/off switches are the hardware set's renders @look.controls", async ({ page }) => {
+  // The header's commands: the rendered key, its atlas served by the app.
+  const key = page.locator("header .freally-hard-button").filter({ hasText: /add files/i }).first();
+  await expect(key).toBeVisible();
+  const face = await key.locator(".freally-hard-button-middle").evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(face).toMatch(/\/ui\/fader\/(dark|light)\/button_atlas\.webp/);
+  for (const theme of ["dark", "light"]) {
+    const served = await page.evaluate(async (t) => (await fetch(`/ui/fader/${t}/button_atlas.webp`)).status, theme);
+    expect(served, `${theme} key`).toBe(200);
+  }
+  // Pressed: the cap goes down (a frame of the press), and comes back up.
+  await key.hover();
+  await expect(key).toHaveAttribute("data-frame", "hover");
+  // Settings: every on/off setting is the rendered switch over a real checkbox.
+  await page.locator("footer").getByRole("button", { name: /settings/i }).click();
+  const modal = page.getByRole("dialog").filter({ hasText: "Settings" }).first();
+  // a plain setting's switch, never one that acts on the machine (the sweep's rule)
+  const MACHINE = /at login|Explorer|context menu|copy handler|shell extension|takeover|default copy/i;
+  const switches = modal.locator("input.hw-switch");
+  const index = await switches.evaluateAll(
+    (els, src) => els.findIndex((el) => !new RegExp(src, "i").test(el.closest("label")?.textContent ?? "")),
+    MACHINE.source,
+  );
+  expect(index, "a plain setting's switch").toBeGreaterThanOrEqual(0);
+  const toggle = switches.nth(index);
+  await expect(toggle).toBeVisible();
+  expect(await toggle.getAttribute("role")).toBe("switch");
+  const track = async () => toggle.evaluate((el) => getComputedStyle(el).borderImageSource);
+  const was = await toggle.isChecked();
+  expect(await track()).toMatch(was ? /switch_track_on/ : /switch_track_off/);
+  await toggle.click();
+  expect(await track()).toMatch(was ? /switch_track_off/ : /switch_track_on/);
+  await toggle.click(); // back as it was (Cancel would put it back too)
+  // The bar's four keys.
+  for (const name of ["Restore Defaults", "OK", "Cancel", "Apply"])
+    await expect(modal.locator(".freally-hard-button").filter({ hasText: new RegExp(`^${name}$`, "i") }).first()).toBeVisible();
+  await modal.getByRole("button", { name: "Cancel", exact: true }).click();
 });

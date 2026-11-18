@@ -643,7 +643,7 @@ mod tests {
     }
 
     const DLL: &str = r"C:\Program Files\Freally File Manager\freally_shellext.dll";
-    const EXE: &str = r"C:\Program Files\Freally File Manager\freally-ui.exe";
+    const EXE: &str = r"C:\Program Files\Freally File Manager\freally-file-manager.exe";
 
     #[test]
     fn all_registration_keys_cover_every_entry() {

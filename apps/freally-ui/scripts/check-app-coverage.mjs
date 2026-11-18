@@ -59,15 +59,20 @@ export function problemsOf(root = UI, report = null, worked = null) {
   const ids = new Set(coverage.features.map((f) => f.id));
   if (ids.size !== coverage.features.length) problems.push('two features share an id');
   const specDir = join(root, 'e2e', 'app');
-  // The main pass's specs, and the restart pass's (`relaunch/`, named
-  // `relaunch/<file>` in the coverage list).
+  // The main pass's specs, the restart pass's and the intro pass's
+  // (`relaunch/`, `intro/`, named `relaunch/<file>`, `intro/<file>` in the
+  // coverage list).
   const specsIn = (dir, prefix) =>
     existsSync(dir)
       ? readdirSync(dir)
           .filter((f) => f.endsWith('.spec.ts'))
           .map((f) => [`${prefix}${f}`, readFileSync(join(dir, f), 'utf8')])
       : [];
-  const specs = Object.fromEntries([...specsIn(specDir, ''), ...specsIn(join(specDir, 'relaunch'), 'relaunch/')]);
+  const specs = Object.fromEntries([
+    ...specsIn(specDir, ''),
+    ...specsIn(join(specDir, 'relaunch'), 'relaunch/'),
+    ...specsIn(join(specDir, 'intro'), 'intro/'),
+  ]);
   const tagsIn = (text) => {
     const out = new Set();
     for (const [, , body] of text.matchAll(/(['`"])((?:(?!\1)[^\n])*)\1/g))
@@ -110,7 +115,7 @@ export function problemsOf(root = UI, report = null, worked = null) {
           for (const [, tag] of `${spec.title} `.matchAll(TAG)) passed.add(tag);
       for (const child of suite.suites ?? []) walk(child);
     };
-    // One report, or the main pass's and the restart pass's together.
+    // One report, or every pass's together.
     for (const one of Array.isArray(report) ? report : [report])
       for (const suite of one.suites ?? []) walk(suite);
     for (const id of ids) if (!passed.has(id)) problems.push(`${id}: no test of it passed`);

@@ -313,6 +313,40 @@ pub(crate) async fn run_job(job: RunJob) {
         copy_opts_with_verify.verify = None;
     }
 
+    // Roadmap 17.5t — Settings → Forensic chain-of-custody. With "Sign
+    // every new job by default" on, a copy or move records every file it
+    // lands (BLAKE3 root and Bao outboard, from the bytes it reads), and
+    // its manifest is written beside the destination when it succeeds
+    // (below). Not under a transform: an encrypted or compressed
+    // destination never hashes to its source's digests.
+    let provenance = {
+        let snap = state.settings_snapshot();
+        match (&dst, kind) {
+            (Some(dst_path), JobKind::Copy | JobKind::Move)
+                if snap.provenance.enable_by_default
+                    && copy_opts_with_verify.transform.is_none() =>
+            {
+                let src_is_dir = tokio::fs::metadata(&src)
+                    .await
+                    .is_ok_and(|m| m.is_dir());
+                let sink = crate::provenance_commands::sink_for_job(
+                    &snap.provenance,
+                    &state.settings_path,
+                    &src,
+                    dst_path,
+                    src_is_dir,
+                );
+                Some((sink, dst_path.clone(), snap.provenance.show_after_job))
+            }
+            _ => None,
+        }
+    };
+    if let Some((sink, _, _)) = provenance.as_ref() {
+        copy_opts_with_verify.provenance = Some(freally_core::ProvenancePolicy {
+            sink: sink.clone(),
+        });
+    }
+
     // Phase 49b — feed the unified content-addressed Repository. Two
     // independent, default-off hooks gated by ChunkStoreSettings:
     //   * the dedup / delta-resume sink writes chunks *during* the copy so
@@ -672,6 +706,17 @@ pub(crate) async fn run_job(job: RunJob) {
         total_bytes,
         job_started_at.elapsed().as_millis() as u64,
     );
+
+    // Roadmap 17.5t — the job's manifest, written when it succeeded, and
+    // shown when Settings → Forensic asks for it.
+    if terminal_status == "succeeded"
+        && let Some((sink, dst_root, show)) = provenance
+        && let Some(written) =
+            crate::provenance_commands::finish_job(sink, dst_root, id.as_u64()).await
+        && show
+    {
+        let _ = app.emit(crate::provenance_commands::EVENT_MANIFEST, written);
+    }
 
     // Phase 49b — record a `Copy` snapshot of the destination into the
     // unified timeline when the job succeeded and `snapshot_on_copy` is on.

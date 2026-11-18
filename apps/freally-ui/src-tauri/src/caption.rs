@@ -3,7 +3,7 @@
 //! The main window keeps its native frame and follows the active theme:
 //! the window's theme is set from it (`set_theme`, so the caption's
 //! glyphs and buttons are dark or light), and on Windows 11 the caption
-//! itself is painted the theme's ground (`DWMWA_CAPTION_COLOR`; Windows 10
+//! itself is painted the theme's ground, dark or light (`DWMWA_CAPTION_COLOR`; Windows 10
 //! ignores the colour and keeps the plain dark caption, the documented
 //! fallback). In the family the turning wordmark is the title, so the
 //! caption draws none (`WTNCA_NODRAWCAPTION`): the window keeps its title
@@ -39,6 +39,14 @@ pub fn colorref(css: &str) -> Option<u32> {
     Some((b << 16) | (g << 8) | r)
 }
 
+/// The colour the caption is painted: the theme's own ground, in dark and
+/// in light (the system's own, `None`, only when the ground does not read).
+/// Left to Windows in light until 2026-11-18, the bar took the person's
+/// accent colour when "Show accent colour on title bars" was on.
+pub fn caption_colour(_dark: bool, ground: &str) -> Option<u32> {
+    colorref(ground)
+}
+
 /// Set the window's caption to the active theme. `ground` is the theme's
 /// own ground colour, as the page computed it (`--color-bg`).
 #[tauri::command]
@@ -52,7 +60,7 @@ pub fn caption_set(window: tauri::WebviewWindow, dark: bool, ground: String) -> 
     #[cfg(windows)]
     {
         let hwnd = window.hwnd().map_err(|e| e.to_string())?;
-        win::paint(hwnd.0.cast(), if dark { colorref(&ground) } else { None });
+        win::paint(hwnd.0.cast(), caption_colour(dark, &ground));
     }
     #[cfg(not(windows))]
     let _ = ground;
@@ -129,7 +137,23 @@ mod win {
 
 #[cfg(test)]
 mod tests {
-    use super::colorref;
+    use super::{caption_colour, colorref};
+
+    /// The bar wears the app's own ground in both themes (the fleet rule,
+    /// 2026-11-17: "the titlebar color needs to change with the light and
+    /// dark"): left to Windows in light, it took the person's accent colour
+    /// when "Show accent colour on title bars" is on, and no picture of it
+    /// could be held to the theme.
+    #[test]
+    fn the_bar_wears_the_ground_of_either_theme() {
+        assert_eq!(caption_colour(true, "#0b0d0a"), Some(0x000a_0d0b));
+        assert_eq!(caption_colour(false, "#f6f7f4"), Some(0x00f4_f7f6));
+        assert_eq!(
+            caption_colour(false, "not a colour"),
+            None,
+            "the system's own when the ground does not read"
+        );
+    }
 
     #[test]
     fn a_css_colour_is_a_colorref_in_blue_green_red_order() {

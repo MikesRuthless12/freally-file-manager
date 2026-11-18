@@ -420,8 +420,23 @@ mod serde_bytes_array_64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// A manifest of two files, for the tests of the modules that sign or stamp one.
+    pub(crate) fn sample_manifest() -> ProvenanceManifest {
+        let now = Utc::now();
+        ProvenanceManifest::new(
+            PathBuf::from("/src"),
+            PathBuf::from("/dst"),
+            now,
+            now,
+            "host".into(),
+            "user".into(),
+            "1.0.0".into(),
+            vec![record("a.txt", 0x11), record("b.txt", 0x22)],
+        )
+    }
 
     fn record(path: &str, root: u8) -> FileRecord {
         FileRecord {

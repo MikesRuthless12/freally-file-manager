@@ -35,8 +35,11 @@ export const TRIPLE = 'x86_64-pc-windows-msvc';
 /** Where `pnpm tauri build --target <triple>` leaves the release binaries. */
 export const releaseDir = () => join(REPO_ROOT, 'target', TRIPLE, 'release');
 
+/** The release app's program (roadmap 17.5s: never Sourcerer's `freally-ui.exe`). */
+export const APP_EXE = 'freally-file-manager.exe';
+
 /** The release app, as built. */
-export const appExe = () => join(releaseDir(), 'freally-ui.exe');
+export const appExe = () => join(releaseDir(), APP_EXE);
 
 /** The scratch folder of one tool's runs. */
 export const scratchDir = (tool) => join(REPO_ROOT, 'target', 'e2e-app', tool);
@@ -115,9 +118,9 @@ export async function startApp({ tool, exe = appExe(), args = [], env = {}, keep
   const attempts = 4;
   for (let attempt = 1; ; attempt++) {
     const kept = join(scratchDir(tool), 'app');
-    const reopen = keep && existsSync(join(kept, 'freally-ui.exe'));
+    const reopen = keep && existsSync(join(kept, APP_EXE));
     const home = reopen ? kept : emptied(kept);
-    const copy = installed ? exe : join(home, 'freally-ui.exe');
+    const copy = installed ? exe : join(home, APP_EXE);
     if (!reopen && !installed) {
       copyFileSync(exe, copy);
       // The privileged helper sits beside the app in an install.

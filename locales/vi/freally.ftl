@@ -1083,9 +1083,15 @@ provenance-job-completed-title = Đã lưu manifest nguồn gốc
 provenance-job-completed-body = { $count } tệp đã ký → { $path }
 provenance-verify-clean = Manifest hợp lệ cho { $count } tệp; chữ ký { $sig }; gốc merkle OK.
 provenance-verify-tampered = Manifest KHÔNG HỢP LỆ — { $tampered } bị giả mạo, { $missing } bị thiếu.
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Phase 43 — việc nối IPC cho hành động này sẽ có ở một commit tiếp theo.
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = Đã ghi nhận { $count } tệp, không ký → { $path }
+provenance-stamp-failed = Bản kê khai đã được ghi mà không có dấu thời gian: { $reason }
+provenance-settings-keys-none = Chưa có khóa ký: bản kê khai được ghi mà không ký.
+provenance-settings-keys-replace-confirm = Thay khóa ký? Các bản kê khai ký bằng khóa cũ chỉ còn kiểm chứng được bằng khóa công khai của nó.
+provenance-settings-keys-made = Đã tạo khóa ký mới.
+provenance-settings-keys-imported = Đã nhập khóa ký.
+provenance-settings-keys-exported = Đã lưu khóa công khai.
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

@@ -242,7 +242,9 @@
       </label>
 
       <label class="row check">
-        <input type="checkbox" bind:checked={draft.runWhenAvailable} />
+        <input type="checkbox"
+                    class="hw-switch"
+                    role="switch" bind:checked={draft.runWhenAvailable} />
         <span class="label">{t("settings-schedule-missed")}</span>
       </label>
 

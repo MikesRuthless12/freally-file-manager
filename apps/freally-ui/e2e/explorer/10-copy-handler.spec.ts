@@ -309,7 +309,7 @@ test("6. the app closed, Freally the default: Ctrl+V still goes to Freally, whic
 function processCount(arg: string, pid?: number): number {
   const filter = pid
     ? `ProcessId = ${pid}`
-    : `Name = 'freally-ui.exe' AND CommandLine LIKE '%${arg}%'`;
+    : `Name = 'freally-file-manager.exe' AND CommandLine LIKE '%${arg}%'`;
   const out = execFileSync(
     "powershell.exe",
     ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter "${filter}" | Measure-Object).Count`],

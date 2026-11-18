@@ -72,7 +72,7 @@ fn argv_preserves_weird_names_after_double_dash() {
 #[test]
 fn per_user_registration_layout_has_expected_keys() {
     let dll = r"C:\Program Files\freally-file-manager\freally_shellext.dll";
-    let keys = all_registration_keys(InstallScope::PerUser, dll, r"C:\app\freally-ui.exe");
+    let keys = all_registration_keys(InstallScope::PerUser, dll, r"C:\app\freally-file-manager.exe");
 
     // 4 classes × 3 tuples (default + InprocServer32 default + ThreadingModel)
     // + 3 verbs × 2 targets × 3 tuples (default + MUIVerb + DelegateExecute)
@@ -111,7 +111,7 @@ fn system_wide_registration_routes_through_hklm() {
     let keys = all_registration_keys(
         InstallScope::LocalMachine,
         r"C:\does-not-matter.dll",
-        r"C:\app\freally-ui.exe",
+        r"C:\app\freally-file-manager.exe",
     );
     for (path, _, _) in &keys {
         assert!(

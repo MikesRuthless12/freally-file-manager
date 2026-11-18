@@ -1083,9 +1083,15 @@ provenance-job-completed-title = Köken bildirimi kaydedildi
 provenance-job-completed-body = { $count } dosya imzalandı → { $path }
 provenance-verify-clean = Bildirim { $count } dosya için geçerli; imza { $sig }; merkle kökü tamam.
 provenance-verify-tampered = Bildirim GEÇERSİZ — { $tampered } kurcalanmış, { $missing } eksik.
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Aşama 43 — bu eylem için IPC bağlantısı bir takip işlemesinde gelir.
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = { $count } dosya kaydedildi, imzasız → { $path }
+provenance-stamp-failed = Manifest zaman damgası olmadan yazıldı: { $reason }
+provenance-settings-keys-none = Henüz imza anahtarı yok: manifestler imzasız yazılır.
+provenance-settings-keys-replace-confirm = İmza anahtarı değiştirilsin mi? Eski anahtarla imzalanan manifestler yalnızca onun açık anahtarıyla doğrulanabilir.
+provenance-settings-keys-made = Yeni bir imza anahtarı oluşturuldu.
+provenance-settings-keys-imported = İmza anahtarı içe aktarıldı.
+provenance-settings-keys-exported = Açık anahtar kaydedildi.
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

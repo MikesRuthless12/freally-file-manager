@@ -268,8 +268,21 @@
         "queue_get_affinity",
         "sanitize_list_devices",
         "schedule_list",
-        "server_status",
-        "shell_copy_intercept_status"
+        "server_status"
+      ]
+    },
+    {
+      "id": "settings.forensic",
+      "name": "Settings → Forensic: the signing key made, exported and imported; signing saved by OK; a copy writes its signed manifest beside its destination",
+      "specs": [
+        "56-forensic.spec.ts"
+      ],
+      "commands": [
+        "provenance_key_status",
+        "provenance_keygen",
+        "provenance_export_public_key",
+        "provenance_import_key",
+        "get_settings"
       ]
     },
     {
@@ -305,6 +318,28 @@
         "50-settings.spec.ts"
       ],
       "commands": []
+    },
+    {
+      "id": "look.intro",
+      "name": "The Freally intro: a plain start plays the app's own intro in its window, photographed, then hands over to the main window",
+      "specs": [
+        "intro/05-intro.spec.ts"
+      ],
+      "commands": [
+        "splash_finished",
+        "splash_seen"
+      ]
+    },
+    {
+      "id": "look.intro-skip",
+      "name": "Skip the splash screen: offered once the intro played through; chosen, the next start opens straight on the window",
+      "specs": [
+        "intro/05-intro.spec.ts"
+      ],
+      "commands": [
+        "get_settings",
+        "splash_seen"
+      ]
     },
     {
       "id": "look.cursor",
@@ -448,6 +483,16 @@
         "60-look.spec.ts"
       ],
       "commands": []
+    },
+    {
+      "id": "look.controls",
+      "name": "The command keys and the on/off switches are the hardware set's renders (17.5c)",
+      "specs": [
+        "60-look.spec.ts"
+      ],
+      "commands": [
+        "get_settings"
+      ]
     },
     {
       "id": "history.undo",
@@ -1001,6 +1046,7 @@
     "update_backend": "not yet driven: no app-leg spec yet (17.5k open, the update area)",
     "updater_check_now": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
     "updater_dismiss_version": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
-    "validate_schedule_spec": "not yet driven: no app-leg spec yet (17.5k open, the validate area)"
+    "validate_schedule_spec": "not yet driven: no app-leg spec yet (17.5k open, the validate area)",
+    "shell_copy_intercept_status": "unwired: no control calls it (the Settings shell tab reads its state another way); the RC wiring check (17.5m part 3) wires or removes it"
   }
 }

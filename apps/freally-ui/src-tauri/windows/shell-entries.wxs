@@ -18,7 +18,7 @@
     <CustomAction
       Id="FreallyRegisterShell"
       Directory="INSTALLDIR"
-      ExeCommand="&quot;[INSTALLDIR]freally-ui.exe&quot; --register-shell"
+      ExeCommand="&quot;[INSTALLDIR]freally-file-manager.exe&quot; --register-shell"
       Execute="deferred"
       Impersonate="yes"
       Return="ignore" />
@@ -26,7 +26,7 @@
     <CustomAction
       Id="FreallyUnregisterShell"
       Directory="INSTALLDIR"
-      ExeCommand="&quot;[INSTALLDIR]freally-ui.exe&quot; --unregister-shell"
+      ExeCommand="&quot;[INSTALLDIR]freally-file-manager.exe&quot; --unregister-shell"
       Execute="deferred"
       Impersonate="yes"
       Return="ignore" />

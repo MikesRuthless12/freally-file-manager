@@ -159,18 +159,21 @@ console.log(`▶ fixture trees in ${trees}`);
 
 const report = join(REPO_ROOT, 'target', 'e2e-app', 'report.json');
 const restartReport = join(REPO_ROOT, 'target', 'e2e-app', 'report-restart.json');
+const introReport = join(REPO_ROOT, 'target', 'e2e-app', 'report-intro.json');
 rmSync(restartReport, { force: true });
-let status = 1;
-let app;
-try {
-  // A run of some specs only (a re-run of the red ones): the inventory and
-  // the coverage report, which judge the whole leg, say SKIPPED and why.
-  const partial = extra.some((a) => /^(-g|--grep|--last-failed)/.test(a) || /\.spec\.ts/.test(a));
-  app = await startApp({ tool: 'e2e-app', exe });
-  const out = spawnSync(
-    platform === 'win32' ? 'npx.cmd' : 'npx',
-    ['playwright', 'test', '-c', 'playwright.app.config.ts', ...extra.map(shellArg)],
-    {
+rmSync(introReport, { force: true });
+// A run of some specs only (a re-run of the red ones): the inventory and
+// the coverage report, which judge the whole leg, say SKIPPED and why.
+const partial = extra.some((a) => /^(-g|--grep|--last-failed)/.test(a) || /\.spec\.ts/.test(a));
+
+/**
+ * One pass of Playwright over the app: the main pass (`phase` empty), the
+ * restart pass or the intro pass. `app` is the app this launcher started;
+ * the intro pass has none (its spec's worker starts the app itself).
+ */
+function pass({ phase = '', app = null, out, args = [] }) {
+  return (
+    spawnSync(platform === 'win32' ? 'npx.cmd' : 'npx', ['playwright', 'test', '-c', 'playwright.app.config.ts', ...args], {
       cwd: UI_ROOT,
       stdio: 'inherit',
       shell: platform === 'win32',
@@ -178,18 +181,24 @@ try {
       windowsHide: true,
       env: {
         ...env,
-        FREALLY_APP_CDP: app.endpoint,
-        FREALLY_APP_PID: String(app.pid),
-        FREALLY_APP_HOME: app.home,
-        FREALLY_APP_DATA: app.data,
+        ...(phase ? { FREALLY_APP_PHASE: phase } : {}),
+        ...(app ? { FREALLY_APP_CDP: app.endpoint, FREALLY_APP_PID: String(app.pid) } : { FREALLY_APP_EXE: exe }),
+        FREALLY_APP_HOME: app?.home ?? join(home, 'app'),
+        FREALLY_APP_DATA: app?.data ?? join(home, 'app', 'FreallyData'),
         FREALLY_APP_TREES: trees,
         FREALLY_APP_DEST: dest,
-        FREALLY_APP_REPORT: report,
+        FREALLY_APP_REPORT: out,
         ...(partial ? { FREALLY_APP_PARTIAL: '1' } : {}),
       },
-    },
+    }).status ?? 1
   );
-  status = out.status ?? 1;
+}
+
+let status = 1;
+let app;
+try {
+  app = await startApp({ tool: 'e2e-app', exe });
+  status = pass({ app, out: report, args: extra.map(shellArg) });
 
   // THE RESTART PASS: the main pass's last spec (`98-relaunch-prepare`) left
   // a copy under way. The app is killed outright, as a crash or a pulled
@@ -212,33 +221,26 @@ try {
     writeFileSync(join(coldSrc, 'two.txt'), 'two two');
     setClipboardFiles([join(coldSrc, 'one.txt'), join(coldSrc, 'two.txt')]);
     app = await startApp({ tool: 'e2e-app', exe, keep: true, args: ['--paste', coldDest] });
-    const again = spawnSync(
-      platform === 'win32' ? 'npx.cmd' : 'npx',
-      ['playwright', 'test', '-c', 'playwright.app.config.ts'],
-      {
-        cwd: UI_ROOT,
-        stdio: 'inherit',
-        shell: platform === 'win32',
-        windowsHide: true,
-        env: {
-          ...env,
-          FREALLY_APP_PHASE: 'relaunch',
-          FREALLY_APP_CDP: app.endpoint,
-          FREALLY_APP_PID: String(app.pid),
-          FREALLY_APP_HOME: app.home,
-          FREALLY_APP_DATA: app.data,
-          FREALLY_APP_TREES: trees,
-          FREALLY_APP_DEST: dest,
-          FREALLY_APP_REPORT: restartReport,
-          ...(partial ? { FREALLY_APP_PARTIAL: '1' } : {}),
-        },
-      },
-    );
-    status = status || (again.status ?? 1);
+    const again = pass({ phase: 'relaunch', app, out: restartReport });
+    status = status || again;
+  }
+
+  // THE INTRO PASS: the app closed, then opened plainly on the same profile,
+  // as a person opens it: the Freally intro plays in its own window and hands
+  // over to the main window; Skip the splash screen then keeps it away.
+  // `e2e/app/intro/`'s worker starts the app itself (`fixtures.ts`), so the
+  // eight seconds of the intro are not spent on Playwright's own start.
+  const intro = !partial || extra.some((a) => /intro/.test(a));
+  if (intro && existsSync(join(UI_ROOT, 'e2e', 'app', 'intro'))) {
+    console.log('▶ the intro pass: the app opened plainly, its intro played, then skipped');
+    app.stop();
+    app = null;
+    const played = pass({ phase: 'intro', out: introReport });
+    status = status || played;
   }
 
   if (!partial && existsSync(report)) {
-    const reports = ['--report', report, ...(existsSync(restartReport) ? ['--report', restartReport] : [])];
+    const reports = ['--report', report, ...[restartReport, introReport].filter(existsSync).flatMap((r) => ['--report', r])];
     const check = spawnSync(process.execPath, [join(UI_ROOT, 'scripts', 'check-app-coverage.mjs'), ...reports], {
       stdio: 'inherit',
       windowsHide: true,

@@ -52,6 +52,7 @@
   import Icon from "../icons/Icon.svelte";
   import MobilePanel from "./MobilePanel.svelte";
   import ProvenanceTab from "./ProvenanceTab.svelte";
+  import HardButton from "./controls/HardButton.svelte";
   import RemotesTab from "./RemotesTab.svelte";
   import SanitizeTab from "./SanitizeTab.svelte";
   import PluginsTab from "./PluginsTab.svelte";
@@ -1110,6 +1111,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.general.interfaceSounds}
                   onchange={preview}
                 />
@@ -1150,6 +1153,8 @@
                 <label class="row check">
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     bind:checked={settings.general.skipSplash}
                     onchange={preview}
                     data-testid="settings-skip-splash"
@@ -1166,6 +1171,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   checked={autostart?.enabled ?? settings.general.startWithOs}
                   disabled={autostart !== null && !autostart.supported}
                   onchange={onAutostartToggle}
@@ -1197,6 +1204,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.general.singleInstance}
                   onchange={preview}
                 />
@@ -1206,6 +1215,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.general.minimizeToTray}
                   onchange={preview}
                 />
@@ -1227,6 +1238,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.general.pasteShortcutEnabled}
                   onchange={preview}
                 />
@@ -1248,6 +1261,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.general.clipboardWatcherEnabled}
                   onchange={preview}
                 />
@@ -1258,6 +1273,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.general.autoResumeInterrupted}
                   onchange={preview}
                 />
@@ -1329,6 +1346,8 @@
                 <label class="row check">
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     bind:checked={settings.dnd.springLoadEnabled}
                     onchange={preview}
                   />
@@ -1351,6 +1370,8 @@
                 <label class="row check">
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     bind:checked={settings.dnd.showDragThumbnails}
                     onchange={preview}
                   />
@@ -1360,6 +1381,8 @@
                 <label class="row check">
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     bind:checked={settings.dnd.highlightInvalidTargets}
                     onchange={preview}
                   />
@@ -1460,6 +1483,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.transfer.fsyncOnClose}
                   onchange={preview}
                 />
@@ -1469,6 +1494,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.transfer.preserveTimestamps}
                   onchange={preview}
                 />
@@ -1478,6 +1505,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.transfer.preservePermissions}
                   onchange={preview}
                 />
@@ -1487,6 +1516,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.transfer.preserveAcls}
                   onchange={preview}
                 />
@@ -1496,6 +1527,8 @@
               <label class="row check" title={t("settings-preserve-sparseness-hint")}>
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.transfer.preserveSparseness}
                   onchange={preview}
                 />
@@ -1505,6 +1538,8 @@
               <label class="row check" title={t("settings-force-parallel-chunks-hint")}>
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.transfer.forceParallelChunks}
                   onchange={preview}
                 />
@@ -1519,6 +1554,8 @@
                 >
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     bind:checked={settings.transfer.preserveSecurityMetadata}
                     onchange={preview}
                   />
@@ -1534,6 +1571,8 @@
                   >
                     <input
                       type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                       bind:checked={settings.transfer.preserveMotw}
                       onchange={preview}
                     />
@@ -1549,6 +1588,8 @@
                   >
                     <input
                       type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                       bind:checked={settings.transfer.preservePosixAcls}
                       onchange={preview}
                     />
@@ -1561,6 +1602,8 @@
                   >
                     <input
                       type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                       bind:checked={settings.transfer.preserveSelinuxContexts}
                       onchange={preview}
                     />
@@ -1573,6 +1616,8 @@
                   >
                     <input
                       type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                       bind:checked={settings.transfer.preserveResourceForks}
                       onchange={preview}
                     />
@@ -1584,6 +1629,8 @@
                   <label class="row check meta-child">
                     <input
                       type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                       bind:checked={settings.transfer.appledoubleFallback}
                       onchange={preview}
                     />
@@ -1668,6 +1715,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.filters.enabled}
                   onchange={preview}
                 />
@@ -1782,6 +1831,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.filters.skipHidden}
                   onchange={preview}
                 />
@@ -1790,6 +1841,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.filters.skipSystem}
                   onchange={preview}
                 />
@@ -1798,6 +1851,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.filters.skipReadonly}
                   onchange={preview}
                 />
@@ -1809,6 +1864,8 @@
                 <label class="row check">
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     checked={settings.shell.pasteEngine !== "windows"}
                     onchange={(e) => setRegistered(e.currentTarget.checked)}
                     data-testid="settings-register-copy-handler"
@@ -1820,6 +1877,8 @@
                   <label class="row check">
                     <input
                       type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                       checked={settings.shell.pasteEngine === "freally"}
                       disabled={settings.shell.pasteEngine === "windows"}
                       onchange={(e) => setDefaultHandler(e.currentTarget.checked)}
@@ -1831,6 +1890,8 @@
                     <label class="row check">
                       <input
                         type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                         bind:checked={settings.shell.copyHandlerScrollLock}
                         disabled={settings.shell.pasteEngine !== "freally"}
                         onchange={preview}
@@ -1855,6 +1916,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.shell.contextMenuEnabled}
                   onchange={preview}
                 />
@@ -1884,6 +1947,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.shell.notifyOnCompletion}
                   onchange={preview}
                 />
@@ -1908,6 +1973,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.secureDelete.confirmTwice}
                   onchange={preview}
                 />
@@ -1918,6 +1985,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.safety.confirmTrashDelete}
                   onchange={preview}
                 />
@@ -1926,6 +1995,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.safety.moveSourceToTrash}
                   onchange={preview}
                 />
@@ -1992,6 +2063,8 @@
                 <label class="row check">
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     bind:checked={settings.mount.mountOnLaunch}
                     onchange={preview}
                   />
@@ -2017,6 +2090,8 @@
                 <label class="row check">
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     bind:checked={settings.audit.enabled}
                     onchange={preview}
                   />
@@ -2064,6 +2139,8 @@
                 <label class="row check">
                   <input
                     type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                     checked={settings.audit.worm === "on"}
                     disabled={!settings.audit.enabled}
                     onchange={(e) => {
@@ -2110,6 +2187,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.updater.autoCheck}
                   onchange={preview}
                 />
@@ -2329,7 +2408,9 @@
               <p class="hint">{t("merge-ffmpeg-hint")}</p>
               <label class="row">
                 <span class="label">{t("merge-ffmpeg-enable")}</span>
-                <input type="checkbox" bind:checked={ffmpegEnabled} />
+                <input type="checkbox"
+                    class="hw-switch"
+                    role="switch" bind:checked={ffmpegEnabled} />
               </label>
               <label>
                 {t("merge-ffmpeg-path")}
@@ -2372,7 +2453,9 @@
               {#if bugCtx?.pendingCrash}
                 <label class="row">
                   <span class="label">{t("bugreport-include-crash")}</span>
-                  <input type="checkbox" bind:checked={bugIncludeCrash} />
+                  <input type="checkbox"
+                    class="hw-switch"
+                    role="switch" bind:checked={bugIncludeCrash} />
                 </label>
               {/if}
 
@@ -2410,6 +2493,8 @@
                 <span class="label">{t("settings-power-enabled")}</span>
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.power.enabled}
                   onchange={preview}
                 />
@@ -2419,6 +2504,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.power.keepAwakeDuringJobs}
                   onchange={preview}
                 />
@@ -2482,7 +2569,7 @@
                 }}
               />
             {:else if activeTab === "provenance"}
-              <ProvenanceTab />
+              <ProvenanceTab bind:settings save={preview} />
             {:else if activeTab === "sanitize"}
               <SanitizeTab />
             {:else if activeTab === "plugins"}
@@ -2494,6 +2581,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.server.webdav}
                   onchange={preview}
                 />
@@ -2502,6 +2591,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.server.http}
                   onchange={preview}
                 />
@@ -2510,6 +2601,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.server.s3}
                   onchange={preview}
                 />
@@ -2518,6 +2611,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.server.sftp}
                   onchange={preview}
                 />
@@ -2552,6 +2647,8 @@
               <label class="row check">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   bind:checked={settings.server.readonly}
                   onchange={preview}
                 />
@@ -2777,23 +2874,19 @@
            Sourcerer the reference). Nothing is saved until Apply or OK. -->
       <!-- A group, not a <footer>: the window has one footer, the app's own. -->
       <div class="settings-bar" role="group" aria-label={t("settings-title")}>
-        <button
-          type="button"
-          onclick={restoreDefaults}
-          disabled={busy || settings === null || !TAB_GROUPS[activeTab]}
-        >
+        <HardButton onclick={restoreDefaults} disabled={busy || settings === null || !TAB_GROUPS[activeTab]}>
           {t("settings-restore-defaults")}
-        </button>
+        </HardButton>
         <span class="spacer"></span>
-        <button type="button" class="primary" onclick={ok} disabled={busy || settings === null}>
+        <HardButton primary onclick={ok} disabled={busy || settings === null}>
           {t("settings-ok")}
-        </button>
-        <button type="button" onclick={cancel} disabled={busy}>
+        </HardButton>
+        <HardButton onclick={cancel} disabled={busy}>
           {t("action-cancel")}
-        </button>
-        <button type="button" class="primary" onclick={apply} disabled={busy || !dirty}>
+        </HardButton>
+        <HardButton primary onclick={apply} disabled={busy || !dirty}>
           {t("settings-apply")}
-        </button>
+        </HardButton>
       </div>
     </div>
     {/key}
@@ -3231,21 +3324,15 @@
     gap: 8px;
     padding-top: 10px;
     border-top: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+    /* four keys of the hardware set, one width (17.5c) */
+    --hard-key-w: 168px;
+    --hard-key-h: 40px;
   }
 
   .settings-bar .spacer {
     flex: 1;
   }
 
-  .settings-bar button {
-    min-width: 80px;
-  }
-
-  .settings-bar button.primary {
-    background: var(--color-primary, #3faf6a);
-    border-color: var(--color-primary, #3faf6a);
-    color: var(--color-on-primary, #ffffff);
-  }
 
   /* A tab with changes not yet saved. */
   .unsaved-dot {

@@ -29,7 +29,9 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   // The app leg's specs drive the release app, never the mocked page
   // (`playwright.app.config.ts`, `pnpm test:e2e:app`).
-  testIgnore: ["app/**"],
+  // The release app's own legs (the app leg, the Explorer pass) have their
+  // configs; they drive the real app and never run here.
+  testIgnore: ["app/**", "explorer/**"],
   // Parallelism is fine — every test resets the IPC mock + opens
   // its own page, so cross-test bleed is bounded.
   fullyParallel: true,

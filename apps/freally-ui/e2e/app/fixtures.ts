@@ -28,6 +28,8 @@ import { join } from "node:path";
 
 import { chromium, expect, test as base, type Browser, type Page, type Request, type Response } from "@playwright/test";
 
+import { startApp } from "../../scripts/lib/app.mjs";
+
 /** Where the leg's launcher put everything. */
 export const ENV = {
   cdp: process.env.FREALLY_APP_CDP ?? "",
@@ -36,7 +38,21 @@ export const ENV = {
   data: process.env.FREALLY_APP_DATA ?? "",
   home: process.env.FREALLY_APP_HOME ?? "",
   partial: process.env.FREALLY_APP_PARTIAL === "1",
+  /** Which pass: the main one (empty), `relaunch` or `intro`. */
+  phase: process.env.FREALLY_APP_PHASE ?? "",
+  /** The release app, for the intro pass, which starts it itself. */
+  exe: process.env.FREALLY_APP_EXE ?? "",
 };
+
+/**
+ * The intro pass starts the app itself, the moment its worker is up: the
+ * intro plays for eight seconds from the start, and a launcher that started
+ * it before Playwright's own start-up left too little of it to see. On the
+ * profile the main pass left (`keep`), plainly, as a person opens the app.
+ */
+export function startPlain() {
+  return startApp({ tool: "e2e-app", exe: ENV.exe || undefined, keep: true });
+}
 
 /** The file every test's worked commands and controls are added to (the inventory reads it). */
 export const WORKED = join(ENV.home || ".", "..", "worked.jsonl");
@@ -164,25 +180,66 @@ interface App {
   unanswered: string[];
   calls: Set<string>;
   failed: { cmd: string; error: string }[];
+  /** The intro pass's own start of the app, ended (the other passes' launcher ends theirs). */
+  stop: () => void;
 }
+
+/**
+ * Every window of the app said to the guard and the ledger, not only the
+ * main one: the paste chooser and the intro are windows of their own, and
+ * their bridge calls went unseen (the coverage check, 2026-11-17: the
+ * chooser's `paste_choose` "called by no test" of a run that clicked it).
+ */
+function heard(app: App, page: Page) {
+  if (HEARD.has(page)) return;
+  HEARD.add(page);
+  page.on("request", (r: Request) => {
+    const cmd = commandOf(r.url());
+    if (cmd) app.calls.add(cmd);
+  });
+  page.on("response", async (r: Response) => {
+    const cmd = commandOf(r.url());
+    if (!cmd) return;
+    const headers = await r.allHeaders().catch(() => ({}) as Record<string, string>);
+    if (headers["tauri-response"] === "error") {
+      const error = await r.text().catch(() => "");
+      app.failed.push({ cmd, error: error.slice(0, 300) });
+    }
+  });
+}
+const HEARD = new WeakSet<Page>();
 
 export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }>({
   app: [
     async ({}, use) => {
-      if (!ENV.cdp) throw new Error("FREALLY_APP_CDP is not set: run the app leg with `pnpm test:e2e:app`");
+      const started = ENV.phase === "intro" ? await startPlain() : null;
+      const endpoint = started?.endpoint ?? ENV.cdp;
+      if (!endpoint) throw new Error("FREALLY_APP_CDP is not set: run the app leg with `pnpm test:e2e:app`");
       // A worker restarted after a failed test reconnects to the same
       // window; WebView2 sometimes leaves that handshake hanging, so each
       // try gets 15 s and there are three.
       let browser: Browser | null = null;
       for (let attempt = 1; attempt <= 3 && !browser; attempt += 1) {
-        browser = await chromium.connectOverCDP(ENV.cdp, { timeout: 15_000 }).catch((error: Error) => {
+        browser = await chromium.connectOverCDP(endpoint, { timeout: 15_000 }).catch((error: Error) => {
           if (attempt === 3) throw error;
           return null;
         });
       }
       if (!browser) throw new Error("no DevTools connection to the release app");
       const page = await mainWindow(browser);
-      const app: App = { browser, page, answers: [], unanswered: [], calls: new Set(), failed: [] };
+      const app: App = {
+        browser,
+        page,
+        answers: [],
+        unanswered: [],
+        calls: new Set(),
+        failed: [],
+        stop: () => started?.stop(),
+      };
+      for (const context of browser.contexts()) {
+        for (const other of context.pages()) heard(app, other);
+        context.on("page", (other) => heard(app, other));
+      }
       // ⛔ Every OS dialog answered here, never the OS's: a queued answer, or
       // a cancel, said to the guard as a picker no test answered.
       await page.route(/^https?:\/\/ipc\.localhost\/plugin(%3A|:)dialog(%7C|\|)/i, async (route) => {
@@ -201,23 +258,11 @@ export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }
           body: JSON.stringify(answer),
         });
       });
-      page.on("request", (r: Request) => {
-        const cmd = commandOf(r.url());
-        if (cmd) app.calls.add(cmd);
-      });
-      page.on("response", async (r: Response) => {
-        const cmd = commandOf(r.url());
-        if (!cmd) return;
-        const headers = await r.allHeaders().catch(() => ({}) as Record<string, string>);
-        if (headers["tauri-response"] === "error") {
-          const error = await r.text().catch(() => "");
-          app.failed.push({ cmd, error: error.slice(0, 300) });
-        }
-      });
       await page.context().addInitScript(doors);
       await page.evaluate(doors);
       await use(app);
       await browser.close().catch(() => {});
+      app.stop();
     },
     { scope: "worker" },
   ],

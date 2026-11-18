@@ -8,7 +8,7 @@
  *     wired today — defer)
  */
 
-import { expect, test } from "./fixtures/test";
+import { applySettings, expect, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 
 test.describe("§4.11d Phase 8 partials", () => {
@@ -36,6 +36,8 @@ test.describe("§4.11d Phase 8 partials", () => {
       hasText: /Drawer|Modal.*Drawer|Drawer.*Modal/i,
     });
     await promptStyle.first().selectOption("drawer");
+
+    await applySettings(page);
 
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { general?: { errorDisplayMode?: string } } | undefined;

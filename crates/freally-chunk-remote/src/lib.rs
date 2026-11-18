@@ -332,9 +332,7 @@ impl<B: BlobBackend> BlobBackend for CachingBackend<B> {
 /// NFS/SMB mount is an object store as far as this backend cares.
 pub fn fs_operator(root: &Path) -> std::result::Result<opendal::Operator, String> {
     let builder = opendal::services::Fs::default().root(&root.to_string_lossy());
-    Ok(opendal::Operator::new(builder)
-        .map_err(|e| e.to_string())?
-        .finish())
+    opendal::Operator::new(builder).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

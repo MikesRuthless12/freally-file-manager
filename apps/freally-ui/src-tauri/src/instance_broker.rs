@@ -2,7 +2,7 @@
 //!
 //! Closes the UI 893 → engine 2429 MiB/s gap on `--enqueue` copies.
 //!
-//! The pre-Phase-40 problem: `freally-ui.exe --enqueue copy …`
+//! The pre-Phase-40 problem: `freally-file-manager.exe --enqueue copy …`
 //! invocations from a shell extension or the CLI launched a SECOND
 //! instance of the binary that ran the full Tauri boot path (SQLite
 //! history open, settings load, profiles store, plugin
@@ -14,7 +14,7 @@
 //! Phase 40 fix: at the very top of `run()`, before any heavy
 //! work, we probe a Windows named mutex. If the mutex is already
 //! owned, we know the running app is already alive — we open its
-//! named pipe `\\.\pipe\freally-ui-enqueue`, write our argv as
+//! named pipe `\\.\pipe\freally-file-manager-enqueue`, write our argv as
 //! JSON, wait for a 1-byte ack, and exit. The first instance's
 //! setup hook spawns a server thread that reads from this pipe,
 //! re-parses the argv via `cli::parse_args`, and dispatches via
@@ -62,8 +62,8 @@ use windows_sys::Win32::System::Pipes::{
 };
 use windows_sys::Win32::System::Threading::CreateMutexW;
 
-const MUTEX_NAME: &str = "Local\\freally-ui-instance-mutex-v1";
-const PIPE_NAME: &str = "\\\\.\\pipe\\freally-ui-enqueue-v1";
+const MUTEX_NAME: &str = "Local\\freally-file-manager-instance-mutex-v1";
+const PIPE_NAME: &str = "\\\\.\\pipe\\freally-file-manager-enqueue-v1";
 
 /// Hard cap on the wire payload (newline-terminated JSON).
 ///
@@ -513,7 +513,7 @@ mod tests {
     /// falls through to the normal first-instance boot.
     #[test]
     fn forward_to_missing_pipe_errors_cleanly() {
-        let argv = vec!["freally-ui.exe".to_string(), "--enqueue".to_string()];
+        let argv = vec!["freally-file-manager.exe".to_string(), "--enqueue".to_string()];
         let result = try_forward_argv(&argv);
         // Any of the failure paths is acceptable; the only thing
         // we MUST reject is the test panicking or hanging.

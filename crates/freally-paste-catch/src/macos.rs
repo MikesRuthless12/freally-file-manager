@@ -49,6 +49,8 @@ fn finder_in_front() -> bool {
 }
 
 /// Finder's insertion location: the front window's folder, or the desktop.
+/// (macOS only, as this whole file is: no console to hide.)
+#[cfg(target_os = "macos")]
 fn finder_destination() -> Option<std::path::PathBuf> {
     let out = std::process::Command::new("osascript")
         .args([

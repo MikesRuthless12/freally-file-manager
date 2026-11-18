@@ -38,12 +38,7 @@ const stored = async (page: Page) =>
  * a silent pass: a control that is not in this list and does not reach the
  * store fails the sweep.
  */
-const KNOWN_UNWIRED: Record<string, string> = {
-  "Forensic chain-of-custody › Sign every new job by default":
-    "the forensic tab is a placeholder: its switches live in the component only (roadmap 17.5t)",
-  "Forensic chain-of-custody › Show manifest after each completed job":
-    "the forensic tab is a placeholder: its switches live in the component only (roadmap 17.5t)",
-};
+const KNOWN_UNWIRED: Record<string, string> = {};
 
 /** Apply, when there is anything to save, and whether the change then reached the store. */
 async function applied(page: Page, modal: Locator, before: string): Promise<boolean> {

@@ -38,7 +38,7 @@
     <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
   <Applications>
-    <Application Id="FreallyFileManager" Executable="freally-ui.exe"
+    <Application Id="FreallyFileManager" Executable="freally-file-manager.exe"
       uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
       <uap:VisualElements DisplayName="Freally File Manager" Description="Copy, move and verify files"
         BackgroundColor="transparent" AppListEntry="none"

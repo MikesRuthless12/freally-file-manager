@@ -22,7 +22,12 @@ workspace = true
 # S3-compatible endpoint via the same driver. Features are listed
 # explicitly rather than via a catch-all `--all-features` so
 # `cargo deny` audits a bounded, reviewable set.
-opendal = { version = "0.54", default-features = false, features = [
+opendal = { version = "0.59", default-features = false, features = [
+    # opendal 0.59 moved its HTTP client and its tokio executor out of the
+    # core and behind these (the defaults, which also register services
+    # by URI and add layers this crate does not use).
+    "http-transport-reqwest",
+    "executors-tokio",
     "services-fs",
     "services-s3",
     "services-azblob",
@@ -73,7 +78,7 @@ secrecy = "0.10"
 # openssh 0.11 crate that fails to build on Windows). Wired as a
 # custom `CopyTarget` impl in `src/sftp.rs` rather than through
 # OpenDAL, so it stays independent of OpenDAL's backend matrix.
-russh = { version = "0.60", default-features = false, features = [
+russh = { version = "0.65", default-features = false, features = [
     "flate2",
     "aws-lc-rs",
 ] }

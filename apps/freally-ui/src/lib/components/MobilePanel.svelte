@@ -325,6 +325,8 @@
     <label class="row check">
       <input
         type="checkbox"
+                    class="hw-switch"
+                    role="switch"
         bind:checked={settings.mobile.pairEnabled}
         onchange={save}
       />
@@ -334,6 +336,8 @@
     <label class="row check">
       <input
         type="checkbox"
+                    class="hw-switch"
+                    role="switch"
         bind:checked={settings.mobile.autoConnect}
         onchange={save}
       />

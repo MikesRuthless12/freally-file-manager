@@ -36,6 +36,9 @@ pub mod audit_commands;
 pub mod broker_auth;
 pub mod bugreport;
 pub mod certificate_commands;
+pub mod provenance_commands;
+#[cfg(test)]
+mod program_name_tests;
 pub mod cli;
 pub mod clipboard;
 pub mod clipboard_watcher;
@@ -451,6 +454,10 @@ pub fn run() {
         CliAction::RegisterShell => {
             let (settings, _) = load_settings_blocking();
             shell_commands::ensure_context_menu_registration(settings.shell.context_menu_enabled);
+            // An update (roadmap 17.5s: the program's new name): the copy
+            // handler's AppPath and its Run entry point at this program before
+            // it is first opened.
+            explorer_hook::write_engine(settings.shell.paste_engine, settings.shell.copy_handler_scroll_lock);
             // An update: the Windows 11 menu package follows the new app.
             shell_package::refresh_if_installed();
             return;
@@ -746,6 +753,10 @@ pub fn run() {
             hash_commands::hash_parse_digest,
             // FFM-M10 — copy-verification certificate export.
             certificate_commands::export_job_certificate,
+            provenance_commands::provenance_key_status,
+            provenance_commands::provenance_keygen,
+            provenance_commands::provenance_import_key,
+            provenance_commands::provenance_export_public_key,
             // FFM-M11 — verify-only re-audit (writes nothing).
             reaudit_commands::reaudit_run,
             // FFM-M12 — cross-filesystem filename doctor.

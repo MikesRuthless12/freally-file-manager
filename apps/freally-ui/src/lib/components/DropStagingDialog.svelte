@@ -9,6 +9,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
 
   import { escapeToClose } from "../a11y";
+  import HardButton from "./controls/HardButton.svelte";
   import Icon from "../icons/Icon.svelte";
   import PreflightModal from "./PreflightModal.svelte";
   import FilenameDoctorPanel from "./FilenameDoctorPanel.svelte";
@@ -566,15 +567,10 @@
     {/if}
 
     <div class="actions">
-      <button class="secondary" type="button" onclick={cancel} disabled={busy}>
+      <HardButton onclick={cancel} disabled={busy}>
         {t("action-cancel")}
-      </button>
-      <button
-        class="primary"
-        type="button"
-        onclick={confirm}
-        disabled={busy || !destination}
-      >
+      </HardButton>
+      <HardButton primary onclick={confirm} disabled={busy || !destination}>
         {busy && busyLabel
           ? enumerationCount > 0
             ? `${busyLabel} ${formatCount(enumerationCount)}`
@@ -582,7 +578,7 @@
           : kind === "copy"
             ? t("drop-dialog-start-copy")
             : t("drop-dialog-start-move")}
-      </button>
+      </HardButton>
     </div>
   </div>
   {/key}
@@ -831,31 +827,8 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-  }
-
-  button.primary,
-  button.secondary {
-    padding: 6px 12px;
-    border-radius: 6px;
-    font: inherit;
-    font-size: 12px;
-    cursor: pointer;
-    border: 1px solid transparent;
-  }
-
-  button.secondary {
-    background: transparent;
-    border-color: var(--border, rgba(128, 128, 128, 0.3));
-    color: inherit;
-  }
-
-  button.primary {
-    background: var(--accent, #4f8cff);
-    color: #ffffff;
-  }
-
-  button.primary:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
+    /* the hardware set's keys (17.5c), one width for both */
+    --hard-key-w: 200px;
+    --hard-key-h: 40px;
   }
 </style>

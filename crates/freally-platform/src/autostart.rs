@@ -267,11 +267,11 @@ mod tests {
     #[test]
     fn the_desktop_entry_quotes_the_program_and_starts_minimized() {
         let entry = render_desktop_entry(
-            Path::new("/opt/Freally File Manager/freally-ui"),
+            Path::new("/opt/Freally File Manager/freally-file-manager"),
             "Freally File Manager",
         );
         assert!(
-            entry.contains("Exec=\"/opt/Freally File Manager/freally-ui\" --start-minimized"),
+            entry.contains("Exec=\"/opt/Freally File Manager/freally-file-manager\" --start-minimized"),
             "{entry}"
         );
         assert!(entry.contains("Type=Application"));
@@ -292,10 +292,10 @@ mod tests {
 
     #[test]
     fn the_run_key_value_quotes_a_program_files_path() {
-        let value = render_run_key_value(Path::new(r"C:\Program Files\Freally\freally-ui.exe"));
+        let value = render_run_key_value(Path::new(r"C:\Program Files\Freally\freally-file-manager.exe"));
         assert_eq!(
             value,
-            r#""C:\Program Files\Freally\freally-ui.exe" --start-minimized"#
+            r#""C:\Program Files\Freally\freally-file-manager.exe" --start-minimized"#
         );
     }
 

@@ -85,7 +85,7 @@ reqwest = { version = "0.12", default-features = false, features = [
 # enabled (server/mod.rs cfg), so a full-workspace build (where cloud turns
 # aws-lc-rs on) still unifies onto aws-lc-rs — this only changes the
 # server-crate-only build. `ring` 0.17 is already resolved in-tree. MIT.
-russh = { version = "0.60", default-features = false, features = [
+russh = { version = "0.65", default-features = false, features = [
     "flate2",
     "ring",
 ] }
@@ -166,7 +166,7 @@ hex = "0.4"
 # russh-sftp client session against the in-process server. Same `ring`
 # backend as the library dep so the test build resolves one russh (and stays
 # NASM-free on Windows).
-russh = { version = "0.60", default-features = false, features = [
+russh = { version = "0.65", default-features = false, features = [
     "flate2",
     "ring",
 ] }

@@ -130,6 +130,12 @@ pub struct Settings {
     /// behaviour change until the user explicitly opts in via
     /// Settings → Transfer. See [`CryptSettings`].
     pub crypt: CryptSettings,
+    /// Roadmap 17.5t — the forensic chain-of-custody manifest (Phase 43):
+    /// whether every new copy or move job writes a signed manifest, whether
+    /// the manifest is shown when the job ends, and the RFC 3161 timestamp
+    /// authority asked to timestamp it. Off by default. See
+    /// [`ProvenanceSettings`].
+    pub provenance: ProvenanceSettings,
     /// Phase 37 — mobile-companion pairing + push-notification
     /// settings. Off by default; the runner only spins up the
     /// pair-server when the user toggles `pair_enabled` in Settings
@@ -2608,6 +2614,33 @@ pub struct CryptSettings {
     /// of the built-in defaults (`jpg`, `mp4`, `zip`, …). Lowercase,
     /// no leading dot.
     pub compression_extra_deny: Vec<String>,
+}
+
+/// Roadmap 17.5t — Settings → Forensic chain-of-custody. Read by the
+/// runner at each job's start: with `enable_by_default` on, a copy or move
+/// job records every file it lands (BLAKE3 root, Bao outboard) and, when it
+/// succeeds, writes a manifest beside the destination, signed with the
+/// signing key the tab made or imported (the key itself is never here: it
+/// is a file of its own beside the settings, `provenance-signing-key.pem`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct ProvenanceSettings {
+    /// Every new copy or move job writes a manifest. Off by default.
+    pub enable_by_default: bool,
+    /// The manifest is announced when its job ends (a toast that opens it).
+    pub show_after_job: bool,
+    /// An RFC 3161 timestamp authority (`https://…`); empty asks none.
+    pub tsa_url: String,
+}
+
+impl Default for ProvenanceSettings {
+    fn default() -> Self {
+        Self {
+            enable_by_default: false,
+            show_after_job: true,
+            tsa_url: String::new(),
+        }
+    }
 }
 
 impl Default for CryptSettings {

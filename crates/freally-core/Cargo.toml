@@ -34,7 +34,7 @@ globset = "0.4"
 # Phase 19a — SQLite-backed scan database. Bundled so the Tauri
 # bundle ships a single binary on every platform. `freally-history`
 # already carries the same version/features combo.
-rusqlite = { version = "0.39", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 thiserror = "2"
 tokio = { version = "1", features = [
     "fs",

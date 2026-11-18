@@ -38,7 +38,7 @@ test.describe("§4.7 Mount (Phase 33)", () => {
     });
 
     // Open the History drawer via the Footer button.
-    await page.getByRole("button", { name: /history/i }).first().click();
+    await page.locator("footer").getByRole("button", { name: /^\s*history\s*$/i }).click();
     await expect(
       page.getByText(/\/tmp\/src|\/tmp\/dst|history/i).first(),
     ).toBeVisible({ timeout: 5_000 });

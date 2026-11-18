@@ -6,7 +6,7 @@
  * (covered by `cargo test -p freally-crypt`).
  */
 
-import { expect, test } from "./fixtures/test";
+import { applySettings, expect, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 
 test.describe("§4.9 Encryption + compression (Phase 35)", () => {
@@ -37,6 +37,8 @@ test.describe("§4.9 Encryption + compression (Phase 35)", () => {
       hasText: /Recipients|Passphrase/i,
     });
     await encryptionMode.selectOption("recipients");
+
+    await applySettings(page);
 
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { crypt?: { encryptionMode?: string } } | undefined;
@@ -71,6 +73,8 @@ test.describe("§4.9 Encryption + compression (Phase 35)", () => {
       .locator("select")
       .filter({ hasText: /Always.*Smart|Smart.*Always/i });
     await compressionMode.selectOption("smart");
+
+    await applySettings(page);
 
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { crypt?: { compressionMode?: string } } | undefined;

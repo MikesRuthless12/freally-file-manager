@@ -75,7 +75,8 @@ pub fn write_engine(engine: PasteEngine, only_without_scroll_lock: bool) {
             eprintln!("[copy-handler] login item: {e}");
         }
         if on && let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe)
+            // hidden like every program the app starts (a no-op off Windows)
+            let _ = freally_platform::hide_console(&mut std::process::Command::new(exe))
                 .arg("--copy-handler")
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
@@ -97,7 +98,7 @@ pub const WATCH_EVERY: std::time::Duration = std::time::Duration::from_millis(50
 pub const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 pub const LOADER_RUN_VALUE: &str = "FreallyCopyHandler";
 
-/// `freally-ui.exe --copy-handler`: the copy handler with the app closed.
+/// `freally-file-manager.exe --copy-handler`: the copy handler with the app closed.
 /// No window and no tray: while the choice written in the registry is
 /// Freally or ask, it loads the handler into every Explorer process (a
 /// restarted Explorer too), checking every few seconds; when the choice is
@@ -164,6 +165,7 @@ mod unix_loader {
             }
             let verb = if paste.is_move || cut { "move" } else { "copy" };
             let mut cmd = std::process::Command::new(exe);
+            freally_platform::hide_console(&mut cmd);
             match paste.destination {
                 // Where the paste was going: the app copies, or asks who.
                 Some(dest) => cmd

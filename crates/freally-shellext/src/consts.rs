@@ -102,7 +102,7 @@ pub const APP_PATH_VALUE: &str = "AppPath";
 /// install puts both in one folder; a cargo build leaves the DLL in
 /// `deps\`, one level below the app), never on PATH: the app's binary
 /// is not on PATH, and a name looked up there could be anyone's.
-pub const HOST_EXE: &str = "freally-ui.exe";
+pub const HOST_EXE: &str = "freally-file-manager.exe";
 
 #[cfg(windows)]
 mod guids {

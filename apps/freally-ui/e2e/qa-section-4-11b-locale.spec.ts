@@ -8,7 +8,7 @@
  * other settings).
  */
 
-import { expect, test } from "./fixtures/test";
+import { applySettings, expect, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 
 test.describe("§4.11b Locale sync (Phase 38 PWA i18n)", () => {
@@ -34,6 +34,8 @@ test.describe("§4.11b Locale sync (Phase 38 PWA i18n)", () => {
     // The Language picker is on the General tab (the default).
     const langSelect = settingsModal.locator("select").first();
     await langSelect.selectOption("fr");
+
+    await applySettings(page);
 
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { general?: { language?: string } } | undefined;

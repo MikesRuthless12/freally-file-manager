@@ -83,18 +83,20 @@ struct HostKeyVerifier {
 impl client::Handler for HostKeyVerifier {
     type Error = russh::Error;
 
-    // russh 0.60 uses an `impl Future`-returning method rather than
+    // russh uses an `impl Future`-returning method rather than
     // `async fn` for trait dispatch.
     #[allow(clippy::manual_async_fn)]
     fn check_server_key(
         &mut self,
-        server_public_key: &russh::keys::ssh_key::PublicKey,
+        server_public_key: &russh::keys::PublicKeyOrCertificate,
     ) -> impl std::future::Future<Output = Result<bool, Self::Error>> + Send {
         // Capture the expected fingerprint by value for the
         // returned future; the trait's lifetime bound on
-        // `server_public_key` means we compute eagerly here.
+        // `server_public_key` means we compute eagerly here. A host that
+        // presents a certificate (russh 0.65) is held to its own key: the
+        // pin is on the key, never on a CA that signed it.
         let expected = self.expected_sha256_hex.clone();
-        let actual_hex = sha256_fingerprint_hex(server_public_key);
+        let actual_hex = sha256_fingerprint_hex(&server_public_key.public_key());
         async move {
             // Fail closed on an empty set. This used to `Ok(true)` —
             // accept any host key — whenever no expected fingerprint

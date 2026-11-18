@@ -7,7 +7,7 @@
  * the engine-side behaviours are covered by per-crate cargo tests.
  */
 
-import { expect, test } from "./fixtures/test";
+import { applySettings, expect, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 
 test.describe("§7 Edge cases — frontend surface", () => {
@@ -37,6 +37,8 @@ test.describe("§7 Edge cases — frontend surface", () => {
     // sub-dropdowns below it.
     const modeSelect = settingsModal.getByLabel(/Bandwidth limit/i).first();
     await modeSelect.selectOption("fixed");
+
+    await applySettings(page);
 
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { network?: { mode?: string } } | undefined;
@@ -134,6 +136,7 @@ test.describe("§7 Edge cases — frontend surface", () => {
     });
     if ((await lockedSelect.count()) > 0) {
       await lockedSelect.first().selectOption("snapshot");
+      await applySettings(page);
       const updateCall = await tauri.waitForCall("update_settings");
       const dto = updateCall.args?.dto as { transfer?: { onLocked?: string } } | undefined;
       expect(dto?.transfer?.onLocked).toBe("snapshot");

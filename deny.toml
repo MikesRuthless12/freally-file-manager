@@ -192,46 +192,11 @@ ignore = [
     # vulnerability; maintenance signal only. Replacement candidate is
     # `mach2`, blocked on a `battery` crate upstream bump.
     "RUSTSEC-2020-0168",
-    # Phase 33 — `async-std` discontinued. Originally inherited
-    # through `fuser 0.15` on Linux; after the Phase 42 fuser 0.15→0.17
-    # bump (which migrated to smol/tokio), the residual import comes
-    # from `suppaftp 6.3` via `opendal 0.54`'s `services-ftp`. No
-    # vulnerability; runtime swap is gated on suppaftp upstream.
-    "RUSTSEC-2025-0052",
-    # gtk-rs GTK3 binding family — Tauri 2.x Linux WebView (atk, gdk, gdk-sys,
-    # gdkx11, gdkx11-sys, gdk-pixbuf, gdk-pixbuf-sys, gdkwayland-sys, gtk,
-    # gtk-sys, gtk3-macros, glib). Will clear when Tauri migrates Linux to GTK4.
-    "RUSTSEC-2024-0411",
-    "RUSTSEC-2024-0412",
-    "RUSTSEC-2024-0413",
-    "RUSTSEC-2024-0414",
-    "RUSTSEC-2024-0415",
-    "RUSTSEC-2024-0416",
-    "RUSTSEC-2024-0417",
-    "RUSTSEC-2024-0418",
-    "RUSTSEC-2024-0419",
-    "RUSTSEC-2024-0420",
-    # glib 0.18 `VariantStrIter` Iterator/DoubleEndedIterator unsoundness.
-    # Inherited transitively through `webkit2gtk` -> `wry` -> `tauri` (the
-    # same Linux WebView stack as the gtk-rs advisories above); Freally
-    # never constructs a `glib::VariantStrIter` itself — it is reached only
-    # inside the WebView's GVariant handling on Linux. Newly published in
-    # the advisory DB; clears with the same GTK4 migration.
-    "RUSTSEC-2024-0429",
     # proc-macro-error — superseded by proc-macro-error2; pulled in transitively.
     "RUSTSEC-2024-0370",
     # proc-macro-error2 — the fork is now also unmaintained (no safe upgrade per the
     # advisory). Build-time proc-macro pulled transitively via age -> i18n-embed-fl.
     "RUSTSEC-2026-0173",
-    # fxhash — superseded by rustc-hash 2.x; pulled in transitively.
-    "RUSTSEC-2025-0057",
-    # unic-* (unic-char-property, unic-char-range, unic-common, unic-ucd-ident,
-    # unic-ucd-version) — superseded by ICU4X icu_* crates; pulled transitively.
-    "RUSTSEC-2025-0075",
-    "RUSTSEC-2025-0080",
-    "RUSTSEC-2025-0081",
-    "RUSTSEC-2025-0098",
-    "RUSTSEC-2025-0100",
     # paste 1.0.15 — upstream archived. Inherited transitively through
     # `compio 0.13` → `compio-driver` / `-fs` / `-net` / `-runtime` /
     # `-io`, used by `freally-platform`'s Windows IOCP fast path
@@ -255,6 +220,21 @@ ignore = [
     # 0.8 → 0.9 ecosystem (age 0.12, rsa 0.10, etc.); single-bump
     # cascade waits on `age` upstream.
     "RUSTSEC-2026-0097",
+    # Unmaintained, no safe upgrade (found 2026-11-18, roadmap 17.5u). No
+    # vulnerability in any of them; each is a maintenance signal only.
+    #  - basic-toml (RUSTSEC-2026-0374): build-time, inside the askama and
+    #    i18n-embed proc-macros;
+    #  - chrono (RUSTSEC-2026-0543): the workspace's dates (history,
+    #    provenance, sync); its successor (jiff) is a change of its own;
+    #  - zvariant, zbus_names, zvariant_derive (RUSTSEC-2026-0370, -0371,
+    #    -0372): merged into zbus 6, but zbus 5 is what Tauri's opener and
+    #    single-instance plugins (and the Linux wake lock) build against.
+    # Re-audit at each closeout: drop an entry the moment its crate leaves.
+    "RUSTSEC-2026-0374",
+    "RUSTSEC-2026-0543",
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
     # `arrayref` — the ENTIRE 0.3.x line was yanked by the author on
     # 2026-08-20, and the one non-yanked release, 0.3.10, declares a
     # dependency on `proc-macro1`: a name that does not exist on

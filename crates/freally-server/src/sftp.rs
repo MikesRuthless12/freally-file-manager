@@ -171,13 +171,17 @@ impl SshHandler for SshConn {
         Ok(if ok { Auth::Accept } else { Auth::reject() })
     }
 
+    // russh 0.65: the channel is accepted through its handle (dropped
+    // unanswered, it is refused).
     async fn channel_open_session(
         &mut self,
         channel: Channel<Msg>,
+        reply: russh::server::ChannelOpenHandle,
         _session: &mut Session,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         self.channels.insert(channel.id(), channel);
-        Ok(true)
+        reply.accept().await;
+        Ok(())
     }
 
     async fn subsystem_request(

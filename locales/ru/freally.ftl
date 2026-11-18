@@ -1083,9 +1083,15 @@ provenance-job-completed-title = Манифест происхождения с�
 provenance-job-completed-body = Подписано файлов: { $count } → { $path }
 provenance-verify-clean = Манифест действителен для { $count } файлов; подпись { $sig }; корень Меркла в порядке.
 provenance-verify-tampered = Манифест НЕДЕЙСТВИТЕЛЕН — подделано { $tampered }, отсутствует { $missing }.
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Phase 43 — привязка IPC для этого действия появится в следующем коммите.
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = Записано файлов: { $count }, без подписи → { $path }
+provenance-stamp-failed = Манифест записан без метки времени: { $reason }
+provenance-settings-keys-none = Ключа подписи ещё нет: манифесты записываются без подписи.
+provenance-settings-keys-replace-confirm = Заменить ключ подписи? Манифесты, подписанные старым ключом, можно будет проверить только его открытым ключом.
+provenance-settings-keys-made = Создан новый ключ подписи.
+provenance-settings-keys-imported = Ключ подписи импортирован.
+provenance-settings-keys-exported = Открытый ключ сохранён.
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

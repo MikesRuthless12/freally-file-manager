@@ -1083,9 +1083,15 @@ provenance-job-completed-title = Manifes provenans disimpan
 provenance-job-completed-body = { $count } berkas ditandatangani → { $path }
 provenance-verify-clean = Manifes valid untuk { $count } berkas; tanda tangan { $sig }; akar merkle OK.
 provenance-verify-tampered = Manifes TIDAK VALID — { $tampered } dirusak, { $missing } hilang.
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Fase 43 — penyambungan IPC untuk tindakan ini hadir di commit lanjutan.
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = { $count } berkas dicatat, tanpa tanda tangan → { $path }
+provenance-stamp-failed = Manifes ditulis tanpa stempel waktu: { $reason }
+provenance-settings-keys-none = Belum ada kunci tanda tangan: manifes ditulis tanpa tanda tangan.
+provenance-settings-keys-replace-confirm = Ganti kunci tanda tangan? Manifes yang ditandatangani dengan kunci lama hanya dapat diverifikasi dengan kunci publiknya.
+provenance-settings-keys-made = Kunci tanda tangan baru telah dibuat.
+provenance-settings-keys-imported = Kunci tanda tangan telah diimpor.
+provenance-settings-keys-exported = Kunci publik telah disimpan.
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

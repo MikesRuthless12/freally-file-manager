@@ -4,7 +4,7 @@ name = "freally-ui"
 # pin the default binary so cargo + the tauri v2 bundler package the APP, not
 # the probe. Without this the bundler picks the explicit `[[bin]]` and fails
 # with "failed to rename app binary ct_elevate_probe.exe".
-default-run = "freally-ui"
+default-run = "freally-file-manager"
 description = "Freally File Manager v1.0.0 — Tauri 2.x application shell."
 version.workspace = true
 edition.workspace = true
@@ -16,6 +16,14 @@ publish = false
 
 [lints]
 workspace = true
+
+# Roadmap 17.5s (the owner, 2026-11-18: "Rename it"): the program is
+# `freally-file-manager.exe`, never the `freally-ui.exe` Freally Sourcerer
+# also ships (an installer ends the running app by its program's name, so the
+# two apps closed each other's windows). The crate keeps its name.
+[[bin]]
+name = "freally-file-manager"
+path = "src/main.rs"
 
 [lib]
 name = "freally_ui_lib"
@@ -31,7 +39,8 @@ freally-history = { path = "../../../crates/freally-history", version = "1.0" }
 freally-platform = { path = "../../../crates/freally-platform", version = "1.0" }
 # FFM-M10 — ed25519 detached signing for exported copy-verification
 # certificates, reusing the Phase 43 provenance keypair helpers.
-freally-provenance = { path = "../../../crates/freally-provenance", version = "1.0" }
+# Roadmap 17.5t: `tsa`, so Settings → Forensic's timestamp authority is asked.
+freally-provenance = { path = "../../../crates/freally-provenance", version = "1.0", features = ["tsa"] }
 freally-secure-delete = { path = "../../../crates/freally-secure-delete", version = "1.0" }
 freally-settings = { path = "../../../crates/freally-settings", version = "1.0" }
 # Phase 50g — object-store backend + read-through cache for a

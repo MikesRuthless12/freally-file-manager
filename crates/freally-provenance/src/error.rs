@@ -67,6 +67,9 @@ pub enum ProvenanceErrorKind {
     /// The TSA feature was requested at runtime but the build does
     /// not include it (the `tsa` Cargo feature was off).
     TsaFeatureDisabled,
+    /// The TSA was asked and gave no timestamp: unreachable, it refused,
+    /// or its answer did not stamp the manifest (roadmap 17.5t).
+    TsaRequestFailed,
     /// The manifest references a file that's missing from the
     /// destination.
     Missing,
@@ -82,6 +85,7 @@ impl std::fmt::Display for ProvenanceErrorKind {
             ProvenanceErrorKind::BadSignature => "bad-signature",
             ProvenanceErrorKind::BadTimestamp => "bad-timestamp",
             ProvenanceErrorKind::TsaFeatureDisabled => "tsa-feature-disabled",
+            ProvenanceErrorKind::TsaRequestFailed => "tsa-request-failed",
             ProvenanceErrorKind::Missing => "missing",
             ProvenanceErrorKind::Protocol => "protocol",
         })

@@ -1083,9 +1083,15 @@ provenance-job-completed-title = تم حفظ بيان المصدر
 provenance-job-completed-body = تم توقيع { $count } ملف ← { $path }
 provenance-verify-clean = البيان صالح لـ { $count } ملف؛ التوقيع { $sig }؛ جذر Merkle سليم.
 provenance-verify-tampered = البيان غير صالح — { $tampered } تم العبث بها، { $missing } مفقودة.
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = المرحلة 43 — سيصل ربط IPC لهذا الإجراء في التزام لاحق.
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = تم تسجيل { $count } ملفات، دون توقيع ← { $path }
+provenance-stamp-failed = كُتب البيان دون ختم زمني: { $reason }
+provenance-settings-keys-none = لا يوجد مفتاح توقيع بعد: تُكتب البيانات دون توقيع.
+provenance-settings-keys-replace-confirm = استبدال مفتاح التوقيع؟ تبقى البيانات الموقعة بالمفتاح القديم قابلة للتحقق بمفتاحه العام فقط.
+provenance-settings-keys-made = تم إنشاء مفتاح توقيع جديد.
+provenance-settings-keys-imported = تم استيراد مفتاح التوقيع.
+provenance-settings-keys-exported = تم حفظ المفتاح العام.
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

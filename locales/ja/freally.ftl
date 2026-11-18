@@ -1083,9 +1083,15 @@ provenance-job-completed-title = 証拠保全マニフェストを保存しま�
 provenance-job-completed-body = { $count } 件のファイルに署名 → { $path }
 provenance-verify-clean = { $count } 件のファイルでマニフェストが有効。署名 { $sig }、Merkle ルート OK。
 provenance-verify-tampered = マニフェストが無効 — { $tampered } 件が改ざん、{ $missing } 件が欠落。
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Phase 43 — このアクションの IPC 接続はフォローアップのコミットで実装されます。
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = { $count } 件のファイルを記録（署名なし）→ { $path }
+provenance-stamp-failed = マニフェストはタイムスタンプなしで書き込まれました: { $reason }
+provenance-settings-keys-none = 署名鍵はまだありません。マニフェストは署名なしで書き込まれます。
+provenance-settings-keys-replace-confirm = 署名鍵を置き換えますか？古い鍵で署名されたマニフェストは、その公開鍵でのみ検証できます。
+provenance-settings-keys-made = 新しい署名鍵を作成しました。
+provenance-settings-keys-imported = 署名鍵をインポートしました。
+provenance-settings-keys-exported = 公開鍵を保存しました。
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

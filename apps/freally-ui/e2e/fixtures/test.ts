@@ -509,3 +509,13 @@ async function resetSafely(page: Page): Promise<void> {
 }
 
 export { expect };
+
+/**
+ * Settings saves nothing until Apply or OK (roadmap 17.5v, the fleet's
+ * rule): a spec that changes a setting and waits for `update_settings`
+ * presses the open Settings dialog's Apply first.
+ */
+export async function applySettings(page: import("@playwright/test").Page): Promise<void> {
+  const sheet = page.getByRole("dialog").filter({ hasText: /settings/i }).first();
+  await sheet.getByRole("button", { name: "Apply", exact: true }).click();
+}

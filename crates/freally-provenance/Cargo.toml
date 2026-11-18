@@ -14,17 +14,11 @@ workspace = true
 
 [features]
 default = []
-# Phase 43 — RFC 3161 timestamping is opt-in. The Phase 43 spec
-# referenced an `rfc3161-client` crate that does not exist on
-# crates.io; rather than introduce a half-working bespoke encoder,
-# this build ships the manifest schema for timestamps
-# (`Rfc3161Token`) but leaves the *request* path stubbed at
-# `Err(TsaFeatureDisabled)` even when `--features tsa` is on. A
-# follow-up phase will wire the actual TSA HTTP client (likely a
-# minimal in-tree TimeStampReq encoder over `pkcs8` + `reqwest`).
-# Until then, manifests carry no timestamp; the verify pass treats
-# `timestamp = None` as a clean state.
-tsa = []
+# RFC 3161 timestamping, opt-in: the request (`src/timestamp.rs`, written
+# 2026-11-18, roadmap 17.5t; a stub until then) and the timestamp check in
+# `verify_manifest`. Without it a TSA URL is refused (`TsaFeatureDisabled`)
+# and a manifest that carries a timestamp does not verify clean.
+tsa = ["dep:reqwest", "dep:sha2"]
 
 [dependencies]
 freally-core = { path = "../freally-core", version = "1.0" }
@@ -46,6 +40,11 @@ serde = { version = "1", features = ["derive"] }
 serde_bytes = "0.11"
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
+# Roadmap 17.5t — the RFC 3161 request (`tsa`): one blocking POST over
+# rustls, as the rest of the workspace speaks HTTPS, and the SHA-256 the
+# TSA is asked to stamp.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking"], optional = true }
+sha2 = { version = "0.10", optional = true }
 
 [dev-dependencies]
 freally-hash = { path = "../freally-hash", version = "1.0" }

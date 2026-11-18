@@ -129,6 +129,8 @@ export const EVENTS = {
   jobCancelled: "job-cancelled",
   jobCompleted: "job-completed",
   jobFailed: "job-failed",
+  // Roadmap 17.5t — a job's forensic manifest, written.
+  provenanceManifest: "provenance-manifest",
   jobRemoved: "job-removed",
   globalsTick: "globals-tick",
   dropReceived: "drop-received",
@@ -787,6 +789,8 @@ export interface SettingsDto {
   /// wire so older backends without the field don't break this
   /// frontend.
   crypt?: CryptSettingsDto;
+  /// Roadmap 17.5t — Settings → Forensic chain-of-custody.
+  provenance?: ProvenanceSettingsDto;
   /// Phase 37 — mobile companion (pairing + push). Optional on the
   /// wire so older backends without the field don't break this
   /// frontend.
@@ -858,6 +862,32 @@ export type MobilePushTargetDto =
 /** Phase 35 — wire form of `freally_settings::CryptSettings`. */
 export type EncryptionModeWire = "off" | "passphrase" | "recipients";
 export type CompressionModeWire = "off" | "always" | "smart";
+
+/** Roadmap 17.5t — wire form of `freally_settings::ProvenanceSettings`. */
+export interface ProvenanceSettingsDto {
+  /** Every new copy or move job writes a signed manifest. */
+  enableByDefault: boolean;
+  /** The manifest is announced when its job ends. */
+  showAfterJob: boolean;
+  /** An RFC 3161 timestamp authority; empty asks none. */
+  tsaUrl: string;
+}
+
+/** A job's manifest, written (the `provenance-manifest` event). */
+export interface ProvenanceManifestDto {
+  jobId: number;
+  path: string;
+  files: number;
+  signed: boolean;
+  stamped: boolean;
+  /** Why there is no timestamp, when one was asked for. */
+  stampError: string | null;
+}
+
+/** The signing key Settings → Forensic shows. */
+export interface ProvenanceKeyDto {
+  fingerprint: string | null;
+}
 
 export interface CryptSettingsDto {
   encryptionMode: EncryptionModeWire;

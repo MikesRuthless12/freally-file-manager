@@ -6,7 +6,7 @@
  * (covered by `cargo test -p freally-audit`).
  */
 
-import { expect, test } from "./fixtures/test";
+import { applySettings, expect, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 
 test.describe("§4.8 Audit log (Phase 34)", () => {
@@ -44,10 +44,12 @@ test.describe("§4.8 Audit log (Phase 34)", () => {
     await settingsModal.getByRole("tab", { name: /advanced/i }).click();
 
     // Toggle the audit-enable checkbox.
-    const enableToggle = settingsModal.getByRole("checkbox", {
+    const enableToggle = settingsModal.getByRole("switch", {
       name: /enable.*audit|audit.*enable/i,
     });
     await enableToggle.first().check();
+
+    await applySettings(page);
 
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { audit?: { enabled?: boolean } } | undefined;
@@ -72,8 +74,10 @@ test.describe("§4.8 Audit log (Phase 34)", () => {
 
     await settingsModal.getByRole("tab", { name: /advanced/i }).click();
 
-    const wormToggle = settingsModal.getByRole("checkbox", { name: /worm/i });
+    const wormToggle = settingsModal.getByRole("switch", { name: /worm/i });
     await wormToggle.first().check();
+
+    await applySettings(page);
 
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { audit?: { worm?: string } } | undefined;

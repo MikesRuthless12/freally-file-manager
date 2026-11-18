@@ -24,7 +24,7 @@
  * about what a removal did, so it is asserted rather than assumed.
  */
 
-import { expect, test } from "./fixtures/test";
+import { applySettings, expect, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 
 /**
@@ -281,10 +281,12 @@ test.describe("§4.12 ffmpeg opt-in (Phase 53)", () => {
 
     await modal.getByLabel("ffmpeg location (leave empty to search PATH)", { exact: true }).fill("/opt/ffmpeg/bin/ffmpeg");
     await modal.getByLabel("ffmpeg location (leave empty to search PATH)", { exact: true }).blur();
+    // Saved by Apply, like every setting (roadmap 17.5v).
+    await applySettings(page);
 
-    const sent = await page.evaluate(
-      () => (globalThis as Record<string, unknown>).__ffmpegPrefs,
-    );
+    const sent = await page
+      .waitForFunction(() => (globalThis as Record<string, unknown>).__ffmpegPrefs)
+      .then(() => page.evaluate(() => (globalThis as Record<string, unknown>).__ffmpegPrefs));
     expect(sent).toMatchObject({
       prefs: { path: "/opt/ffmpeg/bin/ffmpeg" },
     });

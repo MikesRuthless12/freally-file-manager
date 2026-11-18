@@ -1,5 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
+/** Which pass of the leg: the main one (empty), `relaunch` or `intro`. */
+const PHASE = process.env.FREALLY_APP_PHASE ?? "";
+
 /**
  * ⛔ THE RELEASE APP, END TO END (roadmap 17.5k; `pnpm test:e2e:app`): the
  * release app's own window, driven over WebView2's DevTools.
@@ -30,18 +33,23 @@ export default defineConfig({
     ["list"],
     ["json", { outputFile: process.env.FREALLY_APP_REPORT ?? "../../target/e2e-app/report.json" }],
   ],
-  outputDir: "../../target/e2e-app/results",
+  // A folder per pass: each run of Playwright empties its own, and one
+  // shared folder lost the main pass's failure pictures to the passes after it.
+  outputDir: `../../target/e2e-app/results${PHASE ? `-${PHASE}` : ""}`,
   // The restart pass (`FREALLY_APP_PHASE=relaunch`, `scripts/e2e-app.mjs`):
   // the app killed and started again on the same profile, and only
-  // `e2e/app/relaunch/` run against it. The main pass never runs those.
+  // `e2e/app/relaunch/` run against it. The intro pass
+  // (`FREALLY_APP_PHASE=intro`): the app started plainly, as a person opens
+  // it, by the spec's own worker, and only `e2e/app/intro/`. The main pass
+  // never runs those.
   projects:
-    process.env.FREALLY_APP_PHASE === "relaunch"
-      ? [{ name: "relaunch", testMatch: /relaunch[\\/][^\\/]+\.spec\.ts$/ }]
+    PHASE === "relaunch" || PHASE === "intro"
+      ? [{ name: PHASE, testMatch: new RegExp(`${PHASE}[\\\\/][^\\\\/]+\\.spec\\.ts$`) }]
       : [
           { name: "licence", testMatch: /licence\.spec\.ts$/, teardown: "inventory" },
           {
             name: "window",
-            testIgnore: [/(licence|inventory)\.spec\.ts$/, /relaunch[\\/]/],
+            testIgnore: [/(licence|inventory)\.spec\.ts$/, /relaunch[\\/]/, /intro[\\/]/],
             dependencies: ["licence"],
           },
           { name: "inventory", testMatch: /inventory\.spec\.ts$/ },

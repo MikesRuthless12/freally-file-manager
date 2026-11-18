@@ -1,0 +1,204 @@
+/*
+ * ⛔⛔ THE HARDWARE SET IN FILE MANAGER (roadmap 17.5c; the owner, 2026-10-06:
+ * "all my apps will have the same exact blender based controls"): the
+ * playbook's rendered key and switch, synced byte for byte into
+ * `public/ui/fader/` (`scripts/family-art.mjs`), never re-rendered here.
+ *
+ * ▶ Freally Sourcerer's `styles/controls.css` (itself Freally Oscillate's):
+ * the command key as it is there (`controls/HardButton.svelte` draws its
+ * three slices), and the on/off switch drawn over a native checkbox
+ * (`input.hw-switch`, with `role="switch"`), so every setting keeps its
+ * binding, its label, its keys and its state in the accessibility tree, and
+ * the app leg's settings sweep still works it as a checkbox.
+ *
+ * ⚠ The art keeps its own lit state (the fleet's toggles rule says so): the
+ * switch paints no colour of its own on `:checked`; its track's render and
+ * its knob's place say on or off (`toggles.css` leaves `.hw-switch` alone).
+ */
+
+/* ── The layers, by theme: a theme switch repaints every key and switch ── */
+:root,
+:root[data-theme='dark'] {
+  --hw-art-button_atlas: url('/ui/fader/dark/button_atlas.webp');
+  --hw-art-switch_knob: url('/ui/fader/dark/switch_knob.webp');
+  --hw-art-switch_knob_shadow: url('/ui/fader/dark/switch_knob_shadow.webp');
+  --hw-art-switch_track_off: url('/ui/fader/dark/switch_track_off.webp');
+  --hw-art-switch_track_on: url('/ui/fader/dark/switch_track_on.webp');
+  --hard-key-type: 0.75rem;
+}
+
+:root[data-theme='light'] {
+  --hw-art-button_atlas: url('/ui/fader/light/button_atlas.webp');
+  --hw-art-switch_knob: url('/ui/fader/light/switch_knob.webp');
+  --hw-art-switch_knob_shadow: url('/ui/fader/light/switch_knob_shadow.webp');
+  --hw-art-switch_track_off: url('/ui/fader/light/switch_track_off.webp');
+  --hw-art-switch_track_on: url('/ui/fader/light/switch_track_on.webp');
+}
+
+/* ── The on/off switch ─────────────────────────────────────────────────────
+ * The pill track is the render, on or off, stretched by its middle (its
+ * rounded ends kept, a 9-slice); the knob slides from one end to the other
+ * over its own rendered shadow. ⚠ A picture of a physical object: on is to
+ * the right in every language. */
+input[type='checkbox'].hw-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: calc(var(--switch-h) * 2.2);
+  block-size: var(--switch-h);
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+  border-style: solid;
+  border-width: 0 calc(var(--switch-h) * var(--switch-end));
+  border-radius: 0;
+  border-image-source: var(--hw-art-switch_track_off);
+  border-image-slice: 0 var(--switch-slice) fill;
+  border-image-width: 0 calc(var(--switch-h) * var(--switch-end));
+  border-image-repeat: stretch;
+  direction: ltr;
+  cursor: pointer;
+}
+
+input[type='checkbox'].hw-switch:checked {
+  border-image-source: var(--hw-art-switch_track_on);
+}
+
+/* the knob: its shadow's frame, the knob drawn in its middle; its centre on
+ * the pill's end — the padding box's start when off, its end when on */
+input[type='checkbox'].hw-switch::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  inline-size: calc(var(--switch-h) * var(--switch-shadow-share));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background:
+    var(--hw-art-switch_knob) center / calc(var(--switch-knob-share) / var(--switch-shadow-share) * 100%) no-repeat,
+    var(--hw-art-switch_knob_shadow) center / 100% 100% no-repeat;
+  pointer-events: none;
+  transition: inset-inline-start 120ms ease;
+}
+
+input[type='checkbox'].hw-switch:checked::after {
+  inset-inline-start: 100%;
+}
+
+input[type='checkbox'].hw-switch:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: calc(var(--switch-h) / 2);
+}
+
+input[type='checkbox'].hw-switch:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[type='checkbox'].hw-switch::after {
+    transition: none;
+  }
+}
+
+/* ── The command key ───────────────────────────────────────────────────────
+ * The render (`--hw-art-button_atlas`, eight frames in one column: rest,
+ * hover, and the press down and back) behind a real `<button>`'s label.
+ * The key's frame is 400 × 180 render px around a 320 × 100 cap; three
+ * slices keep the rounded ends at the render's proportions: an end is 64 of
+ * the frame's 400 px at the key's height, and the middle stretches. ⚠ One
+ * width for every key in a place: `--hard-key-w` (the ui-kit's 260 px), which
+ * a crowded place (the header) sets for all its keys at once. */
+.freally-hard-button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: var(--hard-key-w);
+  block-size: var(--hard-key-h);
+  padding-block: 0;
+  padding-inline: calc(var(--hard-key-u) * 64);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--hard-key-type);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* The one action a place is for: its label in the accent. */
+.freally-hard-button[data-primary='true'] {
+  color: var(--color-primary-ink);
+}
+
+.freally-hard-button:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--color-focus);
+  outline-offset: calc(var(--hard-key-u) * -30);
+}
+
+.freally-hard-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.freally-hard-button-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+  /* a picture of a physical key: its ends and its light fall the same way in
+   * every language; the label still follows the page */
+  direction: ltr;
+}
+
+.freally-hard-button-end,
+.freally-hard-button-middle {
+  block-size: 100%;
+  background-repeat: no-repeat;
+}
+
+.freally-hard-button-end {
+  flex: none;
+  inline-size: calc(var(--hard-key-u) * 64);
+  background-size: calc(var(--hard-key-u) * 400) calc(var(--hard-key-h) * 8);
+}
+
+/* the middle 272 render px, stretched to the key's width */
+.freally-hard-button-middle {
+  flex: 1;
+  background-size: calc(100% * 400 / 272) calc(var(--hard-key-h) * 8);
+}
+
+.freally-hard-button-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  max-inline-size: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* the cap is below the frame's centre: the render is lit and seen from above */
+  translate: 0 calc(var(--hard-key-u) * -4);
+}
+
+.freally-hard-button[data-held='true'] .freally-hard-button-label {
+  translate: 0 calc(var(--hard-key-u) * 2);
+}
+
+/* ⚠ reduced motion keeps the press — the cap down — without the bloom */
+@media (prefers-reduced-motion: reduce) {
+  .freally-hard-button[data-held='true'] .freally-hard-button-face {
+    scale: 0.985;
+  }
+}

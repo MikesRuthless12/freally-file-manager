@@ -148,7 +148,7 @@ try {
     [
       '-NoProfile',
       '-Command',
-      `Get-CimInstance Win32_Process -Filter "Name = 'freally-ui.exe'" | Where-Object { $_.ExecutablePath -eq '${exe.replace(/'/g, "''")}' -and $_.CreationDate -ge [datetime]'${since}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
+      `Get-CimInstance Win32_Process -Filter "Name = 'freally-file-manager.exe'" | Where-Object { $_.ExecutablePath -eq '${exe.replace(/'/g, "''")}' -and $_.CreationDate -ge [datetime]'${since}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
     ],
     { windowsHide: true, stdio: 'ignore' },
   );

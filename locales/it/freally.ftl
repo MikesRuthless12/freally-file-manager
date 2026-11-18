@@ -1083,9 +1083,15 @@ provenance-job-completed-title = Manifest di provenienza salvato
 provenance-job-completed-body = { $count } file firmati → { $path }
 provenance-verify-clean = Manifest valido per { $count } file; firma { $sig }; radice merkle OK.
 provenance-verify-tampered = Manifest NON VALIDO — { $tampered } manomessi, { $missing } mancanti.
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Phase 43 — il collegamento dell'IPC per questa azione arriverà in un commit successivo.
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = { $count } file registrati, non firmati → { $path }
+provenance-stamp-failed = Il manifesto è stato scritto senza marca temporale: { $reason }
+provenance-settings-keys-none = Ancora nessuna chiave di firma: i manifesti vengono scritti senza firma.
+provenance-settings-keys-replace-confirm = Sostituire la chiave di firma? I manifesti firmati con la vecchia chiave restano verificabili solo con la sua chiave pubblica.
+provenance-settings-keys-made = È stata creata una nuova chiave di firma.
+provenance-settings-keys-imported = La chiave di firma è stata importata.
+provenance-settings-keys-exported = La chiave pubblica è stata salvata.
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

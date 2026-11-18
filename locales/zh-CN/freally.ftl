@@ -1083,9 +1083,15 @@ provenance-job-completed-title = 来源清单已保存
 provenance-job-completed-body = 已为 { $count } 个文件签名 → { $path }
 provenance-verify-clean = 清单对 { $count } 个文件有效；签名 { $sig }；merkle 根正常。
 provenance-verify-tampered = 清单无效 — { $tampered } 项被篡改，{ $missing } 项缺失。
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = 第 43 阶段 — 此操作的 IPC 接入将在后续提交中推出。
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = 已记录 { $count } 个文件，未签名 → { $path }
+provenance-stamp-failed = 清单已写入，但没有时间戳：{ $reason }
+provenance-settings-keys-none = 尚无签名密钥：清单将以未签名方式写入。
+provenance-settings-keys-replace-confirm = 替换签名密钥？用旧密钥签名的清单将只能用其公钥验证。
+provenance-settings-keys-made = 已创建新的签名密钥。
+provenance-settings-keys-imported = 已导入签名密钥。
+provenance-settings-keys-exported = 已保存公钥。
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

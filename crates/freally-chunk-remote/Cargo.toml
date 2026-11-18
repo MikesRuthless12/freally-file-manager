@@ -15,7 +15,7 @@ freally-chunk = { path = "../freally-chunk", version = "1.0" }
 # backend is configured exactly like a cloud remote, rather than
 # growing a second, divergent credential surface.
 freally-cloud = { path = "../freally-cloud", version = "1.0" }
-opendal = { version = "0.54", default-features = false }
+opendal = { version = "0.59", default-features = false }
 # `BlobBackend` is synchronous; OpenDAL is async. A dedicated runtime
 # owned by the backend bridges the two — see the module docs.
 tokio = { version = "1", features = ["rt", "rt-multi-thread"] }

@@ -238,6 +238,8 @@
               <label class="enabled-toggle">
                 <input
                   type="checkbox"
+                    class="hw-switch"
+                    role="switch"
                   checked={p.enabled}
                   aria-label={`${p.name}: ${p.enabled ? t("plugin-enabled") : t("plugin-disabled")}`}
                   onchange={() => onToggleEnabled(p)}

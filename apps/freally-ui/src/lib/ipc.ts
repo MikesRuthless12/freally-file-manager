@@ -2316,3 +2316,29 @@ export async function autostartSet(
 ): Promise<AutostartStatusDto> {
   return invoke<AutostartStatusDto>("autostart_set", { enabled });
 }
+
+// ---------------------------------------------------------------------------
+// Roadmap 17.5t — Settings → Forensic chain-of-custody: the signing key.
+// ---------------------------------------------------------------------------
+
+import type { ProvenanceKeyDto } from "./types";
+
+/** The signing key's fingerprint, or none yet. */
+export async function provenanceKeyStatus(): Promise<ProvenanceKeyDto> {
+  return invoke<ProvenanceKeyDto>("provenance_key_status");
+}
+
+/** Make a new signing key (it replaces any before it). */
+export async function provenanceKeygen(): Promise<ProvenanceKeyDto> {
+  return invoke<ProvenanceKeyDto>("provenance_keygen");
+}
+
+/** Take a PKCS#8 PEM ed25519 key from `path` as the signing key. */
+export async function provenanceImportKey(path: string): Promise<ProvenanceKeyDto> {
+  return invoke<ProvenanceKeyDto>("provenance_import_key", { path });
+}
+
+/** Write the signing key's public half to `path`. */
+export async function provenanceExportPublicKey(path: string): Promise<void> {
+  return invoke<void>("provenance_export_public_key", { path });
+}

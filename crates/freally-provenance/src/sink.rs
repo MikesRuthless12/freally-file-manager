@@ -138,6 +138,40 @@ impl FreallyProvenanceSink {
         self: &Arc<Self>,
         manifest_path: &Path,
     ) -> Result<ProvenanceManifest, ProvenanceError> {
+        let mut manifest = self.signed_manifest()?;
+
+        if let Some(tsa_url) = self.config.tsa_url.as_ref() {
+            let token = request_timestamp(tsa_url, &manifest)?;
+            manifest.timestamp = Some(token);
+        }
+
+        write_manifest_cbor(&manifest, manifest_path)?;
+        Ok(manifest)
+    }
+
+    /// As [`Self::finalize_to_path`], but a timestamp the TSA could not
+    /// give never costs the job its manifest (roadmap 17.5t): the manifest
+    /// is written signed and unstamped, and the TSA's error comes back
+    /// beside it for the caller to say. Any other failure is still an error.
+    pub fn finalize_to_path_unless_stamp_fails(
+        self: &Arc<Self>,
+        manifest_path: &Path,
+    ) -> Result<(ProvenanceManifest, Option<ProvenanceError>), ProvenanceError> {
+        let mut manifest = self.signed_manifest()?;
+        let mut stamp_error = None;
+        if let Some(tsa_url) = self.config.tsa_url.as_ref() {
+            match request_timestamp(tsa_url, &manifest) {
+                Ok(token) => manifest.timestamp = Some(token),
+                Err(e) => stamp_error = Some(e),
+            }
+        }
+        write_manifest_cbor(&manifest, manifest_path)?;
+        Ok((manifest, stamp_error))
+    }
+
+    /// The manifest of every file recorded (drained), its Merkle root
+    /// taken, signed when a key is configured; not yet stamped or written.
+    fn signed_manifest(self: &Arc<Self>) -> Result<ProvenanceManifest, ProvenanceError> {
         let (files, started_at) = {
             let mut state = self.state.lock().expect("provenance sink state poisoned");
             (std::mem::take(&mut state.files), state.started_at)
@@ -163,12 +197,6 @@ impl FreallyProvenanceSink {
             });
         }
 
-        if let Some(tsa_url) = self.config.tsa_url.as_ref() {
-            let token = request_timestamp(tsa_url, &manifest)?;
-            manifest.timestamp = Some(token);
-        }
-
-        write_manifest_cbor(&manifest, manifest_path)?;
         Ok(manifest)
     }
 
@@ -415,6 +443,40 @@ mod tests {
         let manifest_path = tmp.path().join("dst").join(DEFAULT_MANIFEST_FILENAME);
         let err = sink.finalize_to_path(&manifest_path).unwrap_err();
         assert_eq!(err.kind(), ProvenanceErrorKind::TsaFeatureDisabled);
+    }
+
+    /// Roadmap 17.5t: a timestamp the TSA cannot give (here: an address
+    /// nothing answers at) costs the job its stamp, never its manifest.
+    #[test]
+    fn a_failed_stamp_still_writes_the_signed_manifest() {
+        use crate::error::ProvenanceErrorKind;
+        let tmp = TempDir::new().unwrap();
+        std::fs::create_dir_all(tmp.path().join("src")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("dst")).unwrap();
+        let mut config = SinkConfig::new(tmp.path().join("src"), tmp.path().join("dst"));
+        config.tsa_url = Some("http://127.0.0.1:9/tsr".to_string());
+        config.signing_key = Some(crate::generate_signing_key());
+        let sink = FreallyProvenanceSink::new(config);
+        sink.record_file(
+            &tmp.path().join("src").join("a.txt"),
+            &tmp.path().join("dst").join("a.txt"),
+            4,
+            [1u8; 32],
+            Vec::new(),
+        );
+        let manifest_path = tmp.path().join("dst").join(DEFAULT_MANIFEST_FILENAME);
+        let (manifest, stamp_error) = sink
+            .finalize_to_path_unless_stamp_fails(&manifest_path)
+            .expect("the manifest is written");
+        let kind = stamp_error.expect("the stamp's failure is said").kind();
+        assert!(matches!(
+            kind,
+            ProvenanceErrorKind::TsaFeatureDisabled | ProvenanceErrorKind::TsaRequestFailed
+        ));
+        assert!(manifest.timestamp.is_none());
+        assert!(manifest.signature.is_some(), "still signed");
+        assert_eq!(manifest.files.len(), 1);
+        assert!(manifest_path.exists());
     }
 
     #[test]

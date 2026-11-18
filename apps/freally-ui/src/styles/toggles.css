@@ -10,7 +10,7 @@
   its label and its state in the accessibility tree.
 */
 
-input[type='checkbox'],
+input[type='checkbox']:not(.hw-switch),
 input[type='radio'] {
   appearance: none;
   -webkit-appearance: none;
@@ -35,19 +35,19 @@ input[type='radio'] {
   border-radius: 50%;
 }
 
-input[type='checkbox']:hover:not(:disabled),
+input[type='checkbox']:not(.hw-switch):hover:not(:disabled),
 input[type='radio']:hover:not(:disabled) {
   border-color: var(--color-text);
 }
 
-input[type='checkbox']:checked,
-input[type='checkbox']:checked:hover:not(:disabled) {
+input[type='checkbox']:not(.hw-switch):checked,
+input[type='checkbox']:not(.hw-switch):checked:hover:not(:disabled) {
   border-color: var(--color-primary);
   background-color: var(--color-primary);
 }
 
 /* The tick: two strokes in the ink that sits on the green. */
-input[type='checkbox']:checked::before {
+input[type='checkbox']:not(.hw-switch):checked::before {
   content: '';
   inline-size: 7px;
   block-size: 4px;
@@ -69,12 +69,12 @@ input[type='radio']:checked::before {
   background-color: var(--color-primary);
 }
 
-input[type='checkbox']:disabled,
+input[type='checkbox']:not(.hw-switch):disabled,
 input[type='radio']:disabled {
   opacity: 0.45;
 }
 
-input[type='checkbox']:focus-visible,
+input[type='checkbox']:not(.hw-switch):focus-visible,
 input[type='radio']:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;

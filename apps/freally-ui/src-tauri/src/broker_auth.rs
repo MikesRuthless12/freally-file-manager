@@ -1,5 +1,5 @@
 //! Phase 42 — per-message authentication for the Phase-40 broker
-//! pipe `\\.\pipe\freally-ui-enqueue-v1`.
+//! pipe `\\.\pipe\freally-file-manager-enqueue-v1`.
 //!
 //! Without this layer, any process running as the same user could
 //! write `{argv: [...]}` JSON to the pipe and bypass the UI's
@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn hmac_round_trip_verifies() {
         let secret = [7u8; 32];
-        let payload = br#"{"argv":["freally-ui.exe","--enqueue"]}"#;
+        let payload = br#"{"argv":["freally-file-manager.exe","--enqueue"]}"#;
         let tag = hmac_hex(&secret, payload);
         assert!(verify_hmac(&secret, payload, &tag));
     }
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn hmac_rejects_tampered_payload() {
         let secret = [7u8; 32];
-        let payload = br#"{"argv":["freally-ui.exe","--enqueue"]}"#;
+        let payload = br#"{"argv":["freally-file-manager.exe","--enqueue"]}"#;
         let tag = hmac_hex(&secret, payload);
         let mut tampered = payload.to_vec();
         tampered[0] ^= 0x01;

@@ -1,50 +1,103 @@
 <!--
-  Phase 43 — Settings → Provenance tab.
+  Settings → Forensic chain-of-custody (Phase 43), wired (roadmap 17.5t).
 
-  Surfaces the four controls the spec calls out:
-  - "Manage signing keys" (generate / import / export)
-  - "Enable provenance manifests by default" toggle
-  - "Default TSA URL" input
-  - "Show manifest after each job" toggle
+  Until 2026-11-18 a placeholder: its switches lived here and were
+  forgotten on close, the TSA URL went nowhere, and Generate / Import /
+  Export only said "staged". Now:
 
-  This Phase 43 first cut uses local component state. Persistence
-  to disk + republishing to the engine flows through SettingsDto in
-  a follow-up — bumping that DTO touches every Tauri command bridge
-  and is intentionally deferred so this phase ships discoverable UI
-  without a schema migration.
-
-  When the user clicks Generate / Import / Export, the corresponding
-  Tauri command (`provenance_keygen` / `provenance_import_key` /
-  `provenance_export_public_key`) will be invoked once they land.
-  Today the buttons are wired to a no-op + toast so the strings
-  exercise on every locale audit.
+  - "Sign every new job", "Show manifest after each job" and the TSA URL
+    are the settings draft's `provenance` group: saved by Apply or OK,
+    put back by Cancel, like every other setting;
+  - the key buttons act at once (an action inside Settings, the fleet's
+    rule): Generate makes a signing key (asking first when one would be
+    replaced), Import takes a PKCS#8 PEM ed25519 key from a file, Export
+    writes its public half where the person chooses. The key itself never
+    reaches this page; its fingerprint does.
 -->
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+
+  import { askConfirm } from "../ask";
   import { t } from "../i18n";
+  import {
+    provenanceExportPublicKey,
+    provenanceImportKey,
+    provenanceKeygen,
+    provenanceKeyStatus,
+  } from "../ipc";
   import { pushToast } from "../stores";
+  import type { ProvenanceSettingsDto, SettingsDto } from "../types";
 
-  let enableByDefault = $state(false);
-  let showAfterJob = $state(true);
-  let tsaUrl = $state("");
-  let publicKeyFingerprint = $state<string | null>(null);
+  let {
+    settings = $bindable(),
+    save,
+  }: {
+    settings: SettingsDto;
+    /** A control changed: the draft moved (nothing is saved here). */
+    save: () => void;
+  } = $props();
 
-  function onGenerateKey() {
-    // Phase 43 post-review fix — toast was previously
-    // "provenance-job-completed-title" ("Provenance manifest saved")
-    // which lied about what just happened. Use the dedicated
-    // "staged for IPC follow-up" key so users get an honest message
-    // until the Tauri command bridge lands.
-    publicKeyFingerprint = "ed25519:pending-tauri-wiring";
-    pushToast("info", "provenance-action-staged");
+  const DEFAULTS: ProvenanceSettingsDto = { enableByDefault: false, showAfterJob: true, tsaUrl: "" };
+
+  // An older backend sends no group: the defaults, written into the draft
+  // the first time a control moves.
+  const group = $derived(settings.provenance ?? DEFAULTS);
+
+  function set(patch: Partial<ProvenanceSettingsDto>) {
+    settings = { ...settings, provenance: { ...group, ...patch } };
+    save();
   }
 
-  function onImportKey() {
-    pushToast("info", "provenance-action-staged");
+  let fingerprint = $state<string | null>(null);
+  let busy = $state(false);
+
+  onMount(() => {
+    provenanceKeyStatus()
+      .then((k) => (fingerprint = k.fingerprint))
+      .catch(() => (fingerprint = null));
+  });
+
+  async function act(work: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    try {
+      await work();
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : String(e));
+    } finally {
+      busy = false;
+    }
   }
 
-  function onExportKey() {
-    pushToast("info", "provenance-action-staged");
-  }
+  const onGenerateKey = () =>
+    act(async () => {
+      if (fingerprint && !(await askConfirm(t("provenance-settings-keys-replace-confirm")))) return;
+      fingerprint = (await provenanceKeygen()).fingerprint;
+      pushToast("success", "provenance-settings-keys-made");
+    });
+
+  const onImportKey = () =>
+    act(async () => {
+      const picked = await openDialog({
+        multiple: false,
+        filters: [{ name: "PEM", extensions: ["pem", "key"] }],
+      });
+      if (typeof picked !== "string") return;
+      fingerprint = (await provenanceImportKey(picked)).fingerprint;
+      pushToast("success", "provenance-settings-keys-imported");
+    });
+
+  const onExportKey = () =>
+    act(async () => {
+      const dest = await saveDialog({
+        defaultPath: "freally-provenance-public.pem",
+        filters: [{ name: "PEM", extensions: ["pem"] }],
+      });
+      if (typeof dest !== "string") return;
+      await provenanceExportPublicKey(dest);
+      pushToast("success", "provenance-settings-keys-exported");
+    });
 </script>
 
 <section class="tab-body">
@@ -52,12 +105,26 @@
   <p class="hint">{t("provenance-settings-hint")}</p>
 
   <label class="row">
-    <input type="checkbox" bind:checked={enableByDefault} />
+    <input
+      type="checkbox"
+                    class="hw-switch"
+                    role="switch"
+      checked={group.enableByDefault}
+      onchange={(e) => set({ enableByDefault: e.currentTarget.checked })}
+      data-testid="provenance-enable"
+    />
     <span>{t("provenance-settings-enable-default")}</span>
   </label>
 
   <label class="row">
-    <input type="checkbox" bind:checked={showAfterJob} />
+    <input
+      type="checkbox"
+                    class="hw-switch"
+                    role="switch"
+      checked={group.showAfterJob}
+      onchange={(e) => set({ showAfterJob: e.currentTarget.checked })}
+      data-testid="provenance-show-after"
+    />
     <span>{t("provenance-settings-show-after-job")}</span>
   </label>
 
@@ -66,31 +133,34 @@
     <input
       type="url"
       placeholder="https://freetsa.org/tsr"
-      bind:value={tsaUrl}
+      value={group.tsaUrl}
+      oninput={(e) => set({ tsaUrl: e.currentTarget.value })}
+      data-testid="provenance-tsa-url"
     />
     <small class="hint">{t("provenance-settings-tsa-url-hint")}</small>
   </label>
 
   <h4>{t("provenance-settings-keys-heading")}</h4>
   <div class="key-actions">
-    <button type="button" class="secondary" onclick={onGenerateKey}>
+    <button type="button" class="secondary" onclick={onGenerateKey} disabled={busy} data-testid="provenance-keygen">
       {t("provenance-settings-keys-generate")}
     </button>
-    <button type="button" class="secondary" onclick={onImportKey}>
+    <button type="button" class="secondary" onclick={onImportKey} disabled={busy} data-testid="provenance-import">
       {t("provenance-settings-keys-import")}
     </button>
     <button
       type="button"
       class="secondary"
       onclick={onExportKey}
-      disabled={!publicKeyFingerprint}
+      disabled={busy || !fingerprint}
+      data-testid="provenance-export"
     >
       {t("provenance-settings-keys-export")}
     </button>
   </div>
-  {#if publicKeyFingerprint}
-    <p class="fingerprint">{publicKeyFingerprint}</p>
-  {/if}
+  <p class="fingerprint" data-testid="provenance-fingerprint">
+    {fingerprint ?? t("provenance-settings-keys-none")}
+  </p>
 </section>
 
 <style>
@@ -106,7 +176,7 @@
     margin: 1rem 0 0.25rem 0;
   }
   .hint {
-    color: var(--muted, #888);
+    color: var(--color-text-2);
     font-size: 0.9em;
     margin: 0;
   }
@@ -129,9 +199,9 @@
     flex-wrap: wrap;
   }
   .fingerprint {
-    font-family: var(--mono, monospace);
+    font-family: var(--font-mono, monospace);
     font-size: 0.85em;
-    color: var(--muted, #888);
+    color: var(--color-text-2);
     margin: 0;
   }
 </style>

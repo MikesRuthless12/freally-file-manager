@@ -1083,9 +1083,15 @@ provenance-job-completed-title = Provenienz-Manifest gespeichert
 provenance-job-completed-body = { $count } Dateien signiert → { $path }
 provenance-verify-clean = Manifest gültig für { $count } Dateien; Signatur { $sig }; Merkle-Wurzel OK.
 provenance-verify-tampered = Manifest UNGÜLTIG — { $tampered } manipuliert, { $missing } fehlend.
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Phase 43 — die IPC-Verdrahtung für diese Aktion kommt in einem Folge-Commit.
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = { $count } Dateien erfasst, unsigniert → { $path }
+provenance-stamp-failed = Das Manifest wurde ohne Zeitstempel geschrieben: { $reason }
+provenance-settings-keys-none = Noch kein Signaturschlüssel: Manifeste werden unsigniert geschrieben.
+provenance-settings-keys-replace-confirm = Signaturschlüssel ersetzen? Mit dem alten Schlüssel signierte Manifeste bleiben nur mit dessen öffentlichem Schlüssel prüfbar.
+provenance-settings-keys-made = Ein neuer Signaturschlüssel wurde erstellt.
+provenance-settings-keys-imported = Der Signaturschlüssel wurde importiert.
+provenance-settings-keys-exported = Der öffentliche Schlüssel wurde gespeichert.
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

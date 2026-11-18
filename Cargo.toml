@@ -40,7 +40,10 @@ members = [
 [workspace.package]
 version = "1.0.0"
 edition = "2024"
-rust-version = "1.85"
+# The toolchain every build uses (`rust-toolchain.toml`, 1.97.1). Held at
+# 1.85 until 2026-11-18, it kept the resolver on old releases with open
+# advisories (wasmtime, russh, zip, suppaftp: roadmap 17.5u).
+rust-version = "1.97"
 license = "LicenseRef-AllRightsReserved"
 authors = ["Freally File Manager Contributors"]
 repository = "https://github.com/MikesRuthless12/freally-file-manager"

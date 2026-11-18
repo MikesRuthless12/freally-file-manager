@@ -9,7 +9,7 @@
  * `cargo test -p freally-secure-delete`.
  */
 
-import { expect, test } from "./fixtures/test";
+import { applySettings, expect, test } from "./fixtures/test";
 import { fullSettings } from "./fixtures/settings";
 
 test.describe("§4.4 Secure delete", () => {
@@ -20,7 +20,8 @@ test.describe("§4.4 Secure delete", () => {
     await page.goto("/");
     await expect(page.getByText(/drop files or folders/i)).toBeVisible();
 
-    await tauri.handleValue("get_settings", fullSettings());
+    // From another method, so choosing DoD 3-pass is a change Apply saves.
+    await tauri.handleValue("get_settings", fullSettings({ secureDelete: { method: "zero", confirmTwice: true } }));
     await tauri.handles({
       update_settings: (args) => args?.dto,
       list_profiles: () => [],
@@ -37,6 +38,8 @@ test.describe("§4.4 Secure delete", () => {
       hasText: /DoD 5220|3 passes/i,
     });
     await methodSelect.selectOption("dod-3-pass");
+
+    await applySettings(page);
 
     const updateCall = await tauri.waitForCall("update_settings");
     const dto = updateCall.args?.dto as { secureDelete?: { method?: string } } | undefined;

@@ -1083,9 +1083,15 @@ provenance-job-completed-title = Provenance-manifest opgeslagen
 provenance-job-completed-body = { $count } bestanden ondertekend → { $path }
 provenance-verify-clean = Manifest geldig voor { $count } bestanden; handtekening { $sig }; merkle-root OK.
 provenance-verify-tampered = Manifest ONGELDIG — { $tampered } gemanipuleerd, { $missing } ontbreekt.
-# Phase 43 post-review hardening — toast text for the Settings →
-# Provenance buttons whose Tauri IPC has not yet landed.
-provenance-action-staged = Fase 43 — de IPC-bedrading voor deze actie komt in een vervolgcommit.
+# Roadmap 17.5t — the forensic tab, wired: its key, its manifests.
+# MT
+provenance-job-completed-unsigned-body = { $count } bestanden vastgelegd, niet ondertekend → { $path }
+provenance-stamp-failed = Het manifest is zonder tijdstempel geschreven: { $reason }
+provenance-settings-keys-none = Nog geen ondertekeningssleutel: manifesten worden niet ondertekend.
+provenance-settings-keys-replace-confirm = Ondertekeningssleutel vervangen? Manifesten die met de oude sleutel zijn ondertekend, blijven alleen met de bijbehorende publieke sleutel controleerbaar.
+provenance-settings-keys-made = Er is een nieuwe ondertekeningssleutel gemaakt.
+provenance-settings-keys-imported = De ondertekeningssleutel is geïmporteerd.
+provenance-settings-keys-exported = De publieke sleutel is opgeslagen.
 
 # Phase 44 — SSD-aware whole-drive sanitize (NVMe Sanitize / OPAL
 # Crypto Erase) + the per-file shred refusal on copy-on-write

@@ -133,7 +133,7 @@ impl CopyTarget for OperatorTarget {
                 path: e.path().to_owned(),
                 is_dir: meta.mode().is_dir(),
                 size: Some(meta.content_length()),
-                last_modified: meta.last_modified().map(|t| t.to_rfc3339()),
+                last_modified: meta.last_modified().map(|t| t.to_string()),
                 etag: meta.etag().map(|s| s.trim_matches('"').to_owned()),
                 content_md5: meta.content_md5().map(|s| s.to_owned()),
             });
@@ -147,7 +147,7 @@ impl CopyTarget for OperatorTarget {
                 path: path.to_owned(),
                 is_dir: meta.mode().is_dir(),
                 size: Some(meta.content_length()),
-                last_modified: meta.last_modified().map(|t| t.to_rfc3339()),
+                last_modified: meta.last_modified().map(|t| t.to_string()),
                 // Phase 32g — expose server-side checksum headers.
                 // ETag comes back with S3's canonical quoting
                 // (`"<md5>"`); strip before comparing.

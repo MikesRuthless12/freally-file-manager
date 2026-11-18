@@ -318,7 +318,7 @@ pub fn make_operator(
                 ));
             }
             let builder = opendal::services::Fs::default().root(&cfg.root);
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::S3(cfg) | BackendConfig::R2(cfg) | BackendConfig::B2(cfg) => {
             if cfg.bucket.is_empty() {
@@ -351,7 +351,7 @@ pub fn make_operator(
                     ));
                 }
             }
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::AzureBlob(cfg) => {
             if cfg.container.is_empty() || cfg.account_name.is_empty() {
@@ -381,7 +381,7 @@ pub fn make_operator(
                 // Azure Storage uses one shared key at a time.
                 builder = builder.account_key(s);
             }
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::Gcs(cfg) => {
             if cfg.bucket.is_empty() {
@@ -400,7 +400,7 @@ pub fn make_operator(
                 // Secret is the raw JSON service-account credentials.
                 builder = builder.credential(s);
             }
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::Onedrive(cfg) => {
             let secret = secret.ok_or_else(|| {
@@ -412,7 +412,7 @@ pub fn make_operator(
             if !cfg.root.is_empty() {
                 builder = builder.root(&cfg.root);
             }
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::GoogleDrive(cfg) => {
             let secret = secret.ok_or_else(|| {
@@ -424,7 +424,7 @@ pub fn make_operator(
             if !cfg.root.is_empty() {
                 builder = builder.root(&cfg.root);
             }
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::Dropbox(cfg) => {
             let secret = secret.ok_or_else(|| {
@@ -436,7 +436,7 @@ pub fn make_operator(
             if !cfg.root.is_empty() {
                 builder = builder.root(&cfg.root);
             }
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::Webdav(cfg) => {
             if cfg.endpoint.is_empty() {
@@ -454,7 +454,7 @@ pub fn make_operator(
             if let Some(s) = secret {
                 builder = builder.password(s);
             }
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::Sftp(_) => Err(BackendError::BackendNotEnabled { kind: "sftp" }),
         BackendConfig::Ftp(cfg) => {
@@ -518,7 +518,7 @@ pub fn make_operator(
             if let Some(s) = secret {
                 builder = builder.password(s);
             }
-            Ok(opendal::Operator::new(builder)?.finish())
+            Ok(opendal::Operator::new(builder)?)
         }
         BackendConfig::Empty => Err(BackendError::InvalidConfig(
             "backend has no config — re-add through the wizard".into(),
@@ -609,7 +609,7 @@ mod tests {
         // We don't `await` here — just confirm the operator built.
         // The async smoke test exercises put/get round-trip.
         let info = op.info();
-        assert_eq!(info.scheme(), opendal::Scheme::Fs);
+        assert_eq!(info.scheme(), "fs");
     }
 
     #[test]

@@ -9,6 +9,7 @@
   import ThroughputSpark from "./ThroughputSpark.svelte";
   import Wordmark from "./Wordmark.svelte";
   import Icon from "../icons/Icon.svelte";
+  import HardButton from "./controls/HardButton.svelte";
   import WindowIcon from "./window/Icon.svelte";
   import { enterCompact } from "./window/CompactView.svelte";
   import { railOpen } from "../window-selection";
@@ -404,37 +405,19 @@
       </div>
     </div>
     <div class="actions" role="toolbar" aria-label={t("header-toolbar-label")}>
-      <button
-        type="button"
-        class="pill-btn"
-        aria-label={t("action-add-files")}
-        title={t("action-add-files")}
-        onclick={onAddFiles}
-      >
+      <HardButton aria-label={t("action-add-files")} title={t("action-add-files")} onclick={onAddFiles}>
         <Icon name="file" size={16} />
         <span>{t("action-add-files")}</span>
-      </button>
-      <button
-        type="button"
-        class="pill-btn"
-        aria-label={t("action-add-folders")}
-        title={t("action-add-folders")}
-        onclick={onAddFolders}
-      >
+      </HardButton>
+      <HardButton aria-label={t("action-add-folders")} title={t("action-add-folders")} onclick={onAddFolders}>
         <Icon name="folder" size={16} />
         <span>{t("action-add-folders")}</span>
-      </button>
+      </HardButton>
       <!-- FFM-M13 — source set from a TXT / CSV / JSON manifest. -->
-      <button
-        type="button"
-        class="pill-btn"
-        aria-label={t("filelist-title")}
-        title={t("filelist-hint")}
-        onclick={onImportList}
-      >
+      <HardButton aria-label={t("filelist-title")} title={t("filelist-hint")} onclick={onImportList}>
         <Icon name="file-text" size={16} />
         <span>{t("action-import-list")}</span>
-      </button>
+      </HardButton>
       <span class="divider" aria-hidden="true"></span>
       <button
         type="button"
@@ -567,12 +550,8 @@
   /* A narrow window: the toolbar's pills show their icons only (each
      keeps its name and its tooltip), so the summary has room. */
   @container (max-width: 1080px) {
-    .pill-btn > span {
+    .actions :global(.freally-hard-button-label > span) {
       display: none;
-    }
-
-    .pill-btn {
-      padding: 6px 8px;
     }
   }
 
@@ -602,6 +581,11 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    /* the header's keys: the set's render, sized to their labels (three
+       260 px keys would not fit beside the summary), a little shorter than
+       the ui-kit's so the header keeps its height */
+    --hard-key-w: auto;
+    --hard-key-h: 38px;
   }
 
   .icon-btn {
@@ -653,29 +637,6 @@
     cursor: not-allowed;
   }
 
-  .pill-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    background: var(--hover, rgba(128, 128, 128, 0.12));
-    border: 1px solid var(--border, rgba(128, 128, 128, 0.3));
-    border-radius: 6px;
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-    cursor: pointer;
-  }
-
-  .pill-btn:hover {
-    background: var(--row-selected, rgba(79, 140, 255, 0.14));
-    border-color: var(--accent, #4f8cff);
-  }
-
-  .pill-btn:focus-visible {
-    outline: 2px solid var(--accent, #4f8cff);
-    outline-offset: 2px;
-  }
 
   .divider {
     width: 1px;

@@ -1,7 +1,7 @@
 //! Argv composition + detached spawn helpers for the shell extension.
 //!
 //! Each Explorer entry wraps this module: take the selected shell
-//! paths, build `freally-ui.exe --enqueue <verb> [--destination <dst>]
+//! paths, build `freally-file-manager.exe --enqueue <verb> [--destination <dst>]
 //! -- <paths…>`, and start the app in a new process group so Explorer
 //! does not wait on its window.
 //!
@@ -67,6 +67,25 @@ pub fn build_args(verb: Verb, destination: Option<&OsStr>, paths: &[OsString]) -
 pub fn host_exe_candidates(dll_dir: &Path) -> [PathBuf; 2] {
     let up = dll_dir.parent().unwrap_or(dll_dir);
     [dll_dir.join(HOST_EXE), up.join(HOST_EXE)]
+}
+
+/// Where the app last said it is (`AppPath`, written by the app at each
+/// start), taken only when it names this app's own program and the file is
+/// there: a value left by the old `freally-ui.exe` (roadmap 17.5s), or one
+/// another program wrote, never starts anything.
+#[cfg(windows)]
+fn recorded_app() -> Option<PathBuf> {
+    crate::registry::read_sz(crate::consts::COPY_HANDLER_KEY, crate::consts::APP_PATH_VALUE)
+        .map(PathBuf::from)
+        .filter(|p| is_this_app(p, Path::is_file))
+}
+
+/// Whether `path` is this app's program (by its file name, any case) and is there.
+pub fn is_this_app(path: &Path, exists: impl Fn(&Path) -> bool) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case(HOST_EXE))
+        && exists(path)
 }
 
 /// The first candidate that exists.
@@ -139,12 +158,7 @@ pub fn spawn_paste(folder: &OsStr) -> std::io::Result<()> {
 pub fn host_exe() -> Option<PathBuf> {
     let dll_dir = crate::dll::module_dir().ok()?;
     pick_host(&dll_dir, Path::exists).or_else(|| {
-        crate::registry::read_sz(
-            crate::consts::COPY_HANDLER_KEY,
-            crate::consts::APP_PATH_VALUE,
-        )
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
+        recorded_app()
     })
 }
 
@@ -165,12 +179,7 @@ fn launch(args: Vec<OsString>) -> std::io::Result<()> {
     // Beside the DLL (an install), one folder up (a build), or where the
     // app last said it is (the copy handler's own copy of this DLL).
     let host = pick_host(&dll_dir, Path::exists).or_else(|| {
-        crate::registry::read_sz(
-            crate::consts::COPY_HANDLER_KEY,
-            crate::consts::APP_PATH_VALUE,
-        )
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
+        recorded_app()
     });
 
     if let Ok(mut capture) = CAPTURE.lock()
@@ -214,6 +223,30 @@ pub fn spawn_detached(
 
 #[cfg(test)]
 mod tests {
+    /// Roadmap 17.5s: the recorded `AppPath` starts the app only when it is
+    /// this app's program; the old `freally-ui.exe` it named before the
+    /// rename (or anything else written there) is passed over.
+    #[test]
+    fn a_recorded_path_counts_only_when_it_is_this_apps_program() {
+        use super::is_this_app;
+        use std::path::Path;
+        let there = |_: &Path| true;
+        assert!(is_this_app(
+            Path::new(r"C:\Program Files\Freally File Manager\freally-file-manager.exe"),
+            there
+        ));
+        assert!(is_this_app(Path::new(r"C:\x\FREALLY-FILE-MANAGER.EXE"), there));
+        assert!(!is_this_app(
+            Path::new(r"C:\Program Files\Freally File Manager\freally-ui.exe"),
+            there
+        ));
+        assert!(!is_this_app(Path::new(r"C:\Users\x\evil.exe"), there));
+        assert!(
+            !is_this_app(Path::new(r"C:\x\freally-file-manager.exe"), |_: &Path| false),
+            "not there"
+        );
+    }
+
     use super::*;
 
     fn os(s: &str) -> OsString {
@@ -284,14 +317,14 @@ mod tests {
     fn the_app_is_found_beside_the_dll_then_one_folder_up_never_on_path() {
         let installed = Path::new(r"C:\Program Files\Freally File Manager");
         let [beside, up] = host_exe_candidates(installed);
-        assert_eq!(beside, installed.join("freally-ui.exe"));
-        assert_eq!(up, Path::new(r"C:\Program Files").join("freally-ui.exe"));
+        assert_eq!(beside, installed.join("freally-file-manager.exe"));
+        assert_eq!(up, Path::new(r"C:\Program Files").join("freally-file-manager.exe"));
 
         let deps = Path::new(r"C:\repo\target\release\deps");
-        let only_up = |p: &Path| p == Path::new(r"C:\repo\target\release\freally-ui.exe");
+        let only_up = |p: &Path| p == Path::new(r"C:\repo\target\release\freally-file-manager.exe");
         assert_eq!(
             pick_host(deps, only_up),
-            Some(PathBuf::from(r"C:\repo\target\release\freally-ui.exe"))
+            Some(PathBuf::from(r"C:\repo\target\release\freally-file-manager.exe"))
         );
         assert_eq!(pick_host(deps, |_| false), None, "no PATH lookup");
     }

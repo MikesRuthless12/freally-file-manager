@@ -29,7 +29,7 @@ import { chooserOpen, chooserWindow, ENV, expect, invoke, paths, test } from "./
 
 // Playwright runs from apps/freally-ui; the repository is two folders up.
 const REPO = resolve(process.cwd(), "..", "..");
-const RELEASE_EXE = join(REPO, "target", "x86_64-pc-windows-msvc", "release", "freally-ui.exe");
+const RELEASE_EXE = join(REPO, "target", "x86_64-pc-windows-msvc", "release", "freally-file-manager.exe");
 const PASTE_KEY = String.raw`HKCU\Software\Classes\Directory\Background\shell\Freally.Paste\command`;
 const DROP_KEY = String.raw`HKCU\Software\Classes\Directory\shellex\DragDropHandlers\Freally.Drop`;
 const DROP_CLASS = String.raw`HKCU\Software\Classes\CLSID\{A7D2C004-C097-4C96-8F7A-5C970C097004}\InprocServer32`;
@@ -178,7 +178,7 @@ test("Explorer: a paste with nothing copied says so and opens nothing @shell.pas
  * which hands the request to the first.
  */
 function spawnPaste(folder: string): void {
-  const exe = join(ENV.home, "freally-ui.exe");
+  const exe = join(ENV.home, "freally-file-manager.exe");
   spawn(existsSync(exe) ? exe : RELEASE_EXE, ["--portable", "--paste", folder], {
     detached: true,
     stdio: "ignore",
