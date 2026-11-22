@@ -126,6 +126,26 @@ struct ActivePack {
     size: u64,
 }
 
+impl ActivePack {
+    /// Append `stored` (the codec-encoded bytes) to the pack file and
+    /// grow the pack's size; returns the offset they were written at.
+    fn append(&mut self, stored: &[u8]) -> Result<u64> {
+        let offset = self.size;
+        let io = |source| ChunkStoreError::Io {
+            path: self.path.clone(),
+            source,
+        };
+        let mut f = OpenOptions::new()
+            .append(true)
+            .open(&self.path)
+            .map_err(io)?;
+        f.write_all(stored).map_err(io)?;
+        f.flush().map_err(io)?;
+        self.size += stored.len() as u64;
+        Ok(offset)
+    }
+}
+
 /// Phase 49i — per-pack live accounting for the maintenance/compaction UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PackStat {
@@ -337,25 +357,7 @@ impl ChunkStore {
         }
 
         // Append the STORED bytes (codec-encoded) to the active pack file.
-        let offset = active.size;
-        {
-            let mut f = OpenOptions::new()
-                .append(true)
-                .open(&active.path)
-                .map_err(|e| ChunkStoreError::Io {
-                    path: active.path.clone(),
-                    source: e,
-                })?;
-            f.write_all(&stored).map_err(|e| ChunkStoreError::Io {
-                path: active.path.clone(),
-                source: e,
-            })?;
-            f.flush().map_err(|e| ChunkStoreError::Io {
-                path: active.path.clone(),
-                source: e,
-            })?;
-        }
-        active.size += stored.len() as u64;
+        let offset = active.append(&stored)?;
 
         // Index the new chunk: logical len = plaintext, stored_len = on-disk.
         let locator = ChunkLocator {
@@ -741,25 +743,7 @@ impl ChunkStore {
             if active.size >= self.rollover_bytes {
                 self.roll_locked(&mut active)?;
             }
-            let new_offset = active.size;
-            {
-                let mut f = OpenOptions::new()
-                    .append(true)
-                    .open(&active.path)
-                    .map_err(|e| ChunkStoreError::Io {
-                        path: active.path.clone(),
-                        source: e,
-                    })?;
-                f.write_all(&stored).map_err(|e| ChunkStoreError::Io {
-                    path: active.path.clone(),
-                    source: e,
-                })?;
-                f.flush().map_err(|e| ChunkStoreError::Io {
-                    path: active.path.clone(),
-                    source: e,
-                })?;
-            }
-            active.size += stored.len() as u64;
+            let new_offset = active.append(&stored)?;
             let new_loc = ChunkLocator {
                 pack_id: active.id,
                 offset: new_offset,

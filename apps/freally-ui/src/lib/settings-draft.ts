@@ -23,10 +23,9 @@ export type SettingsGroup = keyof SettingsDto;
  */
 export const TAB_GROUPS: Readonly<Record<string, readonly SettingsGroup[]>> = {
   general: ["general", "dnd"],
-  transfer: ["transfer", "crypt"],
+  transfer: ["transfer", "crypt", "safety"],
   filters: ["filters"],
   shell: ["shell"],
-  "secure-delete": ["secureDelete", "safety"],
   advanced: ["advanced", "mount", "audit"],
   updater: ["updater"],
   network: ["network"],

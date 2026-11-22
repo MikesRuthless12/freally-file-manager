@@ -205,13 +205,22 @@ impl<B: BlobBackend> CachingBackend<B> {
         }
     }
 
-    /// Cache path for `name`.
+    /// Cache path for `name`: `o-` and the name's bytes in hex, one file
+    /// straight in the cache folder.
     ///
-    /// Object names contain `/`, so they are flattened — a nested path
-    /// would otherwise collide with a directory the cache also wants to
-    /// create.
+    /// Object names contain `/`, and a remote can hand back any name, so
+    /// the name is never a path: flattening `/` to `_` let `..` or `C:x`
+    /// lead out of the folder and gave `a/b` and `a_b` one file (RC mark,
+    /// 2026-11-18). Hex is one-to-one, always a plain file name, and with
+    /// its prefix never a device name (`CON`, `NUL`) or empty.
     fn path_for(&self, name: &str) -> PathBuf {
-        self.dir.join(name.replace(['/', '\\'], "_"))
+        use std::fmt::Write as _;
+        let mut file = String::with_capacity(2 + name.len() * 2);
+        file.push_str("o-");
+        for byte in name.bytes() {
+            let _ = write!(file, "{byte:02x}");
+        }
+        self.dir.join(file)
     }
 
     fn read_cached(&self, name: &str) -> Option<Vec<u8>> {
@@ -431,6 +440,43 @@ mod tests {
         }
         fn exists(&self, name: &str) -> Result<bool> {
             Ok(self.objects.lock().unwrap().contains_key(name))
+        }
+    }
+
+    /// RC mark, 2026-11-18: an object's name decides a file in the cache
+    /// folder, and only there: `..`, a drive (`C:x`) or a rooted name
+    /// never lead out of it, and two names never share one file.
+    #[test]
+    fn every_object_name_keeps_its_own_file_inside_the_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = CachingBackend::new(CountingBackend::default(), dir.path());
+        let names = [
+            "packs/ab12",
+            "packs_ab12",
+            "..",
+            ".",
+            "C:x",
+            "\\\\server\\share",
+            "/abs",
+            "a%2Fb",
+            "a/b",
+            "",
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for name in names {
+            let p = c.path_for(name);
+            assert_eq!(p.parent(), Some(dir.path()), "{name:?} became {p:?}");
+            assert!(
+                matches!(
+                    p.components().next_back(),
+                    Some(std::path::Component::Normal(_))
+                ),
+                "{name:?} became {p:?}"
+            );
+            assert!(
+                seen.insert(p.clone()),
+                "{name:?} shares {p:?} with another name"
+            );
         }
     }
 

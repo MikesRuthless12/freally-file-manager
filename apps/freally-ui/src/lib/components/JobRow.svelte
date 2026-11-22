@@ -21,6 +21,7 @@
     formatCount,
   } from "../format";
   import { currentCopyDirs } from "../stores";
+  import { jobRatio } from "../job-progress";
   import type { FileIconDto, JobDto } from "../types";
 
   interface Props {
@@ -57,17 +58,8 @@
   // floating-point, which keeps "99.99 %" from visually looking like
   // a completed ring.
   const PROGRESS_STEPS = 10_000;
-  const steps = $derived(
-    job.bytesTotal > 0
-      ? Math.min(
-          PROGRESS_STEPS,
-          Math.max(
-            0,
-            Math.round((job.bytesDone / job.bytesTotal) * PROGRESS_STEPS),
-          ),
-        )
-      : 0,
-  );
+  // With verify on, the copy and the verify are the ring's two halves.
+  const steps = $derived(Math.round(jobRatio(job) * PROGRESS_STEPS));
   const ratio = $derived(steps / PROGRESS_STEPS);
   const percentDisplay = $derived(
     job.bytesTotal > 0 ? `${(steps / 100).toFixed(2)}%` : "—",
@@ -119,6 +111,8 @@
   role="row"
   class:selected
   tabindex="0"
+  data-job-id={job.id}
+  data-state={job.state}
   onclick={onSelect}
   oncontextmenu={(e) => {
     e.preventDefault();

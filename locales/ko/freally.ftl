@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = 경고: 이 대상은 SSD에 있습니다. 웨어 레벨링과 오버 프로비저닝으로 인해 데이터가 논리 블록 주소 밖으로 이동하기 때문에 다중 패스 덮어쓰기로는 플래시 메모리를 안정적으로 소거할 수 없습니다. 솔리드 스테이트 미디어에는 ATA SECURE ERASE, Secure Erase를 사용한 NVMe Format, 또는 키를 폐기하는 전체 디스크 암호화를 사용하세요.
 
 # Global aggregate states (header pill)
 state-idle = 대기 중
 state-copying = 복사 중
 state-verifying = 검증 중
+job-copying-percent = 복사 { $percent }
+job-verifying-percent = 검증 { $percent }
 state-paused = 일시 중지됨
 state-error = 오류
 
@@ -186,6 +188,7 @@ err-disk-full = 대상 디스크가 가득 참
 err-interrupted = 작업이 중단됨
 err-verify-failed = 복사 후 검증 실패
 err-path-escape = 경로 거부됨 — 상위 디렉터리(..) 세그먼트 또는 잘못된 바이트가 포함됨
+err-path-too-long = Windows에서 너무 긴 경로입니다(259자 초과)
 err-path-invalid-encoding = 경로 거부됨 — 문자열에 잘못된 UTF-8 / 대체 문자가 포함됨
 err-helper-invalid-json = 권한 있는 도우미가 잘못된 형식의 JSON을 받았습니다. 이 요청을 무시합니다
 err-helper-grant-out-of-band = GrantCapabilities는 무상태 핸들러가 아니라 도우미 실행 루프에서 처리해야 합니다
@@ -347,7 +350,6 @@ settings-loading = 설정 불러오는 중…
 settings-tab-transfer = 전송
 settings-tab-filters = 필터
 settings-tab-shell = 셸
-settings-tab-secure-delete = 보안 삭제
 settings-tab-advanced = 고급
 settings-tab-updater = 업데이트
 settings-tab-profiles = 프로필
@@ -467,7 +469,7 @@ settings-reflink-disabled = 항상 비동기 엔진 사용
 settings-fsync-on-close = 닫을 때 디스크에 동기화 (느리지만 더 안전함)
 settings-preserve-timestamps = 타임스탬프 보존
 settings-preserve-permissions = 권한 보존
-settings-preserve-acls = ACL 보존 (Phase 14)
+settings-preserve-acls = ACL 보존
 settings-preserve-sparseness = 희소 파일 보존
 settings-preserve-sparseness-hint = 희소 파일(VM 디스크, 데이터베이스 파일)의 할당된 익스텐트만 복사하여 대상의 디스크상 크기가 원본과 동일하게 유지되도록 합니다.
 settings-force-parallel-chunks = 병렬 멀티 청크 복사 (RAID/어레이 전용)
@@ -478,19 +480,15 @@ settings-context-menu = 셸 컨텍스트 메뉴 항목 사용
 settings-intercept-copy = 기본 복사 처리기 가로채기 (Windows)
 settings-intercept-copy-hint = 켜면 Explorer의 Ctrl+C / Ctrl+V가 Freally File Manager을 통해 처리됩니다. 등록 기능은 Phase 14에 추가됩니다.
 settings-notify-completion = 작업 완료 시 알림
+notice-job-done-title = 전송 완료
+notice-job-done-body = { $name }: 파일 { $files }개, { $size }
+notice-job-failed-title = 전송 실패
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = 기본 분쇄 방법
-settings-shred-zero = 0으로 채우기 (1회 패스)
-settings-shred-random = 무작위 (1회 패스)
-settings-shred-dod3 = DoD 5220.22-M (3회 패스)
-settings-shred-dod7 = DoD 5220.22-M (7회 패스)
-settings-shred-gutmann = Gutmann (35회 패스)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = 분쇄 전에 이중 확인 요구
 
 # Advanced tab
 settings-log-level = 로그 수준
+settings-applies-next-start = 다음에 앱을 시작할 때 적용됩니다.
 settings-log-off = 끄기
 settings-telemetry = 텔레메트리
 settings-telemetry-never = 사용 안 함 — 어떤 로그 수준에서도 데이터를 전송하지 않음
@@ -580,6 +578,18 @@ advanced-scan-retention-days = 완료된 스캔 자동 삭제 기간 (일)
 advanced-scan-max-keep = 보관할 최대 스캔 데이터베이스 수
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Windows에서 너무 긴 경로
+settings-long-paths-keep = 긴 그대로 두기
+settings-long-paths-shorten = 들어가도록 파일 이름 줄이기
+settings-long-paths-skip = 파일을 건너뛰고 이유 알리기
+settings-long-paths-hint = 259자를 넘는 경로입니다. Freally는 길이에 상관없이 복사하지만, 긴 경로를 읽지 못하는 프로그램(Windows 긴 경로가 꺼져 있으면 탐색기도)은 열 수 없습니다. 줄일 때는 이름의 앞부분과 확장자를 남깁니다.
+settings-windows-long-paths = Windows 긴 경로
+settings-windows-long-paths-on = 켜짐
+settings-windows-long-paths-off = 꺼짐
+settings-windows-long-paths-turn-on = 켜기…
+settings-windows-long-paths-hint = 컴퓨터 전체에 하나뿐인 설정입니다. 켜면 긴 경로를 읽는 프로그램이 그 경로를 열 수 있습니다. Windows가 한 번 허락을 구합니다.
+settings-windows-long-paths-failed = Windows 긴 경로를 켜지 못했습니다: { $error }
 settings-on-locked = 파일이 잠겨 있을 때
 settings-on-locked-ask = 처음 한 번 묻기
 settings-on-locked-retry = 잠시 다시 시도한 후 오류 표시
@@ -725,6 +735,8 @@ sync-no-pairs = 아직 구성된 동기화 쌍이 없습니다. "쌍 추가"를 
 sync-loading = 구성된 쌍 불러오는 중…
 sync-never-run = 실행한 적 없음
 sync-running = 실행 중
+sync-reading = 폴더를 읽는 중…
+sync-progress = 파일 { $total }개 중 { $done }개
 sync-run-now = 지금 실행
 sync-cancel = 취소
 sync-remove-pair = 제거
@@ -779,8 +791,10 @@ chunk-store-disk-usage = 청크 { $chunks }개에 걸쳐 { $size } 사용 중
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = 표시
+tray-quit = 종료
 dropstack-empty-title = Drop Stack이 비어 있습니다
-dropstack-empty-hint = Explorer에서 파일을 여기로 끌어다 놓거나 작업 행을 마우스 오른쪽 버튼으로 클릭하여 추가하세요.
+dropstack-empty-hint = Explorer에서 파일을 여기로 끌어다 놓아 추가하세요.
 dropstack-add-to-stack = Drop Stack에 추가
 dropstack-copy-all-to = 모두 복사할 위치…
 dropstack-move-all-to = 모두 이동할 위치…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = 복사 처리량을 최대화하려면 대량 
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = 복구 웹 UI
-settings-recovery-hint = 이 창이 열리지 않을 때 브라우저에서 복사 기록을 보고 파일을 가져오는 페이지입니다. 토큰을 요청합니다.
+settings-recovery-hint = 이 창이 열리지 않을 때 브라우저에서 복사 기록을 볼 수 있는 페이지입니다. 토큰을 요청합니다.
 settings-recovery-running = 포트 { $port }에서 실행 중.
 settings-recovery-stopped = 실행 중이 아님.
 settings-recovery-rotate-confirm = 새 토큰을 만들까요? 이전 토큰의 링크와 북마크는 더 이상 작동하지 않습니다.
@@ -1067,7 +1081,7 @@ settings-recovery-port = 포트 (0 = 빈 포트 선택)
 settings-recovery-show-url = URL 및 토큰 표시
 settings-recovery-rotate-token = 토큰 교체
 settings-recovery-allow-non-loopback = 루프백이 아닌 바인딩 허용
-settings-recovery-non-loopback-warning = 경고: 루프백이 아닌 바인딩을 사용하면 복구 UI가 로컬 네트워크에 노출됩니다. 토큰을 알게 된 누구나 파일 기록을 탐색하고 파일을 다운로드할 수 있습니다. LAN을 신뢰할 수 없는 경우 TLS나 리버스 프록시로 앞단을 보호하세요.
+settings-recovery-non-loopback-warning = 경고: 루프백이 아닌 바인딩을 사용하면 복구 UI가 로컬 네트워크에 노출됩니다. 토큰을 알게 된 누구나 복사 기록을 탐색할 수 있습니다. LAN을 신뢰할 수 없는 경우 TLS나 리버스 프록시로 앞단을 보호하세요.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = 트레이 대상 레이블은 비워 둘 수 없습니다.
 err-pinned-destination-path-empty = 트레이 대상 경로는 비워 둘 수 없습니다.
 err-pinned-destination-label-too-long = 트레이 대상 레이블이 너무 깁니다 (최대 64자).
@@ -1240,7 +1254,6 @@ library-loading = 저장소 불러오는 중…
 library-unavailable = 저장소를 사용할 수 없습니다
 library-tab-live = 현재
 library-tab-snapshots = 스냅샷
-library-tab-versions = 버전
 library-hero-savings = 실효 { $effective } 제공 · { $pct } 절약
 library-hero-empty = 청크 { $chunks } 개 저장됨 — 아직 스냅샷 없음
 library-stat-stored = 디스크 사용량
@@ -1249,14 +1262,6 @@ library-stat-snapshots = 스냅샷
 library-stat-chunks = 고유 청크
 library-snapshot-empty = 아직 스냅샷이 없습니다
 library-snapshot-files = { $n } 개 파일
-library-version-path-ph = 대상 경로…
-library-version-load = 버전 표시
-library-version-empty = 이 경로에 대한 버전이 없습니다
-library-version-keep = 최신 유지 개수
-library-version-prune = 이전 버전 정리
-library-version-prune-none = 정리할 이전 버전이 없습니다
-library-version-prune-confirm = 이 파일의 이전 버전 { $count }개를 제거할까요?
-library-version-pruned = 버전 { $count }개를 제거했습니다
 repo-kind-copy = 복사
 repo-kind-sync = 동기화
 repo-kind-version = 버전 관리
@@ -1833,7 +1838,6 @@ settings-favorites-name = 이름
 settings-favorites-kind = 종류
 settings-favorites-path = 폴더
 settings-favorites-destination = 대상
-settings-favorites-hotkey = 단축키
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = 실행 중 { $running }개, 완료 { $done }개, 실패 { $failed }개
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = 보관하려는 모든 데이터의 백업이 있음�
 sanitize-model-mismatch = 드라이브 모델 이름이 일치하지 않습니다.
 sanitize-trim-heading = 여유 공간 TRIM
 details-avg-speed = 평균 속도
-pair-onboarding-body = 비공개 WebRTC 링크를 통해 휴대폰에서 데스크톱의 복사 / 이동 / 동기화 / 안전 삭제 작업을 제어하세요. 아래 QR을 휴대폰 카메라로 스캔해 브라우저에서 설치 URL을 열고 "홈 화면에 추가"를 누르세요. 앱 스토어는 필요 없습니다.
+pair-onboarding-body = 비공개 WebRTC 링크를 통해 휴대폰에서 데스크톱의 복사 및 이동 작업을 지켜보세요. 일시 중지, 재개, 취소와 지난 작업의 재실행도 할 수 있습니다. 아래 QR을 휴대폰 카메라로 스캔해 브라우저에서 설치 URL을 열고 "홈 화면에 추가"를 누르세요. 앱 스토어는 필요 없습니다.
 pair-onboarding-have-app = 앱이 있습니다. 지금 페어링
 pair-onboarding-later = 나중에
 pair-no-device-warning = 자동 연결이 켜져 있지만 아직 페어링된 휴대폰이 없습니다. 휴대폰에 Freally File Manager 모바일 PWA를 설치하고(아래 QR을 카메라로 스캔), "페어링 시작"을 클릭하면 데스크톱이 연결 대상을 알 수 있습니다.
@@ -1953,7 +1957,7 @@ window-options-motw = 다운로드 표시
 window-options-forks = 리소스 포크
 window-options-security = 보안
 window-options-acl = 액세스 목록(ACL)
-window-options-owner = 소유자 및 감사
+window-options-owner = 보안 메타데이터
 window-options-selinux = SELinux 레이블
 window-options-transfer = 전송
 window-options-exists = 파일이 있으면

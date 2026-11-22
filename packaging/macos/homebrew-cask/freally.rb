@@ -1,4 +1,4 @@
-# Homebrew cask for Freally File Manager v1.0.0.
+# Homebrew cask for Freally File Manager v1.1.0.
 #
 # Lives in a dedicated `freally-homebrew` tap (free to create and
 # host on GitHub). Users install with:
@@ -21,7 +21,7 @@ cask "freally" do
     url "https://github.com/MikesRuthless12/freally-file-manager/releases/download/v#{version}/Freally_#{version}_x64.dmg"
   end
 
-  name "Freally File Manager v1.0.0"
+  name "Freally File Manager v1.1.0"
   desc "Byte-exact cross-platform file copier (Rust + Tauri 2)"
   homepage "https://github.com/MikesRuthless12/freally-file-manager"
 
@@ -32,7 +32,7 @@ cask "freally" do
 
   depends_on macos: ">= :monterey"
 
-  app "Freally File Manager v1.0.0.app"
+  app "Freally File Manager v1.1.0.app"
 
   zap trash: [
     "~/Library/Application Support/freally-file-manager",

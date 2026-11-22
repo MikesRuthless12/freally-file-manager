@@ -412,15 +412,13 @@ mod imp {
                 && bytes[i + 1..i + 4]
                     .iter()
                     .all(|b| (b'0'..=b'7').contains(b))
-            {
-                if let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 4])
+                && let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 4])
                     .ok()
                     .and_then(|o| u8::from_str_radix(o, 8).ok())
-                {
-                    out.push(b);
-                    i += 4;
-                    continue;
-                }
+            {
+                out.push(b);
+                i += 4;
+                continue;
             }
             out.push(bytes[i]);
             i += 1;

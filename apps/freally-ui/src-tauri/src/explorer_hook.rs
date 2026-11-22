@@ -37,8 +37,9 @@ pub fn write_engine(engine: PasteEngine, only_without_scroll_lock: bool) {
             SCROLL_LOCK_VALUE,
             if only_without_scroll_lock { "1" } else { "0" },
         );
-        // Where the app is, for the handler's own copy of the DLL.
-        let Ok(exe) = std::env::current_exe() else {
+        // Where the app is, for the handler's own copy of the DLL: the
+        // installed app whenever one is installed (`registered_exe`).
+        let Some(exe) = registered_exe() else {
             return;
         };
         let _ = write_value(COPY_HANDLER_KEY, APP_PATH_VALUE, &exe.to_string_lossy());
@@ -285,7 +286,7 @@ pub fn start(engine: impl Fn() -> PasteEngine + Send + 'static) {
 mod windows_impl {
     use std::collections::HashSet;
 
-    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowThreadProcessId, HOOKPROC, PostThreadMessageW,
@@ -362,7 +363,12 @@ mod windows_impl {
         let Some(proc) = (unsafe { GetProcAddress(module, s!("FreallyExplorerHook")) }) else {
             return;
         };
-        let hook_proc: HOOKPROC = Some(unsafe { std::mem::transmute(proc) });
+        let hook_proc: HOOKPROC = Some(unsafe {
+            std::mem::transmute::<
+                unsafe extern "system" fn() -> isize,
+                unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT,
+            >(proc)
+        });
         let live = explorer_threads();
         done.retain(|pid| live.iter().any(|(p, _)| p == pid));
         for (pid, tid) in live {
@@ -385,5 +391,87 @@ mod windows_impl {
             }
             done.insert(pid);
         }
+    }
+}
+
+/// The program the copy handler's registration names (its `AppPath` and
+/// its loader's Run entry): the installed app whenever one is installed,
+/// whichever copy of Freally writes it (owner, 2026-11-21: "when i restart
+/// … it goes back to using Windows for copying again": a build folder's
+/// copy had taken the registration, a clean of the build folder deleted it,
+/// and at the next sign-in nothing was there to start). A copy that is not
+/// the installed one names itself only when none is installed, or when the
+/// Explorer pass asks for it (`RegisterThisExe` under the handler's key,
+/// naming the build it tests; it puts the key back afterwards).
+#[cfg(any(windows, test))]
+fn registration_target(
+    current: std::path::PathBuf,
+    installed: Option<std::path::PathBuf>,
+    this_one: bool,
+) -> std::path::PathBuf {
+    match installed {
+        Some(installed) if !this_one => installed,
+        _ => current,
+    }
+}
+
+/// [`registration_target`] for this run: the installed app if there is
+/// one (where its installer put it: the uninstall entry's folder in either
+/// hive, else the installers' own default folders), else this program.
+#[cfg(windows)]
+fn registered_exe() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    const EXE: &str = "freally-file-manager.exe";
+    const UNINSTALL: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Freally File Manager";
+    let current = std::env::current_exe().ok()?;
+    let from_entry = ["HKCU", "HKLM"].into_iter().filter_map(|hive| {
+        freally_shellext::registry::read_sz(&format!(r"{hive}\{UNINSTALL}"), "InstallLocation")
+            .map(|dir| PathBuf::from(dir.trim_matches('"')).join(EXE))
+    });
+    let defaults = ["LOCALAPPDATA", "ProgramFiles"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|dir| PathBuf::from(dir).join("Freally File Manager").join(EXE));
+    let installed = from_entry.chain(defaults).find(|p| p.is_file());
+    let this_one = freally_shellext::registry::read_sz(
+        freally_shellext::consts::COPY_HANDLER_KEY,
+        "RegisterThisExe",
+    )
+    .is_some_and(|named| named.eq_ignore_ascii_case(&current.to_string_lossy()));
+    Some(registration_target(current, installed, this_one))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_build_folders_copy_names_the_installed_app() {
+        let build =
+            PathBuf::from(r"C:\src\target\x86_64-pc-windows-msvc\release\freally-file-manager.exe");
+        let installed =
+            PathBuf::from(r"C:\Program Files\Freally File Manager\freally-file-manager.exe");
+        assert_eq!(
+            registration_target(build.clone(), Some(installed.clone()), false),
+            installed
+        );
+        assert_eq!(
+            registration_target(installed.clone(), Some(installed.clone()), false),
+            installed
+        );
+    }
+
+    #[test]
+    fn it_names_itself_with_none_installed_or_when_the_explorer_pass_asks() {
+        let build = PathBuf::from(r"C:\src\target\release\freally-file-manager.exe");
+        let installed =
+            PathBuf::from(r"C:\Program Files\Freally File Manager\freally-file-manager.exe");
+        assert_eq!(registration_target(build.clone(), None, false), build);
+        assert_eq!(
+            registration_target(build.clone(), Some(installed), true),
+            build
+        );
     }
 }

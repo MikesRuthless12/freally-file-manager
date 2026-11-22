@@ -16,6 +16,11 @@ test("restart: a paste from Explorer that started the closed app brings up the c
   page,
 }) => {
   const dest = join(ENV.dest, "explorer-cold");
+  // The near-closed cap the main pass's last spec left (so its copy outlasts
+  // the kill) is lifted first: the two pasted files must not wait for a
+  // share of it behind the resumed copy.
+  const settings = await invoke<{ network: Record<string, unknown> }>(page, "get_settings");
+  await invoke(page, "update_settings", { dto: { ...settings, network: { ...settings.network, mode: "off" } } });
   const chooser = await chooserWindow(page);
   // The app's own window stays out of sight: only the chooser came up.
   // (Asked of the window itself: a page's visibilityState can say

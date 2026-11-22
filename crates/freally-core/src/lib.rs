@@ -127,7 +127,6 @@ mod options;
 pub mod provenance;
 pub mod queue;
 pub mod safety;
-pub mod scan;
 pub mod sparse;
 /// FFM-M23 — detect a source file that changed underneath the copy.
 pub mod stability;
@@ -172,12 +171,13 @@ pub use safety::{
 pub use sparse::{ByteRange, DenseOnlySparseOps, SparseOps, SparsenessMismatch, allocated_bytes};
 pub use translate::{
     LineEnding, LineEndingMode, LongPathStrategy, NormalizationMode, PathPolicy,
-    ReservedNameStrategy, TargetOs, TranslateError, WINDOWS_MAX_PATH, WINDOWS_RESERVED_STEMS,
-    apply_long_path_prefix, apply_reserved_suffix, default_text_extensions, detect_line_ending,
-    detect_line_ending_in, is_reserved_windows_name, normalize_name, path_utf16_len,
-    resolve_target_os, should_translate_extension, translate_content_line_endings, translate_path,
+    ReservedNameStrategy, TargetOs, TranslateError, WINDOWS_MAX_PATH, WINDOWS_PATH_FITS,
+    WINDOWS_RESERVED_STEMS, apply_long_path_prefix, apply_reserved_suffix, default_text_extensions,
+    detect_line_ending, detect_line_ending_in, is_reserved_windows_name, normalize_name,
+    path_utf16_len, resolve_target_os, shorten_for_windows, should_translate_extension,
+    too_long_for_windows, translate_content_line_endings, translate_path,
 };
-pub use tree::{copy_tree, copy_tree_from_scan, move_file, move_tree};
+pub use tree::{copy_file_resolving, copy_tree, move_file, move_tree};
 pub use verify::{Hasher, Verifier};
 pub use versioning::{
     GfsPolicy, RetentionPolicy, VersionEntry, VersioningPolicy, VersioningSink, select_for_pruning,

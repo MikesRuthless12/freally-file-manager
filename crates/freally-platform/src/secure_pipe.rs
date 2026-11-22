@@ -28,11 +28,9 @@
 //! [`create_secure_named_pipe_server`] entry point returning a standard
 //! `tokio::net::windows::named_pipe::NamedPipeServer`.
 //!
-//! NOTE (future DRY): `freally-snapshot::backends::win_pipe_security`
-//! carries a near-identical copy for the VSS helper. Both should
-//! eventually call this one; the VSS copy is intentionally left in place
-//! for now to avoid coupling the snapshot crate's release cadence to the
-//! platform crate.
+//! The VSS helper's handshake (`freally-snapshot`) creates its pipes here
+//! too: its own near-identical copy was removed at the RC mark
+//! (2026-11-21), so the DACL has one source.
 
 #![cfg(windows)]
 

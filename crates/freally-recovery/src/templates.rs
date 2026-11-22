@@ -52,12 +52,6 @@ pub(crate) struct JobDetailTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "restore.html")]
-pub(crate) struct RestoreTemplate {
-    pub jobs: Vec<JobView>,
-}
-
-#[derive(Template)]
 #[template(path = "error.html")]
 pub(crate) struct ErrorTemplate {
     pub status_code: u16,

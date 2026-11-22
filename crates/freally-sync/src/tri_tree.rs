@@ -298,11 +298,6 @@ impl SyncedTree {
         self.journal.values().collect()
     }
 
-    /// Discard every prepared entry after a recovery rescan.
-    pub fn clear_pending(&mut self) {
-        self.journal.clear();
-    }
-
     /// Every path the agreement knows about.
     pub fn paths(&self) -> impl Iterator<Item = &str> {
         self.entries.keys().map(String::as_str)

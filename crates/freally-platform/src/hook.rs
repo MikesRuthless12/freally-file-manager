@@ -13,7 +13,7 @@ use freally_core::{
 };
 use tokio::sync::mpsc;
 
-use crate::dispatcher::fast_copy;
+use crate::dispatcher::{fast_copy, fast_copy_sized};
 
 /// `FastCopyHook` implementation backed by [`crate::fast_copy`].
 ///
@@ -40,16 +40,38 @@ impl FastCopyHook for PlatformFastCopyHook {
             // Done back to the engine so it doesn't run its own loop
             // and double-copy.
             let outcome = fast_copy(&src, &dst, opts, ctrl, events).await?;
-            Ok(FastCopyHookOutcome::Done(CopyReport {
-                src,
-                dst,
-                bytes: outcome.bytes,
-                duration: outcome.duration,
-                rate_bps: outcome.rate_bps,
-                // `copy_file` owns the stability verdict and stamps it
-                // onto whatever report the hook hands back.
-                source_changed: None,
-            }))
+            Ok(done(src, dst, outcome))
         })
     }
+
+    fn try_copy_known<'a>(
+        &'a self,
+        src: PathBuf,
+        dst: PathBuf,
+        len: u64,
+        opts: CopyOptions,
+        ctrl: CopyControl,
+        events: mpsc::Sender<CopyEvent>,
+    ) -> Pin<
+        Box<dyn std::future::Future<Output = Result<FastCopyHookOutcome, CopyError>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            // The engine read the source already: not read again here.
+            let outcome = fast_copy_sized(&src, &dst, len, opts, ctrl, events).await?;
+            Ok(done(src, dst, outcome))
+        })
+    }
+}
+
+fn done(src: PathBuf, dst: PathBuf, outcome: crate::FastCopyOutcome) -> FastCopyHookOutcome {
+    FastCopyHookOutcome::Done(CopyReport {
+        src,
+        dst,
+        bytes: outcome.bytes,
+        duration: outcome.duration,
+        rate_bps: outcome.rate_bps,
+        // `copy_file` owns the stability verdict and stamps it
+        // onto whatever report the hook hands back.
+        source_changed: None,
+    })
 }

@@ -4,8 +4,7 @@
  * file changed and one added between), every Live action (verify, deep
  * verify, repair, reclaim, compact, replicate, compression), the snapshots
  * edited, pinned, compared and restored (into an empty folder, then again
- * over it, skipping what exists), the report exported, a path's versions
- * read, the snapshots pruned and forgotten, and the repository forgotten,
+ * over it, skipping what exists), the report exported, the snapshots pruned and forgotten, and the repository forgotten,
  * so the app is left as the leg found it (no repository).
  *
  * The access keys have their own test, on a second repository: a gate
@@ -216,12 +215,6 @@ test("library: a repository made, backed up twice, verified, compared, restored,
   await expect(toast(page, `Report saved to ${reportFile}`)).toBeVisible();
   await expect.poll(() => existsSync(reportFile)).toBe(true);
 
-  // Versions: a path asked for, answered.
-  await tab(drawer, "Versions");
-  await drawer.getByPlaceholder("Destination path…").fill(join(src, "readme.txt"));
-  await drawer.getByRole("button", { name: "Show versions" }).click();
-  await expect(drawer.getByText("No versions for this path").or(drawer.locator("ul.list > li").first())).toBeVisible();
-
   // Pruned to the newest, the last forgotten, the source removed.
   await tab(drawer, "Snapshots");
   await drawer.getByLabel("Keep newest").fill("1");
@@ -241,6 +234,113 @@ test("library: a repository made, backed up twice, verified, compared, restored,
   await again.getByRole("listitem").filter({ hasText: "Leg repo" }).getByRole("button", { name: "Forget" }).click();
   await expect(again.getByRole("listitem").filter({ hasText: "Leg repo" })).toBeHidden();
   expect(existsSync(store)).toBe(true);
+});
+
+test("library: a forgotten repository connected again from its folder, and the active one switched to another and back @library.connect", async ({
+  page,
+  pickers,
+  guard,
+}) => {
+  guard.expect(/repository-unavailable/);
+  test.setTimeout(120_000);
+  // The folder `@library.backup` made and then forgot: still a repository on disk.
+  const store = join(paths("library").dest, "store");
+  const other = join(paths("library-connect").dest, "other");
+  rmSync(other, { recursive: true, force: true });
+  mkdirSync(other, { recursive: true });
+  type Repo = { id: string; name: string; active: boolean };
+  const repos = () => invoke<Repo[]>(page, "repository_list");
+
+  const drawer = await openLibrary(page);
+  await drawer.getByRole("button", { name: "Repository" }).click();
+  const wizard = page.getByRole("dialog", { name: "Connect repository" });
+  await expect(wizard).toBeVisible();
+  await wizard.getByRole("button", { name: "Connect existing" }).click();
+  await wizard.getByLabel("Name").fill("Leg again");
+  await pickers.answer(store);
+  await wizard.getByRole("button", { name: "Browse…" }).click();
+  await expect(wizard.getByLabel("Location")).toHaveValue(store);
+  await wizard.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(toast(page, 'Connected to "Leg again"')).toBeVisible();
+  await expect.poll(async () => (await repos()).some((r) => r.name === "Leg again")).toBe(true);
+  await page.keyboard.press("Escape");
+
+  // A second one made, then the first chosen again from the list.
+  const second = await createRepository(page, pickers, drawer, "Leg other", other);
+  await expect.poll(async () => (await repos()).find((r) => r.active)?.name).toBe("Leg other");
+  await second.getByRole("listitem").filter({ hasText: "Leg again" }).getByRole("button", { name: /^Leg again/ }).click();
+  await expect.poll(async () => (await repos()).find((r) => r.active)?.name).toBe("Leg again");
+  for (const name of ["Leg again", "Leg other"]) {
+    await second.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "Forget" }).click();
+    await expect(second.getByRole("listitem").filter({ hasText: name })).toBeHidden();
+  }
+  await page.keyboard.press("Escape");
+});
+
+test("library: a source's retention prunes its oldest snapshot, and the pack storage chosen and put back @library.prune", async ({
+  page,
+  pickers,
+  guard,
+}) => {
+  guard.expect(/repository-unavailable/);
+  test.setTimeout(180_000);
+  const base = paths("library-prune").dest;
+  rmSync(base, { recursive: true, force: true });
+  const store = join(base, "store");
+  const src = join(base, "Pictures");
+  const packs = join(base, "packs");
+  for (const dir of [store, src, packs]) mkdirSync(dir, { recursive: true });
+  const config = { root: packs, bucket: "", region: "", endpoint: "", container: "", accountName: "", serviceAccount: "", clientId: "", host: "", username: "", port: 0 };
+  // A folder remote, there before the drawer opens and reads the list.
+  await invoke(page, "add_backend", { dto: { name: "leg-packs", kind: "local-fs", config, enabledInBuild: true }, secret: null });
+  try {
+    const drawer = await openLibrary(page);
+    const wizard = await createRepository(page, pickers, drawer, "Leg prune", store);
+    await page.keyboard.press("Escape");
+    await expect(wizard).toBeHidden();
+
+    // Pack storage, chosen while the repository is still empty, then the local disk again.
+    await tab(drawer, "Live");
+    const pack = drawer.getByLabel("Pack storage");
+    await pack.selectOption("leg-packs");
+    await expect(toast(page, "Pack storage changes apply the next time the app starts.")).toBeVisible();
+    expect((await invoke<{ backend: string }>(page, "repository_remote_get")).backend).toBe("leg-packs");
+    await pack.selectOption("");
+    expect((await invoke<{ backend: string }>(page, "repository_remote_get")).backend).toBe("");
+
+    // Six backups kept, then a retention of five: Prune now asks, and removes the oldest.
+    await tab(drawer, "Sources");
+    await pickers.answer(src);
+    await drawer.getByRole("button", { name: "Add source…" }).click();
+    const source = drawer.getByRole("listitem").filter({ hasText: "Pictures" }).first();
+    await source.getByLabel("Retention").selectOption("keep-all");
+    const snapshots = async () => (await invoke<unknown[]>(page, "repository_snapshots")).length;
+    for (let i = 1; i <= 6; i += 1) {
+      writeFileSync(join(src, "one.txt"), `version ${i}\n`);
+      await expect(source.getByRole("button", { name: "Back up now" })).toBeEnabled();
+      await source.getByRole("button", { name: "Back up now" }).click();
+      await expect.poll(snapshots, { timeout: 30_000 }).toBe(i);
+    }
+    await source.getByLabel("Retention").selectOption("last-5");
+    await pickers.answer(true);
+    await source.getByRole("button", { name: "Prune now" }).click();
+    await expect(toast(page, /Removed 1 snapshots/)).toBeVisible();
+    expect(await snapshots()).toBe(5);
+
+    await drawer.getByRole("listitem").filter({ hasText: "Pictures" }).first().getByRole("button", { name: "Remove" }).click();
+    await drawer.getByRole("button", { name: "Repository" }).click();
+    const again = page.getByRole("dialog", { name: "Connect repository" });
+    await again.getByRole("listitem").filter({ hasText: "Leg prune" }).getByRole("button", { name: "Forget" }).click();
+    await expect(again.getByRole("listitem").filter({ hasText: "Leg prune" })).toBeHidden();
+    await page.keyboard.press("Escape");
+  } finally {
+    await invoke(page, "repository_remote_set", { remote: { backend: "", cacheDir: "" } }).catch(() => {});
+    // A remote leaves with its secret, so the credential file is opened
+    // for it, then locked again as the later specs expect to find it.
+    await invoke(page, "portable_credentials_unlock", { passphrase: "leg-collab-passphrase" });
+    await invoke(page, "remove_backend", { name: "leg-packs" });
+    await invoke(page, "portable_credentials_lock");
+  }
 });
 
 test("library: a repository's access keys added, a recovery key made, the passphrase changed, a key revoked @library.keys", async ({
@@ -283,18 +383,4 @@ test("library: a repository's access keys added, a recovery key made, the passph
   // Left as the leg found it: no repository.
   await wizard.getByRole("listitem").filter({ hasText: "Leg keys" }).getByRole("button", { name: "Forget" }).click();
   await expect(wizard.getByRole("listitem").filter({ hasText: "Leg keys" })).toBeHidden();
-});
-
-test("library: older versions of a file are pruned only where versions exist; with none recorded, none is offered @library.versions-prune", async ({
-  page,
-}) => {
-  // Nothing in the app records a file's versions yet (the owner's call,
-  // roadmap 17.5m part 3), so the leg sees the empty view; the WebKit leg
-  // drives the prune itself.
-  const drawer = await openLibrary(page);
-  await tab(drawer, "Versions");
-  await drawer.getByPlaceholder("Destination path…").fill(paths("library").dest);
-  await drawer.getByRole("button", { name: "Show versions" }).click();
-  await expect(drawer.getByText("No versions for this path")).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Prune older versions" })).toHaveCount(0);
 });

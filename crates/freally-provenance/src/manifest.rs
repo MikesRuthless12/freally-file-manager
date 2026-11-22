@@ -424,6 +424,7 @@ pub(crate) mod tests {
     use super::*;
 
     /// A manifest of two files, for the tests of the modules that sign or stamp one.
+    #[cfg(feature = "tsa")]
     pub(crate) fn sample_manifest() -> ProvenanceManifest {
         let now = Utc::now();
         ProvenanceManifest::new(

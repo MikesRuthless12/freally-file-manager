@@ -154,18 +154,6 @@ pub struct SparsenessMismatch {
     pub dst_extents: Vec<ByteRange>,
 }
 
-impl SparsenessMismatch {
-    /// Number of allocated extents observed on the source.
-    pub fn src_extent_count(&self) -> usize {
-        self.src_extents.len()
-    }
-
-    /// Number of allocated extents observed on the destination.
-    pub fn dst_extent_count(&self) -> usize {
-        self.dst_extents.len()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -23,7 +23,7 @@ import { applyTheme } from "./lib/theme";
 
 const target = document.getElementById("app");
 if (!target) {
-  throw new Error("Freally File Manager v1.0.0: missing #app mount point");
+  throw new Error("Freally File Manager v1.1.0: missing #app mount point");
 }
 
 // The theme named before anything is drawn, so the window never opens in

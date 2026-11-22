@@ -31,7 +31,8 @@ export default defineConfig({
   // (`playwright.app.config.ts`, `pnpm test:e2e:app`).
   // The release app's own legs (the app leg, the Explorer pass) have their
   // configs; they drive the real app and never run here.
-  testIgnore: ["app/**", "explorer/**"],
+  // The WebKit leg has its own config and its own build (`playwright.webkit.config.ts`).
+  testIgnore: ["app/**", "explorer/**", "webkit/**"],
   // Parallelism is fine — every test resets the IPC mock + opens
   // its own page, so cross-test bleed is bounded.
   fullyParallel: true,

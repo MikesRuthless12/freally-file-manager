@@ -78,6 +78,22 @@ impl CopyControl {
         self.shared.flag.load(Ordering::Acquire)
     }
 
+    /// Resolves once the copy is cancelled (at once if it already is).
+    /// For a wait that must end with its copy: a question to the person
+    /// that nobody may ever answer once the job is cancelled.
+    pub async fn cancelled(&self) {
+        loop {
+            let notified = self.shared.notify.notified();
+            tokio::pin!(notified);
+            // Armed before the flag is read, as in `wait_while_paused`.
+            notified.as_mut().enable();
+            if self.is_cancelled() {
+                return;
+            }
+            notified.await;
+        }
+    }
+
     /// Park the caller while the flag is `PAUSED`. Returns as soon as the
     /// flag is anything else (running OR cancelled) so the engine can
     /// re-check `is_cancelled` on the next line.

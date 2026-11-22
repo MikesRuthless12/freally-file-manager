@@ -26,7 +26,6 @@ pub const EVENT_JOB_RESUMED: &str = "job-resumed";
 pub const EVENT_JOB_CANCELLED: &str = "job-cancelled";
 pub const EVENT_JOB_COMPLETED: &str = "job-completed";
 pub const EVENT_JOB_FAILED: &str = "job-failed";
-pub const EVENT_JOB_REMOVED: &str = "job-removed";
 pub const EVENT_GLOBALS_TICK: &str = "globals-tick";
 pub const EVENT_DROP_RECEIVED: &str = "drop-received";
 /// Phase 7a — shell-extension hosts (Windows IExplorerCommand, macOS
@@ -61,15 +60,11 @@ pub const EVENT_COLLISION_RESOLVED: &str = "collision-resolved";
 /// aggregate dialog renders "via rule '*.docx → newer'" rows.
 pub const EVENT_COLLISION_AUTO_RESOLVED: &str = "collision-auto-resolved";
 
-/// Per-file activity — lets the UI render a TeraCopy-style live list
-/// of files inside a tree job. Emitted alongside the aggregate
-/// `job-progress` events, rate-limited on the runner side so large
-/// trees don't overwhelm the event bus.
-pub const EVENT_FILE_ACTIVITY: &str = "file-activity";
-
-/// The same rows, gathered: a job's activity of the last moment in one
-/// message, in order (`Vec<FileActivityDto>`). The runner sends only
-/// this one; the window still accepts a single `file-activity` too.
+/// Per-file activity, for the window's TeraCopy-style live list of the
+/// files inside a tree job: a job's activity of the last moment in one
+/// message, in order (`Vec<FileActivityDto>`). Sent alongside the
+/// aggregate `job-progress` events, rate-limited on the runner side so
+/// large trees don't overwhelm the event bus.
 pub const EVENT_FILE_ACTIVITY_BATCH: &str = "file-activity-batch";
 
 /// Post-Phase-12 — fired by both the paste hotkey (`global_paste.rs`)
@@ -114,14 +109,13 @@ pub const EVENT_SMB_COMPRESSION_ACTIVE: &str = "smb-compression-active";
 // pill re-renders without polling.
 pub const EVENT_SHAPE_RATE_CHANGED: &str = "shape-rate-changed";
 
-
 // ---------------------------------------------------------------------
 // Phase 25 — two-way sync lifecycle events.
 // ---------------------------------------------------------------------
 pub const EVENT_SYNC_STARTED: &str = "sync-started";
 pub const EVENT_SYNC_WALK_STARTED: &str = "sync-walk-started";
 pub const EVENT_SYNC_WALK_COMPLETED: &str = "sync-walk-completed";
-pub const EVENT_SYNC_ACTION: &str = "sync-action";
+pub const EVENT_SYNC_PROGRESS: &str = "sync-progress";
 pub const EVENT_SYNC_CONFLICT: &str = "sync-conflict";
 pub const EVENT_SYNC_COMPLETED: &str = "sync-completed";
 pub const EVENT_SYNC_CANCELLED: &str = "sync-cancelled";
@@ -192,6 +186,9 @@ pub struct JobDto {
     pub bytes_total: u64,
     pub files_done: u64,
     pub files_total: u64,
+    /// Bytes verified so far when the job verifies its copies, else
+    /// `null`: the window then draws the copy and the verify as one bar.
+    pub bytes_verified: Option<u64>,
     pub rate_bps: u64,
     pub eta_seconds: Option<u64>,
     pub started_at_ms: Option<u64>,
@@ -227,6 +224,7 @@ impl JobDto {
             bytes_total: job.bytes_total,
             files_done: job.files_done,
             files_total: job.files_total,
+            bytes_verified: job.bytes_verified,
             rate_bps: 0,
             eta_seconds: None,
             // Convert the `Instant` to a wall-clock unix-ms by
@@ -256,6 +254,10 @@ pub struct JobProgressDto {
     pub bytes_total: u64,
     pub files_done: u64,
     pub files_total: u64,
+    /// Bytes verified so far when the job verifies its copies, else
+    /// `null` (see `JobDto::bytes_verified`); `eta_seconds` then counts
+    /// what remains of both passes.
+    pub bytes_verified: Option<u64>,
     pub rate_bps: u64,
     pub eta_seconds: Option<u64>,
 }
@@ -1814,16 +1816,14 @@ pub struct SyncWalkDto {
     pub files_total: Option<u64>,
 }
 
-/// Fired after every action the engine finishes executing
-/// (`Noop` / `Copy*` / `Delete*` / `KeepConflict`).
+/// A running pass's work done of the work it planned (files already in
+/// step are not work), at most every 250 ms and once at the end.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SyncActionDto {
+pub struct SyncProgressDto {
     pub pair_id: String,
-    pub relpath: String,
-    /// `"noop" | "copy-left-to-right" | "copy-right-to-left" |
-    /// "delete-left-to-right" | "delete-right-to-left" | "keep-conflict"`.
-    pub kind: String,
+    pub done: u64,
+    pub total: u64,
 }
 
 /// Fired once per conflict preserved during the run.

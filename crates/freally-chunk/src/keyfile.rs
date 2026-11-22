@@ -186,8 +186,31 @@ fn save(root: &Path, slots: &[KeySlot]) -> Result<()> {
         verifier: None,
     };
     let json = serde_json::to_vec_pretty(&kf)?;
-    let path = keyfile_path(root);
-    std::fs::write(&path, json).map_err(|e| ChunkStoreError::Io { path, source: e })
+    write_whole(&keyfile_path(root), &json)
+}
+
+/// The key file replaced whole or not at all: written beside itself, then
+/// renamed over the old one (RC mark, 2026-11-18: written in place, a save
+/// cut short left half a file, and the repository would not open).
+fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
+    let io = |e| ChunkStoreError::Io {
+        path: path.to_path_buf(),
+        source: e,
+    };
+    let tmp = path.with_extension("json.tmp");
+    #[cfg(test)]
+    if CUT_SHORT.with(|c| c.get()) {
+        std::fs::write(&tmp, &bytes[..bytes.len() / 2]).map_err(io)?;
+        return Err(io(std::io::Error::other("cut short")));
+    }
+    std::fs::write(&tmp, bytes).map_err(io)?;
+    std::fs::rename(&tmp, path).map_err(io)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A save cut short halfway, as a crash or a full disk would.
+    static CUT_SHORT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// A high-entropy recovery secret (256 bits from the OS CSPRNG), grouped into
@@ -240,12 +263,12 @@ pub(crate) fn verify(root: &Path, secret: Option<&str>) -> Result<()> {
 pub(crate) fn rotate(root: &Path, old: Option<&str>, new: &str) -> Result<()> {
     verify(root, old)?;
     let mut slots = load_or_empty(root)?;
-    if let Some(secret) = old {
-        if let Some(idx) = find_matching(&slots, secret)? {
-            let (label, kind) = (slots[idx].label.clone(), slots[idx].kind.clone());
-            slots[idx] = new_slot(&label, &kind, new)?;
-            return save(root, &slots);
-        }
+    if let Some(secret) = old
+        && let Some(idx) = find_matching(&slots, secret)?
+    {
+        let (label, kind) = (slots[idx].label.clone(), slots[idx].kind.clone());
+        slots[idx] = new_slot(&label, &kind, new)?;
+        return save(root, &slots);
     }
     slots.push(new_slot(PRIMARY_LABEL, KIND_PASSWORD, new)?);
     save(root, &slots)
@@ -324,4 +347,37 @@ pub(crate) fn list_slots(root: &Path) -> Result<Vec<KeySlotInfo>> {
             kind: s.kind,
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// RC mark, 2026-11-18: a save cut short (a crash, a full disk) while a
+    /// passphrase was changed or a key added left the key file half
+    /// written, and the repository would no longer open. The old file
+    /// stays whole until the new one is complete.
+    #[test]
+    fn a_save_cut_short_leaves_the_old_key_file_whole() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(dir.path(), "first passphrase").expect("the key file made");
+        let before = std::fs::read(keyfile_path(dir.path())).expect("read");
+
+        CUT_SHORT.with(|c| c.set(true));
+        let cut = add_slot(
+            dir.path(),
+            Some("first passphrase"),
+            "second passphrase",
+            "laptop",
+        );
+        CUT_SHORT.with(|c| c.set(false));
+
+        assert!(cut.is_err(), "the cut-short save says so");
+        assert_eq!(
+            std::fs::read(keyfile_path(dir.path())).expect("read"),
+            before,
+            "the old key file, whole"
+        );
+        verify(dir.path(), Some("first passphrase")).expect("the repository still opens");
+    }
 }

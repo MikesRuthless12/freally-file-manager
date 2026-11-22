@@ -79,6 +79,14 @@ impl MetaOps for PlatformMetaOps {
         }
         Ok(outcome)
     }
+
+    fn copy_access_control(&self, src: &Path, dst: &Path) -> io::Result<()> {
+        #[cfg(windows)]
+        crate::nt_acl::copy_own_access_list(src, dst)?;
+        #[cfg(not(windows))]
+        let _ = (src, dst);
+        Ok(())
+    }
 }
 
 /// One foreign-metadata stream the host's apply pass couldn't honour
@@ -498,7 +506,6 @@ fn resource_fork_path(path: &Path) -> PathBuf {
 #[cfg(target_os = "windows")]
 fn capture_ntfs_streams(path: &Path) -> io::Result<Vec<NtfsStream>> {
     use std::mem;
-    use std::os::windows::ffi::OsStrExt;
 
     use windows_sys::Win32::Foundation::{
         ERROR_HANDLE_EOF, ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE,
@@ -508,8 +515,7 @@ fn capture_ntfs_streams(path: &Path) -> io::Result<Vec<NtfsStream>> {
         WIN32_FIND_STREAM_DATA,
     };
 
-    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-    wide.push(0);
+    let wide = crate::win_path::wide(path);
 
     let mut data: WIN32_FIND_STREAM_DATA = unsafe { mem::zeroed() };
     // SAFETY: `wide` is a NUL-terminated UTF-16 path; `data` is a
@@ -1213,6 +1219,7 @@ mod tests {
             preserve_selinux: true,
             preserve_resource_forks: false,
             appledouble_fallback: true,
+            preserve_nt_acls: false,
         };
         assert!(
             foreign_xattr_permitted("security.selinux", &policy),
@@ -1229,6 +1236,7 @@ mod tests {
             preserve_selinux: false,
             preserve_resource_forks: false,
             appledouble_fallback: true,
+            preserve_nt_acls: false,
         };
         assert!(
             !foreign_xattr_permitted("security.selinux", &policy),
@@ -1245,6 +1253,7 @@ mod tests {
             preserve_selinux: false,
             preserve_resource_forks: false,
             appledouble_fallback: true,
+            preserve_nt_acls: false,
         };
         assert!(foreign_xattr_permitted("system.posix_acl_access", &policy));
         assert!(foreign_xattr_permitted("system.posix_acl_default", &policy));
@@ -1258,6 +1267,7 @@ mod tests {
             preserve_selinux: false,
             preserve_resource_forks: true,
             appledouble_fallback: true,
+            preserve_nt_acls: false,
         };
         assert!(foreign_xattr_permitted("com.apple.ResourceFork", &policy));
         assert!(foreign_xattr_permitted("com.apple.FinderInfo", &policy));
@@ -1270,6 +1280,7 @@ mod tests {
             preserve_selinux: false,
             preserve_resource_forks: false,
             appledouble_fallback: true,
+            preserve_nt_acls: false,
         };
         assert!(foreign_xattr_permitted("Zone.Identifier", &policy));
         assert!(foreign_xattr_permitted("user.Zone.Identifier", &policy));
@@ -1390,6 +1401,45 @@ mod tests {
         assert_ne!(
             id1, id2,
             "FNV-colliding names ({a:?}, {b:?}) must land in distinct AppleDouble entry IDs"
+        );
+    }
+
+    /// Preserve ACLs through the engine's own metadata pass: the
+    /// platform hook copies a file's own entries onto its copy.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn preserve_acls_reaches_a_copy_even_with_the_metadata_switch_off() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src.txt");
+        let dst = tmp.path().join("dst.txt");
+        std::fs::write(&src, b"a").unwrap();
+        let out = std::process::Command::new("icacls")
+            .arg(&src)
+            .args(["/grant", "*S-1-5-32-545:(R)"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        // A real copy, the security-metadata switch off: Preserve ACLs
+        // stands on its own.
+        let opts = freally_core::CopyOptions {
+            preserve_security_metadata: false,
+            meta_policy: MetaPolicy {
+                preserve_nt_acls: true,
+                ..MetaPolicy::default()
+            },
+            meta_ops: Some(std::sync::Arc::new(PlatformMetaOps)),
+            ..freally_core::CopyOptions::default()
+        };
+        let (events, _rx) = tokio::sync::mpsc::channel(64);
+        freally_core::copy_file(&src, &dst, opts, freally_core::CopyControl::new(), events)
+            .await
+            .unwrap();
+        let theirs = crate::nt_acl::read_own_access_list(&src).unwrap().unwrap();
+        let ours = crate::nt_acl::read_own_access_list(&dst).unwrap().unwrap();
+        assert_eq!(theirs.entries.len(), 1);
+        assert_eq!(
+            ours.entries, theirs.entries,
+            "the copy has the original's own entry"
         );
     }
 }

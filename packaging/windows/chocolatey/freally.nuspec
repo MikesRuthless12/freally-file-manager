@@ -7,7 +7,7 @@
   <metadata>
     <id>freally</id>
     <version>1.0.0</version>
-    <title>Freally File Manager v1.0.0</title>
+    <title>Freally File Manager v1.1.0</title>
     <authors>Freally File Manager Contributors</authors>
     <projectUrl>https://github.com/MikesRuthless12/freally-file-manager</projectUrl>
     <licenseUrl>https://github.com/MikesRuthless12/freally-file-manager/blob/main/LICENSE</licenseUrl>
@@ -19,7 +19,7 @@
     <tags>copy file-copy teracopy verify rust tauri admin</tags>
     <summary>Byte-exact cross-platform file copier (Rust + Tauri 2).</summary>
     <description><![CDATA[
-Freally File Manager v1.0.0 is a lightweight, cross-platform, async, byte-exact
+Freally File Manager v1.1.0 is a lightweight, cross-platform, async, byte-exact
 file and folder copier. Matches every TeraCopy feature while staying
 as fast as — or faster than — Explorer, Finder, cp, and rsync for
 typical desktop workloads.

@@ -84,24 +84,6 @@ impl Manifest {
         }
         seen.len()
     }
-
-    /// The set of chunk hashes in `new` that are *not* already
-    /// present in `self`. Used by the delta-resume fast path: when a
-    /// retry sees an old manifest, only the returned hashes need
-    /// re-reading from the source.
-    #[must_use]
-    pub fn new_chunks_relative_to(&self, new: &Manifest) -> Vec<Blake3Hash> {
-        let old: std::collections::HashSet<Blake3Hash> =
-            self.chunks.iter().map(|c| c.hash).collect();
-        let mut out = Vec::new();
-        let mut added = std::collections::HashSet::new();
-        for c in &new.chunks {
-            if !old.contains(&c.hash) && added.insert(c.hash) {
-                out.push(c.hash);
-            }
-        }
-        out
-    }
 }
 
 /// Serde helper — BLAKE3 digests live as lowercase hex strings in

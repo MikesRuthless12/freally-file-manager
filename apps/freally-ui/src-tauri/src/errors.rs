@@ -214,6 +214,24 @@ impl ErrorRegistry {
     /// Pending-count snapshot — exposed so the frontend can disable
     /// "Abort all" while there's still a prompt up waiting for
     /// input.
+    /// Drop every question a job left open when it ended (the runner
+    /// calls it on every end, as it does for the clash registry): a
+    /// cancelled job's error was otherwise kept, answerable, for the
+    /// process's life (found 2026-11-18, with the cancelled-job hang).
+    pub fn clear_job(&self, job_id: u64) {
+        // Dropping a question's sender lets its waiter go (as Skip).
+        self.inner
+            .pending
+            .lock()
+            .expect("error registry poisoned")
+            .retain(|_, p| p.job_id != job_id);
+        self.inner
+            .kind_cache
+            .lock()
+            .expect("error registry poisoned")
+            .retain(|(job, _), _| *job != job_id);
+    }
+
     pub fn pending_count(&self) -> usize {
         self.inner
             .pending
@@ -254,6 +272,7 @@ pub fn kind_name(kind: CopyErrorKind) -> &'static str {
         // history can mark a torn copy rather than filing it under a
         // generic I/O failure.
         CopyErrorKind::SourceChanged => "source-changed",
+        CopyErrorKind::PathTooLong => "path-too-long",
         CopyErrorKind::IoOther => "io-other",
     }
 }
@@ -426,5 +445,20 @@ mod tests {
     fn resolve_unknown_id_errors() {
         let reg = ErrorRegistry::new();
         assert!(reg.resolve(999, ErrorAction::Skip, false).is_err());
+    }
+
+    #[test]
+    fn a_jobs_open_questions_go_when_it_ends_and_no_other_jobs() {
+        let reg = ErrorRegistry::new();
+        let (tx7, mut rx7) = oneshot::channel();
+        let (tx8, _rx8) = oneshot::channel();
+        reg.register(7, make_err(CopyErrorKind::PermissionDenied, "a"), tx7);
+        reg.register(8, make_err(CopyErrorKind::PermissionDenied, "b"), tx8);
+        reg.clear_job(7);
+        assert_eq!(reg.pending_count(), 1, "only job 8's question is left");
+        assert!(
+            matches!(rx7.try_recv(), Err(oneshot::error::TryRecvError::Closed)),
+            "job 7's question was let go, never answered"
+        );
     }
 }

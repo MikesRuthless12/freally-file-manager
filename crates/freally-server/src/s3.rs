@@ -1195,14 +1195,14 @@ async fn complete_multipart(st: S3State, req: Request, upload_id: &str) -> Respo
                 &format!("part {number} was never uploaded"),
             );
         }
-        if let Some(want) = want_etag {
-            if !ct_eq(&stored, want) {
-                return s3_error(
-                    StatusCode::BAD_REQUEST,
-                    "InvalidPart",
-                    &format!("the ETag given for part {number} is not the one we returned"),
-                );
-            }
+        if let Some(want) = want_etag
+            && !ct_eq(&stored, want)
+        {
+            return s3_error(
+                StatusCode::BAD_REQUEST,
+                "InvalidPart",
+                &format!("the ETag given for part {number} is not the one we returned"),
+            );
         }
     }
 
@@ -1529,15 +1529,15 @@ async fn stream_body_into(
     // Signature covered the *claimed* digest; make the body match it or
     // the write never happened. Without this, one observed authenticated
     // PUT could be replayed forever with attacker-chosen content.
-    if let Some(want) = verify_digest {
-        if !ct_eq(&sha256_hex, want) {
-            fail!(
-                file,
-                StatusCode::BAD_REQUEST,
-                "XAmzContentSHA256Mismatch",
-                "the provided x-amz-content-sha256 does not match the body"
-            );
-        }
+    if let Some(want) = verify_digest
+        && !ct_eq(&sha256_hex, want)
+    {
+        fail!(
+            file,
+            StatusCode::BAD_REQUEST,
+            "XAmzContentSHA256Mismatch",
+            "the provided x-amz-content-sha256 does not match the body"
+        );
     }
 
     Ok((

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build the Freally File Manager v1.0.0 Finder Sync Extension (.appex) bundle.
+# Build the Freally File Manager v1.1.0 Finder Sync Extension (.appex) bundle.
 #
 # Produces `packaging/macos/build/FreallyFinderSync.appex/` with the
 # layout macOS expects:

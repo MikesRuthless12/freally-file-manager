@@ -28,6 +28,13 @@ test("restart, before: a copy under way when the leg kills the app @relaunch.res
 
   const mine = async () => (await jobs(page)).filter((j) => norm(j.src) === norm(slow)).at(-1);
   await expect.poll(async () => (await mine())?.filesDone ?? 0, { timeout: 30_000 }).toBeGreaterThan(100);
+  // Slowed right down now that it is under way: the leg's own steps before
+  // the kill must not outlast the copy (build 4's leg: at 3,072 of 8,000
+  // files here, it ended at 1 MiB/s before the kill, and nothing was left
+  // to resume). The restart lifts the cap again.
+  await invoke(page, "update_settings", {
+    dto: { ...settings, network: { ...settings.network, mode: "fixed", fixedBytesPerSecond: 16 * 1024 } },
+  });
   const job = await mine();
   expect(job?.state, "still copying when the app is killed").toBe("running");
   expect(job!.filesDone).toBeLessThan(job!.filesTotal);

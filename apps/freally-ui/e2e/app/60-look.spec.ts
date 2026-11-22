@@ -45,6 +45,52 @@ test("look: a toggle is gray off, white under the pointer, green on @look.toggle
   await page.keyboard.press("Escape");
 });
 
+/**
+ * Every switch of a Settings tab starts on one line (owner, 2026-11-21, a
+ * picture of Transfer: "some of the on/off toggles are misaligned"; "i
+ * don't know about all the other areas"). Until then the switches under
+ * Preserve security metadata sat 18 px in, and the copy handler's under
+ * Shell 24 and 48. A switch in a list's own row (a plugin's) is that row's.
+ */
+test("look: every switch in a Settings tab starts on the tab's one line @look.switch-column", async ({ page }) => {
+  await page.locator("footer").getByRole("button", { name: /settings/i }).click();
+  const modal = page.getByRole("dialog").filter({ hasText: "Settings" }).first();
+  const tabs = modal.locator(".tabs button");
+  await expect(tabs.first()).toBeVisible();
+  const off: string[] = [];
+  let seen = 0;
+  for (let i = 0; i < (await tabs.count()); i++) {
+    const tab = tabs.nth(i);
+    const name = (await tab.innerText()).trim();
+    await tab.click();
+    await expect(tab).toHaveClass(/active/);
+    const switches = await modal.locator(".tabpanel").evaluate((panel) =>
+      Array.from(panel.querySelectorAll<HTMLInputElement>("input.hw-switch"))
+        .filter((el) => el.getClientRects().length > 0 && !el.closest("li, tr"))
+        .map((el) => ({
+          x: Math.round(el.getBoundingClientRect().left),
+          label: (el.closest("label")?.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 48),
+        })),
+    );
+    seen += switches.length;
+    // The owner's before/after pictures of the tabs that were out of line.
+    const anchor = { Transfer: /Preserve security metadata/, Shell: /default copy handler/, Power: /./ }[name];
+    if (anchor) {
+      await modal.locator(".tabpanel label").filter({ hasText: anchor }).first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await modal.screenshot({ path: test.info().outputPath(`switches-${name}.png`) });
+    }
+    for (const s of switches) {
+      if (Math.abs(s.x - switches[0].x) > 1) off.push(`${name}: "${s.label}" at ${s.x} px, the tab's line at ${switches[0].x} px`);
+    }
+  }
+  // Settings opens on the tab last used: leave it on its first, as found
+  // (build 7's leg: the next spec opened Settings on the last tab).
+  await tabs.first().click();
+  await page.keyboard.press("Escape");
+  expect(seen, "the tabs have switches to line up").toBeGreaterThan(20);
+  expect(off, "every switch on its tab's one line").toEqual([]);
+});
+
 test("look: the fleet display's drawings are the kit's, lit, on whole pixels @look.display", async ({ page }) => {
   // The job ring and the bottom bar from the run's jobs.
   await expect(page.locator("path.plot-ring").first()).toBeVisible();
@@ -141,6 +187,8 @@ test("look: the caption follows the theme the person chooses @look.caption", asy
   page.on("request", onRequest);
   await page.locator("footer").getByRole("button", { name: /settings/i }).click();
   const sheet = page.getByRole("dialog").filter({ has: page.locator(".tabs") }).first();
+  // Settings opens on the tab last used; the theme is General's.
+  await sheet.locator(".tabs button").filter({ hasText: /^\s*General\s*$/ }).click();
   const theme = sheet.getByLabel("Theme").first();
   const was = await theme.inputValue();
   try {

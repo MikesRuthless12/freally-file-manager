@@ -44,11 +44,11 @@ impl WebhookSink {
         }
         let mut payload = format_webhook_payload(self.target, event);
         // Pushover's token/user come from config, not the event body.
-        if self.target == WebhookTarget::Pushover {
-            if let (Some(creds), Some(obj)) = (&self.pushover, payload.as_object_mut()) {
-                obj.insert("token".into(), creds.token.clone().into());
-                obj.insert("user".into(), creds.user.clone().into());
-            }
+        if self.target == WebhookTarget::Pushover
+            && let (Some(creds), Some(obj)) = (&self.pushover, payload.as_object_mut())
+        {
+            obj.insert("token".into(), creds.token.clone().into());
+            obj.insert("user".into(), creds.user.clone().into());
         }
         send_webhook(client, &self.url, &payload).await
     }

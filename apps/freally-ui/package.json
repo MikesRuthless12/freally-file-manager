@@ -1,8 +1,8 @@
 {
   "name": "freally-ui",
   "private": true,
-  "version": "1.0.0",
-  "description": "Freally File Manager v1.0.0 — Tauri 2.x + Svelte 5 shell",
+  "version": "1.1.0",
+  "description": "Freally File Manager v1.1.0 — Tauri 2.x + Svelte 5 shell",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,6 +18,7 @@
     "check:intro-kit": "node scripts/check-intro-kit.mjs",
     "bench:app": "node scripts/bench-app.mjs",
     "test:e2e:app": "node scripts/e2e-app.mjs",
+    "test:guided": "node scripts/e2e-app.mjs --no-build --guided-test",
     "check:app-coverage": "node scripts/check-app-coverage.mjs",
     "art:family": "node scripts/family-art.mjs",
     "test:e2e": "playwright test",

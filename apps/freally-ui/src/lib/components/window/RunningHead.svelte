@@ -14,6 +14,7 @@
   import { areaTo, countScale, inkUrl, lineThrough } from "../../../plot-kit/core/plot.js";
   import { Inks, nextInkPrefix, Now, Plot, Shape } from "../../../plot-kit/svelte/index.js";
   import { formatBytes, formatCount, formatEta, formatPercent, formatRate, progressRatio } from "../../format";
+  import { jobParts, jobRatio, jobWork } from "../../job-progress";
   import { t } from "../../i18n";
   import { cancelJob, pauseJob, resumeJob } from "../../ipc";
   import {
@@ -45,7 +46,11 @@
   const from = $derived(files.current ? folderOf(files.current.src) : job.src);
   const into = $derived(files.current?.dst ? folderOf(files.current.dst) : (job.dst ?? ""));
   const fileRatio = $derived(files.current ? progressRatio(files.current.bytesDone, files.current.bytesTotal) : 0);
-  const totalRatio = $derived(progressRatio(job.bytesDone, job.bytesTotal));
+  // With verify on, the job's work is its copy and its verify (owner,
+  // 2026-11-21): one whole, each half said on its own.
+  const totalRatio = $derived(jobRatio(job));
+  const work = $derived(jobWork(job));
+  const parts = $derived(jobParts(job));
   const paused = $derived(job.state === "paused");
   const inLine = $derived($globals.activeJobs + $globals.queuedJobs + $globals.pausedJobs);
 
@@ -148,8 +153,15 @@
     <p class="big">
       {#if paused}{t("state-paused")}{:else}{formatEta(job.etaSeconds, t)}{/if}
       <span class="dot" aria-hidden="true">•</span>
-      {formatPercent(job.bytesDone, job.bytesTotal)}
+      {formatPercent(work.done, work.total)}
     </p>
+    {#if parts}
+      <p class="phases" data-testid="running-phases">
+        {t("job-copying-percent", { percent: formatPercent(job.bytesDone, job.bytesTotal) })}
+        <span class="dot" aria-hidden="true">•</span>
+        {t("job-verifying-percent", { percent: formatPercent(job.bytesVerified ?? 0, job.bytesTotal) })}
+      </p>
+    {/if}
     <p>{formatRate(job.rateBps)}</p>
     <p class="counts">
       <span class="bad" title={t("window-files-failed")}>
@@ -175,6 +187,8 @@
 
 <style>
   .live {
+    /* Its figures change ten times a second: laid out in here only. */
+    contain: layout style;
     position: relative;
     isolation: isolate;
     display: grid;
@@ -306,6 +320,12 @@
   .big {
     font-size: 15px;
     font-weight: 600;
+  }
+
+  /* With verify on: the copy's and the verify's own shares. */
+  .phases {
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-dim);
   }
 
   .dot {

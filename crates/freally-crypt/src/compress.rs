@@ -111,33 +111,6 @@ impl CompressionMetrics {
     }
 }
 
-/// Snapshot of the counters at a single moment. Used by the engine
-/// to emit `CopyEvent::CompressionSavings` once the encoder has
-/// finalised.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CompressionSinkStats {
-    pub input_bytes: u64,
-    pub output_bytes: u64,
-    pub ratio: f64,
-    pub bytes_saved: u64,
-}
-
-impl CompressionSinkStats {
-    pub fn from_metrics(m: &CompressionMetrics) -> Option<Self> {
-        let input_bytes = m.input_bytes();
-        if input_bytes == 0 {
-            return None;
-        }
-        let output_bytes = m.output_bytes();
-        Some(Self {
-            input_bytes,
-            output_bytes,
-            ratio: output_bytes as f64 / input_bytes as f64,
-            bytes_saved: input_bytes.saturating_sub(output_bytes),
-        })
-    }
-}
-
 /// Decide whether to compress a file with the given extension under
 /// `policy`. Helper for the engine — call up-front before opening
 /// the destination writer so `.zst` can be appended to the path

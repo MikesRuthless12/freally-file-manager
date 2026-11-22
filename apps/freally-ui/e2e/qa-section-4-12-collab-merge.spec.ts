@@ -161,6 +161,8 @@ test.describe("§4.12 Collaboration roster (Phase 51)", () => {
     });
     const modal = await openCollabTab(page);
 
+    // Revoking is for good: asked first, and answered Yes.
+    page.once("dialog", (d) => void d.accept());
     await modal.getByRole("button", { name: /^remove$/i }).first().click();
 
     const sent = await page.evaluate(

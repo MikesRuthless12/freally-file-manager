@@ -38,7 +38,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 # The toolchain every build uses (`rust-toolchain.toml`, 1.97.1). Held at
 # 1.85 until 2026-11-18, it kept the resolver on old releases with open

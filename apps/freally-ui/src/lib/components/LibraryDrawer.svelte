@@ -8,7 +8,6 @@
   - Live      — the repository at a glance (stored vs effective, chunks).
   - Snapshots — the unified snapshot timeline (copy / sync / version /
                 backup), newest first.
-  - Versions  — per-file rolling versions (Phase 42), looked up by path.
 
   Reads are advisory: a "repository-unavailable" error renders the
   empty/unavailable state rather than surfacing a toast.
@@ -28,9 +27,6 @@
     mountBackendName,
     mountRepoSnapshot,
     unmountRepoSnapshot,
-    listVersions,
-    pruneVersions,
-    selectVersionsToPrune,
     repositoryCompact,
     repositoryReplicate,
     repositoryRemoteGet,
@@ -59,7 +55,6 @@
     type RepositorySnapshotDto,
     type RepositoryStatsDto,
     type SnapshotDiffDto,
-    type VersionRecordDto,
   } from "../ipc";
   import {
     closeLibraryDrawer,
@@ -76,7 +71,6 @@
     | "snapshots"
     | "compare"
     | "reports"
-    | "versions"
     | "sources";
   const SUB_VIEWS: SubView[] = [
     "overview",
@@ -84,7 +78,6 @@
     "snapshots",
     "compare",
     "reports",
-    "versions",
     "sources",
   ];
 
@@ -92,8 +85,6 @@
   let stats = $state<RepositoryStatsDto | null>(null);
   let sources = $state<RepoSourceDto[]>([]);
   let snapshots = $state<RepositorySnapshotDto[]>([]);
-  let versions = $state<VersionRecordDto[]>([]);
-  let versionPath = $state("");
   let unavailable = $state(false);
   let restoreSnapshotId = $state<number | null>(null);
   let compareFrom = $state<number | null>(null);
@@ -157,41 +148,6 @@
       } else {
         pushToast("error", msg);
       }
-    }
-  }
-
-  async function loadVersions() {
-    const path = versionPath.trim();
-    if (!path) {
-      versions = [];
-      return;
-    }
-    try {
-      versions = await listVersions(path);
-    } catch (e) {
-      pushToast("error", e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  // Older versions of the file pruned, keeping the newest N: what would go
-  // is counted first, and asked.
-  let keepVersions = $state(3);
-  async function pruneOldVersions() {
-    const path = versionPath.trim();
-    if (!path) return;
-    const policy = { kind: "last-n" as const, n: Math.max(1, Math.floor(keepVersions)) };
-    try {
-      const doomed = await selectVersionsToPrune(path, policy, Date.now());
-      if (doomed.length === 0) {
-        pushToast("info", t("library-version-prune-none"));
-        return;
-      }
-      if (!(await askConfirm(t("library-version-prune-confirm", { count: doomed.length })))) return;
-      const removed = await pruneVersions(path, policy, Date.now());
-      pushToast("success", t("library-version-pruned", { count: removed }));
-      await loadVersions();
-    } catch (e) {
-      pushToast("error", e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -808,37 +764,6 @@
           {/if}
         {:else if subView === "sources"}
           <BackupSourcesView {refresh} />
-        {:else}
-          <div class="version-bar">
-            <input
-              type="text"
-              placeholder={t("library-version-path-ph")}
-              bind:value={versionPath}
-              onkeydown={(e) => e.key === "Enter" && loadVersions()}
-            />
-            <button type="button" onclick={loadVersions}>
-              {t("library-version-load")}
-            </button>
-          </div>
-          {#if versions.length === 0}
-            <p class="empty">{t("library-version-empty")}</p>
-          {:else}
-            <ul class="list">
-              {#each versions as v (v.rowId)}
-                <li>
-                  <span class="label">{fmtDate(v.tsMs)}</span>
-                  <span class="meta">{formatBytes(v.size)}</span>
-                </li>
-              {/each}
-            </ul>
-            <div class="version-bar">
-              <label>
-                {t("library-version-keep")}
-                <input type="number" min="1" bind:value={keepVersions} />
-              </label>
-              <button type="button" onclick={() => void pruneOldVersions()}>{t("library-version-prune")}</button>
-            </div>
-          {/if}
         {/if}
       {/if}
 
@@ -977,15 +902,6 @@
     padding: 24px 16px;
     color: var(--muted, #666666);
     text-align: center;
-  }
-  .version-bar {
-    display: flex;
-    gap: 8px;
-    padding: 12px 16px;
-  }
-  .version-bar input {
-    flex: 1;
-    padding: 6px 8px;
   }
   .compare-bar {
     display: flex;

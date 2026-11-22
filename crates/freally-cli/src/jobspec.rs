@@ -160,13 +160,14 @@ impl JobSpec {
                 return Err(JobSpecError::SourceMissing(s.clone()));
             }
         }
-        if let Some(parent) = self.job.destination.parent() {
-            if !parent.as_os_str().is_empty() && !parent.exists() && !self.job.destination.exists()
-            {
-                return Err(JobSpecError::DestinationParentMissing(
-                    self.job.destination.clone(),
-                ));
-            }
+        if let Some(parent) = self.job.destination.parent()
+            && !parent.as_os_str().is_empty()
+            && !parent.exists()
+            && !self.job.destination.exists()
+        {
+            return Err(JobSpecError::DestinationParentMissing(
+                self.job.destination.clone(),
+            ));
         }
         Ok(())
     }
@@ -319,14 +320,14 @@ fn collect_entries(root: &Path) -> Vec<WalkEntry> {
     if !root.exists() {
         return out;
     }
-    if let Ok(meta) = std::fs::metadata(root) {
-        if meta.is_file() {
-            out.push(WalkEntry {
-                path: root.to_path_buf(),
-                size: meta.len(),
-            });
-            return out;
-        }
+    if let Ok(meta) = std::fs::metadata(root)
+        && meta.is_file()
+    {
+        out.push(WalkEntry {
+            path: root.to_path_buf(),
+            size: meta.len(),
+        });
+        return out;
     }
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {

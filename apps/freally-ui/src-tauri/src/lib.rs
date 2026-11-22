@@ -1,4 +1,4 @@
-//! Freally File Manager v1.0.0 — Tauri 2.x application shell.
+//! Freally File Manager v1.1.0 — Tauri 2.x application shell.
 //!
 //! The Rust side wires the Phase 1–4 engines to the Svelte frontend:
 //!
@@ -36,9 +36,6 @@ pub mod audit_commands;
 pub mod broker_auth;
 pub mod bugreport;
 pub mod certificate_commands;
-pub mod provenance_commands;
-#[cfg(test)]
-mod program_name_tests;
 pub mod cli;
 pub mod clipboard;
 pub mod clipboard_watcher;
@@ -49,6 +46,9 @@ pub mod commands;
 pub mod crypt_commands;
 pub mod diag_sampler;
 pub mod dropstack;
+#[cfg(test)]
+mod program_name_tests;
+pub mod provenance_commands;
 // Phase 17d — live UAC/pkexec/osascript privilege escalation: the
 // caller-side spawner + JSON-RPC handshake to the elevated
 // freally-helper, used by commands::retry_elevated.
@@ -81,6 +81,9 @@ pub mod mergeview_commands;
 pub mod mobile_commands;
 pub mod mount_commands;
 mod notifications;
+// Settings → Shell → Notify on job completion: the system's notice.
+mod desktop_notice;
+pub mod long_paths;
 pub mod offload_commands;
 mod outbox;
 pub mod paste_chooser;
@@ -107,6 +110,7 @@ pub mod shell_commands;
 pub mod shell_package;
 pub mod sidecar_commands;
 pub mod splash;
+mod startup_settings;
 pub mod state;
 pub mod sync_commands;
 /// FFM-M21 + FFM-M24 — portable-mode status and launch-at-login.
@@ -118,7 +122,7 @@ pub mod thumbnail;
 pub mod trash_commands;
 pub mod undo_commands;
 pub mod updater;
-pub mod version_commands;
+pub mod verify_progress;
 pub mod windows_copy;
 
 use std::sync::Mutex;
@@ -166,6 +170,29 @@ fn tray_target_menu_id(p: &PinnedDestinationDto) -> String {
     format!("{TRAY_TARGET_ID_PREFIX}{:016x}", h.finish())
 }
 
+/// The tray menu's own words in the chosen language (an empty choice is
+/// the system's); they were English in every language (the RC wiring
+/// check, 2026-11-18).
+fn tray_words(language: &str) -> [String; 3] {
+    let locale = if language.is_empty() {
+        crate::i18n::system_locale()
+    } else {
+        language.to_string()
+    };
+    let words = crate::i18n::translations(&locale);
+    let word = |key: &str, english: &str| {
+        words
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| english.to_string())
+    };
+    [
+        word("tray-show", "Show"),
+        word("dropstack-tray-open", "Drop Stack"),
+        word("tray-quit", "Quit"),
+    ]
+}
+
 /// Build the main tray menu from the current pinned-destinations
 /// snapshot. Static items (`Show`, `Drop Stack`, `Quit`) anchor the
 /// menu; pinned destinations are inserted between Drop Stack and
@@ -175,9 +202,14 @@ fn build_tray_menu<R: Runtime>(
     app: &AppHandle<R>,
     pinned: &[PinnedDestinationDto],
 ) -> tauri::Result<Menu<R>> {
-    let show = MenuItem::with_id(app, "tray-show", "Show", true, None::<&str>)?;
-    let dropstack = MenuItem::with_id(app, "tray-dropstack", "Drop Stack", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "tray-quit", "Quit", true, None::<&str>)?;
+    let language = app
+        .try_state::<AppState>()
+        .map(|s| s.settings_snapshot().general.language)
+        .unwrap_or_default();
+    let [show_word, dropstack_word, quit_word] = tray_words(&language);
+    let show = MenuItem::with_id(app, "tray-show", show_word, true, None::<&str>)?;
+    let dropstack = MenuItem::with_id(app, "tray-dropstack", dropstack_word, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray-quit", quit_word, true, None::<&str>)?;
 
     if pinned.is_empty() {
         return Menu::with_items(app, &[&show, &dropstack, &quit]);
@@ -408,13 +440,6 @@ pub fn run() {
     // disk. Nothing is transmitted, and the next launch asks the user
     // before anything leaves the machine.
     bugreport::install_panic_hook();
-    // Wave-2 observability — install a default tracing subscriber so
-    // structured `tracing::warn!` / `info!` / `debug!` calls from the
-    // platform + core engines + runner land on stderr instead of being
-    // silently dropped. Filter is `FREALLY_LOG`-controlled (defaults
-    // to `info`); a try-init keeps a future audit-side reconfiguration
-    // (Phase 34's `AuditLayer`) from panicking on a double-set.
-    init_tracing_subscriber();
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
 
     // FFM-M21 — decide portable mode *first*. `freally_settings::portable`
@@ -427,6 +452,20 @@ pub fn run() {
     {
         eprintln!("freally: could not create the portable data directory: {e}");
     }
+
+    // The preferences a start honours before anything else (the RC wiring
+    // check: Log level, Single instance, History retention and the history's
+    // Database path were saved and read by nothing). Loaded once, here.
+    let (settings, settings_path) = load_settings_blocking();
+
+    // Wave-2 observability — install a default tracing subscriber so
+    // structured `tracing::warn!` / `info!` / `debug!` calls from the
+    // platform + core engines + runner land on stderr instead of being
+    // silently dropped. The level is Settings → Advanced's, unless
+    // `FREALLY_LOG` overrides it; a try-init keeps a future audit-side
+    // reconfiguration (Phase 34's `AuditLayer`) from panicking on a
+    // double-set.
+    init_tracing_subscriber(settings.advanced.log_level);
 
     let action = cli::parse_args(argv.clone()).unwrap_or_else(|err| {
         // Flag errors print the reason + the usage block and launch
@@ -450,12 +489,14 @@ pub fn run() {
         // The installers: write the Explorer entries after an install (as
         // the setting says), remove them before an uninstall.
         CliAction::RegisterShell => {
-            let (settings, _) = load_settings_blocking();
             shell_commands::ensure_context_menu_registration(settings.shell.context_menu_enabled);
             // An update (roadmap 17.5s: the program's new name): the copy
             // handler's AppPath and its Run entry point at this program before
             // it is first opened.
-            explorer_hook::write_engine(settings.shell.paste_engine, settings.shell.copy_handler_scroll_lock);
+            explorer_hook::write_engine(
+                settings.shell.paste_engine,
+                settings.shell.copy_handler_scroll_lock,
+            );
             // An update: the Windows 11 menu package follows the new app.
             shell_package::refresh_if_installed();
             return;
@@ -480,6 +521,10 @@ pub fn run() {
         }
         CliAction::TrustShellPackage => {
             std::process::exit(shell_package::run_trust_elevated());
+        }
+        // Elevated by the app itself: Windows' long paths turned on.
+        CliAction::EnableLongPaths => {
+            std::process::exit(long_paths::run_enable_elevated());
         }
         _ => {}
     }
@@ -529,9 +574,12 @@ pub fn run() {
     let mut builder = tauri::Builder::default();
 
     // Single-instance plugin: routes a second launch's argv back to
-    // the first live instance, which re-parses and dispatches.
+    // the first live instance, which re-parses and dispatches. Only when
+    // Settings → General asks for one instance (it is on by default);
+    // `--enqueue` copies reach a running app through the instance broker
+    // either way.
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    {
+    if settings.general.single_instance {
         builder = builder.plugin(tauri_plugin_single_instance::init(
             |app: &tauri::AppHandle, argv: Vec<String>, _cwd: String| {
                 let os_argv: Vec<std::ffi::OsString> =
@@ -550,14 +598,31 @@ pub fn run() {
     // user-data directory. Failure is non-fatal: the app still
     // launches with `history: None`, the runner skips recording,
     // and the history drawer shows a typed "unavailable" message.
-    let history = open_history_blocking();
+    // Its place is Settings → Advanced's Database path when one is
+    // chosen, else the portable root's, else the OS data folder.
+    let history = open_history_blocking(startup_settings::history_location(
+        freally_settings::portable::portable_root(),
+        settings.advanced.database_path.as_deref(),
+    ));
 
-    // Phase 12 — load persisted preferences. Failure is non-fatal
-    // too: a missing / unreadable `settings.toml` falls through to
-    // `Settings::default()`, and a bogus `settings-profiles/`
-    // directory just surfaces an empty profile list. Errors get
-    // logged to stderr so the first-run log captures them.
-    let (settings, settings_path) = load_settings_blocking();
+    // History retention (Settings → Advanced): rows older than its days
+    // are purged once each start, off the start's own path.
+    if let (Some(history), Some(days)) = (
+        history.clone(),
+        startup_settings::retention_days(settings.advanced.history_retention_days),
+    ) {
+        tauri::async_runtime::spawn(async move {
+            match history.purge_older_than(days).await {
+                Ok(n) if n > 0 => tracing::info!(purged = n, days, "history retention"),
+                Ok(_) => {}
+                Err(e) => tracing::warn!(error = %e, "history retention failed"),
+            }
+        });
+    }
+
+    // Phase 12 — the preferences were loaded first thing (above). The
+    // profiles store: a bogus `settings-profiles/` directory just
+    // surfaces an empty profile list.
     let profiles = match freally_settings::ProfileStore::default_store() {
         Ok(s) => s,
         Err(e) => {
@@ -643,6 +708,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         // Phase 16 — the Tauri updater plugin is now wired. The
         // `[plugins.updater]` block in `tauri.conf.json` carries the
         // real ed25519 (minisign) pubkey + the owned GitHub Releases
@@ -722,6 +788,8 @@ pub fn run() {
             rival_handlers::copy_rivals_remove,
             shell_package::shell_package_status,
             shell_package::shell_package_set,
+            long_paths::long_paths_status,
+            long_paths::long_paths_enable,
             target_commands::list_drives,
             target_commands::open_folders,
             paste_chooser::paste_choice_request,
@@ -948,9 +1016,6 @@ pub fn run() {
             // Phase 41 — pre-execution tree-diff preview.
             preview_commands::compute_tree_diff,
             // Phase 42 Part B — per-file rolling versions panel.
-            version_commands::list_versions,
-            version_commands::select_versions_to_prune,
-            version_commands::prune_versions,
             // Phase 49 — unified chunk repository (Library tab).
             repository_commands::repository_stats,
             repository_commands::repository_snapshots,
@@ -1015,6 +1080,8 @@ pub fn run() {
             notifications::notifications_get,
             notifications::notifications_set,
             notifications::notifications_test,
+            // Notify on job completion (Settings → Shell).
+            desktop_notice::show_desktop_notice,
             // Phase 44.2 — SSD-aware whole-drive sanitize IPC.
             sanitize_commands::sanitize_list_devices,
             sanitize_commands::sanitize_capabilities_cmd,
@@ -1022,7 +1089,6 @@ pub fn run() {
             sanitize_commands::sanitize_free_space_trim,
             // Phase 45.2 — named-queue / drag-merge / F2-mode IPC.
             queue_commands::queue_list,
-            queue_commands::queue_route_job,
             queue_commands::queue_merge,
             queue_commands::queue_set_f2_mode,
             queue_commands::queue_pin_destination,
@@ -1106,7 +1172,7 @@ pub fn run() {
             };
             let menu = build_tray_menu(&app.handle().clone(), &pinned_initial)?;
             let _tray = TrayIconBuilder::with_id(TRAY_ICON_ID)
-                .tooltip("Freally File Manager v1.0.0")
+                .tooltip("Freally File Manager v1.1.0")
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
                 .show_menu_on_left_click(false)
@@ -1171,12 +1237,11 @@ pub fn run() {
             let handle = app.handle().clone();
             if let Some(state) = handle.try_state::<AppState>() {
                 let snap = state.settings_snapshot();
-                if snap.general.paste_shortcut_enabled {
-                    if let Err(e) =
+                if snap.general.paste_shortcut_enabled
+                    && let Err(e) =
                         global_paste::register_paste_shortcut(&handle, &snap.general.paste_shortcut)
-                    {
-                        eprintln!("[paste-hotkey] initial register failed: {e}");
-                    }
+                {
+                    eprintln!("[paste-hotkey] initial register failed: {e}");
                 }
                 if snap.general.clipboard_watcher_enabled {
                     let watcher = clipboard_watcher::spawn(handle.clone());
@@ -1387,7 +1452,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while running Freally File Manager v1.0.0")
+        .expect("error while running Freally File Manager v1.1.0")
         .run(|app_handle, event| {
             // Phase 49 — on a remote-backed store the tail of the
             // current pack stays local until it rolls over at 512 MB.
@@ -1409,13 +1474,16 @@ pub fn run() {
 
 /// Wave-2 observability — install the process-wide tracing
 /// subscriber once. Honours `FREALLY_LOG` (e.g. `FREALLY_LOG=debug`,
-/// `FREALLY_LOG=freally_core=trace,info`) and falls back to `info`
-/// when unset. Uses `try_init` so re-entry (tests that call `run()`
+/// `FREALLY_LOG=freally_core=trace,info`) and otherwise follows Settings → Advanced's
+/// Log level. Uses `try_init` so re-entry (tests that call `run()`
 /// multiple times, future audit-side overrides) doesn't panic.
-fn init_tracing_subscriber() {
+fn init_tracing_subscriber(level: freally_settings::LogLevel) {
     use tracing_subscriber::EnvFilter;
 
-    let filter = EnvFilter::try_from_env("FREALLY_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter = EnvFilter::new(startup_settings::log_filter(
+        std::env::var("FREALLY_LOG").ok(),
+        level,
+    ));
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
@@ -1502,13 +1570,13 @@ fn show_main_window(app: &tauri::AppHandle) {
 /// Tokio runtime just to call `History::open_default()` (which is
 /// async) and block on its completion. Returns `None` on any error
 /// so the UI can still boot.
-fn open_history_blocking() -> Option<freally_history::History> {
+fn open_history_blocking(location: Option<std::path::PathBuf>) -> Option<freally_history::History> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .ok()?;
-    let opened_history = match freally_settings::portable::portable_root() {
-        Some(root) => rt.block_on(freally_history::History::open_at(root.join("history.db"))),
+    let opened_history = match location {
+        Some(path) => rt.block_on(freally_history::History::open_at(path)),
         None => rt.block_on(freally_history::History::open_default()),
     };
     match opened_history {
@@ -1540,5 +1608,32 @@ pub(crate) fn load_settings_blocking() -> (freally_settings::Settings, std::path
                 std::path::PathBuf::new(),
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tray_words_tests {
+    use super::tray_words;
+
+    #[test]
+    fn the_tray_speaks_the_chosen_language() {
+        assert_eq!(
+            tray_words("de"),
+            [
+                "Anzeigen".to_string(),
+                "Drop Stack".into(),
+                "Beenden".into()
+            ]
+        );
+        assert_eq!(tray_words("ja")[2], "終了");
+        assert_eq!(
+            tray_words("en"),
+            ["Show".to_string(), "Drop Stack".into(), "Quit".into()]
+        );
+        assert_eq!(
+            tray_words("xx-unknown")[0],
+            "Show",
+            "an unknown language falls back to English"
+        );
     }
 }

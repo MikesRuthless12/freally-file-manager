@@ -51,9 +51,11 @@
                 <li class="task">
                   <div class="row">
                     <span class="label">{task.label}</span>
-                    <button type="button" class="cancel" onclick={() => cancel(task.id)}>
-                      {t("tasks-cancel")}
-                    </button>
+                    {#if task.cancellable}
+                      <button type="button" class="cancel" onclick={() => cancel(task.id)}>
+                        {t("tasks-cancel")}
+                      </button>
+                    {/if}
                   </div>
                   <div
                     class="bar"

@@ -1,3 +1,30 @@
+# The app against robocopy — 2026-11-22, a quiet PC
+
+**Why again.** The owner, 2026-11-21: *"we need to ensure that my app is as fast or faster than Robocopy, especially on big file copying."* Re-measured on a quiet PC, build 7's app was slower than robocopy on 10 000 tiny files (0.71×). The 2026-11-16 figures below were taken with other sessions' builds running, which slowed robocopy to 10.71 s on that tree; quiet, it takes 5.2 to 6.0 s. A night's work (`Benchmarks-11-26.md`, gitignored, has every run with its time) found and fixed seven costs.
+
+**Measured** as below (`bench-app.mjs --workload=small,mixed,large`), build 9, nothing else running, **outside any sandboxed shell** (Claude Code's shell sandbox slows every file open and skews a tool that opens more files per copy).
+
+| Tree (C: → C:) | robocopy | bare engine | **the app** | the app ÷ robocopy | build 7 (before) |
+|---|---:|---:|---:|---:|---:|
+| 10 000 × 4 KiB | 5.32–5.41 s | 3.64–5.91 s | **5.89–5.94 s** | **0.90–0.92×** (robocopy 5.2–6.0 s across the night: level) | 7.47 s (0.71×) |
+| 1 200 mixed (16 KiB – 1 MiB, 456 MiB) | 1.56–1.57 s | 0.65–0.67 s | **0.82–0.83 s** | **1.90×** | 0.95 s |
+| 2 × 512 MiB | 0.48 s | 0.45 s | **0.38–0.41 s** | **1.17–1.26×** | 0.45 s |
+
+**What was slow, and what changed:**
+1. **The volume memory** was read only after asking the disk whether the path was a folder: four trips per file. It is read first now (`native/windows.rs`, `volume_facts`).
+2. **The stability guard** looked at the source, and the copy looked again right after. One look now serves both (`engine.rs`).
+3. **A hidden ring** in the job pane spun forever with nothing to show, and every copy on the PC paid for it (`JobPane.svelte`).
+4. **The wordmark's 3D turn** kept the window drawing. While the app was open, any copy on the PC ran up to 40 % slower (10 000 files by the bare engine: 4.06 s with the app closed, 5.59 s open). It stands still now, always (the owner, 2026-11-22: *"let's stop the wordmark from spinning"*; `Wordmark.svelte`).
+5. **The Explorer paste hook** read its module path under the loader lock on every Explorer message. It is one atomic read once in.
+6. **The dispatcher** opened the source again to read its length. The engine hands it over (`FastCopyHook::try_copy_known`).
+7. **The window's layout**: the activity list and the running head re-laid out the whole window ten times a second. Their layout is contained now.
+
+**What is left on tiny files** (the engine alone: about 4.0 s in process, against 5.9 s in the app): the window's drawing (about 0.35 s), the app's extra checks (about 0.2 s), and the stability guard's look after the copy (0.09 ms a file; the platform could hand it back from the native copy, but the copy report's shape has to change first). Robocopy with 4 threads (`/MT:4`) does the tree in 2.79 s; our engine with 4 workers in about 4.0 s, and more workers do not help.
+
+**The tools that found it:** `crates/freally-platform/examples/tree_bench.rs` (the engine's tree copy with each per-file pass on or off; `std`, `dispatch`, `file` per-file modes), `apps/freally-ui/scripts/idle-probe.mjs` (what an idle window animates, and a copy timed with its animations running and paused), and `bench-app.mjs`'s `--tools`, `--settings`, `--still`, `--minimized`, `--metrics` and `--pause`.
+
+---
+
 # The app against robocopy — 2026-11-16
 
 **Why this section exists.** The owner, 2026-11-16: *"the benchmarks are lying on my machine where they once said that they were copying a lot of files fast, they no longer are"*. They were: every benchmark below times the **bare engine** (`freally copy`, progress off). The app copies with progress on and through its runner, and both had per-file costs no benchmark saw. Before today the app took **212.5 s** for 10 000 small files that robocopy copies in about 9 s.

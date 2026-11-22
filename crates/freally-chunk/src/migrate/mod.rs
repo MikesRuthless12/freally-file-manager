@@ -314,12 +314,12 @@ fn migrate_cdr_to_cdr(
     // Refuse migrating a repository onto itself — opening the same redb
     // files twice would otherwise fail with an opaque "Database already
     // open".
-    if let (Ok(s), Ok(d)) = (src.canonicalize(), dst_root.canonicalize()) {
-        if s == d {
-            return Err(MigrateError::Format(
-                "source and destination are the same repository".into(),
-            ));
-        }
+    if let (Ok(s), Ok(d)) = (src.canonicalize(), dst_root.canonicalize())
+        && s == d
+    {
+        return Err(MigrateError::Format(
+            "source and destination are the same repository".into(),
+        ));
     }
 
     let source = Repository::open(src)?;

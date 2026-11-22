@@ -3,8 +3,8 @@
 //! Four exports make this crate's `.dll` a legal COM in-proc server:
 //!
 //! - `DllGetClassObject` — COM calls this to get our class factory.
-//! - `DllCanUnloadNow` — COM calls this periodically; we return
-//!   `S_OK` only when every handed-out instance has been released.
+//! - `DllCanUnloadNow` — COM calls this periodically; we always
+//!   answer `S_FALSE` (never unload: see the function).
 //! - `DllRegisterServer` — `regsvr32` calls this to install the keys.
 //! - `DllUnregisterServer` — `regsvr32 /u` calls this to remove them.
 //!
@@ -15,7 +15,7 @@
 #![cfg(windows)]
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicIsize, Ordering};
 
 use windows::Win32::Foundation::{
     CLASS_E_CLASSNOTAVAILABLE, E_FAIL, E_POINTER, HINSTANCE, HMODULE, MAX_PATH, S_FALSE, S_OK,
@@ -28,41 +28,11 @@ use windows_core::ComObject;
 use crate::consts::{CLSID_COPY, CLSID_DROP, CLSID_HASH, CLSID_MOVE, CLSID_PASTE, HOST_EXE};
 use crate::factory::{CopyFactory, DropFactory, HashFactory, MoveFactory, PasteFactory};
 use crate::registry::{
-    InstallScope, all_registration_keys, apply_registration, copy_interceptor_keys,
-    delete_registration,
+    InstallScope, all_registration_keys, apply_registration, delete_registration,
 };
-
-/// Global lock + instance count. `DllCanUnloadNow` returns
-/// `S_OK` only when both drop to zero.
-static LOCK_COUNT: AtomicIsize = AtomicIsize::new(0);
-static INSTANCE_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 /// Cached handle to this DLL, set by `DllMain` on load.
 static MODULE_HANDLE: AtomicIsize = AtomicIsize::new(0);
-
-/// Increment / decrement the lock count. Called by the class
-/// factory's `LockServer`; also exposed for future callers.
-pub fn lock_server(lock: bool) {
-    if lock {
-        LOCK_COUNT.fetch_add(1, Ordering::SeqCst);
-    } else {
-        LOCK_COUNT.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-/// Bump the instance count when a factory hands out a new object;
-/// decrement on drop. `ComObject::new` / Drop are the natural call
-/// sites but would require wrapper types — the 0.x cycle keeps
-/// things simple by always returning `S_OK` from `DllCanUnloadNow`
-/// (see below), which is conservative: Windows will just reload the
-/// DLL on next use.
-pub fn instance_added() {
-    INSTANCE_COUNT.fetch_add(1, Ordering::SeqCst);
-}
-
-pub fn instance_removed() {
-    INSTANCE_COUNT.fetch_sub(1, Ordering::SeqCst);
-}
 
 /// DLL entry point. `windows` does not provide a Rust-friendly
 /// `DllMain` wrapper in 0.61; we hand-roll the signature so we can
@@ -154,17 +124,17 @@ pub unsafe extern "system" fn FreallyExplorerHook(
     unsafe { windows::Win32::UI::WindowsAndMessaging::CallNextHookEx(None, code, wparam, lparam) }
 }
 
-/// Returns `S_OK` only when no instances + no locks — conservative
-/// default is `S_FALSE` to keep the DLL pinned until we are certain
-/// it is idle. Explorer calls this periodically; a premature unload
-/// would orphan a pending `Invoke`.
+/// Always `S_FALSE`: the DLL stays loaded until its host exits. No
+/// object it hands out counts itself (the `#[implement]` types carry no
+/// module count, and `LockServer` is all a host may call), so it can
+/// never know it is idle; a host that unloaded it while a menu object
+/// was alive (any program's Open or Save dialog hosts them) would call
+/// into unmapped code. In Explorer the copy handler pins the module
+/// anyway. Until 2026-11-21 an instance count nothing ever raised let
+/// this answer `S_OK` with objects alive.
 #[unsafe(no_mangle)]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
-    if LOCK_COUNT.load(Ordering::SeqCst) == 0 && INSTANCE_COUNT.load(Ordering::SeqCst) == 0 {
-        S_OK
-    } else {
-        S_FALSE
-    }
+    S_FALSE
 }
 
 /// `regsvr32 freally-shellext.dll` lands here.
@@ -216,20 +186,6 @@ pub fn unregister_server(scope: InstallScope) -> windows::core::Result<()> {
     Ok(())
 }
 
-/// The opt-in default copy handler (the copy-verb interceptor).
-/// Windows Explorer's Ctrl-C / drag-copy funnel routes through our
-/// `CopyCommand` while the key is present.
-pub fn register_copy_interceptor() -> windows::core::Result<()> {
-    let keys = copy_interceptor_keys(crate::consts::CLSID_COPY_STR);
-    apply_registration(&keys)
-}
-
-/// Inverse of [`register_copy_interceptor`].
-pub fn unregister_copy_interceptor() -> windows::core::Result<()> {
-    let keys = copy_interceptor_keys(crate::consts::CLSID_COPY_STR);
-    delete_registration(&keys)
-}
-
 /// The folder this DLL was loaded from (the app sits beside it, or one
 /// folder up in a cargo build).
 pub fn module_dir() -> std::io::Result<std::path::PathBuf> {
@@ -253,4 +209,19 @@ fn dll_path() -> windows::core::Result<std::path::PathBuf> {
     }
     let s = String::from_utf16_lossy(&buf[..len as usize]);
     Ok(std::path::PathBuf::from(s))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No object this DLL hands out counts itself (the `#[implement]`
+    /// types have no module count), so the DLL cannot tell when it is idle.
+    /// It must never ask to be unloaded: a host that unloads it while one of
+    /// its menu objects is alive (any program's Open or Save dialog) calls
+    /// into unmapped code (RC mark, 2026-11-21).
+    #[test]
+    fn the_dll_never_asks_to_be_unloaded() {
+        assert_eq!(DllCanUnloadNow(), S_FALSE);
+    }
 }

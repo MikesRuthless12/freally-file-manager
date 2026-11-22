@@ -513,7 +513,10 @@ mod tests {
     /// falls through to the normal first-instance boot.
     #[test]
     fn forward_to_missing_pipe_errors_cleanly() {
-        let argv = vec!["freally-file-manager.exe".to_string(), "--enqueue".to_string()];
+        let argv = vec![
+            "freally-file-manager.exe".to_string(),
+            "--enqueue".to_string(),
+        ];
         let result = try_forward_argv(&argv);
         // Any of the failure paths is acceptable; the only thing
         // we MUST reject is the test panicking or hanging.

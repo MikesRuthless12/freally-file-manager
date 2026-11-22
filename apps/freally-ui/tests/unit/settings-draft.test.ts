@@ -65,9 +65,14 @@ describe("the Settings draft", () => {
     expect((next.general as { theme: string }).theme, "the theme waits for Apply").toBe("auto");
   });
 
+  it("the Secure delete tab is gone, and its safety settings live in Transfer (the owner's word, 2026-11-18)", () => {
+    expect(TAB_GROUPS["secure-delete"]).toBeUndefined();
+    expect(TAB_GROUPS.transfer).toContain("safety");
+  });
+
   it("every tab with settings of its own is mapped", () => {
     expect(Object.keys(TAB_GROUPS).sort()).toEqual(
-      ["advanced", "general", "filters", "mobile", "network", "power", "secure-delete", "server", "shell", "transfer", "updater"].sort(),
+      ["advanced", "general", "filters", "mobile", "network", "power", "server", "shell", "transfer", "updater"].sort(),
     );
   });
 });

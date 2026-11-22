@@ -207,13 +207,10 @@ pub fn volume_id(path: &Path) -> Option<u64> {
 
 #[cfg(target_os = "windows")]
 fn free_space_impl(path: &Path) -> Option<u64> {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
     // GetDiskFreeSpaceExW wants a directory path. If the caller hands
     // us a file, probe the parent.
     let target: &Path = if path.is_file() { path.parent()? } else { path };
-    let mut wide: Vec<u16> = OsStr::new(target).encode_wide().collect();
-    wide.push(0);
+    let wide = crate::win_path::wide(target);
     let mut free_to_caller: u64 = 0;
     let mut _total: u64 = 0;
     let mut _free_total: u64 = 0;

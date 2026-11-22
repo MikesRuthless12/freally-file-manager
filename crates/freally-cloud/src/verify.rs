@@ -225,25 +225,14 @@ async fn hash_local(
     let mut file = tokio::fs::File::open(src_path)
         .await
         .map_err(|e| VerifyError::SourceRead(format!("open {}: {e}", src_path.display())))?;
-    const BUF_SIZE: usize = 1024 * 1024;
-    let mut buf = vec![0u8; BUF_SIZE];
-    let mut total: u64 = 0;
 
     match algorithm {
         VerifyAlgorithm::Blake3 => {
             let mut hasher = blake3::Hasher::new();
-            loop {
-                let n = file
-                    .read(&mut buf)
-                    .await
-                    .map_err(|e| VerifyError::SourceRead(format!("read: {e}")))?;
-                if n == 0 {
-                    break;
-                }
-                hasher.update(&buf[..n]);
-                total += n as u64;
-                on_progress(total);
-            }
+            stream_through(&mut file, on_progress, |b| {
+                hasher.update(b);
+            })
+            .await?;
             Ok(hasher.finalize().to_hex().to_string())
         }
         VerifyAlgorithm::Sha256 => {
@@ -253,18 +242,7 @@ async fn hash_local(
             // (actually a SHA-256 for some object classes; content-
             // md5 is the common field name).
             let mut hasher = sha2::Sha256::new();
-            loop {
-                let n = file
-                    .read(&mut buf)
-                    .await
-                    .map_err(|e| VerifyError::SourceRead(format!("read: {e}")))?;
-                if n == 0 {
-                    break;
-                }
-                hasher.update(&buf[..n]);
-                total += n as u64;
-                on_progress(total);
-            }
+            stream_through(&mut file, on_progress, |b| hasher.update(b)).await?;
             Ok(hex::encode(hasher.finalize()))
         }
         VerifyAlgorithm::Md5 => {
@@ -275,20 +253,33 @@ async fn hash_local(
             // comparator needs a client-side MD5.
             use md5::Digest;
             let mut hasher = md5::Md5::new();
-            loop {
-                let n = file
-                    .read(&mut buf)
-                    .await
-                    .map_err(|e| VerifyError::SourceRead(format!("read: {e}")))?;
-                if n == 0 {
-                    break;
-                }
-                hasher.update(&buf[..n]);
-                total += n as u64;
-                on_progress(total);
-            }
+            stream_through(&mut file, on_progress, |b| hasher.update(b)).await?;
             Ok(hex::encode(hasher.finalize()))
         }
+    }
+}
+
+/// Read `file` to its end in 1 MiB reads, handing each read to
+/// `update` and reporting the running total after it.
+async fn stream_through(
+    file: &mut tokio::fs::File,
+    on_progress: &(dyn Fn(u64) + Send + Sync),
+    mut update: impl FnMut(&[u8]),
+) -> Result<(), VerifyError> {
+    const BUF_SIZE: usize = 1024 * 1024;
+    let mut buf = vec![0u8; BUF_SIZE];
+    let mut total: u64 = 0;
+    loop {
+        let n = file
+            .read(&mut buf)
+            .await
+            .map_err(|e| VerifyError::SourceRead(format!("read: {e}")))?;
+        if n == 0 {
+            return Ok(());
+        }
+        update(&buf[..n]);
+        total += n as u64;
+        on_progress(total);
     }
 }
 

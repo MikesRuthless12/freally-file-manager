@@ -326,7 +326,7 @@ mod tests {
                 existing.bytes_total
             },
             is_dir: p.is_dir || existing.is_dir,
-            message: p.message.clone().or(existing.message.clone()),
+            message: p.message.clone().or_else(|| existing.message.clone()),
         }
     }
 

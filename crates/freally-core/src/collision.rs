@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use tokio::sync::{mpsc, oneshot};
 
+use crate::control::CopyControl;
 use crate::event::{Collision, CollisionResolution, CopyEvent};
 
 /// What to do when `dst` already exists.
@@ -60,6 +61,7 @@ pub(crate) async fn resolve(
     src: &Path,
     dst: &Path,
     events: &mpsc::Sender<CopyEvent>,
+    ctrl: &CopyControl,
 ) -> Decision {
     if !path_exists(dst).await {
         return Decision::Write(dst.to_path_buf());
@@ -82,7 +84,7 @@ pub(crate) async fn resolve(
                 .unwrap_or_else(|| PathBuf::from(name));
             Decision::Write(fresh)
         }
-        CollisionPolicy::Prompt => prompt(src, dst, events).await,
+        CollisionPolicy::Prompt => prompt(src, dst, events, ctrl).await,
         // FFM-M06 — content-aware auto-policies. Identical content is
         // skipped either way; the two differ only in what happens when
         // the bytes diverge.
@@ -90,7 +92,7 @@ pub(crate) async fn resolve(
             if files_identical(src, dst).await {
                 Decision::Skip
             } else {
-                prompt(src, dst, events).await
+                prompt(src, dst, events, ctrl).await
             }
         }
         CollisionPolicy::SkipIdenticalElseOverwrite => {
@@ -225,14 +227,26 @@ async fn keep_both_path(dst: &Path) -> Option<PathBuf> {
     None
 }
 
-async fn prompt(src: &Path, dst: &Path, events: &mpsc::Sender<CopyEvent>) -> Decision {
+async fn prompt(
+    src: &Path,
+    dst: &Path,
+    events: &mpsc::Sender<CopyEvent>,
+    ctrl: &CopyControl,
+) -> Decision {
     let (tx, rx) = oneshot::channel();
     let collision = Collision::new(src.to_path_buf(), dst.to_path_buf(), tx);
     if events.send(CopyEvent::Collision(collision)).await.is_err() {
         // No consumer — act like Skip rather than hang forever.
         return Decision::Skip;
     }
-    match rx.await {
+    // The answer, or the job's cancellation: a cancelled job's question
+    // is never answered, and waiting on it held the queue forever
+    // (found 2026-11-18).
+    let answer = tokio::select! {
+        answer = rx => answer,
+        () = ctrl.cancelled() => return Decision::Abort,
+    };
+    match answer {
         Ok(CollisionResolution::Overwrite) => Decision::Write(dst.to_path_buf()),
         Ok(CollisionResolution::Rename(name)) => {
             let fresh = dst
@@ -292,7 +306,8 @@ mod content_aware_tests {
                 &CollisionPolicy::SkipIdenticalElseOverwrite,
                 &src,
                 &dst,
-                &sink()
+                &sink(),
+                &CopyControl::new()
             )
             .await,
             Decision::Skip
@@ -304,7 +319,8 @@ mod content_aware_tests {
                 &CollisionPolicy::SkipIdenticalElseOverwrite,
                 &src,
                 &dst,
-                &sink()
+                &sink(),
+                &CopyControl::new()
             )
             .await,
             Decision::Write(dst.clone())
@@ -324,7 +340,8 @@ mod content_aware_tests {
                 &CollisionPolicy::SkipIdenticalElsePrompt,
                 &src,
                 &dst,
-                &sink()
+                &sink(),
+                &CopyControl::new()
             )
             .await,
             Decision::Skip
@@ -336,7 +353,8 @@ mod content_aware_tests {
                 &CollisionPolicy::SkipIdenticalElsePrompt,
                 &src,
                 &dst,
-                &sink()
+                &sink(),
+                &CopyControl::new()
             )
             .await,
             Decision::Skip
@@ -354,10 +372,50 @@ mod content_aware_tests {
                 &CollisionPolicy::SkipIdenticalElseOverwrite,
                 &src,
                 &dst,
-                &sink()
+                &sink(),
+                &CopyControl::new()
             )
             .await,
             Decision::Write(dst.clone())
         );
+    }
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// A clash nobody answers ends when its copy is cancelled (found
+    /// 2026-11-18: a job cancelled with a clash still open waited on it
+    /// forever and held its queue, so every copy after it hung).
+    #[tokio::test]
+    async fn a_clash_nobody_answers_ends_when_the_copy_is_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src.txt");
+        let dst = dir.path().join("dst.txt");
+        std::fs::write(&src, b"new").unwrap();
+        std::fs::write(&dst, b"old").unwrap();
+        let (tx, mut rx) = mpsc::channel(4);
+        // The window took the question and holds it, unanswered.
+        let held = tokio::spawn(async move {
+            let question = rx.recv().await;
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            drop(question);
+        });
+        let ctrl = CopyControl::new();
+        let cancel = ctrl.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            cancel.cancel();
+        });
+        let decision = tokio::time::timeout(
+            Duration::from_secs(5),
+            resolve(&CollisionPolicy::Prompt, &src, &dst, &tx, &ctrl),
+        )
+        .await
+        .expect("the question ends with its copy");
+        assert_eq!(decision, Decision::Abort);
+        held.abort();
     }
 }

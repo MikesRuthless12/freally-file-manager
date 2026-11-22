@@ -11,14 +11,16 @@ import { setThemePreference } from "./theme";
 import { derived, get, writable, type Readable } from "svelte/store";
 
 import { t } from "./i18n";
-import { formatCount } from "./format";
+import { formatBytes, formatCount } from "./format";
+import { completionNotice } from "./completion-notice";
+import { liveWork } from "./job-progress";
 import {
   enumerateTreeFiles,
   getSettings,
+  showDesktopNotice,
   listJobs,
   globals as fetchGlobals,
   onEvent,
-  queueGetPinned,
   queueList,
   queueSetF2Mode,
   repositoryList,
@@ -410,9 +412,8 @@ export const collisionQueue: Readable<CollisionPromptDto[]> = {
 /// `collision-resolved` flips the matching row to `resolved`;
 /// each `collision-auto-resolved` appends a brand-new `resolved`
 /// row (no prior prompt existed). The aggregate modal reads this;
-/// the single-file `CollisionModal` still reads `collisionQueue`
-/// so both pathways coexist until the aggregate modal is the
-/// default everywhere.
+/// `collisionQueue` holds the open prompts for the job's own answers
+/// (Unattended, `job-extras.ts`).
 export const conflictBatch: Readable<ConflictBatchRow[]> = {
   subscribe: conflictBatchStore.subscribe,
 };
@@ -733,8 +734,32 @@ export function toggleActivity(): void {
     return next;
   });
 }
+/// Jobs whose rows were cleared once they had ended: whatever of theirs
+/// still arrives is a backlog the window was behind on, never new work.
+const clearedEndedJobs = new Set<number>();
+
+/// Empty the activity list. A job that has ended sends no more rows, but
+/// a window behind on its messages can still be taking ones sent before
+/// it ended (build 5's app leg, 2026-11-21: a cancelled copy's rows for
+/// 15 s after its engine stopped, refilling a cleared list): rows of the
+/// jobs the app says are over are kept out from now on. A job still
+/// running keeps showing its files.
 export function clearActivity(): void {
+  activityQueue = [];
   fileActivityStore.set([]);
+  void listJobs()
+    .then((list) => {
+      for (const j of list) {
+        if (j.state !== "running" && j.state !== "pending" && j.state !== "paused") {
+          clearedEndedJobs.add(j.id);
+        }
+      }
+      fileActivityStore.update(($rows) => {
+        const next = $rows.filter((r) => !clearedEndedJobs.has(r.jobId));
+        return next.length === $rows.length ? $rows : next;
+      });
+    })
+    .catch(() => {});
 }
 
 /// Pre-seed the Activity store with every file inside this job's
@@ -926,8 +951,14 @@ function scheduleActivityFlush(): void {
 }
 
 function queueActivityEvent(p: FileActivityDto): void {
+  if (clearedEndedJobs.has(p.jobId)) return;
   activityQueue.push(p);
   if (!activityFlushScheduled) scheduleActivityFlush();
+}
+
+/// One `file-activity-batch` message from the runner: its rows, in order.
+export function acceptActivity(batch: FileActivityDto[]): void {
+  for (const p of batch) queueActivityEvent(p);
 }
 
 function flushActivityQueue(): void {
@@ -1063,21 +1094,10 @@ export const liveRateBps: Readable<number> = derived(jobsStore, ($jobs) =>
 /// failed jobs are excluded from both numerator and denominator so
 /// the "current batch" bar reflects what's still in flight, not
 /// lifetime history.
-export const liveBytes: Readable<{ done: number; total: number }> = derived(
-  jobsStore,
-  ($jobs) =>
-    $jobs
-      .filter(
-        (j) =>
-          j.state === "running" || j.state === "paused" || j.state === "pending",
-      )
-      .reduce(
-        (acc, j) => ({
-          done: acc.done + (j.bytesDone || 0),
-          total: acc.total + (j.bytesTotal || 0),
-        }),
-        { done: 0, total: 0 },
-      ),
+/// Every live job's work, a verifying job's copy and verify both counted
+/// (`job-progress.ts`), with the bar's two halves when every one verifies.
+export const liveBytes: Readable<ReturnType<typeof liveWork>> = derived(jobsStore, ($jobs) =>
+  liveWork($jobs.filter((j) => j.state === "running" || j.state === "paused" || j.state === "pending")),
 );
 
 // ----------------------------------------------------------------------
@@ -1163,10 +1183,6 @@ export function currentF2Mode(): boolean {
 // ----------------------------------------------------------------------
 // Phase 45.6 — tray-pinned destinations + active drop target
 //
-// `pinnedDestinationsStore` mirrors `Settings::queue::pinned_destinations`
-// for the Settings panel and the Footer pill. Re-fetched after every
-// `queue_pin_destination` / `queue_unpin_destination` round trip.
-//
 // `activeTrayTargetStore` is transient frontend state — it's set when
 // the user clicks a pinned destination in the OS tray menu (the Rust
 // side fires `tray-target-clicked`) and cleared after one drop or by
@@ -1175,28 +1191,11 @@ export function currentF2Mode(): boolean {
 // of opening the staging dialog.
 // ----------------------------------------------------------------------
 
-const pinnedDestinationsStore = writable<PinnedDestinationDto[]>([]);
 const activeTrayTargetStore = writable<PinnedDestinationDto | null>(null);
 
-export const pinnedDestinations: Readable<PinnedDestinationDto[]> = {
-  subscribe: pinnedDestinationsStore.subscribe,
-};
 export const activeTrayTarget: Readable<PinnedDestinationDto | null> = {
   subscribe: activeTrayTargetStore.subscribe,
 };
-
-/// Re-fetch the persisted pinned-destination list. Cheap (TOML
-/// snapshot read) — called after every pin/unpin so the Settings
-/// panel + Footer pill don't need to track Rust-side state.
-export async function refreshPinnedDestinations(): Promise<void> {
-  try {
-    const list = await queueGetPinned();
-    pinnedDestinationsStore.set(list);
-  } catch {
-    // Tauri may not be ready in test harnesses; keep the current
-    // snapshot rather than blanking the panel.
-  }
-}
 
 /// Stash a tray destination as the active drop target. Pass `null`
 /// to clear. Used by the `tray-target-clicked` listener (set) and
@@ -1301,14 +1300,9 @@ export async function initStores(): Promise<() => void> {
 
   // Phase 45.3 — seed the queue tab strip from the registry. Empty
   // on a cold launch (registry queues are spawned on first
-  // `queue_route_job` call); the synthesised default tab covers
+  // routed `start_copy` / `start_move`); the synthesised default tab covers
   // legacy-queue jobs in the meantime.
   await refreshQueues();
-
-  // Phase 45.6 — seed the pinned-destinations panel from settings
-  // so the Footer pill + Settings tab paint in their final shape on
-  // first frame. Same Tauri-readiness fallback as `refreshQueues`.
-  await refreshPinnedDestinations();
 
   const unlisten = await Promise.all([
     onEvent<JobDto>(EVENTS.jobAdded, (job) => {
@@ -1342,6 +1336,7 @@ export async function initStores(): Promise<() => void> {
         bytesTotal: p.bytesTotal,
         filesDone: p.filesDone,
         filesTotal: p.filesTotal,
+        bytesVerified: p.bytesVerified ?? null,
         rateBps: p.rateBps,
         etaSeconds: p.etaSeconds,
         state: job.state === "paused" ? "paused" : "running",
@@ -1353,19 +1348,28 @@ export async function initStores(): Promise<() => void> {
     onEvent<JobIdDto>(EVENTS.jobResumed, (p) =>
       updateJob(p.id, (job) => ({ ...job, state: "running" })),
     ),
-    onEvent<JobIdDto>(EVENTS.jobCancelled, (p) =>
-      updateJob(p.id, (job) => ({ ...job, state: "cancelled", rateBps: 0 })),
-    ),
+    onEvent<JobIdDto>(EVENTS.jobCancelled, (p) => {
+      updateJob(p.id, (job) => ({ ...job, state: "cancelled", rateBps: 0 }));
+      forgetJobQuestions(p.id);
+    }),
     onEvent<JobIdDto>(EVENTS.jobCompleted, (p) => {
       updateJob(p.id, (job) => ({
         ...job,
         state: "succeeded",
         bytesDone: job.bytesTotal || job.bytesDone,
+        bytesVerified: job.bytesVerified == null ? job.bytesVerified : job.bytesTotal || job.bytesVerified,
         filesDone: job.filesTotal || job.filesDone,
         rateBps: 0,
         etaSeconds: 0,
       }));
       pushToast("success", "toast-job-done");
+      // Clashes a profile answered with no one asked never open the
+      // conflict dialog; once the job is done they go, so a later
+      // question does not open on another job's rows.
+      conflictBatchStore.update(($rows) =>
+        $rows.some((r) => r.jobId === p.id && r.id !== null) ? $rows : $rows.filter((r) => r.jobId !== p.id),
+      );
+      void noticeJobEnd(p.id, "succeeded");
     }),
     // Roadmap 17.5t — Settings → Forensic's "Show manifest after each
     // completed job": where it was written, signed or not, and why it
@@ -1386,6 +1390,8 @@ export async function initStores(): Promise<() => void> {
         rateBps: 0,
       }));
       pushToast("error", p.message);
+      forgetJobQuestions(p.id);
+      void noticeJobEnd(p.id, "failed");
     }),
     onEvent<JobIdDto>(EVENTS.jobRemoved, (p) => {
       jobsStore.update(($jobs) => $jobs.filter((j) => j.id !== p.id));
@@ -1508,9 +1514,7 @@ export async function initStores(): Promise<() => void> {
     // the last moment in one message, in order. A folder of small
     // files used to cross the bridge twice per file, which held this
     // window's thread and, through the runner's channel, the copy.
-    onEvent<FileActivityDto[]>(EVENTS.fileActivityBatch, (batch) => {
-      for (const p of batch) queueActivityEvent(p);
-    }),
+    onEvent<FileActivityDto[]>(EVENTS.fileActivityBatch, acceptActivity),
     // Post-Phase-12 paste-hotkey + clipboard-watcher. `count > 0`
     // with `paths` is a live detection ("files appeared on the
     // clipboard"); `count = 0` is the "hotkey fired but nothing to
@@ -1591,6 +1595,35 @@ export async function initStores(): Promise<() => void> {
       queueRouteRefreshTimer = null;
     }
   };
+}
+
+/**
+ * A job that ended (cancelled, or failed) took its open questions with it: the
+ * engine no longer waits on them and the backend let them go, so the window
+ * lets go too, never offering an answer for a job that is over (found
+ * 2026-11-18, with the cancelled-job hang).
+ */
+function forgetJobQuestions(jobId: number) {
+  clearConflictBatch(jobId);
+  collisionQueueStore.update(($q) => $q.filter((c) => c.jobId !== jobId));
+  errorQueueStore.update(($q) => $q.filter((e) => e.jobId !== jobId));
+}
+
+/**
+ * Settings → Shell → Notify on job completion: the system's own notice for a
+ * job that ended while the window was not in front. Best-effort: a notice
+ * that cannot be shown never touches the job.
+ */
+async function noticeJobEnd(id: number, outcome: "succeeded" | "failed") {
+  const job = get(jobsStore).find((j) => j.id === id);
+  if (!job) return;
+  const inFront = typeof document !== "undefined" && document.visibilityState === "visible" && document.hasFocus();
+  if (inFront) return;
+  const enabled = await getSettings()
+    .then((s) => s.shell.notifyOnCompletion)
+    .catch(() => false);
+  const notice = completionNotice(job, outcome, enabled, inFront, t, formatBytes);
+  if (notice) await showDesktopNotice(notice.title, notice.body).catch(() => {});
 }
 
 function updateJob(id: number, patch: (job: JobDto) => JobDto) {

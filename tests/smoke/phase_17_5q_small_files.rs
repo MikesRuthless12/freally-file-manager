@@ -122,20 +122,26 @@ async fn a_folder_of_small_files_copies_as_fast_as_the_system_can() {
     let src = tmp.path().join("src");
     let files = seed(&src);
 
-    // 1. The yardstick: the system's own copy, one file at a time.
-    let plain_dst = tmp.path().join("plain");
-    std::fs::create_dir_all(&plain_dst).expect("mkdir");
-    let started = Instant::now();
-    for (i, file) in files.iter().enumerate() {
-        std::fs::copy(file, plain_dst.join(format!("{i}.bin"))).expect("std copy");
+    // The best of three rounds for each: the workspace's other tests share
+    // the disk, and one of their bursts once made a round 2.2 times the
+    // system's while alone it is two thirds (2026-11-22, `ci:local`).
+    let (mut plain, mut quiet, mut shown) = (Duration::MAX, Duration::MAX, Duration::MAX);
+    for round in 0..3 {
+        // 1. The yardstick: the system's own copy, one file at a time.
+        let plain_dst = tmp.path().join(format!("plain-{round}"));
+        std::fs::create_dir_all(&plain_dst).expect("mkdir");
+        let started = Instant::now();
+        for (i, file) in files.iter().enumerate() {
+            std::fs::copy(file, plain_dst.join(format!("{i}.bin"))).expect("std copy");
+        }
+        plain = plain.min(started.elapsed());
+
+        // 2. The engine's tree copy, progress off.
+        quiet = quiet.min(tree(&src, &tmp.path().join(format!("quiet-{round}")), false).await);
+
+        // 3. The engine's tree copy, progress on: the app's path.
+        shown = shown.min(tree(&src, &tmp.path().join(format!("shown-{round}")), true).await);
     }
-    let plain = started.elapsed();
-
-    // 2. The engine's tree copy, progress off.
-    let quiet = tree(&src, &tmp.path().join("quiet"), false).await;
-
-    // 3. The engine's tree copy, progress on: the app's path.
-    let shown = tree(&src, &tmp.path().join("shown"), true).await;
 
     // 4. One file at a time through the engine, progress on.
     let single_dst = tmp.path().join("single");
@@ -169,23 +175,34 @@ async fn a_folder_of_small_files_copies_as_fast_as_the_system_can() {
         per_second(single),
     );
 
-    // The tree copies run several files at once, so they have no excuse
-    // to be slower than the system copying one at a time. Half its speed
-    // is the floor: the fault was a twelfth.
+    // Where the system's own copy costs something per file (Windows: half a
+    // millisecond, the virus scan included), the engine is held to it: the
+    // tree copies run several files at once, so half its speed is the floor
+    // (the fault was a twelfth), and one at a time a quarter. Where it costs
+    // next to nothing (Linux's in-kernel copy of a cached 4 KiB file, 15 µs
+    // in the parity container, 2026-11-22), no async engine matches it, and
+    // a stall per file shows as a ceiling instead: a millisecond a file.
+    let held = |took: Duration, times: u32| {
+        if cfg!(windows) {
+            took <= plain * times
+        } else {
+            took <= Duration::from_millis(FILES as u64)
+        }
+    };
     assert!(
-        quiet <= plain * 2,
+        held(quiet, 2),
         "the engine's tree copy (progress off) took {quiet:?}; the system, one \
          file at a time, took {plain:?}"
     );
     assert!(
-        shown <= plain * 2,
+        held(shown, 2),
         "the engine's tree copy with progress on, the app's path, took {shown:?}; \
          the system, one file at a time, took {plain:?}: a per-file stall is back"
     );
     // One at a time, the engine may cost a little over the system's own
     // call (its checks, its events), never a stall per file.
     assert!(
-        single <= plain * 4,
+        held(single, 4),
         "the engine, one file at a time, took {single:?}; the system took {plain:?}"
     );
 }

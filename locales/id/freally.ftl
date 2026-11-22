@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = Peringatan: target ini berada di SSD. Penimpaan multi-lintasan tidak dapat membersihkan memori flash secara andal karena wear-leveling dan over-provisioning memindahkan data keluar dari alamat blok logis. Untuk media solid-state, gunakan ATA SECURE ERASE, NVMe Format dengan Secure Erase, atau enkripsi seluruh disk dengan kunci yang dibuang.
 
 # Global aggregate states (header pill)
 state-idle = Diam
 state-copying = Menyalin
 state-verifying = Memverifikasi
+job-copying-percent = Menyalin { $percent }
+job-verifying-percent = Memverifikasi { $percent }
 state-paused = Dijeda
 state-error = Galat
 
@@ -186,6 +188,7 @@ err-disk-full = Disk tujuan penuh
 err-interrupted = Operasi terganggu
 err-verify-failed = Verifikasi pascasalin gagal
 err-path-escape = Jalur ditolak — berisi segmen direktori induk (..) atau bita ilegal
+err-path-too-long = Jalur terlalu panjang untuk Windows (lebih dari 259 karakter)
 err-path-invalid-encoding = Jalur ditolak — string berisi UTF-8 tidak valid / karakter pengganti
 err-helper-invalid-json = Helper berhak istimewa menerima JSON yang rusak; permintaan ini diabaikan
 err-helper-grant-out-of-band = GrantCapabilities harus ditangani oleh run-loop helper, bukan handler tanpa keadaan
@@ -347,7 +350,6 @@ settings-loading = Memuat pengaturan…
 settings-tab-transfer = Transfer
 settings-tab-filters = Filter
 settings-tab-shell = Shell
-settings-tab-secure-delete = Hapus aman
 settings-tab-advanced = Lanjutan
 settings-tab-updater = Pembaruan
 settings-tab-profiles = Profil
@@ -467,7 +469,7 @@ settings-reflink-disabled = Selalu gunakan mesin asinkron
 settings-fsync-on-close = Sinkronkan ke disk saat menutup (lebih lambat, lebih aman)
 settings-preserve-timestamps = Pertahankan stempel waktu
 settings-preserve-permissions = Pertahankan izin
-settings-preserve-acls = Pertahankan ACL (Fase 14)
+settings-preserve-acls = Pertahankan ACL
 settings-preserve-sparseness = Pertahankan berkas sparse
 settings-preserve-sparseness-hint = Salin hanya extent yang teralokasi dari berkas sparse (disk VM, berkas basis data) agar ukuran tujuan di disk tetap sama dengan sumber.
 settings-force-parallel-chunks = Salinan multi-chunk paralel (hanya RAID / larik)
@@ -478,19 +480,15 @@ settings-context-menu = Aktifkan entri menu konteks shell
 settings-intercept-copy = Cegat penangan salin bawaan (Windows)
 settings-intercept-copy-hint = Saat aktif, Ctrl+C / Ctrl+V di Explorer dialihkan lewat Freally File Manager. Pendaftaran hadir di Fase 14.
 settings-notify-completion = Beri tahu saat tugas selesai
+notice-job-done-title = Transfer selesai
+notice-job-done-body = { $name }: { $files } berkas, { $size }
+notice-job-failed-title = Transfer gagal
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = Metode shred default
-settings-shred-zero = Nol (1 lintasan)
-settings-shred-random = Acak (1 lintasan)
-settings-shred-dod3 = DoD 5220.22-M (3 lintasan)
-settings-shred-dod7 = DoD 5220.22-M (7 lintasan)
-settings-shred-gutmann = Gutmann (35 lintasan)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = Wajibkan konfirmasi ganda sebelum shred
 
 # Advanced tab
 settings-log-level = Tingkat log
+settings-applies-next-start = Berlaku saat aplikasi dimulai berikutnya.
 settings-log-off = Mati
 settings-telemetry = Telemetri
 settings-telemetry-never = Tidak pernah — tanpa phone-home pada tingkat log apa pun
@@ -580,6 +578,18 @@ advanced-scan-retention-days = Hapus otomatis pemindaian selesai setelah (hari)
 advanced-scan-max-keep = Maksimum basis data pemindaian yang disimpan
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Jalur yang terlalu panjang untuk Windows
+settings-long-paths-keep = Biarkan tetap panjang
+settings-long-paths-shorten = Pendekkan nama file agar muat
+settings-long-paths-skip = Lewati file dan sebutkan alasannya
+settings-long-paths-hint = Lebih dari 259 karakter. Freally menyalin jalur sepanjang apa pun; program yang tidak membaca jalur panjang (termasuk Explorer, kecuali jalur panjang Windows aktif) tidak dapat membukanya. Pemendekan mempertahankan awal nama dan ekstensinya.
+settings-windows-long-paths = Jalur panjang Windows
+settings-windows-long-paths-on = Aktif
+settings-windows-long-paths-off = Nonaktif
+settings-windows-long-paths-turn-on = Aktifkan…
+settings-windows-long-paths-hint = Satu pengaturan untuk seluruh komputer: bila aktif, program yang membaca jalur panjang dapat membukanya. Windows meminta izin Anda sekali.
+settings-windows-long-paths-failed = Jalur panjang Windows tidak diaktifkan: { $error }
 settings-on-locked = Saat sebuah berkas terkunci
 settings-on-locked-ask = Tanya pertama kali
 settings-on-locked-retry = Coba ulang sebentar, lalu munculkan galat
@@ -725,6 +735,8 @@ sync-no-pairs = Belum ada pasangan sinkron yang dikonfigurasi. Klik "Tambah pasa
 sync-loading = Memuat pasangan yang dikonfigurasi…
 sync-never-run = Belum pernah dijalankan
 sync-running = Berjalan
+sync-reading = Membaca folder…
+sync-progress = { $done } dari { $total } berkas
 sync-run-now = Jalankan sekarang
 sync-cancel = Batal
 sync-remove-pair = Hapus
@@ -779,8 +791,10 @@ chunk-store-disk-usage = Memakai { $size } di { $chunks } chunk
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = Tampilkan
+tray-quit = Keluar
 dropstack-empty-title = Drop Stack kosong
-dropstack-empty-hint = Seret berkas ke sini dari Explorer atau klik kanan baris tugas untuk menambahkannya.
+dropstack-empty-hint = Seret berkas ke sini dari Explorer untuk menambahkannya.
 dropstack-add-to-stack = Tambah ke Drop Stack
 dropstack-copy-all-to = Salin semua ke…
 dropstack-move-all-to = Pindahkan semua ke…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = Untuk throughput penyalinan maksimum, tambahka
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = UI web pemulihan
-settings-recovery-hint = Halaman di peramban Anda untuk melihat riwayat salinan dan mengambil berkas saat jendela ini tidak bisa dibuka. Halaman meminta tokennya.
+settings-recovery-hint = Halaman di peramban Anda untuk melihat riwayat salinan saat jendela ini tidak bisa dibuka. Halaman meminta tokennya.
 settings-recovery-running = Berjalan di port { $port }.
 settings-recovery-stopped = Tidak berjalan.
 settings-recovery-rotate-confirm = Buat token baru? Tautan dan markah dengan token lama berhenti berfungsi.
@@ -1067,7 +1081,7 @@ settings-recovery-port = Port (0 = pilih yang bebas)
 settings-recovery-show-url = Tampilkan URL & token
 settings-recovery-rotate-token = Putar token
 settings-recovery-allow-non-loopback = Izinkan pengikatan non-loopback
-settings-recovery-non-loopback-warning = PERINGATAN: mengaktifkan pengikatan non-loopback mengekspos UI pemulihan ke jaringan lokal Anda. Siapa pun yang mengetahui token dapat menelusuri riwayat berkas dan mengunduh berkas. Lapisi dengan TLS atau reverse proxy jika LAN tidak tepercaya.
+settings-recovery-non-loopback-warning = PERINGATAN: mengaktifkan pengikatan non-loopback mengekspos UI pemulihan ke jaringan lokal Anda. Siapa pun yang mengetahui token dapat menelusuri riwayat salinan Anda. Lapisi dengan TLS atau reverse proxy jika LAN tidak tepercaya.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = Label tujuan baki tidak boleh kosong.
 err-pinned-destination-path-empty = Jalur tujuan baki tidak boleh kosong.
 err-pinned-destination-label-too-long = Label tujuan baki terlalu panjang (maks 64 karakter).
@@ -1322,7 +1336,6 @@ library-loading = Memuat repositori…
 library-unavailable = Repositori tidak tersedia
 library-tab-live = Langsung
 library-tab-snapshots = Snapshot
-library-tab-versions = Versi
 library-hero-savings = Menyajikan { $effective } efektif · { $pct } dihemat
 library-hero-empty = { $chunks } chunk tersimpan — belum ada snapshot
 library-stat-stored = Tersimpan di disk
@@ -1331,14 +1344,6 @@ library-stat-snapshots = Snapshot
 library-stat-chunks = Chunk unik
 library-snapshot-empty = Belum ada snapshot
 library-snapshot-files = { $n } berkas
-library-version-path-ph = Jalur tujuan…
-library-version-load = Tampilkan versi
-library-version-empty = Tidak ada versi untuk jalur ini
-library-version-keep = Simpan yang terbaru
-library-version-prune = Pangkas versi lama
-library-version-prune-none = Tidak ada versi lama untuk dipangkas
-library-version-prune-confirm = Hapus { $count } versi lama berkas ini?
-library-version-pruned = { $count } versi dihapus
 repo-kind-copy = Salin
 repo-kind-sync = Sinkron
 repo-kind-version = Versi
@@ -1833,7 +1838,6 @@ settings-favorites-name = Nama
 settings-favorites-kind = Jenis
 settings-favorites-path = Folder
 settings-favorites-destination = Tujuan
-settings-favorites-hotkey = Pintasan
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = { $running } berjalan, { $done } selesai, { $failed } gagal
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = Saya mengonfirmasi memiliki cadangan semua data yang i
 sanitize-model-mismatch = Nama model drive tidak cocok.
 sanitize-trim-heading = TRIM ruang kosong
 details-avg-speed = Kecepatan rata-rata
-pair-onboarding-body = Kendalikan tugas salin / pindah / sinkronisasi / hapus aman di desktop dari ponsel Anda melalui tautan WebRTC pribadi. Pindai QR di bawah dengan kamera ponsel untuk membuka URL pemasangan di peramban, lalu ketuk "Tambahkan ke Layar Utama" — tanpa App Store.
+pair-onboarding-body = Pantau tugas salin dan pindah di desktop dari ponsel Anda melalui tautan WebRTC pribadi: jeda, lanjutkan, atau batalkan, dan jalankan lagi tugas sebelumnya. Pindai QR di bawah dengan kamera ponsel untuk membuka URL pemasangan di peramban, lalu ketuk "Tambahkan ke Layar Utama" — tanpa App Store.
 pair-onboarding-have-app = Saya punya aplikasinya, pasangkan sekarang
 pair-onboarding-later = Mungkin nanti
 pair-no-device-warning = Sambung otomatis aktif, tetapi belum ada ponsel yang dipasangkan. Pasang PWA seluler Freally File Manager di ponsel Anda (pindai QR di bawah dengan kamera), lalu klik "Mulai pemasangan" agar desktop tahu ke mana harus menghubungi.
@@ -1953,7 +1957,7 @@ window-options-motw = Tanda unduhan
 window-options-forks = Resource fork
 window-options-security = Keamanan
 window-options-acl = Daftar akses (ACL)
-window-options-owner = Pemilik dan audit
+window-options-owner = Metadata keamanan
 window-options-selinux = Label SELinux
 window-options-transfer = Transfer
 window-options-exists = Jika berkas sudah ada

@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = 警告：此目标位于 SSD 上。多次覆写无法可靠清除闪存数据，因为磨损均衡和预留空间会将数据从逻辑块地址下移走。对于固态存储介质，请优先使用 ATA SECURE ERASE、带安全擦除的 NVMe Format，或使用全盘加密并丢弃密钥。
 
 # Global aggregate states (header pill)
 state-idle = 空闲
 state-copying = 复制中
 state-verifying = 校验中
+job-copying-percent = 复制 { $percent }
+job-verifying-percent = 校验 { $percent }
 state-paused = 已暂停
 state-error = 错误
 
@@ -186,6 +188,7 @@ err-disk-full = 目标磁盘已满
 err-interrupted = 操作被中断
 err-verify-failed = 复制后校验失败
 err-path-escape = 路径被拒绝 — 包含上级目录（..）片段或非法字节
+err-path-too-long = 路径对 Windows 来说过长（超过 259 个字符）
 err-path-invalid-encoding = 路径被拒绝 — 字符串包含无效的 UTF-8 / 替换字符
 err-helper-invalid-json = 特权帮助程序收到格式错误的 JSON；已忽略此请求
 err-helper-grant-out-of-band = GrantCapabilities 必须由帮助程序运行循环处理，而非无状态处理程序
@@ -347,7 +350,6 @@ settings-loading = 正在加载设置…
 settings-tab-transfer = 传输
 settings-tab-filters = 筛选
 settings-tab-shell = Shell
-settings-tab-secure-delete = 安全删除
 settings-tab-advanced = 高级
 settings-tab-updater = 更新
 settings-tab-profiles = 配置文件
@@ -467,7 +469,7 @@ settings-reflink-disabled = 始终使用异步引擎
 settings-fsync-on-close = 关闭时同步到磁盘（更慢，更安全）
 settings-preserve-timestamps = 保留时间戳
 settings-preserve-permissions = 保留权限
-settings-preserve-acls = 保留 ACL（第 14 阶段）
+settings-preserve-acls = 保留 ACL
 settings-preserve-sparseness = 保留稀疏文件
 settings-preserve-sparseness-hint = 仅复制稀疏文件（虚拟机磁盘、数据库文件）已分配的区段，使目标在磁盘上的占用大小与源保持一致。
 settings-force-parallel-chunks = 并行多块复制（仅限 RAID/阵列）
@@ -478,19 +480,15 @@ settings-context-menu = 启用 shell 右键菜单项
 settings-intercept-copy = 拦截默认复制处理程序（Windows）
 settings-intercept-copy-hint = 启用后，Explorer 的 Ctrl+C / Ctrl+V 会经由 Freally File Manager 处理。注册功能将在第 14 阶段推出。
 settings-notify-completion = 任务完成时通知
+notice-job-done-title = 传输已完成
+notice-job-done-body = { $name }：{ $files } 个文件，{ $size }
+notice-job-failed-title = 传输失败
+notice-job-failed-body = { $name }：{ $error }
 
-# Secure delete tab
-settings-shred-method = 默认粉碎方法
-settings-shred-zero = 清零（1 遍）
-settings-shred-random = 随机（1 遍）
-settings-shred-dod3 = DoD 5220.22-M（3 遍）
-settings-shred-dod7 = DoD 5220.22-M（7 遍）
-settings-shred-gutmann = Gutmann（35 遍）
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = 粉碎前需要双重确认
 
 # Advanced tab
 settings-log-level = 日志级别
+settings-applies-next-start = 下次启动应用时生效。
 settings-log-off = 关闭
 settings-telemetry = 遥测
 settings-telemetry-never = 永不 — 在任何日志级别都不回传
@@ -580,6 +578,18 @@ advanced-scan-retention-days = 自动删除已完成扫描的天数
 advanced-scan-max-keep = 保留的扫描数据库数量上限
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = 对 Windows 来说过长的路径
+settings-long-paths-keep = 保持原长
+settings-long-paths-shorten = 缩短文件名以适配
+settings-long-paths-skip = 跳过该文件并说明原因
+settings-long-paths-hint = 超过 259 个字符。Freally 可以复制任意长度的路径；不支持长路径的程序（包括未开启 Windows 长路径时的资源管理器）无法打开它。缩短时保留名称开头和扩展名。
+settings-windows-long-paths = Windows 长路径
+settings-windows-long-paths-on = 已开启
+settings-windows-long-paths-off = 已关闭
+settings-windows-long-paths-turn-on = 开启…
+settings-windows-long-paths-hint = 整台电脑共用一个设置：开启后，支持长路径的程序可以打开它们。Windows 会请求一次你的许可。
+settings-windows-long-paths-failed = 未能开启 Windows 长路径：{ $error }
 settings-on-locked = 当文件被锁定时
 settings-on-locked-ask = 首次询问
 settings-on-locked-retry = 短暂重试，然后报出错误
@@ -725,6 +735,8 @@ sync-no-pairs = 尚未配置同步配对。点击“添加配对”开始。
 sync-loading = 正在加载已配置的配对…
 sync-never-run = 从未运行
 sync-running = 运行中
+sync-reading = 正在读取文件夹…
+sync-progress = { $done } / { $total } 个文件
 sync-run-now = 立即运行
 sync-cancel = 取消
 sync-remove-pair = 移除
@@ -779,8 +791,10 @@ chunk-store-disk-usage = 在 { $chunks } 个块中占用 { $size }
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = 显示
+tray-quit = 退出
 dropstack-empty-title = Drop Stack 为空
-dropstack-empty-hint = 从 Explorer 拖入文件，或右键点击任务行将其添加。
+dropstack-empty-hint = 从 Explorer 将文件拖到这里即可添加。
 dropstack-add-to-stack = 添加到 Drop Stack
 dropstack-copy-all-to = 全部复制到…
 dropstack-move-all-to = 全部移动到…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = 为获得最大复制吞吐量，请在批量�
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = 恢复 Web 界面
-settings-recovery-hint = 当此窗口无法打开时，可在浏览器中查看复制记录并取回文件的页面。它会要求令牌。
+settings-recovery-hint = 当此窗口无法打开时，可在浏览器中查看复制记录的页面。它会要求令牌。
 settings-recovery-running = 正在端口 { $port } 上运行。
 settings-recovery-stopped = 未运行。
 settings-recovery-rotate-confirm = 要生成新令牌吗？使用旧令牌的链接和书签将失效。
@@ -1067,7 +1081,7 @@ settings-recovery-port = 端口（0 = 自动选取空闲端口）
 settings-recovery-show-url = 显示 URL 和令牌
 settings-recovery-rotate-token = 轮换令牌
 settings-recovery-allow-non-loopback = 允许非环回绑定
-settings-recovery-non-loopback-warning = 警告：启用非环回绑定会将恢复界面暴露给你的本地网络。任何知道令牌的人都能浏览你的文件历史并下载文件。如果局域网不可信，请在其前面加上 TLS 或反向代理。
+settings-recovery-non-loopback-warning = 警告：启用非环回绑定会将恢复界面暴露给你的本地网络。任何知道令牌的人都能浏览你的复制记录。如果局域网不可信，请在其前面加上 TLS 或反向代理。
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = 托盘目标标签不能为空。
 err-pinned-destination-path-empty = 托盘目标路径不能为空。
 err-pinned-destination-label-too-long = 托盘目标标签过长（最多 64 个字符）。
@@ -1240,7 +1254,6 @@ library-loading = 正在加载仓库…
 library-unavailable = 仓库不可用
 library-tab-live = 当前
 library-tab-snapshots = 快照
-library-tab-versions = 版本
 library-hero-savings = 提供 { $effective } 有效数据 · 已节省 { $pct }
 library-hero-empty = 已存储 { $chunks } 个块 — 暂无快照
 library-stat-stored = 磁盘占用
@@ -1249,14 +1262,6 @@ library-stat-snapshots = 快照
 library-stat-chunks = 唯一块
 library-snapshot-empty = 暂无快照
 library-snapshot-files = { $n } 个文件
-library-version-path-ph = 目标路径…
-library-version-load = 显示版本
-library-version-empty = 此路径没有版本
-library-version-keep = 保留最新的
-library-version-prune = 修剪旧版本
-library-version-prune-none = 没有可修剪的旧版本
-library-version-prune-confirm = 移除此文件的 { $count } 个旧版本？
-library-version-pruned = 已移除 { $count } 个版本
 repo-kind-copy = 复制
 repo-kind-sync = 同步
 repo-kind-version = 版本管理
@@ -1833,7 +1838,6 @@ settings-favorites-name = 名称
 settings-favorites-kind = 类型
 settings-favorites-path = 文件夹
 settings-favorites-destination = 目标
-settings-favorites-hotkey = 快捷键
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = 进行中 { $running } 个，已完成 { $done } 个，失败 { $failed } 个
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = 我确认已备份所有我想保留的数据
 sanitize-model-mismatch = 驱动器型号名称不匹配。
 sanitize-trim-heading = 空闲空间 TRIM
 details-avg-speed = 平均速度
-pair-onboarding-body = 通过专用 WebRTC 链接，从手机操控桌面端的复制 / 移动 / 同步 / 安全删除任务。用手机相机扫描下方二维码，在浏览器中打开安装网址，然后点按“添加到主屏幕”——无需应用商店。
+pair-onboarding-body = 通过专用 WebRTC 链接，用手机查看桌面端的复制和移动任务：暂停、继续或取消，并重新运行以往的任务。用手机相机扫描下方二维码，在浏览器中打开安装网址，然后点按“添加到主屏幕”——无需应用商店。
 pair-onboarding-have-app = 我已安装应用，立即配对
 pair-onboarding-later = 稍后再说
 pair-no-device-warning = 自动连接已开启，但尚未配对任何手机。请在手机上安装 Freally File Manager 移动版 PWA（用相机扫描下方二维码），然后点击“开始配对”，让桌面端知道要连接到哪里。
@@ -1953,7 +1957,7 @@ window-options-motw = 下载来源标记
 window-options-forks = 资源分支
 window-options-security = 安全
 window-options-acl = 访问列表 (ACL)
-window-options-owner = 所有者和审核
+window-options-owner = 安全元数据
 window-options-selinux = SELinux 标签
 window-options-transfer = 传输
 window-options-exists = 文件已存在时

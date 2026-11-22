@@ -12,7 +12,7 @@
   types or pastes absolute paths.
 
   Tauri events drive live updates: `sync-started`, `sync-walk-*`,
-  `sync-action`, `sync-conflict`, `sync-completed`, `sync-failed`,
+  `sync-progress`, `sync-conflict`, `sync-completed`, `sync-failed`,
   and `sync-cancelled`. The drawer listens when mounted and detaches
   on unmount so a closed drawer does no work.
 -->
@@ -26,11 +26,13 @@
   import { mergeDetect } from "../ipc";
   import MergeCompare from "./MergeCompare.svelte";
   import { t } from "../i18n";
+  import { formatCount } from "../format";
   import type {
     SyncPairDto,
     SyncConflictDto,
     SyncCompletedDto,
     SyncFailedDto,
+    SyncProgressDto,
     SyncStartedDto,
   } from "../types";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -54,6 +56,15 @@
   let newMode: SyncModeWire = $state("two-way");
   let saving: boolean = $state(false);
 
+  // A running pass's progress by pair: absent while it reads the folders,
+  // then its work done of the work planned (owner, 2026-11-18: a pass over
+  // thousands of files showed only a dot and looked stuck).
+  let progress: Record<string, { done: number; total: number }> = $state({});
+  function forgetProgress(id: string) {
+    const { [id]: _gone, ...rest } = progress;
+    progress = rest;
+  }
+
   // Focused pair for the conflict detail view.
   let focusedPairId: string | null = $state(null);
 
@@ -66,8 +77,16 @@
         await listen<SyncStartedDto>("sync-started", (evt) => {
           const id = evt.payload.pairId;
           pairs = pairs.map((p) => (p.id === id ? { ...p, running: true } : p));
+          paused = { ...paused, [id]: false };
+          forgetProgress(id);
           // Starting a new run clears the prior conflict list for this pair.
           conflictsByPair = { ...conflictsByPair, [id]: [] };
+        }),
+      );
+      unlistenFns.push(
+        await listen<SyncProgressDto>("sync-progress", (evt) => {
+          const { pairId, done, total } = evt.payload;
+          progress = { ...progress, [pairId]: { done, total } };
         }),
       );
       unlistenFns.push(
@@ -83,6 +102,8 @@
       unlistenFns.push(
         await listen<SyncCompletedDto>("sync-completed", (evt) => {
           const payload = evt.payload;
+          paused = { ...paused, [payload.pairId]: false };
+          forgetProgress(payload.pairId);
           pairs = pairs.map((p) =>
             p.id === payload.pairId
               ? {
@@ -99,6 +120,7 @@
         await listen<SyncFailedDto>("sync-failed", (evt) => {
           const id = evt.payload.pairId;
           pairs = pairs.map((p) => (p.id === id ? { ...p, running: false } : p));
+          forgetProgress(id);
           error = `${t("sync-error-prefix")}: ${evt.payload.message}`;
         }),
       );
@@ -106,6 +128,7 @@
         await listen<SyncFailedDto>("sync-cancelled", (evt) => {
           const id = evt.payload.pairId;
           pairs = pairs.map((p) => (p.id === id ? { ...p, running: false } : p));
+          forgetProgress(id);
         }),
       );
       unlistenFns.push(
@@ -527,7 +550,18 @@
               <span class="side">{p.right}</span>
             </div>
             <div class="summary">
-              {#if p.lastRunSummary}
+              {#if p.running && !p.liveMirror}
+                <span class="last" role="status">
+                  {#if progress[p.id]}
+                    {t("sync-progress", {
+                      done: formatCount(progress[p.id].done),
+                      total: formatCount(progress[p.id].total),
+                    })}
+                  {:else}
+                    {t("sync-reading")}
+                  {/if}
+                </span>
+              {:else if p.lastRunSummary}
                 <span class="last">{p.lastRunSummary}</span>
               {:else}
                 <span class="last">{t("sync-never-run")}</span>

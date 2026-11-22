@@ -254,23 +254,12 @@ impl AtomicSaveTracker {
     pub(crate) fn len(&self) -> usize {
         self.recent_temps.len()
     }
-
-    #[cfg(test)]
-    #[allow(dead_code)]
-    pub(crate) fn pending_removals(&self) -> usize {
-        self.recent_temp_removals.len()
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::path::PathBuf;
-
-    fn at(ms_from_base: u64) -> Instant {
-        let base = Instant::now();
-        base + Duration::from_millis(ms_from_base)
-    }
 
     #[test]
     fn priority_ordering_is_total_and_expected() {
@@ -441,15 +430,5 @@ mod tests {
         t.record_temp(PathBuf::from("/b.tmp"), base + Duration::from_millis(200));
         // First entry should have been purged when /b.tmp was recorded.
         assert_eq!(t.len(), 1);
-    }
-
-    // Silence unused import warnings in minimal test builds.
-    #[allow(dead_code)]
-    fn _unused(_: Instant) {}
-    #[allow(dead_code)]
-    fn _unused2(_: Duration) {}
-    #[allow(dead_code)]
-    fn _unused3(_: Instant) -> Instant {
-        at(0)
     }
 }

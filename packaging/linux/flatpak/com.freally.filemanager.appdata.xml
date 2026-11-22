@@ -6,11 +6,11 @@
   <id>com.freally.filemanager</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>LicenseRef-AllRightsReserved</project_license>
-  <name>Freally File Manager v1.0.0</name>
+  <name>Freally File Manager v1.1.0</name>
   <summary>Byte-exact cross-platform file copier</summary>
   <description>
     <p>
-      Freally File Manager v1.0.0 is a lightweight, cross-platform, async, byte-exact
+      Freally File Manager v1.1.0 is a lightweight, cross-platform, async, byte-exact
       file and folder copier. Matches every TeraCopy feature while staying
       as fast as — or faster than — Explorer, Finder, cp, and rsync for
       typical desktop workloads.

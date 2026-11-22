@@ -101,6 +101,11 @@ pub fn open(app: &AppHandle) -> bool {
     else {
         return false;
     };
+    // ⛔ Every click and every move goes through to whatever is under it: the window covers the
+    // whole monitor, and it took the desktop and every other app from the person while it played
+    // (owner, 2026-11-22: "still let's me click my desktop or other applications even when the
+    // intro is going on"). It has nothing to click; skipping it is a setting.
+    let _ = window.set_ignore_cursor_events(true);
     // The whole monitor, so the transparent window has no edge anywhere near the icon.
     if let Some(monitor) = window.primary_monitor().ok().flatten() {
         let size = monitor.size();

@@ -31,7 +31,10 @@ fn the_program_is_not_sourcerers() {
     assert_eq!(program(), "freally-file-manager.exe");
     let cargo = read("Cargo.toml");
     assert!(cargo.contains("default-run = \"freally-file-manager\""));
-    assert!(cargo.contains("[[bin]]\nname = \"freally-file-manager\"") || cargo.contains("[[bin]]\r\nname = \"freally-file-manager\""));
+    assert!(
+        cargo.contains("[[bin]]\nname = \"freally-file-manager\"")
+            || cargo.contains("[[bin]]\r\nname = \"freally-file-manager\"")
+    );
 }
 
 /// The handler is Windows' (the crate is a Windows-only dependency).

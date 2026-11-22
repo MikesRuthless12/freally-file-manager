@@ -60,12 +60,23 @@ interface JobDto {
 /** The app's jobs, from its real bridge. */
 export const jobs = (page: Page) => invoke<JobDto[]>(page, "list_jobs");
 
-/** Wait until the job whose source is `src` has ended; its last state. */
-export async function ended(page: Page, src: string, timeoutMs = 60_000): Promise<JobDto> {
+/**
+ * Wait until the job whose source is `src` (and, given `dstUnder`, whose
+ * destination is under it) has ended; its last state. The newest such job
+ * by id: `list_jobs` is not in the order the jobs were made, and a spec
+ * that copies one source twice must name the copy's destination, or the
+ * first copy's end is taken for the second's (build 5's leg, 2026-11-21).
+ */
+export async function ended(page: Page, src: string, timeoutMs = 60_000, dstUnder?: string): Promise<JobDto> {
   const started = Date.now();
   const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+  const wanted = (j: JobDto) =>
+    norm(j.src) === norm(src) && (!dstUnder || (!!j.dst && norm(j.dst).startsWith(norm(dstUnder))));
   while (Date.now() - started < timeoutMs) {
-    const job = (await jobs(page)).filter((j) => norm(j.src) === norm(src)).at(-1);
+    const job = (await jobs(page))
+      .filter(wanted)
+      .sort((a, b) => a.id - b.id)
+      .at(-1);
     if (job && ["succeeded", "failed", "cancelled"].includes(job.state)) return job;
     await page.waitForTimeout(150);
   }

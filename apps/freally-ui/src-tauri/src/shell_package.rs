@@ -169,10 +169,12 @@ pub fn refresh_if_installed() {
     #[cfg(windows)]
     {
         let now = status();
-        if now.supported && now.installed && now.trusted {
-            if let Err(e) = install_trusted() {
-                eprintln!("[shell-package] {e}");
-            }
+        if now.supported
+            && now.installed
+            && now.trusted
+            && let Err(e) = install_trusted()
+        {
+            eprintln!("[shell-package] {e}");
         }
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "freally-platform"
-description = "OS-specific fast paths (CopyFileExW / copyfile / copy_file_range / reflink) and shell hooks for Freally File Manager v1.0.0."
+description = "OS-specific fast paths (CopyFileExW / copyfile / copy_file_range / reflink) and shell hooks for Freally File Manager v1.1.0."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -76,6 +76,9 @@ windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
+    # Preserve ACLs: a file's own DACL read and written (nt_acl.rs).
+    "Win32_Security",
+    "Win32_Security_Authorization",
     # Phase 37 follow-up #2 — `SetThreadExecutionState` for the
     # mobile companion's "Keep desktop awake" toggle.
     "Win32_System_Power",

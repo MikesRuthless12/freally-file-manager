@@ -13,6 +13,7 @@
 <script lang="ts">
   import { modalIn, modalOut } from "../fx/transitions";
   import freallyIcon from "../../assets/freally-icon.png";
+  import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
   import { copyRivalsRemove } from "../ipc";
   import { closeCopyRivals, pushToast } from "../stores";
@@ -39,7 +40,8 @@
   }
 </script>
 
-<div class="backdrop">
+<!-- Escape keeps them: the choice that removes nothing. -->
+<div class="backdrop" use:escapeToClose={() => { if (!busy) closeCopyRivals(); }}>
   <div
     in:modalIn
     out:modalOut

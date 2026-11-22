@@ -32,16 +32,6 @@ impl SnapshotKind {
             Self::Apfs => "apfs",
         }
     }
-
-    /// Human-readable short label the UI renders inside the row badge.
-    pub const fn short_label(self) -> &'static str {
-        match self {
-            Self::Vss => "VSS",
-            Self::Zfs => "ZFS",
-            Self::Btrfs => "Btrfs",
-            Self::Apfs => "APFS",
-        }
-    }
 }
 
 #[cfg(test)]

@@ -989,10 +989,10 @@ impl Repository {
                     // metadata failure fail OPEN (include it) rather than
                     // silently omit it from the backup — the ingest below
                     // surfaces a real error if the file is truly unreadable.
-                    if let Ok(meta) = entry.metadata() {
-                        if !filters.passes_file(Path::new(&rel_key), &meta) {
-                            continue;
-                        }
+                    if let Ok(meta) = entry.metadata()
+                        && !filters.passes_file(Path::new(&rel_key), &meta)
+                    {
+                        continue;
                     }
                     let file = File::open(&abs).map_err(|e| ChunkStoreError::Io {
                         path: abs.clone(),
@@ -1845,10 +1845,10 @@ impl Repository {
             total,
         });
         for snap in snapshots {
-            if let Some(only) = only {
-                if snap.id != only.0 {
-                    continue;
-                }
+            if let Some(only) = only
+                && snap.id != only.0
+            {
+                continue;
             }
             report.snapshots_checked += 1;
             for f in &snap.files {

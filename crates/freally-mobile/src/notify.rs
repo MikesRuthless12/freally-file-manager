@@ -475,12 +475,11 @@ impl PushSigner for FcmSigner {
 
     async fn bearer(&self, client: &reqwest::Client) -> Result<String, String> {
         let now = unix_now();
-        if let Ok(guard) = self.cached.lock() {
-            if let Some(tok) = guard.as_ref() {
-                if tok.expires_at > now + TOKEN_REFRESH_SKEW_SECS {
-                    return Ok(tok.value.clone());
-                }
-            }
+        if let Ok(guard) = self.cached.lock()
+            && let Some(tok) = guard.as_ref()
+            && tok.expires_at > now + TOKEN_REFRESH_SKEW_SECS
+        {
+            return Ok(tok.value.clone());
         }
 
         #[derive(Deserialize)]

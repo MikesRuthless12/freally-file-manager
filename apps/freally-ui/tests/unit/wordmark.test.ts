@@ -27,6 +27,17 @@ function draw(): HTMLElement {
 }
 
 describe("the wordmark", () => {
+  // Its turn kept the window drawing forever, and every copy on the PC ran
+  // slower while it turned (2026-11-21: 5.59 s against 4.62 s for 10,000
+  // small files). The owner, 2026-11-22: *"let's stop the wordmark from
+  // spinning"*. It stands still, facing front, always.
+  it("stands still, facing front: it never turns", () => {
+    const source = readFileSync(join(__dirname, "..", "..", "src", "lib", "components", "Wordmark.svelte"), "utf8");
+    expect(source).not.toMatch(/animation:\s*wordmark-turn/);
+    expect(source).not.toContain("@keyframes wordmark-turn");
+    expect(draw().querySelector(".wordmark__spin")?.getAnimations?.() ?? []).toEqual([]);
+  });
+
   it("is an extrusion: ten copies of the name, back to front, each a step deeper", () => {
     const layers = [...draw().querySelectorAll(".wordmark__layer")] as HTMLElement[];
     expect(layers).toHaveLength(DEPTH);
@@ -52,14 +63,6 @@ describe("the wordmark", () => {
   it("writes a version the family's way", () => {
     expect(versionLabel("1.0.0")).toBe("v1.0.0");
     expect(versionLabel("1.0.0-rc")).toBe("v1.0.0RC");
-  });
-
-  it("turns in 7 s at 380 px of perspective, and stands still under reduced motion", () => {
-    const source = readFileSync(join(__dirname, "..", "..", "src", "lib", "components", "Wordmark.svelte"), "utf8");
-    expect(source).toContain("perspective: 380px");
-    expect(source).toContain("animation: wordmark-turn 7s cubic-bezier(0.62, 0, 0.38, 1) infinite");
-    expect(source).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.wordmark__spin\s*\{\s*animation: none/);
-    expect(source).toMatch(/data-motion="reduce"/);
   });
 
   it("is the header's title", () => {

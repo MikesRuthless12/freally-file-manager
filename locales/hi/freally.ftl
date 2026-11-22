@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = चेतावनी: यह लक्ष्य एक SSD पर मौजूद है। मल्टी-पास ओवरराइट फ़्लैश मेमोरी को विश्वसनीय रूप से साफ़ नहीं करते क्योंकि वियर-लेवलिंग और ओवर-प्रोविज़निंग डेटा को लॉजिकल ब्लॉक एड्रेस के नीचे से हटा देते हैं। सॉलिड-स्टेट मीडिया के लिए ATA SECURE ERASE, NVMe Format with Secure Erase, या डिस्कार्डेड की के साथ फ़ुल-डिस्क एन्क्रिप्शन को प्राथमिकता दें।
 
 # Global aggregate states (header pill)
 state-idle = निष्क्रिय
 state-copying = कॉपी हो रहा है
 state-verifying = सत्यापित हो रहा है
+job-copying-percent = कॉपी हो रहा है { $percent }
+job-verifying-percent = जाँच हो रही है { $percent }
 state-paused = रोका गया
 state-error = त्रुटि
 
@@ -186,6 +188,7 @@ err-disk-full = गंतव्य डिस्क भरी हुई है
 err-interrupted = ऑपरेशन बाधित हुआ
 err-verify-failed = कॉपी के बाद सत्यापन विफल हुआ
 err-path-escape = पथ अस्वीकृत — इसमें पैरेंट-डायरेक्टरी (..) सेगमेंट या अवैध बाइट्स हैं
+err-path-too-long = Windows के लिए पाथ बहुत लंबा है (259 अक्षरों से अधिक)
 err-path-invalid-encoding = पथ अस्वीकृत — स्ट्रिंग में अमान्य UTF-8 / प्रतिस्थापन वर्ण हैं
 err-helper-invalid-json = विशेषाधिकार प्राप्त हेल्पर को विकृत JSON मिला; इस अनुरोध को अनदेखा किया जा रहा है
 err-helper-grant-out-of-band = GrantCapabilities को हेल्पर रन-लूप द्वारा संभाला जाना चाहिए, स्टेटलेस हैंडलर द्वारा नहीं
@@ -347,7 +350,6 @@ settings-loading = सेटिंग्स लोड हो रही हैं
 settings-tab-transfer = स्थानांतरण
 settings-tab-filters = फ़िल्टर
 settings-tab-shell = शेल
-settings-tab-secure-delete = सुरक्षित रूप से हटाना
 settings-tab-advanced = उन्नत
 settings-tab-updater = अपडेट
 settings-tab-profiles = प्रोफ़ाइल
@@ -467,7 +469,7 @@ settings-reflink-disabled = हमेशा async इंजन का उपय�
 settings-fsync-on-close = बंद करने पर डिस्क पर सिंक करें (धीमा, सुरक्षित)
 settings-preserve-timestamps = टाइमस्टैम्प संरक्षित करें
 settings-preserve-permissions = अनुमतियाँ संरक्षित करें
-settings-preserve-acls = ACLs संरक्षित करें (Phase 14)
+settings-preserve-acls = ACLs संरक्षित करें
 settings-preserve-sparseness = स्पार्स फ़ाइलें संरक्षित करें
 settings-preserve-sparseness-hint = स्पार्स फ़ाइलों (VM डिस्क, डेटाबेस फ़ाइलें) के केवल आवंटित एक्सटेंट कॉपी करें ताकि गंतव्य का ऑन-डिस्क आकार स्रोत के समान रहे।
 settings-force-parallel-chunks = समानांतर मल्टी-चंक कॉपी (केवल RAID / सरणियाँ)
@@ -478,19 +480,15 @@ settings-context-menu = शेल कॉन्टेक्स्ट मेनू
 settings-intercept-copy = डिफ़ॉल्ट कॉपी हैंडलर इंटरसेप्ट करें (Windows)
 settings-intercept-copy-hint = चालू होने पर, Explorer का Ctrl+C / Ctrl+V Freally File Manager के ज़रिए होकर गुज़रता है। पंजीकरण Phase 14 में आएगा।
 settings-notify-completion = कार्य पूर्ण होने पर सूचित करें
+notice-job-done-title = स्थानांतरण पूर्ण हुआ
+notice-job-done-body = { $name }: { $files } फ़ाइल(ें), { $size }
+notice-job-failed-title = स्थानांतरण विफल रहा
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = डिफ़ॉल्ट श्रेड विधि
-settings-shred-zero = शून्य (1 पास)
-settings-shred-random = रैंडम (1 पास)
-settings-shred-dod3 = DoD 5220.22-M (3 पास)
-settings-shred-dod7 = DoD 5220.22-M (7 पास)
-settings-shred-gutmann = Gutmann (35 पास)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = श्रेड करने से पहले दोहरी पुष्टि आवश्यक करें
 
 # Advanced tab
 settings-log-level = लॉग स्तर
+settings-applies-next-start = अगली बार ऐप शुरू होने पर लागू होगा।
 settings-log-off = बंद
 settings-telemetry = टेलीमेट्री
 settings-telemetry-never = कभी नहीं — किसी भी लॉग स्तर पर कोई फ़ोन-होम नहीं
@@ -580,6 +578,18 @@ advanced-scan-retention-days = पूर्ण किए गए स्कैन 
 advanced-scan-max-keep = रखने के लिए अधिकतम स्कैन डेटाबेस
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Windows के लिए बहुत लंबे पाथ
+settings-long-paths-keep = इन्हें लंबा ही रखें
+settings-long-paths-shorten = फ़ाइल का नाम छोटा करें ताकि समा जाए
+settings-long-paths-skip = फ़ाइल छोड़ें और कारण बताएँ
+settings-long-paths-hint = 259 अक्षरों से अधिक। Freally किसी भी लंबाई का पाथ कॉपी करता है; जो प्रोग्राम लंबे पाथ नहीं पढ़ते (Explorer भी, जब तक Windows के लंबे पाथ चालू न हों) वे इसे खोल नहीं सकते। छोटा करने पर नाम की शुरुआत और उसका एक्सटेंशन बना रहता है।
+settings-windows-long-paths = Windows के लंबे पाथ
+settings-windows-long-paths-on = चालू
+settings-windows-long-paths-off = बंद
+settings-windows-long-paths-turn-on = चालू करें…
+settings-windows-long-paths-hint = पूरे कंप्यूटर के लिए एक सेटिंग: चालू होने पर लंबे पाथ पढ़ने वाले प्रोग्राम उन्हें खोल सकते हैं। Windows एक बार आपकी अनुमति माँगता है।
+settings-windows-long-paths-failed = Windows के लंबे पाथ चालू नहीं हुए: { $error }
 settings-on-locked = जब कोई फ़ाइल लॉक हो
 settings-on-locked-ask = पहली बार पूछें
 settings-on-locked-retry = कुछ देर पुनः प्रयास करें, फिर त्रुटि दिखाएँ
@@ -725,6 +735,8 @@ sync-no-pairs = अभी तक कोई सिंक जोड़ी कॉ�
 sync-loading = कॉन्फ़िगर की गई जोड़ियाँ लोड हो रही हैं…
 sync-never-run = कभी नहीं चली
 sync-running = चल रही है
+sync-reading = फ़ोल्डर पढ़े जा रहे हैं…
+sync-progress = { $total } में से { $done } फ़ाइलें
 sync-run-now = अभी चलाएँ
 sync-cancel = रद्द करें
 sync-remove-pair = हटाएँ
@@ -779,8 +791,10 @@ chunk-store-disk-usage = { $chunks } चंक्स में { $size } का 
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = दिखाएँ
+tray-quit = बाहर निकलें
 dropstack-empty-title = Drop Stack खाली है
-dropstack-empty-hint = Explorer से फ़ाइलें यहाँ खींचें या किसी कार्य पंक्ति पर राइट-क्लिक करके उसे जोड़ें।
+dropstack-empty-hint = जोड़ने के लिए Explorer से फ़ाइलें यहाँ खींचें।
 dropstack-add-to-stack = Drop Stack में जोड़ें
 dropstack-copy-all-to = सभी को यहाँ कॉपी करें…
 dropstack-move-all-to = सभी को यहाँ स्थानांतरित करें…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = अधिकतम कॉपी थ्रू�
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = रिकवरी वेब UI
-settings-recovery-hint = आपके ब्राउज़र में एक पेज, जिससे कॉपी इतिहास देखें और फ़ाइलें लें जब यह विंडो न खुले। यह अपना टोकन माँगता है।
+settings-recovery-hint = आपके ब्राउज़र में एक पेज, जिससे जब यह विंडो न खुले तब कॉपी इतिहास देखा जा सके। यह अपना टोकन माँगता है।
 settings-recovery-running = पोर्ट { $port } पर चल रहा है।
 settings-recovery-stopped = नहीं चल रहा।
 settings-recovery-rotate-confirm = नया टोकन बनाएँ? पुराने टोकन वाले लिंक और बुकमार्क काम करना बंद कर देंगे।
@@ -1067,7 +1081,7 @@ settings-recovery-port = पोर्ट (0 = कोई खाली चुन�
 settings-recovery-show-url = URL और टोकन दिखाएँ
 settings-recovery-rotate-token = टोकन रोटेट करें
 settings-recovery-allow-non-loopback = नॉन-लूपबैक बाइंड की अनुमति दें
-settings-recovery-non-loopback-warning = चेतावनी: नॉन-लूपबैक बाइंड सक्षम करने से रिकवरी UI आपके स्थानीय नेटवर्क के सामने उजागर हो जाता है। जो भी टोकन जान लेता है वह आपका फ़ाइल इतिहास ब्राउज़ कर सकता है और फ़ाइलें डाउनलोड कर सकता है। यदि LAN अविश्वसनीय है तो इसे TLS या रिवर्स प्रॉक्सी के पीछे रखें।
+settings-recovery-non-loopback-warning = चेतावनी: नॉन-लूपबैक बाइंड सक्षम करने से रिकवरी UI आपके स्थानीय नेटवर्क के सामने उजागर हो जाता है। जो भी टोकन जान लेता है वह आपका कॉपी इतिहास ब्राउज़ कर सकता है। यदि LAN अविश्वसनीय है तो इसे TLS या रिवर्स प्रॉक्सी के पीछे रखें।
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = ट्रे गंतव्य लेबल खाली नहीं हो सकता।
 err-pinned-destination-path-empty = ट्रे गंतव्य पथ खाली नहीं हो सकता।
 err-pinned-destination-label-too-long = ट्रे गंतव्य लेबल बहुत लंबा है (अधिकतम 64 वर्ण)।
@@ -1322,7 +1336,6 @@ library-loading = रिपॉज़िटरी लोड हो रही ह�
 library-unavailable = रिपॉज़िटरी अनुपलब्ध
 library-tab-live = लाइव
 library-tab-snapshots = स्नैपशॉट
-library-tab-versions = संस्करण
 library-hero-savings = { $effective } प्रभावी डेटा · { $pct } की बचत
 library-hero-empty = { $chunks } चंक्स संग्रहीत — अभी कोई स्नैपशॉट नहीं
 library-stat-stored = डिस्क पर संग्रहीत
@@ -1331,14 +1344,6 @@ library-stat-snapshots = स्नैपशॉट
 library-stat-chunks = विशिष्ट चंक्स
 library-snapshot-empty = अभी कोई स्नैपशॉट नहीं
 library-snapshot-files = { $n } फ़ाइलें
-library-version-path-ph = गंतव्य पथ…
-library-version-load = संस्करण दिखाएँ
-library-version-empty = इस पथ के लिए कोई संस्करण नहीं
-library-version-keep = सबसे नए रखें
-library-version-prune = पुराने संस्करण हटाएँ
-library-version-prune-none = हटाने को कोई पुराना संस्करण नहीं
-library-version-prune-confirm = इस फ़ाइल के { $count } पुराने संस्करण हटाएँ?
-library-version-pruned = { $count } संस्करण हटाए गए
 repo-kind-copy = कॉपी
 repo-kind-sync = सिंक
 repo-kind-version = संस्करण
@@ -1833,7 +1838,6 @@ settings-favorites-name = नाम
 settings-favorites-kind = प्रकार
 settings-favorites-path = फ़ोल्डर
 settings-favorites-destination = गंतव्य
-settings-favorites-hotkey = शॉर्टकट
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = { $running } चल रहे, { $done } पूर्ण, { $failed } विफल
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = मैं पुष्टि करता हूँ �
 sanitize-model-mismatch = ड्राइव मॉडल नाम मेल नहीं खाता।
 sanitize-trim-heading = खाली स्थान TRIM
 details-avg-speed = औसत गति
-pair-onboarding-body = निजी WebRTC लिंक के ज़रिए अपने फ़ोन से डेस्कटॉप के कॉपी / मूव / सिंक / सुरक्षित-डिलीट कार्य चलाएँ। नीचे दिए QR को फ़ोन के कैमरे से स्कैन करके इंस्टॉल URL ब्राउज़र में खोलें, फिर “Add to Home Screen” टैप करें — किसी App Store की ज़रूरत नहीं।
+pair-onboarding-body = निजी WebRTC लिंक के ज़रिए अपने फ़ोन से डेस्कटॉप के कॉपी और मूव कार्यों पर नज़र रखें: उन्हें रोकें, फिर शुरू करें या रद्द करें, और पिछले कार्य दोबारा चलाएँ। नीचे दिए QR को फ़ोन के कैमरे से स्कैन करके इंस्टॉल URL ब्राउज़र में खोलें, फिर “Add to Home Screen” टैप करें — किसी App Store की ज़रूरत नहीं।
 pair-onboarding-have-app = मेरे पास ऐप है, अभी युग्मित करें
 pair-onboarding-later = शायद बाद में
 pair-no-device-warning = स्वतः-कनेक्ट चालू है, लेकिन अभी कोई फ़ोन युग्मित नहीं है। अपने फ़ोन पर Freally File Manager मोबाइल PWA इंस्टॉल करें (नीचे दिए QR को कैमरे से स्कैन करें), फिर “Start pairing” पर क्लिक करें ताकि डेस्कटॉप को पता चले कि कहाँ कनेक्ट करना है।
@@ -1953,7 +1957,7 @@ window-options-motw = डाउनलोड का निशान
 window-options-forks = रिसोर्स फ़ोर्क
 window-options-security = सुरक्षा
 window-options-acl = एक्सेस सूचियाँ (ACL)
-window-options-owner = स्वामी और ऑडिट
+window-options-owner = सुरक्षा मेटाडेटा
 window-options-selinux = SELinux लेबल
 window-options-transfer = स्थानांतरण
 window-options-exists = अगर फ़ाइल मौजूद हो

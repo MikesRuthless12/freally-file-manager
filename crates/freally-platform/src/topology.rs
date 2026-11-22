@@ -269,6 +269,31 @@ fn probe_impl(path: &Path) -> Option<VolumeTopology> {
     Some(topo)
 }
 
+/// The bus a `STORAGE_DEVICE_DESCRIPTOR` names, from the bytes the
+/// IOCTL returned; `Other` when they are too few to hold one.
+#[cfg(target_os = "windows")]
+fn bus_type_from_descriptor(bytes: &[u8]) -> BusType {
+    use windows_sys::Win32::System::Ioctl::STORAGE_DEVICE_DESCRIPTOR;
+    if bytes.len() < std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>() {
+        return BusType::Other;
+    }
+    // SAFETY: `bytes` holds a whole STORAGE_DEVICE_DESCRIPTOR, read
+    // unaligned: the IOCTL's byte buffer promises no alignment.
+    let desc: STORAGE_DEVICE_DESCRIPTOR =
+        unsafe { std::ptr::read_unaligned(bytes.as_ptr().cast::<STORAGE_DEVICE_DESCRIPTOR>()) };
+    match desc.BusType {
+        0x7 => BusType::Usb,
+        0x9 => BusType::Iscsi,
+        0xB => BusType::Sata,
+        0xC => BusType::Sd,
+        0xD => BusType::Mmc,
+        0xF => BusType::Raid,
+        0x11 => BusType::Nvme,
+        0x15 => BusType::FileBackedVirtual,
+        _ => BusType::Other,
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn win_probe(path: &Path) -> Option<VolumeTopology> {
     use std::ffi::OsStr;
@@ -284,7 +309,7 @@ fn win_probe(path: &Path) -> Option<VolumeTopology> {
     use windows_sys::Win32::System::IO::DeviceIoControl;
     use windows_sys::Win32::System::Ioctl::{
         DEVICE_SEEK_PENALTY_DESCRIPTOR, IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery,
-        STORAGE_ACCESS_ALIGNMENT_DESCRIPTOR, STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY,
+        STORAGE_ACCESS_ALIGNMENT_DESCRIPTOR, STORAGE_PROPERTY_QUERY,
         StorageAccessAlignmentProperty, StorageDeviceProperty, StorageDeviceSeekPenaltyProperty,
     };
 
@@ -372,26 +397,11 @@ fn win_probe(path: &Path) -> Option<VolumeTopology> {
             ptr::null_mut(),
         )
     };
-    let bus_type =
-        if ok != 0 && bytes_returned >= std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>() as u32 {
-            // SAFETY: device_buf holds a STORAGE_DEVICE_DESCRIPTOR after a
-            // successful IOCTL with sufficient bytes_returned.
-            let desc: &STORAGE_DEVICE_DESCRIPTOR =
-                unsafe { &*(device_buf.as_ptr() as *const STORAGE_DEVICE_DESCRIPTOR) };
-            match desc.BusType {
-                0x7 => BusType::Usb,
-                0x9 => BusType::Iscsi,
-                0xB => BusType::Sata,
-                0xC => BusType::Sd,
-                0xD => BusType::Mmc,
-                0xF => BusType::Raid,
-                0x11 => BusType::Nvme,
-                0x15 => BusType::FileBackedVirtual,
-                _ => BusType::Other,
-            }
-        } else {
-            BusType::Other
-        };
+    let bus_type = if ok != 0 {
+        bus_type_from_descriptor(&device_buf[..(bytes_returned as usize).min(device_buf.len())])
+    } else {
+        BusType::Other
+    };
 
     // --- Query SeekPenaltyProperty (HDD vs SSD) ---
     let mut query2 = STORAGE_PROPERTY_QUERY {
@@ -482,6 +492,29 @@ fn probe_impl(_path: &Path) -> Option<VolumeTopology> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    /// RC mark, 2026-11-18: the IOCTL's answer lands in a byte buffer
+    /// with no alignment of its own; the descriptor is read from it
+    /// unaligned, never through a reference (a debug build stops on a
+    /// misaligned one).
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_bus_type_is_read_from_a_buffer_at_any_alignment() {
+        use windows_sys::Win32::System::Ioctl::STORAGE_DEVICE_DESCRIPTOR;
+        let size = std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>();
+        let bus_at = std::mem::offset_of!(STORAGE_DEVICE_DESCRIPTOR, BusType);
+        let mut bytes = vec![0u8; size + 1];
+        // One byte in: misaligned for the descriptor's u32 fields.
+        bytes[1 + bus_at] = 0x11;
+        assert_eq!(bus_type_from_descriptor(&bytes[1..]), BusType::Nvme);
+        bytes[1 + bus_at] = 0x07;
+        assert_eq!(bus_type_from_descriptor(&bytes[1..]), BusType::Usb);
+        assert_eq!(
+            bus_type_from_descriptor(&bytes[1..size]),
+            BusType::Other,
+            "too short"
+        );
+    }
 
     #[test]
     fn unc_path_detection() {

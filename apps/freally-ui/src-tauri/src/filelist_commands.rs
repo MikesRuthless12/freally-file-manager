@@ -351,7 +351,13 @@ mod tests {
     #[test]
     fn a_planned_folder_never_climbs_out_of_the_destination() {
         let d = tempfile::tempdir().unwrap();
-        for bad in ["../outside", "a/../../b", "/abs", r"C:\x"] {
+        let mut climbing = vec!["../outside", "a/../../b", "/abs"];
+        // A drive path climbs out only where there are drives; on Linux and
+        // macOS `C:\x` is an ordinary name.
+        if cfg!(windows) {
+            climbing.push(r"C:\x");
+        }
+        for bad in climbing {
             assert!(prepare_dirs(d.path(), &[bad.into()]).is_err(), "{bad}");
         }
         assert!(!d.path().parent().unwrap().join("outside").exists());

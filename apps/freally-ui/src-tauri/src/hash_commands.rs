@@ -144,7 +144,7 @@ pub async fn hash_inspect(paths: Vec<String>, algo: String) -> Result<HashInspec
 /// eight nibbles, nothing but hex digits.
 fn as_hex(s: &str) -> Option<String> {
     let s = s.trim();
-    if s.len() >= 8 && s.len() % 2 == 0 && s.chars().all(|c| c.is_ascii_hexdigit()) {
+    if s.len() >= 8 && s.len().is_multiple_of(2) && s.chars().all(|c| c.is_ascii_hexdigit()) {
         Some(s.to_ascii_lowercase())
     } else {
         None
@@ -167,10 +167,10 @@ pub fn parse_pasted_digest(text: &str) -> Option<String> {
     if let Some(hex) = as_hex(line) {
         return Some(hex);
     }
-    if let Some((_, tail)) = line.rsplit_once('=') {
-        if let Some(hex) = as_hex(tail) {
-            return Some(hex);
-        }
+    if let Some((_, tail)) = line.rsplit_once('=')
+        && let Some(hex) = as_hex(tail)
+    {
+        return Some(hex);
     }
     let mut fields = line.split_whitespace();
     if let Some(hex) = fields

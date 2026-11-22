@@ -28,6 +28,30 @@ use crate::verify::Hasher;
 const PROGRESS_MIN_BYTES: u64 = 16 * 1024;
 const PROGRESS_MIN_INTERVAL: Duration = Duration::from_millis(50);
 
+/// Whether the job refuses `dst` as longer than a Windows program that
+/// does not read long paths can open (`CopyOptions::long_paths`). Windows
+/// only.
+pub(crate) fn refuses_as_too_long(dst: &Path, opts: &CopyOptions) -> bool {
+    cfg!(windows)
+        && opts.long_paths == crate::translate::LongPathStrategy::Reject
+        && crate::translate::too_long_for_windows(dst)
+}
+
+/// `dst` as the job wants it when it is too long for a Windows program
+/// that does not read long paths: its file name shortened to fit
+/// (`Truncate`, kept long when even the folder is too long), anything else
+/// as it is (`copy_file` refuses it for `Reject`; `Win32LongPath` keeps it
+/// long, written through its extended-length form). Windows only.
+pub(crate) fn fit_destination(dst: PathBuf, opts: &CopyOptions) -> PathBuf {
+    if cfg!(windows)
+        && opts.long_paths == crate::translate::LongPathStrategy::Truncate
+        && crate::translate::too_long_for_windows(&dst)
+    {
+        return crate::translate::shorten_for_windows(&dst).unwrap_or(dst);
+    }
+    dst
+}
+
 /// Copy a single regular file from `src` to `dst`.
 ///
 /// See crate-level docs for the public contract; the loop is documented
@@ -54,9 +78,13 @@ pub async fn copy_file(
 ) -> Result<CopyReport, CopyError> {
     use crate::stability::{SourceStability, SourceStamp, StabilityVerdict, evaluate};
 
+    if refuses_as_too_long(dst, &opts) {
+        let len = crate::translate::path_utf16_len(dst);
+        return Err(CopyError::path_too_long(src, dst, len));
+    }
     let policy = opts.source_stability;
     if policy == SourceStability::Off {
-        return copy_file_once(src, dst, opts, ctrl, events, None).await;
+        return copy_file_once(src, dst, opts, ctrl, events, None, None).await;
     }
 
     // Stamp the same file the copy will actually read: `copy_file_once`
@@ -65,7 +93,16 @@ pub async fn copy_file(
     // link (FFM-M23 fix §1.5).
     let follow = opts.follow_symlinks;
     let keep_partial = opts.keep_partial;
-    let before = SourceStamp::of(src, follow).await;
+    // One look at the source serves the stamp and the copy both: the copy
+    // reads the same details next, before any byte moves (2026-11-21: a
+    // look opens the file on Windows, and a small file had four).
+    let looked = if follow {
+        tokio::fs::metadata(src).await
+    } else {
+        tokio::fs::symlink_metadata(src).await
+    }
+    .ok();
+    let before = looked.as_ref().map(SourceStamp::from_metadata);
     // Only `Recopy` can need the options a second time. `CopyOptions`
     // is ~40 fields with eight `Option<Arc<dyn …>>` hooks, so cloning
     // it unconditionally would add a per-file allocation and eight
@@ -82,6 +119,7 @@ pub async fn copy_file(
             ctrl.clone(),
             events.clone(),
             Some(&mut withheld),
+            looked,
         )
         .await?;
         (report, Some(opts))
@@ -94,6 +132,7 @@ pub async fn copy_file(
                 ctrl.clone(),
                 events.clone(),
                 Some(&mut withheld),
+                looked,
             )
             .await?,
             None,
@@ -188,6 +227,7 @@ pub async fn copy_file(
                 ctrl,
                 events.clone(),
                 Some(&mut retry_withheld),
+                None,
             )
             .await?;
             let retry_after = SourceStamp::of(src, follow).await;
@@ -279,6 +319,9 @@ async fn copy_file_once(
     // synthesising one there would change behaviour that has nothing to do
     // with the guard.
     mut withhold_completed: Option<&mut bool>,
+    // The source as the stability guard just read it, so it is not read
+    // twice; `None` reads it here.
+    known: Option<std::fs::Metadata>,
 ) -> Result<CopyReport, CopyError> {
     let src_path = src.to_path_buf();
     let dst_path = dst.to_path_buf();
@@ -316,10 +359,10 @@ async fn copy_file_once(
         }
     }
 
-    let metadata_result = if opts.follow_symlinks {
-        tokio::fs::metadata(&src_path).await
-    } else {
-        tokio::fs::symlink_metadata(&src_path).await
+    let metadata_result = match known {
+        Some(md) => Ok(md),
+        None if opts.follow_symlinks => tokio::fs::metadata(&src_path).await,
+        None => tokio::fs::symlink_metadata(&src_path).await,
     };
     let src_metadata = metadata_result.map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?;
 
@@ -509,16 +552,23 @@ async fn copy_file_once(
             maybe_snapshot_before_overwrite(&dst_path, &opts).await;
         }
         match hook
-            .try_copy(
+            .try_copy_known(
                 src_path.clone(),
                 dst_path.clone(),
+                src_metadata.len(),
                 opts.clone(),
                 ctrl.clone(),
                 events.clone(),
             )
             .await
         {
-            Ok(FastCopyHookOutcome::Done(report)) => return Ok(report),
+            Ok(FastCopyHookOutcome::Done(report)) => {
+                // The native copier carries the bytes, the times and the
+                // streams, but not the file's own access list (RC mark,
+                // 2026-11-18: `@settings.preserve-acls` on build 4).
+                copy_access_list_after_fast_copy(&src_path, &dst_path, &opts).await;
+                return Ok(report);
+            }
             Ok(FastCopyHookOutcome::NotSupported) => {
                 if opts.strategy == CopyStrategy::AlwaysFast {
                     let err = CopyError {
@@ -556,7 +606,7 @@ async fn copy_file_once(
     // emits `CopyEvent::ResumeAborted` on a mismatch and falls
     // through to a fresh start; it never produces a partial
     // destination of its own.
-    let resume_decision = decide_resume(&dst_path, total, &opts, &events).await?;
+    let resume_decision = decide_resume(&src_path, &dst_path, total, &opts, &events).await?;
 
     if let ResumeDecision::AlreadyComplete { final_hash } = resume_decision {
         // dst already matches the journal's final hash — emit the
@@ -736,45 +786,20 @@ async fn copy_file_once(
     let mut provenance_encoder: Option<Box<dyn crate::OutboardEncoder>> =
         opts.provenance.as_ref().map(|p| p.sink.make_encoder());
 
-    // On a successful resume, prime the journal hasher with the
-    // prefix bytes from the destination — they are byte-identical
-    // to the source's first `resume_offset` bytes by construction
-    // (we just verified the BLAKE3 match in `decide_resume`).
-    if let (
-        ResumeDecision::Resume {
-            prefix_bytes_hash, ..
-        },
-        Some(h),
-    ) = (&resume_decision, journal_hasher.as_mut())
-    {
-        // We don't have the actual prefix bytes here, only their
-        // hash. Use blake3's "prime with known digest" pattern by
-        // re-reading the dst's prefix and feeding it. The prefix
-        // re-read is the same length blake3 already chewed during
-        // `decide_resume`, so the worst-case cost is one extra
-        // sequential read of `resume_offset` bytes.
-        prime_blake3_from_dst_prefix(h, &dst_path, resume_offset)
-            .await
-            .map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?;
-        let _ = prefix_bytes_hash; // currently unused; kept for asserts
-    }
-
-    // Phase 43 post-review — prime the provenance outboard encoder
-    // with the same prefix bytes. The /review pass caught that the
-    // encoder is created at file-open time but its `update` is only
-    // fed the post-resume tail; without this prime, a resumed copy
-    // produces a BLAKE3 root over `[resume_offset..end)` which does
-    // NOT match the source file's true root, invalidating the
-    // manifest. The cost — one extra sequential read of
-    // `resume_offset` bytes — already happens for `journal_hasher`
-    // on the same code path, so this adds no new I/O when both are
-    // configured.
-    if matches!(resume_decision, ResumeDecision::Resume { .. })
-        && let Some(enc) = provenance_encoder.as_mut()
-    {
-        prime_outboard_from_dst_prefix(enc, &dst_path, resume_offset)
-            .await
-            .map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?;
+    // On a successful resume, prime the journal hasher and the
+    // provenance encoder with the destination's prefix, in one read:
+    // those bytes are the source's first `resume_offset` bytes (the
+    // BLAKE3 match in `decide_resume`), and without them both would
+    // describe only `[resume_offset..end)`, never the whole file.
+    if matches!(resume_decision, ResumeDecision::Resume { .. }) {
+        prime_from_dst_prefix(
+            &dst_path,
+            resume_offset,
+            journal_hasher.as_mut(),
+            provenance_encoder.as_mut(),
+        )
+        .await
+        .map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?;
     }
 
     let started_at = Instant::now();
@@ -790,8 +815,6 @@ async fn copy_file_once(
     // resume probe on the next launch would fall back to a full
     // restart for no reason.
     let mut first_progress_emitted = false;
-    let resume_started_at_offset = resume_offset;
-    let _ = resume_started_at_offset;
 
     let loop_result: Result<(), CopyError> = loop {
         if ctrl.is_cancelled() {
@@ -908,19 +931,17 @@ async fn copy_file_once(
             //     racing the page cache.
             let should_fsync =
                 opts.fsync_on_close || (opts.verify.is_some() && opts.fsync_before_verify);
-            if should_fsync {
-                if let Err(e) = writer.get_mut().sync_all().await {
-                    return fail(
-                        &src_path,
-                        &dst_path,
-                        &opts,
-                        &events,
-                        CopyError::from_io(&src_path, &dst_path, e),
-                        writer,
-                        reader,
-                    )
-                    .await;
-                }
+            if should_fsync && let Err(e) = writer.get_mut().sync_all().await {
+                return fail(
+                    &src_path,
+                    &dst_path,
+                    &opts,
+                    &events,
+                    CopyError::from_io(&src_path, &dst_path, e),
+                    writer,
+                    reader,
+                )
+                .await;
             }
             drop(writer);
             drop(reader);
@@ -1038,6 +1059,7 @@ async fn run_verify_pass(
 
     let _ = events
         .send(CopyEvent::VerifyStarted {
+            src: src_path.to_path_buf(),
             algorithm: algorithm_name,
             total_bytes: total,
         })
@@ -1126,6 +1148,7 @@ async fn run_verify_pass(
             let rate = rate_bps(processed, elapsed);
             let _ = events
                 .send(CopyEvent::VerifyProgress {
+                    src: src_path.to_path_buf(),
                     bytes: processed,
                     total,
                     rate_bps: rate,
@@ -1286,10 +1309,16 @@ async fn preserve_metadata_with_events(
     // succeeded. The exception is a panic in the spawn_blocking
     // worker, which surfaces as `IoOther` so the test harness can
     // assert.
-    if opts.preserve_security_metadata
+    // Preserve ACLs stands on its own: off, the security-metadata switch
+    // leaves the streams alone but not the access list.
+    if (opts.preserve_security_metadata || opts.meta_policy.preserve_nt_acls)
         && let Some(meta_ops) = opts.meta_ops.clone()
     {
-        let policy = opts.meta_policy;
+        let policy = if opts.preserve_security_metadata {
+            opts.meta_policy
+        } else {
+            crate::meta::MetaPolicy::access_list_only()
+        };
         let outcome = crate::meta::transfer(meta_ops, src.clone(), dst.clone(), policy).await;
         match outcome {
             Ok(o) => {
@@ -1312,6 +1341,29 @@ async fn preserve_metadata_with_events(
         }
     }
     Ok(())
+}
+
+/// What a copy made by the fast hook still needs when Preserve ACLs is on:
+/// the file's own access list. Its streams and times the native copier
+/// already carried, so only the list is copied, never the streams again.
+/// A failure is logged, never fatal: the bytes are already there.
+async fn copy_access_list_after_fast_copy(
+    src: &std::path::Path,
+    dst: &std::path::Path,
+    opts: &CopyOptions,
+) {
+    if !opts.meta_policy.preserve_nt_acls {
+        return;
+    }
+    let Some(meta_ops) = opts.meta_ops.clone() else {
+        return;
+    };
+    let policy = crate::meta::MetaPolicy::access_list_only();
+    if let Err(e) =
+        crate::meta::transfer(meta_ops, src.to_path_buf(), dst.to_path_buf(), policy).await
+    {
+        tracing_log_meta_failure(dst, &e);
+    }
 }
 
 /// Phase 23 — sparse-preserving copy loop.
@@ -1920,13 +1972,8 @@ enum ResumeDecision {
     FreshStart,
     /// Journal said `Resume` *and* the prefix re-hash matched. Open
     /// dst without truncate, seek both ends to `offset`, continue
-    /// from there. `prefix_bytes_hash` is the BLAKE3 of the verified
-    /// dst prefix — kept for asserts and for future "verify prefix
-    /// also after resume" passes.
-    Resume {
-        offset: u64,
-        prefix_bytes_hash: [u8; 32],
-    },
+    /// from there.
+    Resume { offset: u64 },
     /// Journal said `AlreadyComplete` *and* the destination's full-
     /// file hash matched. Skip the copy loop; the caller short-
     /// circuits to a synthetic `Completed` event. `final_hash` is
@@ -1945,6 +1992,7 @@ enum ResumeDecision {
 /// path so the UI can surface "we tried to resume but had to start
 /// over" instead of silently rewriting the prefix bytes.
 async fn decide_resume(
+    src_path: &Path,
     dst_path: &Path,
     expected_total: u64,
     opts: &CopyOptions,
@@ -1989,6 +2037,17 @@ async fn decide_resume(
                 }
             };
             if computed == final_hash {
+                // The source must still be the file that was finished: one
+                // edited since the crash (same length) is copied again.
+                if hash_dst_prefix(src_path, expected_total).await.ok() != Some(final_hash) {
+                    let _ = events
+                        .send(CopyEvent::ResumeAborted {
+                            reason: ResumeAbortReason::SourceChanged,
+                            offset: 0,
+                        })
+                        .await;
+                    return Ok(ResumeDecision::FreshStart);
+                }
                 Ok(ResumeDecision::AlreadyComplete { final_hash })
             } else {
                 let _ = events
@@ -2043,11 +2102,21 @@ async fn decide_resume(
                     return Ok(ResumeDecision::FreshStart);
                 }
             };
-            if computed == src_hash_at_offset {
-                Ok(ResumeDecision::Resume {
-                    offset,
-                    prefix_bytes_hash: computed,
-                })
+            if computed == src_hash_at_offset
+                && hash_dst_prefix(src_path, offset).await.ok() != Some(src_hash_at_offset)
+            {
+                // The destination is what the crashed run wrote, but the
+                // source's beginning changed since: never join the old
+                // start to the new end.
+                let _ = events
+                    .send(CopyEvent::ResumeAborted {
+                        reason: ResumeAbortReason::SourceChanged,
+                        offset,
+                    })
+                    .await;
+                Ok(ResumeDecision::FreshStart)
+            } else if computed == src_hash_at_offset {
+                Ok(ResumeDecision::Resume { offset })
             } else {
                 let _ = events
                     .send(CopyEvent::ResumeAborted {
@@ -2062,7 +2131,7 @@ async fn decide_resume(
 }
 
 /// Stream-hash the first `n` bytes of `path` with BLAKE3. Used by
-/// both branches of `decide_resume`. 64 KiB read buffer matches
+/// both branches of `decide_resume`, for the destination and the source. 64 KiB read buffer matches
 /// the `BufReader` default and is a safe lower bound on every
 /// supported filesystem.
 async fn hash_dst_prefix(path: &Path, n: u64) -> std::io::Result<[u8; 32]> {
@@ -2085,47 +2154,24 @@ async fn hash_dst_prefix(path: &Path, n: u64) -> std::io::Result<[u8; 32]> {
     Ok(*hasher.finalize().as_bytes())
 }
 
-/// Re-feed the dst prefix into a journal hasher so that, after a
-/// successful resume, the running BLAKE3 represents the *whole*
-/// source content (prefix + the bytes the engine is about to copy),
-/// not just the post-resume tail.
-async fn prime_blake3_from_dst_prefix(
-    hasher: &mut blake3::Hasher,
-    dst_path: &Path,
-    n: u64,
-) -> std::io::Result<()> {
-    let mut f = tokio::fs::File::open(dst_path).await?;
-    let mut remaining = n;
-    let mut buf = vec![0u8; 64 * 1024];
-    while remaining > 0 {
-        let to_read = std::cmp::min(buf.len() as u64, remaining) as usize;
-        let read = f.read(&mut buf[..to_read]).await?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buf[..read]);
-        remaining -= read as u64;
-    }
-    Ok(())
-}
-
-/// Phase 43 post-review — prime the provenance encoder with the dst
-/// prefix bytes after a successful resume. Without this the encoder
-/// only sees the post-resume tail, producing a BLAKE3 root that
-/// diverges from the source file's true root and silently invalidating
-/// the manifest.
+/// Feed the destination's first `n` bytes to the journal hasher and the
+/// provenance encoder after a successful resume, so each describes the
+/// whole file (the prefix plus the bytes the engine is about to copy),
+/// not only the post-resume tail. One read serves both.
 ///
-/// Phase 43 re-review (M-4): refuses to silently truncate. If the
-/// dst is shorter than `resume_offset` between `decide_resume`'s
-/// metadata stat and this open (e.g. an external process or a
-/// concurrent rename moved bytes off the file), `read_exact`-style
-/// behaviour returns `UnexpectedEof` rather than priming the
-/// encoder with a too-short prefix.
-async fn prime_outboard_from_dst_prefix(
-    encoder: &mut Box<dyn crate::OutboardEncoder>,
+/// Phase 43 re-review (M-4), now for both: a destination shorter than
+/// `n` (it shrank between `decide_resume`'s read and this open, e.g. an
+/// external process or a concurrent rename) is refused with
+/// `UnexpectedEof`, never primed with a too-short prefix.
+async fn prime_from_dst_prefix(
     dst_path: &Path,
     n: u64,
+    mut journal: Option<&mut blake3::Hasher>,
+    mut provenance: Option<&mut Box<dyn crate::OutboardEncoder>>,
 ) -> std::io::Result<()> {
+    if journal.is_none() && provenance.is_none() {
+        return Ok(());
+    }
     let mut f = tokio::fs::File::open(dst_path).await?;
     let mut remaining = n;
     let mut buf = vec![0u8; 64 * 1024];
@@ -2136,12 +2182,17 @@ async fn prime_outboard_from_dst_prefix(
             return Err(std::io::Error::new(
                 std::io::ErrorKind::UnexpectedEof,
                 format!(
-                    "provenance prime: dst shrank below resume_offset \
+                    "resume prime: dst shrank below resume_offset \
                      ({remaining} bytes still expected)"
                 ),
             ));
         }
-        encoder.update(&buf[..read]);
+        if let Some(h) = journal.as_mut() {
+            h.update(&buf[..read]);
+        }
+        if let Some(enc) = provenance.as_mut() {
+            enc.update(&buf[..read]);
+        }
         remaining -= read as u64;
     }
     Ok(())
@@ -2470,5 +2521,21 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(ok.clamped_buffer_size(), 256 * 1024);
+    }
+
+    /// A resume primes the journal's hasher with the destination's
+    /// prefix. A destination that shrank below the resume offset since
+    /// `decide_resume` read it is refused, as the provenance prime always
+    /// refused it, never hashed short (RC mark, 2026-11-21).
+    #[tokio::test]
+    async fn a_resume_prime_refuses_a_destination_shorter_than_its_offset() {
+        let dir = tempfile::tempdir().unwrap();
+        let dst = dir.path().join("dst.bin");
+        std::fs::write(&dst, [7u8; 10]).unwrap();
+        let mut hasher = blake3::Hasher::new();
+        let err = prime_from_dst_prefix(&dst, 20, Some(&mut hasher), None)
+            .await
+            .expect_err("a 10-byte destination cannot prime a 20-byte prefix");
+        assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
     }
 }

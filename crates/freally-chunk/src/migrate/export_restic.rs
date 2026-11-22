@@ -30,12 +30,6 @@
 //! restic's 8 MiB blob cap) and re-sealed; a blob's id is the SHA-256 of
 //! its **plaintext**, exactly what the importer re-verifies on read-back.
 
-// Staged ahead of its caller: the `migrate::export` dispatcher that
-// invokes `export_restic` is wired separately, so every item here is
-// momentarily unreachable from a crate-public root. The allowance turns
-// into a no-op the instant that dispatcher lands.
-#![allow(dead_code)]
-
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 

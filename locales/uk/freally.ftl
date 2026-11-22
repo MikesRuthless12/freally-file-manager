@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = Попередження: цей об'єкт розташований на SSD. Багатопрохідне перезаписування ненадійно очищає флеш-пам'ять, оскільки вирівнювання зносу та надмірне резервування переміщують дані з-під логічної адреси блоку. Для твердотільних носіїв надавайте перевагу ATA SECURE ERASE, NVMe Format із Secure Erase або повному шифруванню диска з відкинутим ключем.
 
 # Global aggregate states (header pill)
 state-idle = Очікування
 state-copying = Копіювання
 state-verifying = Перевірка
+job-copying-percent = Копіювання { $percent }
+job-verifying-percent = Перевірка { $percent }
 state-paused = Призупинено
 state-error = Помилка
 
@@ -186,6 +188,7 @@ err-disk-full = Диск призначення заповнений
 err-interrupted = Операцію перервано
 err-verify-failed = Перевірка після копіювання не вдалася
 err-path-escape = Шлях відхилено — містить сегменти батьківського каталогу (..) або недопустимі байти
+err-path-too-long = Шлях задовгий для Windows (понад 259 символів)
 err-path-invalid-encoding = Шлях відхилено — рядок містить недопустимий UTF-8 / символи заміни
 err-helper-invalid-json = Привілейований помічник отримав некоректний JSON; запит проігноровано
 err-helper-grant-out-of-band = GrantCapabilities має оброблятися циклом виконання помічника, а не stateless-обробником
@@ -347,7 +350,6 @@ settings-loading = Завантаження налаштувань…
 settings-tab-transfer = Перенесення
 settings-tab-filters = Фільтри
 settings-tab-shell = Оболонка
-settings-tab-secure-delete = Безпечне видалення
 settings-tab-advanced = Додатково
 settings-tab-updater = Оновлення
 settings-tab-profiles = Профілі
@@ -467,7 +469,7 @@ settings-reflink-disabled = Завжди використовувати асин
 settings-fsync-on-close = Синхронізувати на диск під час закриття (повільніше, безпечніше)
 settings-preserve-timestamps = Зберігати позначки часу
 settings-preserve-permissions = Зберігати дозволи
-settings-preserve-acls = Зберігати ACL (Phase 14)
+settings-preserve-acls = Зберігати ACL
 settings-preserve-sparseness = Зберігати розріджені файли
 settings-preserve-sparseness-hint = Копіювати лише виділені екстенти розріджених файлів (диски ВМ, файли баз даних), щоб призначення мало той самий розмір на диску, що й джерело.
 settings-force-parallel-chunks = Паралельне багатоблокове копіювання (лише RAID / масиви)
@@ -478,19 +480,15 @@ settings-context-menu = Увімкнути пункти контекстного
 settings-intercept-copy = Перехоплювати типовий обробник копіювання (Windows)
 settings-intercept-copy-hint = Коли ввімкнено, Ctrl+C / Ctrl+V у Explorer проходять через Freally File Manager. Реєстрація з'явиться у Phase 14.
 settings-notify-completion = Сповіщати про завершення завдання
+notice-job-done-title = Перенесення завершено
+notice-job-done-body = { $name }: файлів: { $files }, { $size }
+notice-job-failed-title = Передавання не вдалося
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = Типовий метод знищення
-settings-shred-zero = Нулі (1 прохід)
-settings-shred-random = Випадкові дані (1 прохід)
-settings-shred-dod3 = DoD 5220.22-M (3 проходи)
-settings-shred-dod7 = DoD 5220.22-M (7 проходів)
-settings-shred-gutmann = Gutmann (35 проходів)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = Вимагати подвійне підтвердження перед знищенням
 
 # Advanced tab
 settings-log-level = Рівень журналювання
+settings-applies-next-start = Набуде чинності під час наступного запуску застосунку.
 settings-log-off = Вимкнено
 settings-telemetry = Телеметрія
 settings-telemetry-never = Ніколи — жодного зв'язку із сервером за будь-якого рівня журналювання
@@ -580,6 +578,18 @@ advanced-scan-retention-days = Автоматично видаляти заве�
 advanced-scan-max-keep = Максимум баз даних сканування для зберігання
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Шляхи, задовгі для Windows
+settings-long-paths-keep = Лишати довгими
+settings-long-paths-shorten = Скорочувати назву файлу, щоб вмістилася
+settings-long-paths-skip = Пропускати файл і повідомляти причину
+settings-long-paths-hint = Понад 259 символів. Freally копіює шлях будь-якої довжини; програми, що не читають довгі шляхи (зокрема Провідник, якщо довгі шляхи Windows вимкнено), не зможуть його відкрити. Під час скорочення зберігаються початок назви та розширення.
+settings-windows-long-paths = Довгі шляхи Windows
+settings-windows-long-paths-on = Увімкнено
+settings-windows-long-paths-off = Вимкнено
+settings-windows-long-paths-turn-on = Увімкнути…
+settings-windows-long-paths-hint = Один параметр для всього комп’ютера: коли він увімкнений, програми, що читають довгі шляхи, можуть їх відкривати. Windows один раз попросить дозволу.
+settings-windows-long-paths-failed = Довгі шляхи Windows не увімкнено: { $error }
 settings-on-locked = Коли файл заблоковано
 settings-on-locked-ask = Питати першого разу
 settings-on-locked-retry = Коротко повторити, потім показати помилку
@@ -725,6 +735,8 @@ sync-no-pairs = Поки що не налаштовано пар синхрон�
 sync-loading = Завантаження налаштованих пар…
 sync-never-run = Ніколи не запускалося
 sync-running = Виконується
+sync-reading = Читання тек…
+sync-progress = { $done } з { $total } файлів
 sync-run-now = Запустити зараз
 sync-cancel = Скасувати
 sync-remove-pair = Вилучити
@@ -779,8 +791,10 @@ chunk-store-disk-usage = Використано { $size } у { $chunks } фра�
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = Показати
+tray-quit = Вийти
 dropstack-empty-title = Drop Stack порожній
-dropstack-empty-hint = Перетягніть сюди файли з Explorer або клацніть правою кнопкою рядок завдання, щоб додати його.
+dropstack-empty-hint = Перетягніть сюди файли з Explorer, щоб додати їх.
 dropstack-add-to-stack = Додати до Drop Stack
 dropstack-copy-all-to = Копіювати все до…
 dropstack-move-all-to = Перемістити все до…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = Для максимальної пропуск
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = Вебінтерфейс відновлення
-settings-recovery-hint = Сторінка в браузері, щоб бачити історію копіювання й забирати файли, коли це вікно не відкривається. Вона просить свій токен.
+settings-recovery-hint = Сторінка в браузері, щоб бачити історію копіювання, коли це вікно не відкривається. Вона просить свій токен.
 settings-recovery-running = Працює на порту { $port }.
 settings-recovery-stopped = Не працює.
 settings-recovery-rotate-confirm = Створити новий токен? Посилання й закладки зі старим перестануть працювати.
@@ -1067,7 +1081,7 @@ settings-recovery-port = Порт (0 = вибрати вільний)
 settings-recovery-show-url = Показати URL і токен
 settings-recovery-rotate-token = Змінити токен
 settings-recovery-allow-non-loopback = Дозволити прив'язку поза loopback
-settings-recovery-non-loopback-warning = ПОПЕРЕДЖЕННЯ: увімкнення прив'язки поза loopback відкриває вебінтерфейс відновлення для локальної мережі. Будь-хто, хто дізнається токен, зможе переглядати історію файлів і завантажувати файли. Закрийте його через TLS або зворотний проксі, якщо локальна мережа недовірена.
+settings-recovery-non-loopback-warning = ПОПЕРЕДЖЕННЯ: увімкнення прив'язки поза loopback відкриває вебінтерфейс відновлення для локальної мережі. Будь-хто, хто дізнається токен, зможе переглядати історію копіювання. Закрийте його через TLS або зворотний проксі, якщо локальна мережа недовірена.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = Мітка призначення в треї не може бути порожньою.
 err-pinned-destination-path-empty = Шлях призначення в треї не може бути порожнім.
 err-pinned-destination-label-too-long = Мітка призначення в треї надто довга (макс. 64 символи).
@@ -1322,7 +1336,6 @@ library-loading = Завантаження репозиторію…
 library-unavailable = Репозиторій недоступний
 library-tab-live = Наживо
 library-tab-snapshots = Знімки
-library-tab-versions = Версії
 library-hero-savings = надано { $effective } ефективних даних · { $pct } заощаджено
 library-hero-empty = { $chunks } фрагментів збережено — ще немає знімків
 library-stat-stored = Збережено на диску
@@ -1331,14 +1344,6 @@ library-stat-snapshots = Знімки
 library-stat-chunks = Унікальні фрагменти
 library-snapshot-empty = Ще немає знімків
 library-snapshot-files = { $n } файлів
-library-version-path-ph = Шлях призначення…
-library-version-load = Показати версії
-library-version-empty = Немає версій для цього шляху
-library-version-keep = Залишити найновіші
-library-version-prune = Видалити старі версії
-library-version-prune-none = Немає старих версій для видалення
-library-version-prune-confirm = Видалити старих версій цього файлу: { $count }?
-library-version-pruned = Видалено версій: { $count }
 repo-kind-copy = Копія
 repo-kind-sync = Синхронізація
 repo-kind-version = Версія
@@ -1833,7 +1838,6 @@ settings-favorites-name = Назва
 settings-favorites-kind = Тип
 settings-favorites-path = Тека
 settings-favorites-destination = Призначення
-settings-favorites-hotkey = Сполучення клавіш
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = виконується: { $running }, готово: { $done }, з помилкою: { $failed }
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = Підтверджую, що маю резервну �
 sanitize-model-mismatch = Назва моделі накопичувача не збігається.
 sanitize-trim-heading = TRIM вільного простору
 details-avg-speed = Середня швидкість
-pair-onboarding-body = Керуйте завданнями копіювання / переміщення / синхронізації / безпечного видалення на комп'ютері з телефона через приватне WebRTC-з'єднання. Відскануйте QR-код нижче камерою телефона, відкрийте посилання встановлення у браузері й торкніться «На головний екран» — магазин застосунків не потрібен.
+pair-onboarding-body = Стежте з телефона за завданнями копіювання та переміщення на комп'ютері через приватне WebRTC-з'єднання: призупиняйте, відновлюйте чи скасовуйте їх і запускайте попередні знову. Відскануйте QR-код нижче камерою телефона, відкрийте посилання встановлення у браузері й торкніться «На головний екран» — магазин застосунків не потрібен.
 pair-onboarding-have-app = Застосунок є, спарити зараз
 pair-onboarding-later = Можливо, пізніше
 pair-no-device-warning = Автопідключення увімкнено, але жоден телефон ще не спарено. Встановіть мобільний PWA Freally File Manager на телефон (відскануйте QR-код нижче камерою), а потім натисніть «Почати спарення», щоб комп'ютер знав, куди підключатися.
@@ -1953,7 +1957,7 @@ window-options-motw = Мітка завантаження
 window-options-forks = Гілки ресурсів
 window-options-security = Безпека
 window-options-acl = Списки доступу (ACL)
-window-options-owner = Власник і аудит
+window-options-owner = Метадані безпеки
 window-options-selinux = Мітки SELinux
 window-options-transfer = Передавання
 window-options-exists = Якщо файл існує

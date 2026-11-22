@@ -71,7 +71,9 @@ pub(crate) fn request(
         return Err(failed(format!("{tsa_url}: HTTP {}", reply.status())));
     }
     if reply.content_length().is_some_and(|n| n > ANSWER_LIMIT) {
-        return Err(failed(format!("{tsa_url}: an answer too large to be a timestamp")));
+        return Err(failed(format!(
+            "{tsa_url}: an answer too large to be a timestamp"
+        )));
     }
     // Read through the limit: a chunked answer has no length to check
     // first, and must never be held whole past it.
@@ -151,7 +153,13 @@ fn encode_request(imprint: &[u8; 32], nonce: u64) -> Vec<u8> {
     let message_imprint = tlv(0x30, &[algorithm, tlv(0x04, imprint)].concat());
     tlv(
         0x30,
-        &[integer(1), message_imprint, integer(nonce), vec![0x01, 0x01, 0xff]].concat(),
+        &[
+            integer(1),
+            message_imprint,
+            integer(nonce),
+            vec![0x01, 0x01, 0xff],
+        ]
+        .concat(),
     )
 }
 
@@ -181,7 +189,11 @@ fn element(input: &[u8]) -> Result<(u8, &[u8], &[u8]), ProvenanceError> {
 }
 
 /// The element with `tag`, or an error naming what was wanted.
-fn expect<'a>(input: &'a [u8], tag: u8, what: &str) -> Result<(&'a [u8], &'a [u8]), ProvenanceError> {
+fn expect<'a>(
+    input: &'a [u8],
+    tag: u8,
+    what: &str,
+) -> Result<(&'a [u8], &'a [u8]), ProvenanceError> {
     let (got, content, rest) = element(input)?;
     if got == tag {
         Ok((content, rest))
@@ -216,7 +228,9 @@ fn parse_response(bytes: &[u8]) -> Result<(Vec<u8>, TstInfo), ProvenanceError> {
     let (status, _) = expect(status_info, 0x02, "PKIStatus")?;
     let status = read_u64(status)?;
     if status > 1 {
-        return Err(failed(format!("the TSA refused the request (status {status})")));
+        return Err(failed(format!(
+            "the TSA refused the request (status {status})"
+        )));
     }
     let (tag, content, _) = element(rest)?;
     if tag != 0x30 {
@@ -310,8 +324,8 @@ mod tests {
             message_imprint,
             integer(42),
             tlv(0x18, time.as_bytes()),
-            tlv(0x30, &integer(1)),       // accuracy
-            vec![0x01, 0x01, 0x00],       // ordering
+            tlv(0x30, &integer(1)), // accuracy
+            vec![0x01, 0x01, 0x00], // ordering
         ];
         if let Some(n) = nonce {
             info.push(integer(n));
@@ -320,7 +334,12 @@ mod tests {
         let encap = tlv(
             0x30,
             &[
-                tlv(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x01, 0x04]),
+                tlv(
+                    0x06,
+                    &[
+                        0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x01, 0x04,
+                    ],
+                ),
                 tlv(0xa0, &tlv(0x04, &tst_info)),
             ]
             .concat(),
@@ -332,7 +351,10 @@ mod tests {
         let token = tlv(
             0x30,
             &[
-                tlv(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02]),
+                tlv(
+                    0x06,
+                    &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02],
+                ),
                 tlv(0xa0, &signed_data),
             ]
             .concat(),
@@ -347,9 +369,17 @@ mod tests {
         // 3 (version) + 51 (imprint: 2 + algorithm 15 + hash 34) + 4 (nonce) + 3 (certReq) = 61
         assert_eq!(&req[..5], &[0x30, 0x3d, 0x02, 0x01, 0x01]);
         assert_eq!(&req[5..9], &[0x30, 0x31, 0x30, 0x0d]);
-        assert_eq!(&req[9..20], &[0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]);
+        assert_eq!(
+            &req[9..20],
+            &[
+                0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01
+            ]
+        );
         assert_eq!(&req[20..24], &[0x05, 0x00, 0x04, 0x20]);
-        assert_eq!(&req[req.len() - 7..], &[0x02, 0x02, 0x01, 0x02, 0x01, 0x01, 0xff]);
+        assert_eq!(
+            &req[req.len() - 7..],
+            &[0x02, 0x02, 0x01, 0x02, 0x01, 0x01, 0xff]
+        );
         assert_eq!(req.len(), 2 + 0x3d);
     }
 
@@ -384,7 +414,12 @@ mod tests {
     #[test]
     fn a_refused_or_broken_answer_is_an_error() {
         let refused = answer(2, &[7; 32], Some(1), "20261118153012Z");
-        assert!(parse_response(&refused).unwrap_err().to_string().contains("refused"));
+        assert!(
+            parse_response(&refused)
+                .unwrap_err()
+                .to_string()
+                .contains("refused")
+        );
         let mut cut = answer(0, &[7; 32], Some(1), "20261118153012Z");
         cut.truncate(cut.len() - 10);
         assert!(parse_response(&cut).is_err());
@@ -406,7 +441,10 @@ mod tests {
         verify(&token, &manifest).expect("it stamps this manifest");
         let mut changed = manifest.clone();
         changed.user = "someone else".into();
-        assert!(verify(&token, &changed).is_err(), "a changed manifest no longer matches");
+        assert!(
+            verify(&token, &changed).is_err(),
+            "a changed manifest no longer matches"
+        );
     }
 
     /// The real thing, once, by hand: `cargo test -p freally-provenance

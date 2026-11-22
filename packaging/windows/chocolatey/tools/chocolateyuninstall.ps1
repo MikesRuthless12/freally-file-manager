@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $packageName = 'freally'
-$softwareName = 'Freally File Manager v1.0.0*'
+$softwareName = 'Freally File Manager v1.1.0*'
 $args = @{
     PackageName    = $packageName
     FileType       = 'msi'

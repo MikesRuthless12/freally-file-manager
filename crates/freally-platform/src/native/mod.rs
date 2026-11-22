@@ -16,9 +16,8 @@
 //! - `Io(io::Error)` — a real failure to surface.
 
 use std::io;
-use std::path::PathBuf;
 
-use freally_core::{CopyControl, CopyEvent};
+use freally_core::CopyEvent;
 use tokio::sync::mpsc;
 
 use crate::outcome::ChosenStrategy;
@@ -93,19 +92,7 @@ pub(crate) fn fast_rate_bps(bytes: u64, elapsed: std::time::Duration) -> u64 {
 /// `CopyEvent::Progress` polls its own byte counter and re-emits
 /// at most once per interval and per delta, preventing us from
 /// drowning the event channel on fast media.
-#[allow(dead_code)]
+#[allow(dead_code)] // the fallback backend emits no progress
 pub(crate) const PROGRESS_MIN_BYTES: u64 = 16 * 1024;
-#[allow(dead_code)]
+#[allow(dead_code)] // the fallback backend emits no progress
 pub(crate) const PROGRESS_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
-
-#[allow(dead_code)]
-pub(crate) async fn drain_events_into_void(_events: &mpsc::Sender<CopyEvent>) {
-    // intentional: keep the API parameter symmetric with backends that
-    // emit events directly.
-}
-
-#[allow(dead_code)]
-pub(crate) fn unused_args(_src: PathBuf, _dst: PathBuf, _ctrl: CopyControl) {
-    // Helper to silence "unused" warnings on backends that don't yet
-    // observe every parameter (the fallback target_os is the main user).
-}

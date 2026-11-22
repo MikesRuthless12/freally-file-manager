@@ -5,7 +5,7 @@
   - General       : language, theme, start-with-OS, single-instance, minimize-to-tray
   - Transfer      : buffer size, verify, concurrency, reflink, fsync, preserve *
   - Shell         : context menu, intercept default copy (Win), notify on completion
-  - Secure delete : method, confirm twice
+  - (Transfer also holds the safety nets: confirm before Trash, move to Trash)
   - Advanced      : log level, telemetry (always off, displayed as read-only),
                     error policy, history retention, database path
   - Profiles      : save / load / delete / export / import named configs
@@ -98,9 +98,7 @@
   import {
     checkCopyRivals,
     closeSettings,
-    pinnedDestinations,
     pushToast,
-    refreshPinnedDestinations,
     settingsOpen,
     settingsTabRequest,
     setErrorDisplayMode,
@@ -111,10 +109,15 @@
     getSettings,
     shellPackageSet,
     shellPackageStatus,
+    longPathsEnable,
+    longPathsStatus,
     importProfile,
     listProfiles,
     loadProfile,
+    queueGetAffinity,
+    queueGetPinned,
     queuePinDestination,
+    queueSetAffinity,
     queueUnpinDestination,
     resetSettings,
     saveProfile,
@@ -130,7 +133,13 @@
     autostartStatus,
     portableStatus,
   } from "../ipc";
-  import type { AutostartStatusDto, PortableStatusDto, ShellPackageStatusDto } from "../types";
+  import type {
+    AffinityGroupDto,
+    AutostartStatusDto,
+    LongPathsStatusDto,
+    PortableStatusDto,
+    ShellPackageStatusDto,
+  } from "../types";
   import { systemCopyKeys } from "../os";
   import type { ServerStatusDto } from "../ipc";
   import type {
@@ -146,7 +155,6 @@
     | "transfer"
     | "filters"
     | "shell"
-    | "secure-delete"
     | "advanced"
     | "updater"
     | "network"
@@ -204,6 +212,8 @@
   const unsavedTabs = $derived.by(() => {
     const tabs = settings !== null && saved !== null ? dirtyTabs(settings, saved) : new Set<string>();
     if (ffmpegDirty) tabs.add("collab");
+    if (pinsDirty) tabs.add("general");
+    if (groupsDirty) tabs.add("queues");
     return tabs;
   });
   // The language when the dialog opened (or was last saved): a language
@@ -279,6 +289,8 @@
   async function saveAll(): Promise<boolean> {
     if (settingsDirty && !(await saveSettings())) return false;
     if (ffmpegDirty && !(await saveFfmpegPrefs())) return false;
+    if (pinsDirty && !(await savePins())) return false;
+    if (groupsDirty && !(await saveGroups())) return false;
     return true;
   }
 
@@ -306,6 +318,8 @@
       ffmpegEnabled = ffmpegSaved.enabled;
       ffmpegPath = ffmpegSaved.path;
     }
+    if (pinsSaved && pinsDirty) pinsDraft = copyOf(pinsSaved);
+    if (groupsSaved && groupsDirty) groupsDraft = copyOf(groupsSaved);
     if (savedLocale && $locale.code !== savedLocale) void setLocale(savedLocale);
     closeSettings();
   }
@@ -340,7 +354,14 @@
   }
 
   async function restoreDefaults() {
-    if (busy || !settings || !TAB_GROUPS[activeTab]) return;
+    if (busy || !settings) return;
+    // A fresh install has no drive queue groups and no tray destinations.
+    if (activeTab === "queues") {
+      groupsDraft = [];
+      return;
+    }
+    if (!TAB_GROUPS[activeTab]) return;
+    if (activeTab === "general") pinsDraft = [];
     try {
       const defaults = await invoke<SettingsDto>("default_settings");
       settings = withDefaults(settings, defaults, activeTab);
@@ -493,6 +514,11 @@
       saved = snap(s);
       savedLocale = $locale.code;
       profiles = p;
+      // Read again when their tab is shown: what another window or the
+      // tray changed meanwhile, and nothing left over from the last opening.
+      pinsSaved = null;
+      groupsSaved = null;
+      groupsError = "";
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
     } finally {
@@ -537,6 +563,30 @@
         .catch(() => (shellPackage = { supported: false, installed: false, trusted: false }));
     }
   });
+
+  // Windows' own long paths: an action too (Windows asks its permission
+  // once), loaded when the Transfer tab opens (owner, 2026-11-21).
+  let longPaths = $state<LongPathsStatusDto | null>(null);
+  let longPathsBusy = $state(false);
+
+  $effect(() => {
+    if (activeTab === "transfer" && longPaths === null && onWindows) {
+      void longPathsStatus()
+        .then((s) => (longPaths = s))
+        .catch(() => (longPaths = { supported: false, enabled: false }));
+    }
+  });
+
+  async function enableLongPaths() {
+    longPathsBusy = true;
+    try {
+      longPaths = await longPathsEnable();
+    } catch (e) {
+      pushToast("error", t("settings-windows-long-paths-failed", { error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      longPathsBusy = false;
+    }
+  }
 
   async function toggleShellPackage() {
     if (!shellPackage) return;
@@ -673,9 +723,9 @@
   }
 
   // ---- Phase 45.6 — tray-pinned destinations ----------------------
-  // Local form state for the "Add destination" row. Persisted state
-  // lives in `pinnedDestinations` (Rust → settings TOML); this panel
-  // round-trips through `queuePinDestination` / `queueUnpinDestination`.
+  // Local form state for the "Add destination" row. The list is the
+  // dialog's draft (`pinsDraft`, below), saved by Apply or OK through
+  // `queuePinDestination` / `queueUnpinDestination`.
   let trayPinLabel = $state("");
   let trayPinPath = $state("");
 
@@ -690,7 +740,41 @@
     }
   }
 
-  async function onAddTrayPin() {
+  // The tray destinations and the drive queue groups are kept beside the
+  // settings, each by its own commands, but they are settings of this
+  // dialog: unsaved changes until Apply or OK, put back by Cancel (the
+  // fleet's Settings rule; found 2026-11-18: both were saved on the click).
+  // Read when their tab is first shown after each opening.
+  function copyOf<T>(v: T): T {
+    return JSON.parse(JSON.stringify(v)) as T;
+  }
+  let pinsSaved = $state<PinnedDestinationDto[] | null>(null);
+  let pinsDraft = $state<PinnedDestinationDto[]>([]);
+  let groupsSaved = $state<AffinityGroupDto[] | null>(null);
+  let groupsDraft = $state<AffinityGroupDto[]>([]);
+  let groupsError = $state("");
+  const pinsDirty = $derived(pinsSaved !== null && JSON.stringify(pinsSaved) !== JSON.stringify(pinsDraft));
+  const groupsDirty = $derived(groupsSaved !== null && JSON.stringify(groupsSaved) !== JSON.stringify(groupsDraft));
+  $effect(() => {
+    if (activeTab !== "general" || pinsSaved !== null) return;
+    void queueGetPinned()
+      .then((list) => {
+        pinsSaved = list;
+        pinsDraft = copyOf(list);
+      })
+      .catch((e) => pushToast("error", errorText(e)));
+  });
+  $effect(() => {
+    if (activeTab !== "queues" || groupsSaved !== null) return;
+    void queueGetAffinity()
+      .then((list) => {
+        groupsSaved = list;
+        groupsDraft = copyOf(list);
+      })
+      .catch((e) => (groupsError = errorText(e)));
+  });
+
+  function onAddTrayPin() {
     const label = trayPinLabel.trim();
     const path = trayPinPath.trim();
     // Silent no-op on empty inputs — the Add button is visible but
@@ -698,22 +782,50 @@
     // "Settings panel is responsive, never shouts" pattern of the
     // rest of this modal.
     if (label.length === 0 || path.length === 0) return;
+    if (!pinsDraft.some((p) => p.label === label && p.path === path)) {
+      pinsDraft = [...pinsDraft, { label, path }];
+    }
+    trayPinLabel = "";
+    trayPinPath = "";
+  }
+
+  function onRemoveTrayPin(row: PinnedDestinationDto) {
+    pinsDraft = pinsDraft.filter((p) => !(p.label === row.label && p.path === row.path));
+  }
+
+  /// Apply / OK for the tray destinations: what left the list unpinned,
+  /// what joined it pinned, then the list read back as saved.
+  async function savePins(): Promise<boolean> {
+    if (pinsSaved === null) return true;
+    const key = (p: PinnedDestinationDto) => `${p.label}\u0000${p.path}`;
+    const kept = new Set(pinsDraft.map(key));
+    const had = new Set(pinsSaved.map(key));
     try {
-      await queuePinDestination(label, path);
-      await refreshPinnedDestinations();
-      trayPinLabel = "";
-      trayPinPath = "";
+      for (const p of pinsSaved) if (!kept.has(key(p))) await queueUnpinDestination(p.label, p.path);
+      for (const p of pinsDraft) if (!had.has(key(p))) await queuePinDestination(p.label, p.path);
+      const list = await queueGetPinned();
+      pinsSaved = list;
+      pinsDraft = copyOf(list);
+      return true;
     } catch (e) {
-      pushToast("error", e instanceof Error ? e.message : String(e));
+      pushToast("error", errorText(e));
+      return false;
     }
   }
 
-  async function onRemoveTrayPin(row: PinnedDestinationDto) {
+  /// Apply / OK for the drive queue groups: the whole list, as the queue
+  /// takes it from then on.
+  async function saveGroups(): Promise<boolean> {
     try {
-      await queueUnpinDestination(row.label, row.path);
-      await refreshPinnedDestinations();
+      const list = await queueSetAffinity(copyOf(groupsDraft));
+      groupsSaved = list;
+      groupsDraft = copyOf(list);
+      groupsError = "";
+      return true;
     } catch (e) {
-      pushToast("error", e instanceof Error ? e.message : String(e));
+      groupsError = errorText(e);
+      pushToast("error", groupsError);
+      return false;
     }
   }
 
@@ -985,7 +1097,7 @@
   const ffmpegDirty = $derived(
     ffmpegSaved !== null && (ffmpegSaved.enabled !== ffmpegEnabled || ffmpegSaved.path !== ffmpegPath),
   );
-  const dirty = $derived(settingsDirty || ffmpegDirty);
+  const dirty = $derived(settingsDirty || ffmpegDirty || pinsDirty || groupsDirty);
 
   async function saveFfmpegPrefs(): Promise<boolean> {
     try {
@@ -1197,7 +1309,7 @@
       {:else}
         <div class="body">
           <div class="tabs" role="tablist" aria-label={t("settings-title")}>
-            {#each [["general", "settings-tab-general"], ["transfer", "settings-tab-transfer"], ["filters", "settings-tab-filters"], ["shell", "settings-tab-shell"], ["secure-delete", "settings-tab-secure-delete"], ["advanced", "settings-tab-advanced"], ["updater", "settings-tab-updater"], ["network", "settings-tab-network"], ["power", "settings-tab-power"], ["remotes", "settings-tab-remotes"], ["mobile", "settings-tab-mobile"], ["provenance", "provenance-settings-heading"], ["sanitize", "sanitize-heading"], ["plugins", "settings-tab-plugins"], ["server", "settings-tab-server"], ["schedules", "settings-tab-schedules"], ["queues", "settings-tab-queues"], ["favorites", "settings-tab-favorites"], ["profiles", "settings-tab-profiles"], ["bugreport", "settings-tab-bugreport"], ["collab", "settings-tab-collab"]] as const as [id, key] (id)}
+            {#each [["general", "settings-tab-general"], ["transfer", "settings-tab-transfer"], ["filters", "settings-tab-filters"], ["shell", "settings-tab-shell"], ["advanced", "settings-tab-advanced"], ["updater", "settings-tab-updater"], ["network", "settings-tab-network"], ["power", "settings-tab-power"], ["remotes", "settings-tab-remotes"], ["mobile", "settings-tab-mobile"], ["provenance", "provenance-settings-heading"], ["sanitize", "sanitize-heading"], ["plugins", "settings-tab-plugins"], ["server", "settings-tab-server"], ["schedules", "settings-tab-schedules"], ["queues", "settings-tab-queues"], ["favorites", "settings-tab-favorites"], ["profiles", "settings-tab-profiles"], ["bugreport", "settings-tab-bugreport"], ["collab", "settings-tab-collab"]] as const as [id, key] (id)}
               <button
                 type="button"
                 role="tab"
@@ -1343,6 +1455,7 @@
                 />
                 <span class="label">{t("settings-single-instance")}</span>
               </label>
+              <p class="hint">{t("settings-applies-next-start")}</p>
 
               <label class="row check">
                 <input
@@ -1421,11 +1534,11 @@
               <h4 class="subheading">{t("tray-target-section-title")}</h4>
               <p class="hint">{t("tray-target-section-hint")}</p>
 
-              {#if $pinnedDestinations.length === 0}
+              {#if pinsDraft.length === 0}
                 <p class="hint empty">{t("tray-target-empty")}</p>
               {:else}
                 <ul class="tray-pin-list">
-                  {#each $pinnedDestinations as row (row.label + "::" + row.path)}
+                  {#each pinsDraft as row (row.label + "::" + row.path)}
                     <li class="tray-pin-row">
                       <span class="tray-pin-label">{row.label}</span>
                       <span class="tray-pin-path" title={row.path}>{row.path}</span>
@@ -1645,16 +1758,20 @@
                 <span class="label">{t("settings-preserve-permissions")}</span>
               </label>
 
-              <label class="row check">
-                <input
-                  type="checkbox"
+              <!-- Windows: a file's own access list (its DACL). Elsewhere the
+                   POSIX ACL switch under security metadata does this. -->
+              {#if onWindows}
+                <label class="row check">
+                  <input
+                    type="checkbox"
                     class="hw-switch"
                     role="switch"
-                  bind:checked={settings.transfer.preserveAcls}
-                  onchange={preview}
-                />
-                <span class="label">{t("settings-preserve-acls")}</span>
-              </label>
+                    bind:checked={settings.transfer.preserveAcls}
+                    onchange={preview}
+                  />
+                  <span class="label">{t("settings-preserve-acls")}</span>
+                </label>
+              {/if}
 
               <label class="row check" title={t("settings-preserve-sparseness-hint")}>
                 <input
@@ -1698,7 +1815,7 @@
 
                 {#if settings.transfer.preserveSecurityMetadata}
                   <label
-                    class="row check meta-child"
+                    class="row check"
                     title={t("settings-preserve-motw-hint")}
                   >
                     <input
@@ -1715,7 +1832,7 @@
                   </label>
 
                   <label
-                    class="row check meta-child"
+                    class="row check"
                     title={t("settings-preserve-posix-acls-hint")}
                   >
                     <input
@@ -1729,7 +1846,7 @@
                   </label>
 
                   <label
-                    class="row check meta-child"
+                    class="row check"
                     title={t("settings-preserve-selinux-hint")}
                   >
                     <input
@@ -1743,7 +1860,7 @@
                   </label>
 
                   <label
-                    class="row check meta-child"
+                    class="row check"
                     title={t("settings-preserve-resource-forks-hint")}
                   >
                     <input
@@ -1758,7 +1875,7 @@
                     >
                   </label>
 
-                  <label class="row check meta-child">
+                  <label class="row check">
                     <input
                       type="checkbox"
                     class="hw-switch"
@@ -1772,6 +1889,44 @@
                   </label>
                 {/if}
               </div>
+
+              <!-- A destination too long for Windows (owner, 2026-11-21): kept
+                   long, its file name shortened, or skipped; and Windows' own
+                   long paths, for every other program. -->
+              {#if onWindows && settings.pathTranslation}
+                <label class="row">
+                  <span class="label">{t("settings-long-paths")}</span>
+                  <select
+                    bind:value={settings.pathTranslation.longPathStrategy}
+                    onchange={preview}
+                    data-testid="settings-long-paths"
+                  >
+                    <option value="win32-long-path">{t("settings-long-paths-keep")}</option>
+                    <option value="truncate">{t("settings-long-paths-shorten")}</option>
+                    <option value="reject">{t("settings-long-paths-skip")}</option>
+                  </select>
+                </label>
+                <p class="hint">{t("settings-long-paths-hint")}</p>
+                {#if longPaths?.supported}
+                  <div class="row">
+                    <span class="label">{t("settings-windows-long-paths")}</span>
+                    <span class="hint" data-testid="settings-windows-long-paths-state">
+                      {t(longPaths.enabled ? "settings-windows-long-paths-on" : "settings-windows-long-paths-off")}
+                    </span>
+                    {#if !longPaths.enabled}
+                      <button
+                        type="button"
+                        onclick={enableLongPaths}
+                        disabled={longPathsBusy}
+                        data-testid="settings-windows-long-paths"
+                      >
+                        {t("settings-windows-long-paths-turn-on")}
+                      </button>
+                    {/if}
+                  </div>
+                  <p class="hint">{t("settings-windows-long-paths-hint")}</p>
+                {/if}
+              {/if}
 
               <label class="row">
                 <span class="label">{t("settings-on-locked")}</span>
@@ -1853,6 +2008,29 @@
                 </label>
                 <p class="hint">{t("settings-crypt-compression-level-hint")}</p>
               {/if}
+
+              <!-- The safety nets (moved here from the Secure delete tab, removed on the owner's word, 2026-11-18). -->
+              <label class="row check">
+                <input
+                  type="checkbox"
+                    class="hw-switch"
+                    role="switch"
+                  bind:checked={settings.safety.confirmTrashDelete}
+                  onchange={preview}
+                />
+                <span class="label">{t("settings-safety-confirm-trash")}</span>
+              </label>
+              <label class="row check">
+                <input
+                  type="checkbox"
+                    class="hw-switch"
+                    role="switch"
+                  bind:checked={settings.safety.moveSourceToTrash}
+                  onchange={preview}
+                />
+                <span class="label">{t("settings-safety-move-to-trash")}</span>
+              </label>
+              <p class="hint">{t("settings-safety-move-to-trash-hint")}</p>
             {:else if activeTab === "filters"}
               <p class="hint">{t("settings-filters-hint")}</p>
 
@@ -2098,55 +2276,6 @@
                 />
                 <span class="label">{t("settings-notify-completion")}</span>
               </label>
-            {:else if activeTab === "secure-delete"}
-              <label class="row">
-                <span class="label">{t("settings-shred-method")}</span>
-                <select
-                  bind:value={settings.secureDelete.method}
-                  onchange={preview}
-                >
-                  <option value="zero">{t("settings-shred-zero")}</option>
-                  <option value="random">{t("settings-shred-random")}</option>
-                  <option value="dod-3-pass">{t("settings-shred-dod3")}</option>
-                  <option value="dod-7-pass">{t("settings-shred-dod7")}</option>
-                  <option value="gutmann">{t("settings-shred-gutmann")}</option>
-                  <option value="nist-800-88">{t("settings-shred-nist")}</option>
-                </select>
-              </label>
-
-              <label class="row check">
-                <input
-                  type="checkbox"
-                    class="hw-switch"
-                    role="switch"
-                  bind:checked={settings.secureDelete.confirmTwice}
-                  onchange={preview}
-                />
-                <span class="label">{t("settings-shred-confirm-twice")}</span>
-              </label>
-
-              <!-- FFM-M03 — trash-aware delete safety nets. -->
-              <label class="row check">
-                <input
-                  type="checkbox"
-                    class="hw-switch"
-                    role="switch"
-                  bind:checked={settings.safety.confirmTrashDelete}
-                  onchange={preview}
-                />
-                <span class="label">{t("settings-safety-confirm-trash")}</span>
-              </label>
-              <label class="row check">
-                <input
-                  type="checkbox"
-                    class="hw-switch"
-                    role="switch"
-                  bind:checked={settings.safety.moveSourceToTrash}
-                  onchange={preview}
-                />
-                <span class="label">{t("settings-safety-move-to-trash")}</span>
-              </label>
-              <p class="hint">{t("settings-safety-move-to-trash-hint")}</p>
             {:else if activeTab === "advanced"}
               <label class="row">
                 <span class="label">{t("settings-log-level")}</span>
@@ -2162,6 +2291,7 @@
                   <option value="trace">Trace</option>
                 </select>
               </label>
+              <p class="hint">{t("settings-applies-next-start")}</p>
 
               <div class="row">
                 <span class="label">{t("settings-telemetry")}</span>
@@ -2576,11 +2706,9 @@
 
               <h4>{t("merge-heading")}</h4>
               <p class="hint">{t("merge-ffmpeg-hint")}</p>
-              <label class="row">
+              <label class="row check">
+                <input type="checkbox" class="hw-switch" role="switch" bind:checked={ffmpegEnabled} />
                 <span class="label">{t("merge-ffmpeg-enable")}</span>
-                <input type="checkbox"
-                    class="hw-switch"
-                    role="switch" bind:checked={ffmpegEnabled} />
               </label>
               <label>
                 {t("merge-ffmpeg-path")}
@@ -2621,11 +2749,9 @@
               </label>
 
               {#if bugCtx?.pendingCrash}
-                <label class="row">
+                <label class="row check">
+                  <input type="checkbox" class="hw-switch" role="switch" bind:checked={bugIncludeCrash} />
                   <span class="label">{t("bugreport-include-crash")}</span>
-                  <input type="checkbox"
-                    class="hw-switch"
-                    role="switch" bind:checked={bugIncludeCrash} />
                 </label>
               {/if}
 
@@ -2659,15 +2785,15 @@
             {:else if activeTab === "power"}
               <p class="hint">{t("settings-power-hint")}</p>
 
-              <label class="row">
-                <span class="label">{t("settings-power-enabled")}</span>
+              <label class="row check">
                 <input
                   type="checkbox"
-                    class="hw-switch"
-                    role="switch"
+                  class="hw-switch"
+                  role="switch"
                   bind:checked={settings.power.enabled}
                   onchange={preview}
                 />
+                <span class="label">{t("settings-power-enabled")}</span>
               </label>
 
               <!-- FFM-M05 — inhibit sleep while jobs run. -->
@@ -3025,7 +3151,7 @@
             {:else if activeTab === "schedules"}
               <SchedulerPanel />
             {:else if activeTab === "queues"}
-              <QueueAffinityPanel />
+              <QueueAffinityPanel bind:groups={groupsDraft} error={groupsError} />
             {:else if activeTab === "favorites"}
               <FavoritesPanel />
             {:else if activeTab === "profiles"}
@@ -3088,7 +3214,7 @@
            Sourcerer the reference). Nothing is saved until Apply or OK. -->
       <!-- A group, not a <footer>: the window has one footer, the app's own. -->
       <div class="settings-bar" role="group" aria-label={t("settings-title")}>
-        <HardButton onclick={restoreDefaults} disabled={busy || settings === null || !TAB_GROUPS[activeTab]}>
+        <HardButton onclick={restoreDefaults} disabled={busy || settings === null || !(TAB_GROUPS[activeTab] || activeTab === "queues")}>
           {t("settings-restore-defaults")}
         </HardButton>
         <span class="spacer"></span>
@@ -3353,12 +3479,14 @@
     color: var(--fg-dim, #6a6a6a);
   }
 
-  /* The copy handler's options, under the box they depend on. */
+  /* The copy handler's options, under the box they depend on: every
+     switch of a tab on one line and one spacing (owner, 2026-11-21: "some
+     of the on/off toggles are misaligned"); disabled while what they
+     depend on is off. */
   .nested {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-inline-start: 24px;
+    gap: 8px;
   }
 
   h4.group {
@@ -3398,6 +3526,10 @@
     border: 1px solid var(--border, rgba(128, 128, 128, 0.18));
     border-radius: 4px;
     overflow: hidden;
+    /* A child of the pane's scrolling flex column: with its overflow hidden
+       it may shrink to nothing once the pane overflows, its rows (and their
+       Remove) cut away (the WebKit leg, 2026-11-18). */
+    flex-shrink: 0;
   }
 
   .tray-pin-row {
@@ -3625,19 +3757,19 @@
   }
 
   /* Phase 24 — Security-metadata subsection. The header row carries
-     the master toggle; nested toggles indent under it and only render
-     when the master is on so a user opting out doesn't have to look at
-     five irrelevant sub-checkboxes. */
+     the master toggle; the five under it (on the tab's one line of
+     switches, 2026-11-21) only render when the master is on, so a user
+     opting out doesn't have to look at five irrelevant switches. */
   .meta-subsection {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     margin-top: 8px;
     padding: 8px 0 4px 0;
     border-top: 1px solid var(--border, rgba(127, 127, 127, 0.2));
   }
   .meta-subsection .section-header {
     font-weight: 600;
-  }
-  .meta-child {
-    padding-left: 18px;
   }
   .motw-warning {
     color: var(--warning, #d97706);

@@ -95,17 +95,16 @@ pub(crate) async fn run(
         ) {
             continue;
         }
-        if let Some(parent) = action.dst.parent() {
-            if !parent.as_os_str().is_empty() {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    let _ = writer.emit(JsonEventKind::Error {
-                        message: format!("create_dir_all({}): {e}", parent.display()),
-                        code: ExitCode::GenericError.as_u8(),
-                    });
-                    last_status = ExitCode::GenericError;
-                    continue;
-                }
-            }
+        if let Some(parent) = action.dst.parent()
+            && !parent.as_os_str().is_empty()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            let _ = writer.emit(JsonEventKind::Error {
+                message: format!("create_dir_all({}): {e}", parent.display()),
+                code: ExitCode::GenericError.as_u8(),
+            });
+            last_status = ExitCode::GenericError;
+            continue;
         }
 
         let opts = CopyOptions::default();

@@ -6,48 +6,16 @@
   // A group is a name plus a set of folders that share one queue.
   // Listing two folders in one group force-merges them; giving each its
   // own group force-splits paths the probe wrongly lumped together.
-  import { onMount } from "svelte";
-
-  import { errorText } from "../errors";
+  //
+  // The groups are the Settings dialog's draft (`bind:groups`): nothing is
+  // saved here. Apply or OK saves them, Cancel puts them back (the fleet's
+  // Settings rule; found 2026-11-18: every edit was saved as it was made).
   import { t } from "../i18n";
-  import { pickFolders, queueGetAffinity, queueSetAffinity } from "../ipc";
+  import { pickFolders } from "../ipc";
   import type { AffinityGroupDto } from "../types";
   import Icon from "../icons/Icon.svelte";
 
-  let groups = $state<AffinityGroupDto[]>([]);
-  let busy = $state(false);
-  let error = $state("");
-
-  async function load() {
-    try {
-      groups = await queueGetAffinity();
-    } catch (e) {
-      error = errorText(e);
-    }
-  }
-
-  /** A group with no folders yet is mid-edit, not invalid — pushing it
-   *  would fail validation and show the user an error for a group they
-   *  are still filling in. */
-  function isComplete(g: AffinityGroupDto): boolean {
-    return g.name.trim().length > 0 && g.prefixes.length > 0;
-  }
-
-  async function push() {
-    if (!groups.every(isComplete)) return;
-    busy = true;
-    error = "";
-    try {
-      groups = await queueSetAffinity($state.snapshot(groups));
-    } catch (e) {
-      error = errorText(e);
-      // Re-read so the panel shows what is actually in force rather
-      // than the rejected edit.
-      await load();
-    } finally {
-      busy = false;
-    }
-  }
+  let { groups = $bindable([]), error = "" }: { groups: AffinityGroupDto[]; error?: string } = $props();
 
   function addGroup() {
     groups = [...groups, { name: "", prefixes: [], workers: 0 }];
@@ -55,24 +23,19 @@
 
   function removeGroup(index: number) {
     groups = groups.filter((_, i) => i !== index);
-    void push();
   }
 
   async function addPath(index: number) {
     const picked = await pickFolders();
     if (picked.length === 0) return;
     groups[index].prefixes = [...groups[index].prefixes, ...picked];
-    await push();
   }
 
   function removePath(groupIndex: number, pathIndex: number) {
     groups[groupIndex].prefixes = groups[groupIndex].prefixes.filter(
       (_, i) => i !== pathIndex,
     );
-    void push();
   }
-
-  onMount(load);
 </script>
 
 <section class="panel" aria-labelledby="affinity-heading">
@@ -89,11 +52,11 @@
         <div class="group-head">
           <label class="row">
             <span class="label">{t("settings-affinity-name")}</span>
-            <input type="text" bind:value={group.name} onblur={push} />
+            <input type="text" bind:value={group.name} />
           </label>
           <label class="row">
             <span class="label">{t("settings-affinity-workers")}</span>
-            <select bind:value={group.workers} onchange={push}>
+            <select bind:value={group.workers}>
               <option value={0}>{t("settings-affinity-workers-auto")}</option>
               {#each [1, 2, 4, 8, 16] as n (n)}
                 <option value={n}>{n}</option>
@@ -103,7 +66,6 @@
           <button
             type="button"
             onclick={() => removeGroup(gi)}
-            disabled={busy}
             aria-label={`${t("action-remove")}: ${group.name}`}
           >
             {t("action-remove")}
@@ -118,7 +80,6 @@
               <button
                 type="button"
                 onclick={() => removePath(gi, pi)}
-                disabled={busy}
                 aria-label={`${t("action-remove")}: ${prefix}`}
               >
                 <Icon name="x" size={12} />
@@ -126,14 +87,14 @@
             </li>
           {/each}
         </ul>
-        <button type="button" onclick={() => addPath(gi)} disabled={busy}>
+        <button type="button" onclick={() => addPath(gi)}>
           {t("settings-affinity-path-add")}
         </button>
       </li>
     {/each}
   </ul>
 
-  <button type="button" class="primary" onclick={addGroup} disabled={busy}>
+  <button type="button" class="primary" onclick={addGroup}>
     {t("settings-affinity-add")}
   </button>
 </section>

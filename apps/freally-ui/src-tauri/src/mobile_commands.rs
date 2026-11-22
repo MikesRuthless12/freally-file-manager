@@ -449,6 +449,7 @@ pub fn mobile_revoke(state: tauri::State<'_, AppState>, pubkey_hex: String) -> R
 /// `RemoteControl` trait).
 #[tauri::command]
 pub async fn mobile_handle_remote_command(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     command_json: String,
     auth_pubkey_hex: Option<String>,
@@ -472,6 +473,8 @@ pub async fn mobile_handle_remote_command(
 
     let ctl = AppStateRemoteControl {
         state: AppStateProxy {
+            app: app.clone(),
+            history: state.history.clone(),
             globals: state.globals.clone(),
             wake_lock: state.wake_lock.clone(),
             queue: state.queue.clone(),
@@ -485,19 +488,19 @@ pub async fn mobile_handle_remote_command(
     // session.
     use freally_mobile::server::RemoteControl;
     let mut auth = SessionAuth::new();
-    if let Some(hex) = auth_pubkey_hex {
-        if ctl.is_paired_phone(&hex).await {
-            // Re-issue the lifecycle Hello to populate auth state.
-            let _ = dispatch_with_auth(
-                RemoteCommand::Hello {
-                    phone_pubkey_hex: hex,
-                    device_label: String::new(),
-                },
-                &ctl,
-                &mut auth,
-            )
-            .await;
-        }
+    if let Some(hex) = auth_pubkey_hex
+        && ctl.is_paired_phone(&hex).await
+    {
+        // Re-issue the lifecycle Hello to populate auth state.
+        let _ = dispatch_with_auth(
+            RemoteCommand::Hello {
+                phone_pubkey_hex: hex,
+                device_label: String::new(),
+            },
+            &ctl,
+            &mut auth,
+        )
+        .await;
     }
     let resp = dispatch_with_auth(cmd, &ctl, &mut auth).await;
     serde_json::to_string(&resp).map_err(|e| format!("encode response: {e}"))
@@ -671,8 +674,44 @@ fn decode_pubkey_hex(s: &str) -> Result<[u8; 32], String> {
 /// because async-trait futures must be `Send`, and `AppState`
 /// contains `RwLock<Settings>` which is `!Send` while held across
 /// an await.
+/// The phone's History panel: the newest `limit` jobs (at most 200) of the
+/// desktop's own history (the RC wiring check, 2026-11-18: it always
+/// answered "not ready").
+async fn recent_rows(
+    history: Option<&freally_history::History>,
+    limit: u32,
+) -> Result<Vec<HistoryRow>, String> {
+    let history = history.ok_or_else(|| "err-history-unavailable".to_string())?;
+    let jobs = history
+        .search(freally_history::HistoryFilter {
+            limit: Some(limit.clamp(1, 200)),
+            ..Default::default()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(jobs
+        .into_iter()
+        .map(|j| HistoryRow {
+            row_id: j.row_id,
+            kind: j.kind,
+            status: j.status,
+            started_at_ms: j.started_at_ms,
+            finished_at_ms: j.finished_at_ms,
+            src_root: j.src_root.to_string_lossy().into_owned(),
+            dst_root: j.dst_root.to_string_lossy().into_owned(),
+            total_bytes: j.total_bytes,
+            files_ok: j.files_ok,
+            files_failed: j.files_failed,
+        })
+        .collect())
+}
+
 #[derive(Clone)]
 struct AppStateProxy {
+    /// The phone's Re-run goes through the desktop's own (`history_rerun`).
+    app: tauri::AppHandle,
+    /// The phone's History panel reads the desktop's own history.
+    history: Option<freally_history::History>,
     globals: Arc<std::sync::atomic::AtomicU64>,
     wake_lock: Arc<std::sync::Mutex<Option<freally_platform::WakeLock>>>,
     queue: freally_core::Queue,
@@ -752,25 +791,17 @@ impl freally_mobile::server::RemoteControl for AppStateRemoteControl {
         })
     }
 
-    async fn recent_history(&self, _limit: u32) -> Result<Vec<HistoryRow>, String> {
-        // History rows surface through `freally_history::History`
-        // which lives behind an `Option<History>` on AppState. The
-        // handle isn't threaded onto AppStateProxy yet, so until
-        // the follow-up that wires `history: Option<History>` lands,
-        // surface a real error to the PWA instead of silently
-        // returning an empty list. Returning `Ok(Vec::new())` here
-        // looked indistinguishable from "you have no history",
-        // which masked the missing wiring during integration tests
-        // and confused users when the panel was permanently empty.
-        Err("err-mobile-feature-not-ready".into())
+    async fn recent_history(&self, limit: u32) -> Result<Vec<HistoryRow>, String> {
+        recent_rows(self.state.history.as_ref(), limit).await
     }
 
-    async fn rerun_history(&self, _row_id: i64) -> Result<(), String> {
-        // Same shape as `recent_history` — the desktop side hasn't
-        // wired the rerun pipeline yet. Bubble a real error out so
-        // the PWA can surface a user-facing toast instead of the
-        // command appearing to succeed but doing nothing.
-        Err("err-mobile-feature-not-ready".into())
+    async fn rerun_history(&self, row_id: i64) -> Result<(), String> {
+        // The desktop's own Re-run, as History's button runs it.
+        use tauri::Manager;
+        let app = self.state.app.clone();
+        crate::commands::history_rerun(row_id, app.clone(), app.state::<AppState>())
+            .await
+            .map(|_| ())
     }
 
     async fn secure_delete(&self, _paths: Vec<String>, _method: &str) -> Result<(), String> {
@@ -930,4 +961,54 @@ fn lookup_job_id(queue: &freally_core::Queue, target: &str) -> Result<freally_co
         .find(|j| j.id.as_u64() == want)
         .map(|j| j.id)
         .ok_or_else(|| format!("no active job with id {want}"))
+}
+
+#[cfg(test)]
+mod phone_history_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_phones_history_panel_lists_the_desktops_own_jobs_newest_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = freally_history::History::open_at(dir.path().join("history.db"))
+            .await
+            .unwrap();
+        for (i, src) in [r"C:\Photos", r"C:\Music"].iter().enumerate() {
+            history
+                .record_start(&freally_history::JobSummary {
+                    row_id: 0,
+                    kind: "copy".into(),
+                    status: "succeeded".into(),
+                    started_at_ms: 1_000 + i as i64,
+                    finished_at_ms: Some(2_000),
+                    src_root: src.into(),
+                    dst_root: r"D:\Backup".into(),
+                    total_bytes: 42,
+                    files_ok: 3,
+                    files_failed: 0,
+                    verify_algo: None,
+                    options_json: None,
+                })
+                .await
+                .unwrap();
+        }
+        let rows = recent_rows(Some(&history), 10)
+            .await
+            .expect("the panel is answered");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].src_root, r"C:\Music", "newest first");
+        assert_eq!(
+            (rows[0].kind.as_str(), rows[0].files_ok, rows[0].total_bytes),
+            ("copy", 3, 42)
+        );
+        assert_eq!(
+            recent_rows(Some(&history), 1).await.unwrap().len(),
+            1,
+            "the phone's limit holds"
+        );
+        assert!(
+            recent_rows(None, 10).await.is_err(),
+            "no history: said, never an empty list"
+        );
+    }
 }

@@ -7,23 +7,26 @@
 //! to those.
 //!
 //! Test plan:
-//!   1. `queue_route_job_impl` lands a job → `queue_list_impl` shows it.
+//! Jobs reach a queue through the registry's own `route` (the bridge's
+//! `queue_route_job` reached nothing and was retired at the RC mark,
+//! 2026-11-18, with its own wire-kind and path checks).
+//!
+//!   1. A routed job → `queue_list_impl` shows it.
 //!   2. Two destinations on the same logical drive share one queue.
 //!   3. Two destinations on distinct drives spawn separate queues.
 //!   4. `queue_merge_impl` collapses two queues + emits the merge event.
 //!   5. `queue_set_f2_mode_impl` flips the registry's atomic flag.
 //!   6. `queue_pin_destination_impl` persists + dedupes; rejects empties.
 //!   7. `queue_get_pinned_impl` round-trips the persisted list.
-//!   8. `queue_route_job_impl` rejects unknown wire-string kinds.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use freally_core::{QueueRegistry, QueueRegistryEvent, VolumeProbe};
+use freally_core::{JobKind, QueueRegistry, QueueRegistryEvent, VolumeProbe};
 use freally_settings::{ProfileStore, Settings};
 use freally_ui_lib::queue_commands::{
     queue_get_pinned_impl, queue_list_impl, queue_merge_impl, queue_pin_destination_impl,
-    queue_route_job_impl, queue_set_f2_mode_impl, queue_unpin_destination_impl,
+    queue_set_f2_mode_impl, queue_unpin_destination_impl,
 };
 use freally_ui_lib::state::AppState;
 use std::path::Path;
@@ -72,11 +75,24 @@ fn fake_state() -> AppState {
     state
 }
 
+/// A job routed the way the app routes one: through the registry.
+struct Routed {
+    queue_id: u64,
+    job_id: u64,
+}
+
+fn route(state: &AppState, kind: JobKind, src: &str, dst: Option<&str>) -> Routed {
+    let (queue_id, job_id, _control) = state.queues.route(kind, src.into(), dst.map(Into::into));
+    Routed {
+        queue_id: queue_id.as_u64(),
+        job_id: job_id.as_u64(),
+    }
+}
+
 #[test]
 fn route_job_then_list_shows_one_queue_with_one_job() {
     let state = fake_state();
-    let routed = queue_route_job_impl(&state, "copy", "/drive/A/src", Some("/drive/A/dst"))
-        .expect("route succeeds");
+    let routed = route(&state, JobKind::Copy, "/drive/A/src", Some("/drive/A/dst"));
     let list = queue_list_impl(&state);
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, routed.queue_id);
@@ -89,8 +105,8 @@ fn route_job_then_list_shows_one_queue_with_one_job() {
 #[test]
 fn two_jobs_to_same_drive_share_one_queue() {
     let state = fake_state();
-    let r1 = queue_route_job_impl(&state, "copy", "/drive/A/s1", Some("/drive/A/d1")).unwrap();
-    let r2 = queue_route_job_impl(&state, "move", "/drive/A/s2", Some("/drive/A/d2")).unwrap();
+    let r1 = route(&state, JobKind::Copy, "/drive/A/s1", Some("/drive/A/d1"));
+    let r2 = route(&state, JobKind::Move, "/drive/A/s2", Some("/drive/A/d2"));
     assert_eq!(r1.queue_id, r2.queue_id);
     let list = queue_list_impl(&state);
     assert_eq!(list.len(), 1);
@@ -100,8 +116,8 @@ fn two_jobs_to_same_drive_share_one_queue() {
 #[test]
 fn two_jobs_to_distinct_drives_spawn_two_queues() {
     let state = fake_state();
-    let ra = queue_route_job_impl(&state, "copy", "/drive/A/s", Some("/drive/A/d")).unwrap();
-    let rb = queue_route_job_impl(&state, "copy", "/drive/B/s", Some("/drive/B/d")).unwrap();
+    let ra = route(&state, JobKind::Copy, "/drive/A/s", Some("/drive/A/d"));
+    let rb = route(&state, JobKind::Copy, "/drive/B/s", Some("/drive/B/d"));
     assert_ne!(ra.queue_id, rb.queue_id);
     let list = queue_list_impl(&state);
     assert_eq!(list.len(), 2);
@@ -115,8 +131,8 @@ fn merge_collapses_two_queues_into_one_and_emits_event() {
     // registry fires during this test.
     let mut rx = state.queues.subscribe();
 
-    let ra = queue_route_job_impl(&state, "copy", "/drive/A/s", Some("/drive/A/d")).unwrap();
-    let rb = queue_route_job_impl(&state, "copy", "/drive/B/s", Some("/drive/B/d")).unwrap();
+    let ra = route(&state, JobKind::Copy, "/drive/A/s", Some("/drive/A/d"));
+    let rb = route(&state, JobKind::Copy, "/drive/B/s", Some("/drive/B/d"));
 
     queue_merge_impl(&state, rb.queue_id, ra.queue_id).expect("merge B → A");
 
@@ -144,7 +160,7 @@ fn merge_collapses_two_queues_into_one_and_emits_event() {
 #[test]
 fn merge_unknown_id_returns_error() {
     let state = fake_state();
-    let r = queue_route_job_impl(&state, "copy", "/drive/A/s", Some("/drive/A/d")).unwrap();
+    let r = route(&state, JobKind::Copy, "/drive/A/s", Some("/drive/A/d"));
     let err = queue_merge_impl(&state, 9999, r.queue_id).unwrap_err();
     assert!(err.contains("9999") || err.to_lowercase().contains("source"));
 }
@@ -220,22 +236,11 @@ fn unpin_destination_removes_match_and_is_idempotent() {
 }
 
 #[test]
-fn route_job_rejects_unknown_wire_kind() {
-    let state = fake_state();
-    let err =
-        queue_route_job_impl(&state, "teleport", "/drive/A/s", Some("/drive/A/d")).unwrap_err();
-    assert!(
-        err.contains("teleport"),
-        "error mentions the bad kind: {err}"
-    );
-}
-
-#[test]
 fn route_job_with_no_dst_lands_in_default_queue() {
     // With our FakeProbe, a `None` dst yields `None` drive id; the
     // anonymous-bucket path uses the default name.
     let state = fake_state();
-    let r = queue_route_job_impl(&state, "delete", "/drive/A/s", None).unwrap();
+    let r = route(&state, JobKind::Delete, "/drive/A/s", None);
     let list = queue_list_impl(&state);
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, r.queue_id);
@@ -245,38 +250,6 @@ fn route_job_with_no_dst_lands_in_default_queue() {
 // ---------------------------------------------------------------------
 // Phase 45.7 follow-up — IPC validation hardening
 // ---------------------------------------------------------------------
-
-#[test]
-fn route_job_rejects_path_traversal() {
-    let state = fake_state();
-    // `..` in src or dst is the canonical Phase 17e signal — the
-    // standing rule routes every path-typed command through
-    // ipc_safety::validate_ipc_path. The Fluent key surfaces verbatim.
-    let err =
-        queue_route_job_impl(&state, "copy", "/drive/A/../etc", Some("/drive/A/dst")).unwrap_err();
-    assert!(
-        err.contains("err-path-escape"),
-        "expected path-escape rejection, got {err}",
-    );
-    let err =
-        queue_route_job_impl(&state, "copy", "/drive/A/src", Some("/drive/A/../etc")).unwrap_err();
-    assert!(err.contains("err-path-escape"));
-}
-
-#[test]
-fn route_job_rejects_empty_after_trim() {
-    let state = fake_state();
-    let err = queue_route_job_impl(&state, "copy", "   ", Some("/drive/A/d")).unwrap_err();
-    assert!(err.contains("err-destination-empty") || err.contains("empty"));
-}
-
-#[test]
-fn route_job_rejects_nul_byte_in_src_or_dst() {
-    let state = fake_state();
-    let bad_src = "/drive/A/src\0evil";
-    let err = queue_route_job_impl(&state, "copy", bad_src, Some("/drive/A/d")).unwrap_err();
-    assert!(err.contains("err-path-escape"));
-}
 
 #[test]
 fn pin_destination_rejects_control_chars_in_label() {

@@ -12,6 +12,7 @@
 
   import { modalIn, modalOut } from "../fx/transitions";
   import freallyIcon from "../../assets/freally-icon.png";
+  import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
   import { getSettings, updateSettings } from "../ipc";
   import { checkCopyRivals, pushToast } from "../stores";
@@ -48,7 +49,8 @@
 </script>
 
 {#if open}
-  <div class="backdrop">
+  <!-- Escape answers Ask me every time: the choice that commits to nothing. -->
+  <div class="backdrop" use:escapeToClose={() => { if (!busy) void answer("ask"); }}>
     <div
       in:modalIn
       out:modalOut

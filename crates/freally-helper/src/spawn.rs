@@ -166,7 +166,16 @@ pub fn build_spawn_command(
 /// single-quoted string.
 #[cfg(target_os = "windows")]
 fn ps_escape(s: &str) -> String {
-    s.replace('\'', "''")
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        // Every quote PowerShell reads as single, the curly ones too, doubled
+        // (RC review, 2026-11-18): this string starts the elevated helper.
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Quote a field for `do shell script`, which is **two** nested layers:
@@ -194,6 +203,17 @@ fn sh_escape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// PowerShell ends a single-quoted string at any of its four single
+    /// quotes, the curly ones too: each doubled, as ' is.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn every_quote_powershell_reads_as_single_is_doubled() {
+        assert_eq!(ps_escape("it's"), "it''s");
+        for q in ['‘', '’', '‚', '‛'] {
+            assert_eq!(ps_escape(&format!("a{q}b")), format!("a{q}{q}b"), "{q:?}");
+        }
+    }
 
     /// Undo the AppleScript-literal layer so a test can assert on what
     /// `/bin/sh` actually receives. AppleScript turns `\\` back into

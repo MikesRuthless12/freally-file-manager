@@ -8,6 +8,7 @@
   import { panelIn, panelOut } from "../fx/transitions";
   import Icon from "../icons/Icon.svelte";
   import { i18nVersion, t } from "../i18n";
+  import { jobRatio } from "../job-progress";
   import {
     averageRateBps,
     formatBytes,
@@ -26,17 +27,7 @@
   let { job, onClose }: Props = $props();
 
   const PROGRESS_STEPS = 10_000;
-  const steps = $derived(
-    job.bytesTotal > 0
-      ? Math.min(
-          PROGRESS_STEPS,
-          Math.max(
-            0,
-            Math.round((job.bytesDone / job.bytesTotal) * PROGRESS_STEPS),
-          ),
-        )
-      : 0,
-  );
+  const steps = $derived(Math.round(jobRatio(job) * PROGRESS_STEPS));
   const percentDisplay = $derived(
     job.bytesTotal > 0 ? `${(steps / 100).toFixed(2)}%` : "—",
   );

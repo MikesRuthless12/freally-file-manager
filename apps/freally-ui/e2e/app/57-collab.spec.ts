@@ -15,6 +15,7 @@ import { expect, invoke, paths, test } from "./fixtures";
 test("settings: a team member's key made and added, the code read, a file sealed for the team and opened with their secret, the member removed @settings.collab", async ({
   page,
   pickers,
+  guard,
 }) => {
   // The admin key lives in the portable credential file: unlocked for this run.
   await invoke(page, "portable_credentials_unlock", { passphrase: "leg-collab-passphrase" });
@@ -66,10 +67,26 @@ test("settings: a team member's key made and added, the code read, a file sealed
   await expect.poll(() => existsSync(opened)).toBe(true);
   expect(readFileSync(opened, "utf8")).toBe("for the team only\n");
 
-  // Removed (asked first): listed as removed, no longer a member.
+  // Removed (asked first), but never the last member: the roster could no
+  // longer be read. Refused, and said.
+  const lastOne = /refusing to remove the last member/;
+  guard.expect(lastOne);
+  guard.allowToast(lastOne);
   await pickers.answer(true);
   await member.getByRole("button", { name: "Remove" }).click();
-  await expect(member).toHaveCount(0);
-  await expect(modal).toContainText("Removed: Leg member");
+  await expect(page.locator(".toast").filter({ hasText: lastOne })).toBeVisible();
+  await expect(member).toHaveCount(1);
+
+  // A second member added, then removed: listed as removed, no longer a member.
+  await modal.getByRole("button", { name: "Generate a key for someone" }).click();
+  await expect(recipient).not.toHaveValue(publicKey);
+  await modal.getByLabel("Name").fill("Leg second");
+  await modal.getByRole("button", { name: "Add", exact: true }).click();
+  const second = modal.locator(".collab-members li").filter({ hasText: "Leg second" });
+  await expect(second).toBeVisible();
+  await pickers.answer(true);
+  await second.getByRole("button", { name: "Remove" }).click();
+  await expect(second).toHaveCount(0);
+  await expect(modal).toContainText("Removed: Leg second");
   await modal.getByRole("button", { name: "Cancel", exact: true }).click();
 });

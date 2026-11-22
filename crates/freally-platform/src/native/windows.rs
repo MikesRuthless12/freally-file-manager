@@ -17,9 +17,7 @@
 //! the cache for files ≥256 MiB — the same threshold Windows
 //! Explorer / Robocopy use internally.
 
-use std::ffi::OsStr;
 use std::io;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -30,7 +28,7 @@ use tokio::sync::mpsc;
 use windows_sys::Win32::Foundation::{BOOL, FALSE, GetLastError, TRUE};
 use windows_sys::Win32::Storage::FileSystem::{CopyFileExW, LPPROGRESS_ROUTINE_CALLBACK_REASON};
 
-use super::NativeOutcome;
+use super::{NativeOutcome, PROGRESS_MIN_BYTES, PROGRESS_MIN_INTERVAL};
 use crate::outcome::ChosenStrategy;
 
 /// Below this size CopyFileExW's default buffered path wins:
@@ -193,8 +191,6 @@ pub(crate) fn has_manage_volume_privilege() -> bool {
         check_ok != 0 && result != 0
     })
 }
-const PROGRESS_MIN_BYTES: u64 = 16 * 1024;
-const PROGRESS_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 const ERROR_REQUEST_ABORTED: u32 = 1235;
 
 /// The watcher that tells a native copy's progress: it reads the byte
@@ -995,9 +991,7 @@ async fn try_copy_file_2(
 }
 
 fn wide(path: &Path) -> Vec<u16> {
-    let mut v: Vec<u16> = OsStr::new(path).encode_wide().collect();
-    v.push(0);
-    v
+    crate::win_path::wide(path)
 }
 
 /// Translate a CopyFile2 HRESULT failure into the right `io::Error`
@@ -1123,6 +1117,8 @@ fn still_stands(asked: Instant, now: Instant) -> bool {
 /// else its parent (a file, or a file that is not made yet, is on its
 /// folder's volume).
 fn folder_of(path: &Path) -> &Path {
+    #[cfg(test)]
+    FOLDER_CHECKS.with(|n| n.set(n.get() + 1));
     if path.is_dir() {
         return path;
     }
@@ -1145,6 +1141,21 @@ fn folder_of(path: &Path) -> &Path {
 /// of the time: the tree copy with progress off ran at a fifth of
 /// `std::fs::copy` done one file at a time (measured 2026-11-16).
 pub(crate) fn volume_facts(path: &Path) -> VolumeFacts {
+    // From memory first, with no trip to the disk: the path itself (a
+    // folder asked before) or its parent (a file in one). ⛔ Asking the
+    // disk whether the path is a folder before reading the memory was
+    // four trips for every copied file (measured 2026-11-21).
+    if path.is_absolute() {
+        let now = Instant::now();
+        let memory = volume_memory().lock().unwrap_or_else(|e| e.into_inner());
+        for key in [Some(path), path.parent()].into_iter().flatten() {
+            if let Some((asked, facts)) = memory.get(key)
+                && still_stands(*asked, now)
+            {
+                return facts.clone();
+            }
+        }
+    }
     let folder = folder_of(path);
     // A relative folder means a different place when the process moves:
     // it is asked every time.
@@ -1169,6 +1180,12 @@ pub(crate) fn volume_facts(path: &Path) -> VolumeFacts {
     facts
 }
 
+// How many times this thread asked the disk whether a path is a folder.
+#[cfg(test)]
+thread_local! {
+    static FOLDER_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// How many times the system was asked about each folder, for the tests.
 #[cfg(test)]
 fn asked_of_the_system() -> &'static std::sync::Mutex<std::collections::HashMap<PathBuf, usize>> {
@@ -1191,8 +1208,7 @@ fn ask_volume(folder: &Path) -> VolumeFacts {
             .or_default() += 1;
     }
 
-    let mut wide: Vec<u16> = OsStr::new(folder).encode_wide().collect();
-    wide.push(0);
+    let wide = crate::win_path::wide(folder);
 
     // Step 1 — resolve any subpath to its volume root (e.g.
     // `C:\Users\miken\Desktop` → `C:\`). `GetVolumeInformationW`
@@ -1325,6 +1341,28 @@ mod tests {
         }
         assert!(serial.is_some(), "a real folder has a volume");
         assert_eq!(asks_about(folder) - before, 1);
+    }
+
+    /// The fault behind the engine running at half the speed of a plain
+    /// copy on small files (2026-11-21): every lookup asked the disk
+    /// whether its path was a folder before reading the memory, four
+    /// times for each copied file. A folder already asked answers for
+    /// itself and its files from memory, with no trip to the disk.
+    #[test]
+    fn a_remembered_folder_answers_without_a_trip_to_the_disk() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let folder = tmp.path();
+        let file = folder.join("here.bin");
+        std::fs::write(&file, b"x").expect("write");
+        let serial = volume_serial(folder);
+        assert!(serial.is_some());
+        let before = FOLDER_CHECKS.with(std::cell::Cell::get);
+        for _ in 0..50 {
+            assert_eq!(volume_serial(&file), serial);
+            assert_eq!(volume_serial(folder), serial);
+            assert!(filesystem_name(&folder.join("not-made-yet.bin")).is_some());
+        }
+        assert_eq!(FOLDER_CHECKS.with(std::cell::Cell::get) - before, 0);
     }
 
     #[test]

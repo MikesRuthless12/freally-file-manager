@@ -356,15 +356,15 @@ async fn spawn_helper() -> Result<HelperConn, SnapshotError> {
     //
     // Phase 17 follow-up — pipes use a custom DACL granting
     // pipe access only to the current user SID and
-    // BUILTIN\Administrators (see `win_pipe_security`). The
+    // BUILTIN\Administrators (see `freally_platform::secure_pipe`). The
     // default Win32 pipe DACL would otherwise grant
     // GENERIC_READ|GENERIC_WRITE to every process in the same
     // desktop session, letting a local non-admin attacker
     // enumerate `\\.\pipe\freally-vss-*` and race the legitimate
     // helper to the connect.
-    let reader_pipe = super::win_pipe_security::create_secure_named_pipe_server(&out_pipe_name)
+    let reader_pipe = freally_platform::create_secure_named_pipe_server(&out_pipe_name)
         .map_err(|e| SnapshotError::Protocol(format!("create out-pipe: {e}")))?;
-    let writer_pipe = super::win_pipe_security::create_secure_named_pipe_server(&in_pipe_name)
+    let writer_pipe = freally_platform::create_secure_named_pipe_server(&in_pipe_name)
         .map_err(|e| SnapshotError::Protocol(format!("create in-pipe: {e}")))?;
 
     let helper_str = helper_path.to_string_lossy().to_string();
@@ -618,8 +618,17 @@ fn parse_id_device(stdout: &str) -> Result<(String, String), SnapshotError> {
     })
 }
 
+/// A string made safe inside PowerShell single quotes: every quote it reads
+/// as single (`'` and the curly ‘ ’ ‚ ‛) doubled (RC review, 2026-11-18).
 fn powershell_escape(s: &str) -> String {
-    s.replace('\'', "''")
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Reject anything not matching `[A-Za-z]:\` exactly. Matches
@@ -685,6 +694,21 @@ fn map_spawn_err(e: std::io::Error) -> SnapshotError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// PowerShell ends a single-quoted string at any of its four single
+    /// quotes, the curly ones too; each is doubled, as `'` is, so a path
+    /// holding one stays inside the string.
+    #[test]
+    fn every_quote_powershell_reads_as_single_is_doubled() {
+        assert_eq!(powershell_escape("it's"), "it''s");
+        for q in ['\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'] {
+            assert_eq!(
+                powershell_escape(&format!("a{q}b")),
+                format!("a{q}{q}b"),
+                "{q:?}"
+            );
+        }
+    }
 
     #[test]
     fn volume_letter_for_extracts_uppercase_letter() {

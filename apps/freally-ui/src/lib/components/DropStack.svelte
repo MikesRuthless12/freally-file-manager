@@ -27,7 +27,7 @@
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
-  import { t } from "../i18n";
+  import { i18nVersion, initI18n, t } from "../i18n";
   import type { DropStackEntryDto, DropStackPathMissingDto } from "../types";
   import { applyDragThumbnail } from "../dragThumbnail";
 
@@ -103,6 +103,9 @@
   }
 
   onMount(() => {
+    // Its own webview, its own copy of the strings: without this the window
+    // showed every message as its key (found 2026-11-18 by the WebKit leg).
+    void initI18n();
     void refresh();
     (async () => {
       unlistenFns.push(
@@ -150,6 +153,7 @@
   });
 </script>
 
+{#key $i18nVersion}
 <main class="dropstack">
   <header>
     <h1>{t("dropstack-window-title")}</h1>
@@ -233,6 +237,7 @@
     {/each}
   </div>
 </main>
+{/key}
 
 <style>
   :global(html, body, #app) {

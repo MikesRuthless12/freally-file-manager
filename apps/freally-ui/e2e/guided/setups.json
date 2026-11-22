@@ -1,0 +1,7 @@
+[
+  { "match": "\\btitle bar\\b", "routine": "titlebar" },
+  { "match": "rendered keys and switches", "routine": "keys" },
+  { "match": "interface sounds", "routine": "sounds" },
+  { "match": "\\b18 locales\\b", "routine": "locales" },
+  { "match": "dialog blur", "routine": "blur" }
+]

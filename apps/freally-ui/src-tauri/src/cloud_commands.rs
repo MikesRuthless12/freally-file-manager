@@ -762,7 +762,7 @@ fn fill_oauth(dto: &mut BackendConfigDto, src: Option<&OAuthBackendConfig>) {
     }
 }
 
-fn dto_to_entry(dto: &BackendDto) -> Option<BackendConfigEntry> {
+pub(crate) fn dto_to_entry(dto: &BackendDto) -> Option<BackendConfigEntry> {
     let kind = wire_to_kind_choice(&dto.kind)?;
     let mut entry = BackendConfigEntry {
         name: dto.name.trim().to_owned(),
@@ -988,7 +988,7 @@ pub(crate) fn entry_to_cloud_backend(
                 port: c.port,
                 username: c.username,
                 root: c.root,
-                ca_bundle_path: c.ca_bundle_path.clone(),
+                ca_bundle_path: c.ca_bundle_path,
             })
         }
     };

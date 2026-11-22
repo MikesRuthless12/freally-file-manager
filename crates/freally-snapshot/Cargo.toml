@@ -1,6 +1,6 @@
 [package]
 name = "freally-snapshot"
-description = "Filesystem snapshot source (VSS / ZFS / Btrfs / APFS) for locked-file read in Freally File Manager v1.0.0."
+description = "Filesystem snapshot source (VSS / ZFS / Btrfs / APFS) for locked-file read in Freally File Manager v1.1.0."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -68,6 +68,9 @@ hex = "0.4"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+# The DACL-restricted named pipe of the VSS helper's handshake: the
+# elevated-retry helper's own, one copy for both (RC mark, 2026-11-21).
+freally-platform = { path = "../freally-platform", version = "1.0" }
 # Already in the tree at 0.61.3 via `freally-ui`; pinning here keeps
 # a single resolved version. The `runas` helper only needs the Win32
 # shell-execute API; the in-process COM probe additionally needs

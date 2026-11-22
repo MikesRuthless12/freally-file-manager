@@ -1,0 +1,9 @@
+{
+  "compute_tree_diff": "for the owner: only TreeDiffPreview.svelte calls it, and no window loads that",
+  "list_directory": "for the owner: only DestinationPicker.svelte calls it, and no window loads that",
+  "list_roots": "for the owner: only DestinationPicker.svelte calls it, and no window loads that",
+  "src/lib/components/TreeDiffPreview.svelte": "for the owner: the Phase 41 pre-copy preview, never mounted (wire into the drop dialog, or remove)",
+  "src/lib/components/DestinationPicker.svelte": "for the owner: the Phase 29 spring-loaded folder browser, never mounted (wire, or remove)",
+  "src/lib/components/DropTarget.svelte": "for the owner: a row of DestinationPicker.svelte only",
+  "src/lib/springLoad.ts": "for the owner: the spring-load timer of DestinationPicker.svelte only"
+}

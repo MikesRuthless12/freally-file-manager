@@ -381,6 +381,26 @@ fn read_blob(
         path: pack_path.clone(),
         source: e,
     })?;
+    // The index is the repository's, not ours: a blob that runs past its
+    // pack is refused before anything is allocated for it (RC mark,
+    // 2026-11-18: a `u64` length could ask for more than exists).
+    let pack_len = f
+        .metadata()
+        .map_err(|e| MigrateError::Io {
+            path: pack_path.clone(),
+            source: e,
+        })?
+        .len();
+    if loc
+        .offset
+        .checked_add(loc.length)
+        .is_none_or(|end| end > pack_len)
+    {
+        return Err(MigrateError::Format(format!(
+            "restic blob {id} runs past the pack's end ({} + {} > {pack_len})",
+            loc.offset, loc.length
+        )));
+    }
     f.seek(SeekFrom::Start(loc.offset))
         .map_err(|e| MigrateError::Io {
             path: pack_path.clone(),
@@ -536,4 +556,42 @@ pub(super) fn import_restic(
         report.files += n;
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod bound_tests {
+    use super::*;
+
+    /// RC mark, 2026-11-18: a blob's length comes from the repository's
+    /// index, which Freally did not write. A length past the pack's end
+    /// is refused before anything is allocated for it (a `u64` length
+    /// could ask for more memory than exists and abort the import).
+    #[test]
+    fn a_blob_longer_than_its_pack_is_refused_before_it_is_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pack_id = "ab".repeat(32);
+        let pack_dir = dir.path().join("data").join("ab");
+        std::fs::create_dir_all(&pack_dir).expect("mkdir");
+        std::fs::write(pack_dir.join(&pack_id), b"ten bytes!").expect("pack");
+        let mut index = HashMap::new();
+        index.insert(
+            "blob".to_string(),
+            BlobLoc {
+                pack_id,
+                offset: 4,
+                length: 1 << 20,
+                uncompressed_length: None,
+            },
+        );
+        let key = ResticKey {
+            encrypt: [0; 32],
+            mac_k: [0; 16],
+            mac_r: [0; 16],
+        };
+        let err = read_blob(dir.path(), &key, &index, "blob").expect_err("refused");
+        assert!(
+            matches!(err, MigrateError::Format(ref m) if m.contains("past the pack")),
+            "{err:?}"
+        );
+    }
 }

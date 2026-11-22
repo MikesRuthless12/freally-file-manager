@@ -161,6 +161,11 @@ pub fn plan(engine: &str, queued: &[Queued]) -> Option<Handoff> {
             {
                 return None;
             }
+            // A folder dropped on itself or one of its own subfolders:
+            // Windows refuses it and says why.
+            if same_path(src, &dest) || inside(&dest, src) {
+                return None;
+            }
             sources.push(src.clone());
         }
     }
@@ -169,6 +174,17 @@ pub fn plan(engine: &str, queued: &[Queued]) -> Option<Handoff> {
         dest,
         sources,
     })
+}
+
+/// Whether `path` lies inside `folder` (any case, by whole names).
+fn inside(path: &OsStr, folder: &OsStr) -> bool {
+    let norm = |s: &OsStr| {
+        s.to_string_lossy()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    };
+    norm(path).starts_with(&format!("{}\\", norm(folder)))
 }
 
 pub(crate) fn same_path(a: &OsStr, b: &OsStr) -> bool {
@@ -211,6 +227,12 @@ pub fn install() -> bool {
 /// [`install`], in Explorer only: the DLL is also loaded by any program
 /// that shows a folder (an Open dialog), and is left alone there.
 pub fn install_in_explorer() -> bool {
+    // ⛔ Every message Explorer handles passes through here: once in, one
+    // atomic read and nothing more (it read its own module path, under the
+    // loader lock, on every message: 2026-11-21).
+    if INSTALLED.load(Ordering::Relaxed) {
+        return true;
+    }
     let mut buf = [0u16; 520];
     // SAFETY: NULL module = this process's executable; the buffer is ours.
     let len = unsafe { GetModuleFileNameW(None, &mut buf) } as usize;
@@ -365,10 +387,9 @@ pub(crate) fn items_paths(items: *mut c_void) -> Option<Vec<OsString>> {
         // SAFETY: a standard conversion of the caller's data object.
         if let Ok(array) =
             unsafe { SHCreateShellItemArrayFromDataObject::<_, IShellItemArray>(&data) }
+            && let Some(paths) = array_paths(&array)
         {
-            if let Some(paths) = array_paths(&array) {
-                return Some(paths);
-            }
+            return Some(paths);
         }
         return crate::drop::dropped_paths(&data)
             .ok()
@@ -669,6 +690,32 @@ mod tests {
             ),
             None,
             "two destinations"
+        );
+    }
+
+    /// The RC review, 2026-11-18: Windows refuses to drop a folder on
+    /// itself or one of its own subfolders, and says why; Freally took
+    /// that drop (and its engine copied into the copy it was making).
+    #[test]
+    fn a_folder_dropped_on_itself_or_inside_itself_stays_windows() {
+        assert_eq!(
+            plan("freally", &[q(false, &[r"C:\a"], r"C:\a\b")]),
+            None,
+            "into its own subfolder"
+        );
+        assert_eq!(
+            plan("freally", &[q(true, &[r"C:\A\"], r"c:\a\b\c")]),
+            None,
+            "any case, a trailing backslash"
+        );
+        assert_eq!(
+            plan("freally", &[q(false, &[r"C:\a"], r"C:\a")]),
+            None,
+            "onto itself"
+        );
+        assert!(
+            plan("freally", &[q(false, &[r"C:\a"], r"C:\ab")]).is_some(),
+            "a sibling sharing the name's start is not inside"
         );
     }
 }

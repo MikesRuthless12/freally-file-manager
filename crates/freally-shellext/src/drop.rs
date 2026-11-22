@@ -42,6 +42,9 @@ pub struct DropMenu {
 pub const DROP_VERBS: [&str; 2] = ["freally.copyhere", "freally.movehere"];
 
 impl IShellExtInit_Impl for DropMenu_Impl {
+    // The COM interface's own signature (the `windows` crate's trait): it
+    // cannot be `unsafe`, and Explorer is its only caller.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     fn Initialize(
         &self,
         pidlfolder: *const ITEMIDLIST,
@@ -103,6 +106,8 @@ impl IContextMenu_Impl for DropMenu_Impl {
         HRESULT(DROP_VERBS.len() as i32)
     }
 
+    // The COM interface's own signature, as `Initialize` above.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     fn InvokeCommand(&self, pici: *const CMINVOKECOMMANDINFO) -> WinResult<()> {
         // SAFETY: Explorer hands a valid CMINVOKECOMMANDINFO or null.
         let Some(info) = (unsafe { pici.as_ref() }) else {

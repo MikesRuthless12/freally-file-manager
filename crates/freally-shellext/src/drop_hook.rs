@@ -481,10 +481,10 @@ unsafe fn take_drop(
 unsafe extern "system" fn hooked_release(this: *mut c_void) -> u32 {
     let Some(o) = ORIGINALS.get() else { return 0 };
     let left = unsafe { (o.release)(this) };
-    if left == 0 {
-        if let Some(m) = TARGETS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            m.remove(&(this as usize));
-        }
+    if left == 0
+        && let Some(m) = TARGETS.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
+    {
+        m.remove(&(this as usize));
     }
     left
 }

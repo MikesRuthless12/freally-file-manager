@@ -179,11 +179,3 @@ function truncate(s: string, max: number): string {
   if (name.length <= max) return name;
   return name.slice(0, max - 1) + "…";
 }
-
-// Test hooks.
-export const __dragThumbnailForTesting = {
-  THUMB_WIDTH,
-  THUMB_HEIGHT,
-  STACK_OFFSET,
-  truncate,
-};

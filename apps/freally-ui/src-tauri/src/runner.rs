@@ -18,7 +18,7 @@ use std::sync::atomic::Ordering;
 
 use freally_core::{
     CollisionPolicy, CopyControl, CopyError, CopyErrorKind, CopyEvent, CopyOptions, ErrorPolicy,
-    FilterSet, Job, JobId, JobKind, JobState, MoveOptions, Queue, TreeOptions, copy_file,
+    FilterSet, Job, JobId, JobKind, JobState, MoveOptions, Queue, TreeOptions, copy_file_resolving,
     copy_tree, move_file, move_tree,
 };
 use freally_history::{ItemRow, JobRowId, JobSummary};
@@ -239,6 +239,7 @@ pub(crate) async fn run_job(job: RunJob) {
         rx,
         history_row,
         files_failed_counter_for_events,
+        verifier.is_some(),
     ));
 
     let mut copy_opts_with_verify = copy_opts;
@@ -326,9 +327,7 @@ pub(crate) async fn run_job(job: RunJob) {
                 if snap.provenance.enable_by_default
                     && copy_opts_with_verify.transform.is_none() =>
             {
-                let src_is_dir = tokio::fs::metadata(&src)
-                    .await
-                    .is_ok_and(|m| m.is_dir());
+                let src_is_dir = tokio::fs::metadata(&src).await.is_ok_and(|m| m.is_dir());
                 let sink = crate::provenance_commands::sink_for_job(
                     &snap.provenance,
                     &state.settings_path,
@@ -342,9 +341,8 @@ pub(crate) async fn run_job(job: RunJob) {
         }
     };
     if let Some((sink, _, _)) = provenance.as_ref() {
-        copy_opts_with_verify.provenance = Some(freally_core::ProvenancePolicy {
-            sink: sink.clone(),
-        });
+        copy_opts_with_verify.provenance =
+            Some(freally_core::ProvenancePolicy { sink: sink.clone() });
     }
 
     // Phase 49b — feed the unified content-addressed Repository. Two
@@ -419,7 +417,8 @@ pub(crate) async fn run_job(job: RunJob) {
                     file: copy_opts_with_verify,
                     collision: collision_policy,
                     on_error: error_policy,
-                    concurrency: tree_concurrency.unwrap_or(TreeOptions::default().concurrency),
+                    concurrency: tree_concurrency
+                        .unwrap_or_else(|| TreeOptions::default().concurrency),
                     filters: filters.clone(),
                     ..TreeOptions::default()
                 };
@@ -433,9 +432,18 @@ pub(crate) async fn run_job(job: RunJob) {
                 );
                 out
             } else {
-                copy_file(&src, &dst_path, copy_opts_with_verify, ctrl, tx.clone())
-                    .await
-                    .map(|_| ())
+                // A file already there is answered by the job's clash policy,
+                // as each file of a tree is (copy_file alone replaced it unasked).
+                copy_file_resolving(
+                    &src,
+                    &dst_path,
+                    &collision_policy,
+                    copy_opts_with_verify,
+                    ctrl,
+                    tx.clone(),
+                )
+                .await
+                .map(|_| ())
             }
         }
         JobKind::Move => {
@@ -485,24 +493,35 @@ pub(crate) async fn run_job(job: RunJob) {
                         file: copy_opts_with_verify,
                         collision: collision_policy,
                         on_error: error_policy,
-                        concurrency: tree_concurrency.unwrap_or(TreeOptions::default().concurrency),
+                        concurrency: tree_concurrency
+                            .unwrap_or_else(|| TreeOptions::default().concurrency),
                         filters: filters.clone(),
                         ..TreeOptions::default()
                     };
                     copy_tree(&src, &dst_path, tree_opts, ctrl, tx.clone())
                         .await
-                        .map(|r| r.source_changed == 0)
+                        // Anything skipped at a clash or failed was not copied:
+                        // trashing the whole source would take it too.
+                        .map(|r| r.source_changed == 0 && r.skipped == 0 && r.errored == 0)
                 } else {
-                    copy_file(&src, &dst_path, copy_opts_with_verify, ctrl, tx.clone())
-                        .await
-                        .map(|r| r.source_changed.is_none())
+                    copy_file_resolving(
+                        &src,
+                        &dst_path,
+                        &collision_policy,
+                        copy_opts_with_verify,
+                        ctrl,
+                        tx.clone(),
+                    )
+                    .await
+                    // Skipped (None): nothing copied, the source stays.
+                    .map(|r| r.is_some_and(|r| r.source_changed.is_none()))
                 };
                 // Trash the source only after a verified copy succeeds —
                 // and surface a trash failure as the job's failure, so a
                 // "move" that couldn't remove its source isn't reported
                 // as done with the source still in place.
                 match copy_result {
-                    // Torn source: keep it. The job still succeeds —
+                    // Torn source, or something skipped or failed: keep it. The job still succeeds —
                     // the bytes did land — but it degraded to a copy,
                     // which the SourceChanged event has already
                     // recorded on the history row.
@@ -531,7 +550,19 @@ pub(crate) async fn run_job(job: RunJob) {
                     Err(e) => Err(e),
                 }
             } else {
+                // The job's own choices answer each file of a move that goes
+                // file by file (into a folder already there, or across drives):
+                // before, that path used the defaults, and deleted every source.
                 let move_opts = MoveOptions {
+                    tree: Some(TreeOptions {
+                        file: copy_opts_with_verify.clone(),
+                        collision: collision_policy,
+                        on_error: error_policy,
+                        concurrency: tree_concurrency
+                            .unwrap_or_else(|| TreeOptions::default().concurrency),
+                        filters: filters.clone(),
+                        ..TreeOptions::default()
+                    }),
                     copy: copy_opts_with_verify,
                     ..MoveOptions::default()
                 };
@@ -658,6 +689,7 @@ pub(crate) async fn run_job(job: RunJob) {
     // accumulated rules) so a later job with the same id (not
     // possible today but defensive) doesn't inherit stale choices.
     state.collisions.clear_job(id.as_u64());
+    state.errors.clear_job(id.as_u64());
 
     // Phase 9 — stamp the terminal status + final totals into the
     // history row.
@@ -779,6 +811,7 @@ async fn finish_fail(app: &AppHandle, state: &AppState, queue: &Queue, id: JobId
 /// Each incoming `CopyEvent` updates the queue's live counters,
 /// emits a typed IPC event, and — on every progress tick — fires
 /// a globals summary so header + footer stay in sync.
+#[allow(clippy::too_many_arguments)]
 async fn forward_events(
     app: AppHandle,
     state: AppState,
@@ -787,9 +820,14 @@ async fn forward_events(
     mut rx: mpsc::Receiver<CopyEvent>,
     history_row: Option<JobRowId>,
     files_failed: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    verifies: bool,
 ) {
     let mut last_files_total: u64 = 0;
     let mut last_bytes_total: u64 = 0;
+    // The copy's own bytes as the engine last said them (a single file's
+    // `Progress`, a folder's `TreeProgress`): a verify pass's progress
+    // counts on top of them, never in their place.
+    let mut last_copy_bytes: u64 = 0;
     // Phase 16 — once the engine fires `TreeStarted`, per-file
     // `Started` events inside that tree must NOT reset the queue's
     // files-total back to 1 (which was the old single-file fallback
@@ -837,7 +875,15 @@ async fn forward_events(
     // here and sent a few times a second, never once per file: the
     // engine waits on this channel, so every message this loop awaits
     // is time a folder of small files is not being copied.
-    let mut gathered = Gathered::default();
+    let mut gathered = Gathered {
+        verify: verifies.then(|| VerifyState {
+            tally: crate::verify_progress::VerifyTally::default(),
+            since: std::time::Instant::now(),
+            in_tree: false,
+            queue: queue.clone(),
+        }),
+        ..Gathered::default()
+    };
     // Where this job's time went, said once at its end: how many events
     // the engine sent, how long they took to handle, how long the sends
     // to the window and the history took. The engine waits on this
@@ -924,6 +970,9 @@ async fn forward_events(
                 // top counter stuck on `0 B / 852 GiB` while the
                 // Activity list showed dozens of completed rows.
                 in_tree_mode = true;
+                if let Some(v) = gathered.verify.as_mut() {
+                    v.in_tree = true;
+                }
                 last_files_total = files_so_far;
                 last_bytes_total = bytes_so_far;
                 let (cur_bytes, cur_files) = queue
@@ -946,6 +995,9 @@ async fn forward_events(
                 ..
             } => {
                 in_tree_mode = true;
+                if let Some(v) = gathered.verify.as_mut() {
+                    v.in_tree = true;
+                }
                 tree_files_started = 0;
                 last_files_total = total_files;
                 last_bytes_total = total_bytes;
@@ -981,6 +1033,7 @@ async fn forward_events(
                 if !in_tree_mode {
                     // Always update the in-memory queue state so a
                     // late-attaching subscriber sees current bytes.
+                    last_copy_bytes = bytes;
                     queue.set_progress(id, bytes, total, 0, 1);
                     if throttle_now {
                         gathered.progress = Some(progress_dto(id, bytes, total, 0, 1, rate_bps));
@@ -1013,6 +1066,7 @@ async fn forward_events(
                 files_total,
                 rate_bps,
             } => {
+                last_copy_bytes = bytes_done;
                 queue.set_progress(id, bytes_done, bytes_total, files_done, files_total);
                 gathered.progress = Some(progress_dto(
                     id,
@@ -1033,28 +1087,39 @@ async fn forward_events(
                 let _ = app.emit(EVENT_JOB_RESUMED, JobIdDto { id: id.as_u64() });
                 emit_globals(&app, &state);
             }
-            CopyEvent::VerifyStarted { total_bytes, .. } => {
-                // Treat verify as a second pass: reset the denominator
-                // so the ring restarts at 0%. Progress is continuous
-                // after that.
-                queue.set_progress(id, 0, total_bytes, last_files_total, last_files_total);
+            CopyEvent::VerifyStarted {
+                src, total_bytes, ..
+            } => {
+                // The verify pass counts on top of the copy, file by
+                // file (`verify_progress`), never as a reset of the
+                // job's bar (until 2026-11-21 it restarted at 0 %).
+                if let Some(v) = gathered.verify.as_mut() {
+                    v.tally.started(&src, total_bytes);
+                }
             }
             CopyEvent::VerifyProgress {
+                src,
                 bytes,
-                total,
                 rate_bps,
+                ..
             } => {
-                queue.set_progress(id, bytes, total, last_files_total, last_files_total);
+                if let Some(v) = gathered.verify.as_mut() {
+                    v.tally.progress(&src, bytes);
+                }
+                let files_done = queue.get(id).map_or(0, |j| j.files_done);
                 gathered.progress = Some(progress_dto(
                     id,
-                    bytes,
-                    total,
-                    last_files_total,
+                    last_copy_bytes,
+                    last_bytes_total,
+                    files_done,
                     last_files_total,
                     rate_bps,
                 ));
             }
             CopyEvent::VerifyCompleted { src, src_hex, .. } => {
+                if let Some(v) = gathered.verify.as_mut() {
+                    v.tally.completed(&src);
+                }
                 // Keep the digest on its own file, for its history row
                 // and its copy certificate.
                 in_flight.verified(&src, src_hex);
@@ -1206,6 +1271,9 @@ async fn forward_events(
             }
             CopyEvent::TreeCompleted { bytes, files, .. } => {
                 queue.set_progress(id, bytes, bytes, files, files);
+                if gathered.verify.is_some() {
+                    queue.set_verified(id, bytes, bytes);
+                }
             }
             CopyEvent::Failed { .. } => {
                 // Terminal per-file / per-tree failure — handled after
@@ -1280,46 +1348,45 @@ async fn forward_events(
                 let (dst_size, dst_modified_ms) = peek_meta(&dst_path).await;
                 if let Some((rule_res, matched_pattern)) =
                     state.collisions.consult_rules(job_id, &src_path, None)
-                {
-                    if let Some(resolved) = crate::collisions::apply_rule_resolution(
+                    && let Some(resolved) = crate::collisions::apply_rule_resolution(
                         rule_res,
                         src_size,
                         dst_size,
                         src_modified_ms.map(|m| m as i64),
                         dst_modified_ms.map(|m| m as i64),
                         &dst_path,
-                    ) {
-                        let engine_wire = crate::collisions::resolution_name(&resolved);
-                        // Phase 34 — audit the rule-auto-resolved
-                        // decision. Interactive-resolve audits live
-                        // in `commands::resolve_collision` so the
-                        // user-facing picker records with the
-                        // right attribution.
-                        let audit_job_id_local = format!("job-{job_id}");
-                        crate::audit_commands::record_collision_resolved(
-                            &state.audit,
-                            &audit_job_id_local,
-                            &src_path,
-                            &dst_path,
-                            engine_wire,
-                        );
-                        let _ = app.emit(
-                            crate::ipc::EVENT_COLLISION_AUTO_RESOLVED,
-                            crate::ipc::CollisionAutoResolvedDto {
-                                job_id,
-                                src: src_path.to_string_lossy().into_owned(),
-                                dst: dst_path.to_string_lossy().into_owned(),
-                                resolution: engine_wire,
-                                rule_resolution: rule_res.as_str(),
-                                matched_rule_pattern: matched_pattern,
-                            },
-                        );
-                        coll.resolve(resolved);
-                        continue;
-                    }
-                    // KeepBoth with a 10 000-name search miss — fall
-                    // through to the interactive prompt below.
+                    )
+                {
+                    let engine_wire = crate::collisions::resolution_name(&resolved);
+                    // Phase 34 — audit the rule-auto-resolved
+                    // decision. Interactive-resolve audits live
+                    // in `commands::resolve_collision` so the
+                    // user-facing picker records with the
+                    // right attribution.
+                    let audit_job_id_local = format!("job-{job_id}");
+                    crate::audit_commands::record_collision_resolved(
+                        &state.audit,
+                        &audit_job_id_local,
+                        &src_path,
+                        &dst_path,
+                        engine_wire,
+                    );
+                    let _ = app.emit(
+                        crate::ipc::EVENT_COLLISION_AUTO_RESOLVED,
+                        crate::ipc::CollisionAutoResolvedDto {
+                            job_id,
+                            src: src_path.to_string_lossy().into_owned(),
+                            dst: dst_path.to_string_lossy().into_owned(),
+                            resolution: engine_wire,
+                            rule_resolution: rule_res.as_str(),
+                            matched_rule_pattern: matched_pattern,
+                        },
+                    );
+                    coll.resolve(resolved);
+                    continue;
                 }
+                // KeepBoth with a 10 000-name search miss — fall
+                // through to the interactive prompt below.
                 // Extract the oneshot before we reach for the paths
                 // (taking moves the Sender out of the Option).
                 let Some(tx) = coll.resolver.take() else {
@@ -1498,6 +1565,16 @@ struct Gathered {
     activity: crate::outbox::ActivityBatch,
     items: Vec<ItemRow>,
     progress: Option<JobProgressDto>,
+    /// The job's verify passes, when it verifies its copies.
+    verify: Option<VerifyState>,
+}
+
+/// A verifying job's verify passes, counted into its progress at each send.
+struct VerifyState {
+    tally: crate::verify_progress::VerifyTally,
+    since: std::time::Instant,
+    in_tree: bool,
+    queue: Queue,
 }
 
 impl Gathered {
@@ -1522,7 +1599,22 @@ impl Gathered {
         if !self.activity.is_empty() {
             let _ = app.emit(crate::ipc::EVENT_FILE_ACTIVITY_BATCH, self.activity.take());
         }
-        if let Some(dto) = self.progress.take() {
+        if let Some(mut dto) = self.progress.take() {
+            // With verify on, the job's progress is its copy and its verify
+            // together: one bar of two halves, and the time left for both.
+            if let Some(v) = &self.verify {
+                let work = crate::verify_progress::Work::of(
+                    v.in_tree,
+                    dto.bytes_done,
+                    dto.bytes_total,
+                    &v.tally,
+                );
+                dto.bytes_done = work.copied;
+                dto.bytes_verified = Some(work.verified);
+                dto.eta_seconds = work.eta_seconds(v.since.elapsed());
+                v.queue
+                    .set_verified(JobId::from_u64(dto.id), work.copied, work.verified);
+            }
             send_progress(app, state, dto);
         }
     }
@@ -1546,6 +1638,7 @@ fn progress_dto(
         bytes_total,
         files_done,
         files_total,
+        bytes_verified: None,
         rate_bps,
         eta_seconds: eta_seconds(bytes_done, bytes_total, rate_bps),
     }

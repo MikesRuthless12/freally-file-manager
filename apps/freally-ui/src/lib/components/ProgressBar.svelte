@@ -45,7 +45,13 @@
   data-state={g.state}
   class:indeterminate
 >
-  <ProgressRun share={indeterminate ? null : g.state === "idle" ? 0 : ratio} height={6} />
+  <!-- With verify on, two halves: the copy, then the verify (owner, 2026-11-21). -->
+  <ProgressRun
+    share={indeterminate ? null : g.state === "idle" ? 0 : (bytes.parts?.copied ?? ratio)}
+    verified={indeterminate || g.state === "idle" ? null : (bytes.parts?.verified ?? null)}
+    height={6}
+    testId="progress-run"
+  />
 </div>
 
 <style>

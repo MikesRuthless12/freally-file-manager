@@ -101,7 +101,11 @@ test("job menu: one running job paused and resumed; one held paused, prioritized
     await (await menuOn(page, "Slow")).getByRole("menuitem", { name: "Prioritize" }).click();
     const menu = await menuOn(page, "Slow");
     await expect(menu.getByRole("menuitem", { name: "Stop prioritizing" })).toBeVisible();
-    await menu.getByRole("menuitem", { name: "Cancel" }).click();
+    // Stopped: the siblings it paused run again, and Prioritize is offered again.
+    await menu.getByRole("menuitem", { name: "Stop prioritizing" }).click();
+    const again = await menuOn(page, "Slow");
+    await expect(again.getByRole("menuitem", { name: "Prioritize" })).toBeVisible();
+    await again.getByRole("menuitem", { name: "Cancel" }).click();
     expect((await ended(page, slow)).state).toBe("cancelled");
     await expect(row()).toContainText(/cancelled/i);
   } finally {

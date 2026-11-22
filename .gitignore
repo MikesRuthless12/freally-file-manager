@@ -193,6 +193,8 @@ REVIEW-BACKLOG.md
 /BUILD3-HANDOFF.md
 /BUILD3-CLOSEOUT-TASKS.md
 /BUILD4-HANDOFF.md
+/V1.1.0-HANDOFF.md
+/Benchmarks-11-26.md
 /TONIGHT-TASKS.md
 
 # Scratch icon drop — not the app icon (that lives under
@@ -207,3 +209,6 @@ REVIEW-BACKLOG.md
 # for the target triple and drops it here for the bundler to pick up;
 # it is a build output, not a source file.
 /apps/freally-ui/src-tauri/binaries/
+
+# The owner's guided pass: his answers and screenshots (roadmap 17.5m part 6).
+/private/

@@ -52,8 +52,23 @@ pub async fn fast_copy(
     if !opts.follow_symlinks && src_meta.file_type().is_symlink() {
         return run_async_fallback(&src_owned, &dst_owned, opts, ctrl, events).await;
     }
-    let total = src_meta.len();
+    fast_copy_sized(src, dst, src_meta.len(), opts, ctrl, events).await
+}
 
+/// [`fast_copy`] for a source already read: `total` is its length, and it
+/// is not a link to be kept as a link. The engine reads every source
+/// before it gets here, so the dispatcher does not read it again (a read
+/// opens the file on Windows: 2026-11-21).
+pub async fn fast_copy_sized(
+    src: &Path,
+    dst: &Path,
+    total: u64,
+    opts: CopyOptions,
+    ctrl: CopyControl,
+    events: mpsc::Sender<CopyEvent>,
+) -> Result<FastCopyOutcome, CopyError> {
+    let src_owned: PathBuf = src.to_path_buf();
+    let dst_owned: PathBuf = dst.to_path_buf();
     let started = Instant::now();
 
     // ---------- 1. Reflink ----------

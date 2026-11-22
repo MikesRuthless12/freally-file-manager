@@ -163,7 +163,7 @@ pub struct AppState {
     /// drive. The single-queue `queue` field above stays as the
     /// process-wide default for back-compat (`QueueId::DEFAULT`); the
     /// registry owns every other queue spawned by
-    /// `queue_route_job` / drag-merge / F2 mode. Wires
+    /// `start_copy` / `start_move` routing / drag-merge / F2 mode. Wires
     /// `PlatformVolumeProbe` so `route()` can discriminate by
     /// `volume_id` + label tabs with the Windows drive letter.
     pub queues: QueueRegistry,
@@ -411,18 +411,6 @@ impl AppState {
         if let Ok(mut g) = self.repository_handle.write() {
             *g = repository;
         }
-    }
-
-    /// Convenience wrapper preserved for callers that predate
-    /// Phase 12 (tests that only care about the queue +
-    /// history). Uses default settings + an empty profile store.
-    pub fn with_history(history: History) -> Self {
-        Self::new_with(
-            Some(history),
-            Settings::default(),
-            PathBuf::new(),
-            ProfileStore::new(PathBuf::new()),
-        )
     }
 
     /// Snapshot the current settings. Short lock window; callers

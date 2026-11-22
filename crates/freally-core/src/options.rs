@@ -410,6 +410,12 @@ pub struct CopyOptions {
     /// to the dense path — there is no way to honour the request
     /// without a hook.
     pub preserve_sparseness: bool,
+    /// A destination longer than a Windows program that does not read long
+    /// paths can open (259 characters): kept long (the engine writes it
+    /// through its `\\?\` form), its file name shortened to fit, or refused
+    /// as [`CopyErrorKind::PathTooLong`](crate::CopyErrorKind::PathTooLong)
+    /// (owner, 2026-11-21). Windows only; elsewhere it has no effect.
+    pub long_paths: crate::translate::LongPathStrategy,
     /// Phase 42 — paranoid verify mode.
     ///
     /// When `true` (and [`verify`](Self::verify) is also set), the
@@ -777,6 +783,25 @@ pub trait FastCopyHook: Send + Sync + std::fmt::Debug {
         ctrl: CopyControl,
         events: mpsc::Sender<CopyEvent>,
     ) -> Pin<Box<dyn Future<Output = Result<FastCopyHookOutcome, CopyError>> + Send + 'a>>;
+
+    /// [`try_copy`](Self::try_copy) for a source the engine has already
+    /// read: `len` is its length, and it is not a link the copy must keep
+    /// as a link. A hook that reads the source itself can skip that read
+    /// (2026-11-21: a read opens the file on Windows, and a small file was
+    /// read four times). The default reads it again.
+    #[allow(clippy::too_many_arguments)]
+    fn try_copy_known<'a>(
+        &'a self,
+        src: PathBuf,
+        dst: PathBuf,
+        len: u64,
+        opts: CopyOptions,
+        ctrl: CopyControl,
+        events: mpsc::Sender<CopyEvent>,
+    ) -> Pin<Box<dyn Future<Output = Result<FastCopyHookOutcome, CopyError>> + Send + 'a>> {
+        let _ = len;
+        self.try_copy(src, dst, opts, ctrl, events)
+    }
 }
 
 impl Default for CopyOptions {
@@ -800,6 +825,7 @@ impl Default for CopyOptions {
             resume_since_ms: None,
             shape: None,
             preserve_sparseness: true,
+            long_paths: crate::translate::LongPathStrategy::default(),
             paranoid_verify: false,
             sharing_violation_retries: 3,
             sharing_violation_base_delay_ms: 50,
@@ -889,6 +915,12 @@ pub struct MoveOptions {
     /// than `CrossesDevices`, surface the error instead of falling back
     /// to copy-then-delete. Defaults to false.
     pub strict_rename: bool,
+    /// The job's own tree choices for a move that goes file by file (into
+    /// a folder that already exists, or across drives): its clash policy,
+    /// error policy, filters and concurrency, as a copy of the same tree
+    /// would use them. `file` is taken from [`Self::copy`]. `None` keeps
+    /// [`TreeOptions::default`] (a clash is skipped, never replaced).
+    pub tree: Option<TreeOptions>,
 }
 
 impl Default for MoveOptions {
@@ -903,6 +935,7 @@ impl Default for MoveOptions {
                 ..CopyOptions::default()
             },
             strict_rename: false,
+            tree: None,
         }
     }
 }

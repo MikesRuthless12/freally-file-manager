@@ -134,19 +134,21 @@ impl Shape {
         if bytes == 0 {
             return;
         }
-        // Snapshot the live Arc<ShapeInner>; dropping the guard
-        // before the await means a subsequent `set_rate` won't
-        // stall on this task's continuation.
-        let inner = self.inner.load_full();
-        let Some(limiter) = inner.limiter.as_ref() else {
-            // Unlimited — no-op hot path, matches pre-Phase-21
-            // engine behaviour.
-            return;
-        };
-        let burst = inner.burst_bytes.max(1);
-
         let mut remaining = bytes;
         while remaining > 0 {
+            // Snapshot the live Arc<ShapeInner> for each chunk, not once
+            // per request: a cap changed or lifted while this read waits
+            // applies from its next chunk (RC mark, 2026-11-18: a lifted
+            // cap left a waiting read crawling at the old rate to its
+            // end). Dropping the guard before the await means `set_rate`
+            // never stalls on this task's continuation.
+            let inner = self.inner.load_full();
+            let Some(limiter) = inner.limiter.as_ref() else {
+                // Unlimited — no-op hot path, matches pre-Phase-21
+                // engine behaviour.
+                return;
+            };
+            let burst = inner.burst_bytes.max(1);
             let chunk = remaining.min(u64::from(burst)).max(1);
             // Safe: `chunk` is clamped to `burst <= u32::MAX` and
             // `max(1)` guarantees non-zero.
@@ -237,6 +239,29 @@ mod tests {
         );
         shape.set_rate(None);
         assert!(shape.current_rate().is_none());
+    }
+
+    /// RC mark, 2026-11-18: a cap lifted while a read waits for its share
+    /// must free that read within about a second, not leave it crawling
+    /// at the old rate for the rest of its bytes.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_cap_lifted_mid_request_frees_it_from_the_next_chunk() {
+        let shape = std::sync::Arc::new(Shape::new(Some(ByteRate::new(1_000))));
+        let started = Instant::now();
+        // 6 000 bytes at 1 000 B/s: the first second's burst at once,
+        // then about 5 s more at the old rate.
+        let waiting = {
+            let shape = shape.clone();
+            tokio::spawn(async move { shape.permit(6_000).await })
+        };
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        shape.set_rate(None);
+        waiting.await.expect("the permit task");
+        let elapsed = started.elapsed().as_millis();
+        assert!(
+            elapsed < 2_500,
+            "the lifted cap held the request for {elapsed} ms"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]

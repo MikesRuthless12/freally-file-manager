@@ -43,6 +43,10 @@ pub enum CopyErrorKind {
     /// left in place (the source is evidently still being written, so
     /// the partial copy may be the only rescued data).
     SourceChanged,
+    /// The destination is longer than a Windows program that does not
+    /// read long paths can open (259 characters) and the job refuses
+    /// such files (`CopyOptions::long_paths`, owner 2026-11-21).
+    PathTooLong,
     /// Catch-all for I/O failures that don't map to a more specific
     /// variant above. The wrapped `io::Error` source carries platform
     /// detail.
@@ -82,6 +86,7 @@ impl CopyErrorKind {
             Self::PathEscape => "err-path-escape",
             Self::SparsenessMismatch => "err-sparseness-mismatch",
             Self::SourceChanged => "err-source-changed",
+            Self::PathTooLong => "err-path-too-long",
             Self::IoOther => "err-io-other",
         }
     }
@@ -184,6 +189,20 @@ impl CopyError {
             dst: dst.to_path_buf(),
             raw_os_error: None,
             message: format!("source changed while being read ({detail})"),
+        }
+    }
+
+    /// The destination is `len` characters, past what a Windows program
+    /// that does not read long paths can open, and the job refuses it.
+    pub(crate) fn path_too_long(src: &Path, dst: &Path, len: usize) -> Self {
+        Self {
+            kind: CopyErrorKind::PathTooLong,
+            src: src.to_path_buf(),
+            dst: dst.to_path_buf(),
+            raw_os_error: None,
+            message: format!(
+                "the destination path is {len} characters, past the 259 a Windows program that does not read long paths can open"
+            ),
         }
     }
 

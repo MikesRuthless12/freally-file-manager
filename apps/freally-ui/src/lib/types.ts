@@ -19,7 +19,7 @@ export interface JobDto {
   id: number;
   /// Phase 45.3 — id of the queue this job belongs to. The legacy
   /// single-queue surface emits 0 (the default queue); registry-
-  /// routed jobs carry the assigned id from `queue_route_job`.
+  /// routed jobs carry the id `start_copy` / `start_move` routed them to.
   queueId: number;
   kind: JobKind;
   state: JobState;
@@ -31,6 +31,9 @@ export interface JobDto {
   bytesTotal: number;
   filesDone: number;
   filesTotal: number;
+  /// Bytes verified so far when the job verifies its copies, else null:
+  /// its progress is then the copy and the verify, two halves of one bar.
+  bytesVerified?: number | null;
   rateBps: number;
   etaSeconds: number | null;
   startedAtMs: number | null;
@@ -44,6 +47,8 @@ export interface JobProgressDto {
   bytesTotal: number;
   filesDone: number;
   filesTotal: number;
+  /// See `JobDto.bytesVerified`; `etaSeconds` then counts both passes.
+  bytesVerified?: number | null;
   rateBps: number;
   etaSeconds: number | null;
 }
@@ -239,6 +244,7 @@ export type ErrorKind =
   | "disk-full"
   | "interrupted"
   | "verify-failed"
+  | "path-too-long"
   | "io-other";
 
 export type ErrorAction = "retry" | "skip" | "abort";
@@ -645,6 +651,25 @@ export interface ShellPackageStatusDto {
   trusted: boolean;
 }
 
+/** Windows' own long paths: one setting for the whole computer. */
+export interface LongPathsStatusDto {
+  supported: boolean;
+  enabled: boolean;
+}
+
+/// Phase 30 — path translation. `longPathStrategy` is also every copy's
+/// choice for a destination too long for Windows (Settings ▸ Transfer,
+/// 2026-11-21): kept long, its file name shortened, or skipped.
+export interface PathTranslationDto {
+  enabled: boolean;
+  targetOs: string;
+  unicodeNormalization: string;
+  lineEndings: string;
+  reservedNameStrategy: string;
+  longPathStrategy: "win32-long-path" | "truncate" | "reject";
+  lineEndingAllowlist: string[];
+}
+
 /** Another app's takeover of Explorer's copies (TeraCopy…). */
 export interface CopyRivalDto {
   name: string;
@@ -759,6 +784,7 @@ export interface DiagDto {
 export interface SettingsDto {
   general: GeneralSettingsDto;
   transfer: TransferSettingsDto;
+  pathTranslation: PathTranslationDto;
   shell: ShellSettingsDto;
   secureDelete: SecureDeleteSettingsDto;
   safety: SafetySettingsDto;
@@ -1053,6 +1079,14 @@ export interface SyncConflictDto {
   winnerSide: SyncSideWire;
   loserSide: SyncSideWire;
   loserPreservationPath: string;
+}
+
+/** `sync-progress`: a running pass's work done of the work it planned
+ * (files already in step are not work), at most every 250 ms. */
+export interface SyncProgressDto {
+  pairId: string;
+  done: number;
+  total: number;
 }
 
 export interface SyncCompletedDto {

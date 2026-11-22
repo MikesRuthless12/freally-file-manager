@@ -37,9 +37,7 @@ pub struct MergeFormatDto {
 /// The name is load-bearing: `phase_17e_ipc_audit` recognises it as a
 /// delegating gate.
 fn read_gated(path: &str) -> Result<(PathBuf, Vec<u8>), String> {
-    let p = validate_ipc_path(path).map_err(|e| e.to_string())?;
-    let bytes = std::fs::read(&p).map_err(|e| format!("read {}: {e}", p.display()))?;
-    Ok((p, bytes))
+    read_capped(path, MAX_PREVIEW_BYTES)
 }
 
 fn data_url(png: &[u8]) -> String {
@@ -53,24 +51,58 @@ fn ext_of(p: &std::path::Path) -> Option<String> {
     p.extension().and_then(|e| e.to_str()).map(str::to_string)
 }
 
+/// The most of one file a preview reads into memory. The conflict dialog
+/// asks about every clashing file it shows: a 20 GB clip must not be read
+/// whole to be compared (RC review, 2026-11-18). Past it, no Compare.
+const MAX_PREVIEW_BYTES: u64 = 256 * 1024 * 1024;
+
+/// A gated path, read whole only when it is at most `cap` bytes.
+fn read_capped(path: &str, cap: u64) -> Result<(PathBuf, Vec<u8>), String> {
+    let p = validate_ipc_path(path).map_err(|e| e.to_string())?;
+    let len = std::fs::metadata(&p)
+        .map_err(|e| format!("read {}: {e}", p.display()))?
+        .len();
+    if len > cap {
+        return Err(format!(
+            "{} is too large to preview ({len} bytes; at most {cap})",
+            p.display()
+        ));
+    }
+    let bytes = std::fs::read(&p).map_err(|e| format!("read {}: {e}", p.display()))?;
+    Ok((p, bytes))
+}
+
+/// Which preview a file gets: its kind from its first bytes only, and a
+/// preview only when the whole file is at most `cap` bytes. Gates the
+/// path first; like `read_gated`, the name is load-bearing for
+/// `phase_17e_ipc_audit`.
+fn preview_format(path: &str, cap: u64) -> Result<MergeFormatDto, String> {
+    let p = validate_ipc_path(path).map_err(|e| e.to_string())?;
+    let len = std::fs::metadata(&p)
+        .map_err(|e| format!("read {}: {e}", p.display()))?
+        .len();
+    let f = freally_mergeview::detect_path(&p).map_err(|e| e.to_string())?;
+    Ok(MergeFormatDto {
+        format: format_name(f).to_string(),
+        has_preview: f.has_preview() && len <= cap,
+    })
+}
+
+fn format_name(f: freally_mergeview::MergeFormat) -> &'static str {
+    match f {
+        freally_mergeview::MergeFormat::Image => "image",
+        freally_mergeview::MergeFormat::Psd => "psd",
+        freally_mergeview::MergeFormat::Audio => "audio",
+        freally_mergeview::MergeFormat::Video => "video",
+        freally_mergeview::MergeFormat::Pdf => "pdf",
+        freally_mergeview::MergeFormat::Unsupported => "unsupported",
+    }
+}
+
 /// `merge_detect(path)` — which preview pipeline this file belongs to.
 #[tauri::command]
 pub fn merge_detect(path: String) -> Result<MergeFormatDto, String> {
-    let (p, bytes) = read_gated(&path)?;
-    let head = &bytes[..bytes.len().min(16)];
-    let f = freally_mergeview::detect(&p, head);
-    Ok(MergeFormatDto {
-        format: match f {
-            freally_mergeview::MergeFormat::Image => "image",
-            freally_mergeview::MergeFormat::Psd => "psd",
-            freally_mergeview::MergeFormat::Audio => "audio",
-            freally_mergeview::MergeFormat::Video => "video",
-            freally_mergeview::MergeFormat::Pdf => "pdf",
-            freally_mergeview::MergeFormat::Unsupported => "unsupported",
-        }
-        .to_string(),
-        has_preview: f.has_preview(),
-    })
+    preview_format(&path, MAX_PREVIEW_BYTES)
 }
 
 /// Image comparison: heatmap PNG + stats.
@@ -294,4 +326,41 @@ pub fn merge_ffmpeg_prefs_set(
     guard
         .save_to(path)
         .map_err(|e| format!("save settings: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file_of(dir: &std::path::Path, name: &str, bytes: &[u8]) -> String {
+        let p = dir.join(name);
+        std::fs::write(&p, bytes).unwrap();
+        p.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn a_preview_reads_no_file_past_its_cap() {
+        let d = tempfile::tempdir().unwrap();
+        let small = file_of(d.path(), "small.bin", &[1; 10]);
+        let big = file_of(d.path(), "big.bin", &[1; 11]);
+        assert_eq!(read_capped(&small, 10).unwrap().1.len(), 10);
+        let err = read_capped(&big, 10).unwrap_err();
+        assert!(err.contains("too large"), "{err}");
+    }
+
+    #[test]
+    fn a_file_past_the_cap_is_not_offered_for_comparing() {
+        let d = tempfile::tempdir().unwrap();
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        png.extend_from_slice(&[0; 24]);
+        let path = file_of(d.path(), "a.png", &png);
+        let small = preview_format(&path, 1024).unwrap();
+        assert_eq!((small.format.as_str(), small.has_preview), ("image", true));
+        let capped = preview_format(&path, 16).unwrap();
+        assert_eq!(
+            (capped.format.as_str(), capped.has_preview),
+            ("image", false),
+            "too big to read: no Compare"
+        );
+    }
 }

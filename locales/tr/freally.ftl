@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = Uyarı: bu hedef bir SSD üzerinde bulunuyor. Çok geçişli üzerine yazmalar flash belleği güvenilir şekilde temizlemez; çünkü aşınma dengeleme ve fazla yer ayırma, verileri mantıksal blok adresinin altından taşır. Katı hal ortamları için ATA SECURE ERASE, Güvenli Silmeli NVMe Format veya anahtarı imha edilen tam disk şifrelemesini tercih edin.
 
 # Global aggregate states (header pill)
 state-idle = Boşta
 state-copying = Kopyalanıyor
 state-verifying = Doğrulanıyor
+job-copying-percent = Kopyalanıyor { $percent }
+job-verifying-percent = Doğrulanıyor { $percent }
 state-paused = Duraklatıldı
 state-error = Hata
 
@@ -186,6 +188,7 @@ err-disk-full = Hedef disk dolu
 err-interrupted = İşlem kesintiye uğradı
 err-verify-failed = Kopyalama sonrası doğrulama başarısız oldu
 err-path-escape = Yol reddedildi — üst dizin (..) bölümleri veya geçersiz baytlar içeriyor
+err-path-too-long = Windows için çok uzun yol (259 karakterden fazla)
 err-path-invalid-encoding = Yol reddedildi — dize geçersiz UTF-8 / değiştirme karakterleri içeriyor
 err-helper-invalid-json = Ayrıcalıklı yardımcı hatalı biçimli JSON aldı; bu istek yoksayılıyor
 err-helper-grant-out-of-band = GrantCapabilities, durumsuz işleyici tarafından değil yardımcı çalıştırma döngüsü tarafından işlenmelidir
@@ -347,7 +350,6 @@ settings-loading = Ayarlar yükleniyor…
 settings-tab-transfer = Aktarım
 settings-tab-filters = Filtreler
 settings-tab-shell = Kabuk
-settings-tab-secure-delete = Güvenli silme
 settings-tab-advanced = Gelişmiş
 settings-tab-updater = Güncellemeler
 settings-tab-profiles = Profiller
@@ -467,7 +469,7 @@ settings-reflink-disabled = Her zaman eşzamansız motoru kullan
 settings-fsync-on-close = Kapatırken diske eşitle (daha yavaş, daha güvenli)
 settings-preserve-timestamps = Zaman damgalarını koru
 settings-preserve-permissions = İzinleri koru
-settings-preserve-acls = ACL'leri koru (Aşama 14)
+settings-preserve-acls = ACL'leri koru
 settings-preserve-sparseness = Seyrek dosyaları koru
 settings-preserve-sparseness-hint = Yalnızca seyrek dosyaların (VM diskleri, veritabanı dosyaları) ayrılmış bölümlerini kopyala; böylece hedef, diskte kaynakla aynı boyutta kalır.
 settings-force-parallel-chunks = Paralel çok parçalı kopyalama (yalnızca RAID / diziler)
@@ -478,19 +480,15 @@ settings-context-menu = Kabuk bağlam menüsü girişlerini etkinleştir
 settings-intercept-copy = Varsayılan kopyalama işleyicisini yakala (Windows)
 settings-intercept-copy-hint = Açıkken Explorer'ın Ctrl+C / Ctrl+V işlemleri Freally File Manager üzerinden yönlendirilir. Kayıt Aşama 14'te gelir.
 settings-notify-completion = İş tamamlandığında bildir
+notice-job-done-title = Aktarım tamamlandı
+notice-job-done-body = { $name }: { $files } dosya, { $size }
+notice-job-failed-title = Aktarım başarısız oldu
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = Varsayılan parçalama yöntemi
-settings-shred-zero = Sıfır (1 geçiş)
-settings-shred-random = Rastgele (1 geçiş)
-settings-shred-dod3 = DoD 5220.22-M (3 geçiş)
-settings-shred-dod7 = DoD 5220.22-M (7 geçiş)
-settings-shred-gutmann = Gutmann (35 geçiş)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = Parçalamadan önce çift onay iste
 
 # Advanced tab
 settings-log-level = Günlük düzeyi
+settings-applies-next-start = Uygulama bir sonraki başlatılışında geçerli olur.
 settings-log-off = Kapalı
 settings-telemetry = Telemetri
 settings-telemetry-never = Asla — hiçbir günlük düzeyinde sunucuya veri gönderilmez
@@ -580,6 +578,18 @@ advanced-scan-retention-days = Tamamlanan taramaları şu süre sonra otomatik s
 advanced-scan-max-keep = Tutulacak en fazla tarama veritabanı sayısı
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Windows için çok uzun yollar
+settings-long-paths-keep = Uzun bırak
+settings-long-paths-shorten = Sığması için dosya adını kısalt
+settings-long-paths-skip = Dosyayı atla ve nedenini söyle
+settings-long-paths-hint = 259 karakterden uzun. Freally her uzunlukta yolu kopyalar; uzun yolları okumayan programlar (Windows uzun yolları açık değilse Gezgin de) bunları açamaz. Kısaltma, adın başını ve uzantısını korur.
+settings-windows-long-paths = Windows uzun yolları
+settings-windows-long-paths-on = Açık
+settings-windows-long-paths-off = Kapalı
+settings-windows-long-paths-turn-on = Aç…
+settings-windows-long-paths-hint = Tüm bilgisayar için tek bir ayar: açıkken uzun yolları okuyan programlar bunları açabilir. Windows bir kez izninizi ister.
+settings-windows-long-paths-failed = Windows uzun yolları açılamadı: { $error }
 settings-on-locked = Bir dosya kilitliyken
 settings-on-locked-ask = İlk seferinde sor
 settings-on-locked-retry = Kısa süre yeniden dene, sonra hatayı bildir
@@ -725,6 +735,8 @@ sync-no-pairs = Henüz yapılandırılmış eşitleme çifti yok. Başlamak içi
 sync-loading = Yapılandırılmış çiftler yükleniyor…
 sync-never-run = Hiç çalıştırılmadı
 sync-running = Çalışıyor
+sync-reading = Klasörler okunuyor…
+sync-progress = { $total } dosyadan { $done } tanesi
 sync-run-now = Şimdi çalıştır
 sync-cancel = İptal
 sync-remove-pair = Kaldır
@@ -779,8 +791,10 @@ chunk-store-disk-usage = { $chunks } yığın genelinde { $size } kullanılıyor
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = Göster
+tray-quit = Çık
 dropstack-empty-title = Drop Stack boş
-dropstack-empty-hint = Buraya Explorer'dan dosya sürükleyin ya da eklemek için bir iş satırına sağ tıklayın.
+dropstack-empty-hint = Eklemek için buraya Explorer'dan dosya sürükleyin.
 dropstack-add-to-stack = Drop Stack'e ekle
 dropstack-copy-all-to = Tümünü şuraya kopyala…
 dropstack-move-all-to = Tümünü şuraya taşı…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = En yüksek kopyalama verimi için toplu aktar�
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = Kurtarma web arayüzü
-settings-recovery-hint = Bu pencere açılamadığında kopyalama geçmişini görmek ve dosya almak için tarayıcınızda bir sayfa. Kendi belirtecini ister.
+settings-recovery-hint = Bu pencere açılamadığında kopyalama geçmişini görmek için tarayıcınızda bir sayfa. Kendi belirtecini ister.
 settings-recovery-running = { $port } bağlantı noktasında çalışıyor.
 settings-recovery-stopped = Çalışmıyor.
 settings-recovery-rotate-confirm = Yeni bir belirteç oluşturulsun mu? Eskisini içeren bağlantılar ve yer imleri çalışmaz.
@@ -1067,7 +1081,7 @@ settings-recovery-port = Bağlantı noktası (0 = boş olanı seç)
 settings-recovery-show-url = URL ve belirteci göster
 settings-recovery-rotate-token = Belirteci döndür
 settings-recovery-allow-non-loopback = Geri döngü dışı bağlamaya izin ver
-settings-recovery-non-loopback-warning = UYARI: geri döngü dışı bağlamayı etkinleştirmek kurtarma arayüzünü yerel ağınıza açar. Belirteci öğrenen herkes dosya geçmişinize göz atıp dosya indirebilir. LAN güvenilir değilse önüne TLS veya ters proxy koyun.
+settings-recovery-non-loopback-warning = UYARI: geri döngü dışı bağlamayı etkinleştirmek kurtarma arayüzünü yerel ağınıza açar. Belirteci öğrenen herkes kopyalama geçmişinize göz atabilir. LAN güvenilir değilse önüne TLS veya ters proxy koyun.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = Tepsi hedefi etiketi boş olamaz.
 err-pinned-destination-path-empty = Tepsi hedefi yolu boş olamaz.
 err-pinned-destination-label-too-long = Tepsi hedefi etiketi çok uzun (en fazla 64 karakter).
@@ -1322,7 +1336,6 @@ library-loading = Depo yükleniyor…
 library-unavailable = Depo kullanılamıyor
 library-tab-live = Canlı
 library-tab-snapshots = Anlık görüntüler
-library-tab-versions = Sürümler
 library-hero-savings = { $effective } etkin veri sunuluyor · { $pct } tasarruf
 library-hero-empty = { $chunks } yığın depolandı — henüz anlık görüntü yok
 library-stat-stored = Diskte saklanan
@@ -1331,14 +1344,6 @@ library-stat-snapshots = Anlık görüntüler
 library-stat-chunks = Benzersiz yığınlar
 library-snapshot-empty = Henüz anlık görüntü yok
 library-snapshot-files = { $n } dosya
-library-version-path-ph = Hedef yol…
-library-version-load = Sürümleri göster
-library-version-empty = Bu yol için sürüm yok
-library-version-keep = En yenileri tut
-library-version-prune = Eski sürümleri buda
-library-version-prune-none = Budanacak eski sürüm yok
-library-version-prune-confirm = Bu dosyanın { $count } eski sürümü kaldırılsın mı?
-library-version-pruned = { $count } sürüm kaldırıldı
 repo-kind-copy = Kopya
 repo-kind-sync = Eşitleme
 repo-kind-version = Sürüm
@@ -1833,7 +1838,6 @@ settings-favorites-name = Ad
 settings-favorites-kind = Tür
 settings-favorites-path = Klasör
 settings-favorites-destination = Hedef
-settings-favorites-hotkey = Kısayol
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = { $running } çalışıyor, { $done } tamamlandı, { $failed } başarısız
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = Saklamak istediğim tüm verilerin yedeğine sahip old
 sanitize-model-mismatch = Sürücü model adı eşleşmiyor.
 sanitize-trim-heading = Boş alan TRIM
 details-avg-speed = Ort. hız
-pair-onboarding-body = Masaüstündeki kopyalama / taşıma / eşitleme / güvenli silme işlerini özel bir WebRTC bağlantısı üzerinden telefonunuzdan yönetin. Aşağıdaki QR kodunu telefon kameranızla tarayıp kurulum adresini tarayıcıda açın, ardından "Ana Ekrana Ekle" seçeneğine dokunun — App Store gerekmez.
+pair-onboarding-body = Masaüstündeki kopyalama ve taşıma işlerini özel bir WebRTC bağlantısı üzerinden telefonunuzdan izleyin: duraklatın, sürdürün ya da iptal edin ve önceki işleri yeniden çalıştırın. Aşağıdaki QR kodunu telefon kameranızla tarayıp kurulum adresini tarayıcıda açın, ardından "Ana Ekrana Ekle" seçeneğine dokunun — App Store gerekmez.
 pair-onboarding-have-app = Uygulama bende, şimdi eşleştir
 pair-onboarding-later = Belki daha sonra
 pair-no-device-warning = Otomatik bağlanma açık, ancak henüz eşleştirilmiş bir telefon yok. Telefonunuza Freally File Manager mobil PWA'sını kurun (aşağıdaki QR kodunu kamerayla tarayın), ardından masaüstünün nereye bağlanacağını bilmesi için "Eşleştirmeyi başlat"a tıklayın.
@@ -1953,7 +1957,7 @@ window-options-motw = İndirildi işareti
 window-options-forks = Kaynak çatalları
 window-options-security = Güvenlik
 window-options-acl = Erişim listeleri (ACL)
-window-options-owner = Sahip ve denetim
+window-options-owner = Güvenlik meta verileri
 window-options-selinux = SELinux etiketleri
 window-options-transfer = Aktarım
 window-options-exists = Dosya varsa

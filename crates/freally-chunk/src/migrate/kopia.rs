@@ -67,7 +67,7 @@ fn hex_encode(b: &[u8]) -> String {
 /// slicing) so a non-hex / non-ASCII / multibyte input errors cleanly
 /// instead of panicking on a char boundary.
 fn hexdec(s: &[u8]) -> Result<Vec<u8>, MigrateError> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return Err(dec("hex", "odd length"));
     }
     s.chunks_exact(2)
@@ -229,6 +229,21 @@ impl BlobStore {
             path: path.clone(),
             source: e,
         })?;
+        // The index is the repository's, not ours: a slice that runs past
+        // its pack is refused before anything is allocated for it (RC mark,
+        // 2026-11-18).
+        let pack_len = f
+            .metadata()
+            .map_err(|e| MigrateError::Io {
+                path: path.clone(),
+                source: e,
+            })?
+            .len();
+        if u64::from(offset) + u64::from(len) > pack_len {
+            return Err(MigrateError::Format(format!(
+                "kopia content runs past the pack's end in {name} ({offset} + {len} > {pack_len})"
+            )));
+        }
         f.seek(SeekFrom::Start(u64::from(offset)))
             .map_err(|e| MigrateError::Io {
                 path: path.clone(),
@@ -802,4 +817,27 @@ pub(super) fn import_kopia(
         report.files += n;
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod bound_tests {
+    use super::*;
+
+    /// RC mark, 2026-11-18: a content's offset and length come from the
+    /// repository's index, which Freally did not write. A slice past the
+    /// pack's end is refused before anything is allocated for it.
+    #[test]
+    fn a_slice_past_its_pack_is_refused_before_it_is_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pack = dir.path().join("p1");
+        std::fs::write(&pack, b"ten bytes!").expect("pack");
+        let store = BlobStore {
+            map: HashMap::from([("p1".to_string(), pack)]),
+        };
+        let err = store.read_slice("p1", 4, 1 << 20).expect_err("refused");
+        assert!(
+            matches!(err, MigrateError::Format(ref m) if m.contains("past the pack")),
+            "{err:?}"
+        );
+    }
 }

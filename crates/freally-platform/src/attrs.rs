@@ -64,9 +64,7 @@ pub fn probe(path: &Path) -> Option<SrcAttributes> {
 
 #[cfg(target_os = "windows")]
 fn probe_impl(path: &Path) -> Option<SrcAttributes> {
-    use std::ffi::OsStr;
     use std::mem::MaybeUninit;
-    use std::os::windows::ffi::OsStrExt;
 
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileAttributesExW, GetFileExInfoStandard, WIN32_FILE_ATTRIBUTE_DATA,
@@ -81,8 +79,7 @@ fn probe_impl(path: &Path) -> Option<SrcAttributes> {
     const FILE_ATTRIBUTE_ENCRYPTED: u32 = 0x4000;
     const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x400000;
 
-    let mut wide: Vec<u16> = OsStr::new(path).encode_wide().collect();
-    wide.push(0);
+    let wide = crate::win_path::wide(path);
     let mut data: MaybeUninit<WIN32_FILE_ATTRIBUTE_DATA> = MaybeUninit::zeroed();
     // SAFETY: wide is NUL-terminated; data is a properly-sized,
     // zero-initialised WIN32_FILE_ATTRIBUTE_DATA.

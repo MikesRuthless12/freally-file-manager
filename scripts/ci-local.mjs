@@ -45,7 +45,7 @@
 //     one target dir only block on the lock, and interrupting them is how the
 //     fingerprint cache gets poisoned.
 //
-// Usage:  node scripts/ci-local.mjs [--rust-only] [--ui-only] [--install]
+// Usage:  node scripts/ci-local.mjs [--rust-only] [--ui-only] [--install] [--only=<gate>,…]
 //   --rust-only  run only the Rust checks (skip the slow Tauri build)
 //   --ui-only    run only the UI / Tauri build check
 //   --install    (re)install UI deps first: pnpm install --frozen-lockfile
@@ -61,6 +61,14 @@ const args = new Set(process.argv.slice(2));
 const rustOnly = args.has("--rust-only");
 const uiOnly = args.has("--ui-only");
 const doInstall = args.has("--install");
+// `--only=<gate>,<gate>`: only those gates (a gate's name or any part of
+// it), so the red ones re-run by themselves (the fleet's rule: never the
+// whole run again for a fix that cannot change the rest).
+const onlyArg = process.argv.slice(2).find((a) => a.startsWith("--only="));
+const only = onlyArg
+  ? onlyArg.slice("--only=".length).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
+  : null;
+const wanted = (name) => !only || only.some((part) => name.toLowerCase().includes(part));
 
 // Incremental state only pays off across repeated builds of the same tree; a
 // gate run recompiles what changed and then hands the artifacts to nobody.
@@ -89,11 +97,11 @@ function have(commandLine) {
 const serial = [];
 const concurrent = [];
 function step(name, cmd, cwd, { optional = false } = {}) {
-  serial.push({ name, cmd, cwd, optional });
+  if (wanted(name)) serial.push({ name, cmd, cwd, optional });
 }
 // A check that takes no build lock, so it overlaps the compile chain.
 function bgStep(name, cmd, cwd, { optional = false } = {}) {
-  concurrent.push({ name, cmd, cwd, optional });
+  if (wanted(name)) concurrent.push({ name, cmd, cwd, optional });
 }
 
 const hasRust = existsSync(join(repoRoot, "Cargo.toml"));
@@ -251,7 +259,17 @@ function runInherit(s) {
 
 // Start the lock-free audits first so they overlap the compile chain, then walk
 // the chain one step at a time.
-const bgPromise = Promise.all(concurrent.map(runCaptured));
+// Each gate said the moment it ends, so a watcher reports it live (the
+// owner, 2026-11-22: eight minutes in, no gate had been reported).
+const say = (r) => console.log(`${r.ok ? "✓ pass" : "✗ FAIL"}  ${r.name}  ${r.secs.toFixed(1)}s`);
+const bgPromise = Promise.all(
+  concurrent.map((s) =>
+    runCaptured(s).then((r) => {
+      say(r);
+      return r;
+    }),
+  ),
+);
 if (concurrent.length > 0) {
   console.log(
     "• running " + concurrent.map((s) => s.name).join(", ") + " alongside the compile chain.",
@@ -259,7 +277,11 @@ if (concurrent.length > 0) {
 }
 
 const results = [];
-for (const s of serial) results.push(await runInherit(s));
+for (const s of serial) {
+  const r = await runInherit(s);
+  say(r);
+  results.push(r);
+}
 
 const bgResults = await bgPromise;
 for (const r of bgResults) {

@@ -1,4 +1,4 @@
-# Freally File Manager v1.0.0 — Nautilus extension.
+# Freally File Manager v1.1.0 — Nautilus extension.
 #
 # Adds "Copy with Freally File Manager" and "Move with Freally File Manager" entries to the
 # right-click menu on selected files and folders in GNOME Files

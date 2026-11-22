@@ -30,9 +30,52 @@ function files(dir) {
   });
 }
 
-const sources = files(SRC).map((path) => ({ path, rel: relative(UI, path), text: readFileSync(path, 'utf8') }));
+/**
+ * A file's code without its comments: a command named only in a comment
+ * (`queue_route_job` in a note) reaches nothing (found 2026-11-18).
+ * `//` after a `:` is left alone, so a URL in a string stays whole.
+ */
+const code = (text) =>
+  text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+const sources = files(SRC).map((path) => ({ path, rel: relative(UI, path), text: code(readFileSync(path, 'utf8')) }));
 const ipc = sources.find((s) => s.rel.replace(/\\/g, '/') === 'src/lib/ipc.ts');
 if (!ipc) throw new Error('src/lib/ipc.ts not found');
+
+/**
+ * Only what a window loads counts: the files reachable by their imports from
+ * each window's entry script (the `src` of a `<script>` in the root's
+ * `*.html`). A component nothing imports reaches no person, however many
+ * commands it calls (found 2026-11-18: three such were counted as wiring).
+ */
+const byPath = new Map(sources.map((s) => [s.path, s]));
+const entries = readdirSync(UI)
+  .filter((name) => name.endsWith('.html'))
+  .flatMap((name) => [...readFileSync(join(UI, name), 'utf8').matchAll(/<script[^>]*\ssrc="\/(src\/[^"]+)"/g)].map((m) => join(UI, m[1])))
+  .filter((path) => byPath.has(path));
+function resolveImport(from, spec) {
+  if (!spec.startsWith('.')) return null;
+  const base = join(dirname(from), spec);
+  return [base, `${base}.ts`, `${base}.js`, `${base}.svelte`, join(base, 'index.ts')].find((p) => byPath.has(p)) ?? null;
+}
+const reachable = new Set();
+for (const queue = [...entries]; queue.length; ) {
+  const path = queue.pop();
+  if (reachable.has(path)) continue;
+  reachable.add(path);
+  const text = byPath.get(path).text;
+  for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)) {
+    const next = resolveImport(path, m[1]);
+    if (next) queue.push(next);
+  }
+}
+/** Interface files no window loads (tests aside). */
+export const dead = sources
+  .filter((s) => !reachable.has(s.path) && !/\.(test|spec)\.ts$/.test(s.path))
+  .map((s) => s.rel.split('\\').join('/'))
+  .sort();
 
 /** The exported functions of ipc.ts and the commands each invokes. */
 const wrappers = new Map();
@@ -64,8 +107,9 @@ for (const command of [...commands].sort()) {
   const via = [...wrappers].filter(([, w]) => w.all.includes(command)).map(([name]) => name);
   const callers = new Set();
   for (const s of sources) {
-    if (s === ipc) {
-      // ipc.ts itself: a wrapper that calls another wrapper counts once its caller is found.
+    if (s === ipc || !reachable.has(s.path)) {
+      // ipc.ts itself: a wrapper that calls another wrapper counts once its
+      // caller is found. A file no window loads calls nothing for anyone.
       continue;
     }
     if (new RegExp(`["'\`]${command}["'\`]`).test(s.text)) callers.add(s.rel);
@@ -80,6 +124,8 @@ if (argv.includes('--json')) {
 } else {
   console.log(`wiring-map: ${rows.length} commands; ${rows.length - unwired.length} reached from the interface; ${unwired.length} not`);
   for (const r of unwired) console.log(`  UNWIRED ${r.command}${r.via.length ? ` (ipc.ts: ${r.via.join(', ')})` : ' (no ipc.ts wrapper)'}${r.why ? ` — ${r.why}` : ''}`);
+  for (const d of dead) console.log(`  DEAD ${d} — no window loads it${wiring[d] ? ` — ${wiring[d]}` : ''}`);
 }
 const unexplained = unwired.filter((r) => !r.why);
-exit(argv.includes('--strict') && unexplained.length ? 1 : 0);
+const deadUnexplained = dead.filter((d) => !wiring[d]);
+exit(argv.includes('--strict') && (unexplained.length || deadUnexplained.length) ? 1 : 0);

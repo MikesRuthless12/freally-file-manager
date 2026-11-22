@@ -6,7 +6,6 @@
 //! each tick and emits events on transitions. Tests skip the poller
 //! entirely and drive the bus with [`PowerBus::inject`].
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use thiserror::Error;
@@ -93,17 +92,6 @@ impl PowerBus {
             }
         })
     }
-
-    /// One-shot snapshot read of the host state, without starting a
-    /// poller. Useful for UIs that want an initial-read to render
-    /// the power badge before the first poll tick arrives.
-    pub fn sample_once(&self, probes: &ProbeSet) {
-        let first = sample(probes);
-        // Treat "nothing known" as the prior snapshot; the delta
-        // emission will fire BatteryStateChanged etc. for anything
-        // observed.
-        emit_delta(&self.tx, &Snapshot::default(), &first);
-    }
 }
 
 impl Default for PowerBus {
@@ -142,13 +130,13 @@ fn sample(probes: &ProbeSet) -> Snapshot {
 const BATTERY_PERCENT_EPSILON: f32 = 0.5;
 
 fn emit_delta(tx: &broadcast::Sender<PowerEvent>, prev: &Snapshot, now: &Snapshot) {
-    if battery_changed(prev.battery, now.battery) {
-        if let Some(snap) = now.battery {
-            let _ = tx.send(PowerEvent::BatteryStateChanged {
-                on_battery: snap.on_battery,
-                percent: snap.percent,
-            });
-        }
+    if battery_changed(prev.battery, now.battery)
+        && let Some(snap) = now.battery
+    {
+        let _ = tx.send(PowerEvent::BatteryStateChanged {
+            on_battery: snap.on_battery,
+            percent: snap.percent,
+        });
     }
     if prev.network != now.network {
         let _ = tx.send(PowerEvent::NetworkClassChanged { class: now.network });
@@ -178,11 +166,6 @@ fn battery_changed(prev: Option<BatterySnapshot>, now: Option<BatterySnapshot>) 
         }
     }
 }
-
-/// Type-erasing alias so the `ProbeSet`'s internals stay opaque.
-/// `Arc<dyn Probe>` is already shared; this just hides the `Send +
-/// Sync + 'static` bound from callers.
-pub type SharedBus = Arc<PowerBus>;
 
 #[cfg(test)]
 mod tests {

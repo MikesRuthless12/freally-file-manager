@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = Attenzione: questa destinazione si trova su un SSD. Le sovrascritture multi-passaggio non sanificano in modo affidabile la memoria flash, perché il wear-leveling e l'over-provisioning spostano i dati al di fuori dell'indirizzo del blocco logico. Per i supporti a stato solido, preferisci ATA SECURE ERASE, NVMe Format con Secure Erase oppure la crittografia dell'intero disco con eliminazione della chiave.
 
 # Global aggregate states (header pill)
 state-idle = Inattivo
 state-copying = Copia in corso
 state-verifying = Verifica in corso
+job-copying-percent = Copia { $percent }
+job-verifying-percent = Verifica { $percent }
 state-paused = In pausa
 state-error = Errore
 
@@ -186,6 +188,7 @@ err-disk-full = Il disco di destinazione è pieno
 err-interrupted = Operazione interrotta
 err-verify-failed = Verifica post-copia non riuscita
 err-path-escape = Percorso rifiutato — contiene segmenti di directory superiore (..) o byte non validi
+err-path-too-long = Percorso troppo lungo per Windows (oltre 259 caratteri)
 err-path-invalid-encoding = Percorso rifiutato — la stringa contiene UTF-8 non valido / caratteri di sostituzione
 err-helper-invalid-json = L'helper con privilegi ha ricevuto JSON non valido; richiesta ignorata
 err-helper-grant-out-of-band = GrantCapabilities deve essere gestito dal run-loop dell'helper, non dal gestore stateless
@@ -347,7 +350,6 @@ settings-loading = Caricamento delle impostazioni…
 settings-tab-transfer = Trasferimento
 settings-tab-filters = Filtri
 settings-tab-shell = Shell
-settings-tab-secure-delete = Eliminazione sicura
 settings-tab-advanced = Avanzate
 settings-tab-updater = Aggiornamenti
 settings-tab-profiles = Profili
@@ -467,7 +469,7 @@ settings-reflink-disabled = Usa sempre il motore asincrono
 settings-fsync-on-close = Sincronizza su disco alla chiusura (più lento, più sicuro)
 settings-preserve-timestamps = Mantieni i timestamp
 settings-preserve-permissions = Mantieni le autorizzazioni
-settings-preserve-acls = Mantieni gli ACL (Phase 14)
+settings-preserve-acls = Mantieni gli ACL
 settings-preserve-sparseness = Mantieni i file sparsi
 settings-preserve-sparseness-hint = Copia solo gli extent allocati dei file sparsi (dischi di VM, file di database) in modo che la destinazione mantenga su disco la stessa dimensione dell'origine.
 settings-force-parallel-chunks = Copia parallela multi-blocco (solo RAID / array)
@@ -478,19 +480,15 @@ settings-context-menu = Abilita le voci del menu contestuale della shell
 settings-intercept-copy = Intercetta il gestore di copia predefinito (Windows)
 settings-intercept-copy-hint = Quando è attivo, Ctrl+C / Ctrl+V di Explorer passa attraverso Freally File Manager. La registrazione arriverà nella Phase 14.
 settings-notify-completion = Avvisa al completamento del processo
+notice-job-done-title = Trasferimento completato
+notice-job-done-body = { $name }: { $files } file, { $size }
+notice-job-failed-title = Trasferimento non riuscito
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = Metodo di triturazione predefinito
-settings-shred-zero = Zero (1 passaggio)
-settings-shred-random = Casuale (1 passaggio)
-settings-shred-dod3 = DoD 5220.22-M (3 passaggi)
-settings-shred-dod7 = DoD 5220.22-M (7 passaggi)
-settings-shred-gutmann = Gutmann (35 passaggi)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = Richiedi doppia conferma prima della triturazione
 
 # Advanced tab
 settings-log-level = Livello di log
+settings-applies-next-start = Ha effetto al prossimo avvio dell’app.
 settings-log-off = Disattivato
 settings-telemetry = Telemetria
 settings-telemetry-never = Mai — nessun invio di dati a nessun livello di log
@@ -580,6 +578,18 @@ advanced-scan-retention-days = Elimina automaticamente le scansioni completate d
 advanced-scan-max-keep = Numero massimo di database di scansione da conservare
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Percorsi troppo lunghi per Windows
+settings-long-paths-keep = Lasciarli lunghi
+settings-long-paths-shorten = Accorciare il nome del file finché ci sta
+settings-long-paths-skip = Saltare il file e dire perché
+settings-long-paths-hint = Oltre 259 caratteri. Freally copia percorsi di qualsiasi lunghezza; i programmi che non leggono i percorsi lunghi (tra cui Esplora file, se i percorsi lunghi di Windows non sono attivi) non possono aprirli. Accorciando si mantengono l’inizio del nome e l’estensione.
+settings-windows-long-paths = Percorsi lunghi di Windows
+settings-windows-long-paths-on = Attivi
+settings-windows-long-paths-off = Non attivi
+settings-windows-long-paths-turn-on = Attiva…
+settings-windows-long-paths-hint = Un’unica impostazione per tutto il computer: se attiva, i programmi che leggono i percorsi lunghi possono aprirli. Windows chiede il tuo permesso una volta.
+settings-windows-long-paths-failed = I percorsi lunghi di Windows non sono stati attivati: { $error }
 settings-on-locked = Quando un file è bloccato
 settings-on-locked-ask = Chiedi la prima volta
 settings-on-locked-retry = Riprova brevemente, poi mostra l'errore
@@ -725,6 +735,8 @@ sync-no-pairs = Nessuna coppia di sincronizzazione configurata. Fai clic su "Agg
 sync-loading = Caricamento delle coppie configurate…
 sync-never-run = Mai eseguita
 sync-running = In esecuzione
+sync-reading = Lettura delle cartelle…
+sync-progress = { $done } di { $total } file
 sync-run-now = Esegui ora
 sync-cancel = Annulla
 sync-remove-pair = Rimuovi
@@ -779,8 +791,10 @@ chunk-store-disk-usage = In uso { $size } su { $chunks } chunk
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = Mostra
+tray-quit = Esci
 dropstack-empty-title = Drop Stack è vuoto
-dropstack-empty-hint = Trascina qui i file da Explorer o fai clic con il tasto destro su una riga di processo per aggiungerla.
+dropstack-empty-hint = Trascina qui i file da Explorer per aggiungerli.
 dropstack-add-to-stack = Aggiungi a Drop Stack
 dropstack-copy-all-to = Copia tutto in…
 dropstack-move-all-to = Sposta tutto in…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = Per la massima velocità di copia, aggiungi la
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = Interfaccia web di ripristino
-settings-recovery-hint = Una pagina nel browser per vedere la cronologia delle copie e recuperare file quando questa finestra non si apre. Chiede il suo token.
+settings-recovery-hint = Una pagina nel browser per vedere la cronologia delle copie quando questa finestra non si apre. Chiede il suo token.
 settings-recovery-running = In esecuzione sulla porta { $port }.
 settings-recovery-stopped = Non in esecuzione.
 settings-recovery-rotate-confirm = Creare un nuovo token? Link e segnalibri con il vecchio smetteranno di funzionare.
@@ -1067,7 +1081,7 @@ settings-recovery-port = Porta (0 = scegline una libera)
 settings-recovery-show-url = Mostra URL e token
 settings-recovery-rotate-token = Ruota il token
 settings-recovery-allow-non-loopback = Consenti il binding non-loopback
-settings-recovery-non-loopback-warning = ATTENZIONE: abilitare un binding non-loopback espone l'interfaccia di ripristino alla tua rete locale. Chiunque conosca il token può sfogliare la cronologia dei file e scaricarli. Proteggila con TLS o un reverse proxy se la LAN non è attendibile.
+settings-recovery-non-loopback-warning = ATTENZIONE: abilitare un binding non-loopback espone l'interfaccia di ripristino alla tua rete locale. Chiunque conosca il token può sfogliare la cronologia delle copie. Proteggila con TLS o un reverse proxy se la LAN non è attendibile.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = L'etichetta della destinazione nella barra delle applicazioni non può essere vuota.
 err-pinned-destination-path-empty = Il percorso della destinazione nella barra delle applicazioni non può essere vuoto.
 err-pinned-destination-label-too-long = L'etichetta della destinazione nella barra delle applicazioni è troppo lunga (massimo 64 caratteri).
@@ -1322,7 +1336,6 @@ library-loading = Caricamento del repository…
 library-unavailable = Repository non disponibile
 library-tab-live = Live
 library-tab-snapshots = Snapshot
-library-tab-versions = Versioni
 library-hero-savings = { $effective } effettivi serviti · { $pct } risparmiato
 library-hero-empty = { $chunks } chunk archiviati — ancora nessuno snapshot
 library-stat-stored = Memorizzato su disco
@@ -1331,14 +1344,6 @@ library-stat-snapshots = Snapshot
 library-stat-chunks = Chunk distinti
 library-snapshot-empty = Ancora nessuno snapshot
 library-snapshot-files = { $n } file
-library-version-path-ph = Percorso di destinazione…
-library-version-load = Mostra versioni
-library-version-empty = Nessuna versione per questo percorso
-library-version-keep = Mantieni le più recenti
-library-version-prune = Sfoltisci le versioni vecchie
-library-version-prune-none = Nessuna versione vecchia da sfoltire
-library-version-prune-confirm = Rimuovere { $count } versioni vecchie di questo file?
-library-version-pruned = Rimosse { $count } versioni
 repo-kind-copy = Copia
 repo-kind-sync = Sincronizzazione
 repo-kind-version = Versione
@@ -1833,7 +1838,6 @@ settings-favorites-name = Nome
 settings-favorites-kind = Tipo
 settings-favorites-path = Cartella
 settings-favorites-destination = Destinazione
-settings-favorites-hotkey = Scorciatoia
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = { $running } in corso, { $done } completati, { $failed } non riusciti
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = Confermo di avere un backup di tutti i dati che voglio
 sanitize-model-mismatch = Il nome del modello dell'unità non corrisponde.
 sanitize-trim-heading = TRIM dello spazio libero
 details-avg-speed = Velocità media
-pair-onboarding-body = Gestisci dal telefono le operazioni di copia / spostamento / sincronizzazione / eliminazione sicura del desktop tramite un collegamento WebRTC privato. Inquadra il QR qui sotto con la fotocamera del telefono per aprire l'URL di installazione nel browser, poi tocca "Aggiungi a Home" — nessun App Store necessario.
+pair-onboarding-body = Segui dal telefono le operazioni di copia e spostamento del desktop tramite un collegamento WebRTC privato: mettile in pausa, riprendile o annullale, e rilancia quelle passate. Inquadra il QR qui sotto con la fotocamera del telefono per aprire l'URL di installazione nel browser, poi tocca "Aggiungi a Home" — nessun App Store necessario.
 pair-onboarding-have-app = Ho l'app, accoppia ora
 pair-onboarding-later = Forse più tardi
 pair-no-device-warning = La connessione automatica è attiva, ma nessun telefono è ancora accoppiato. Installa la PWA mobile di Freally File Manager sul telefono (inquadra il QR qui sotto con la fotocamera), poi fai clic su "Avvia accoppiamento" così il desktop sa dove connettersi.
@@ -1953,7 +1957,7 @@ window-options-motw = Contrassegno di download
 window-options-forks = Resource fork
 window-options-security = Sicurezza
 window-options-acl = Elenchi di accesso (ACL)
-window-options-owner = Proprietario e controllo
+window-options-owner = Metadati di sicurezza
 window-options-selinux = Etichette SELinux
 window-options-transfer = Trasferimento
 window-options-exists = Se un file esiste

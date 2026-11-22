@@ -57,7 +57,7 @@ fn job_dto_splits_filename_from_parent() {
 fn list_jobs_impl_attributes_registry_jobs_to_their_queue_ids() {
     // Phase 45.7 follow-up — `list_jobs` previously only iterated
     // `state.queue` (the legacy default queue), so jobs added via
-    // `queue_route_job` were invisible to the frontend. The fix:
+    // `state.queues.route` were invisible to the frontend. The fix:
     // the IPC also walks every queue in `state.queues` and stamps
     // each DTO with `queueId = originating queue's id`. The
     // frontend's `visibleJobs` filter then routes the row under

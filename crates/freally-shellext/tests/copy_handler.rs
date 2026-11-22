@@ -104,7 +104,7 @@ fn a_drop_on_a_folder_goes_to_freally_or_to_windows_as_the_copy_handler_says() {
     // Windows copies nothing.
     *ENGINE_OVERRIDE.lock().unwrap() = Some("freally".into());
     *CAPTURE.lock().unwrap() = Some(Vec::new());
-    drop_on(&dest, &[one.clone()]);
+    drop_on(&dest, std::slice::from_ref(&one));
     wait_for(
         "the hand-off",
         || {
@@ -138,7 +138,7 @@ fn a_drop_on_a_folder_goes_to_freally_or_to_windows_as_the_copy_handler_says() {
     // Windows as the copy handler: Windows copies, nothing is handed over.
     *ENGINE_OVERRIDE.lock().unwrap() = Some("windows".into());
     *CAPTURE.lock().unwrap() = Some(Vec::new());
-    drop_on(&dest, &[two.clone()]);
+    drop_on(&dest, std::slice::from_ref(&two));
     wait_for("Windows' own copy", || dest.join("two.txt").exists(), &dest);
     assert_eq!(std::fs::read(dest.join("two.txt")).unwrap(), b"two two");
     assert!(

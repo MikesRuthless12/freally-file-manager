@@ -18,8 +18,8 @@ use std::sync::{Arc, Mutex};
 
 use freally_core::{Job, JobId};
 use freally_power::{
-    PowerAction, PowerBus, PowerPolicies, PowerReason, PowerState, ScopedActions, apply_event,
-    compute_action, compute_scoped_actions,
+    PowerAction, PowerPolicies, PowerReason, PowerState, ScopedActions, apply_event,
+    compute_scoped_actions,
 };
 use freally_settings::{PowerPoliciesSettings, PowerRuleChoice, ThermalRuleChoice};
 use freally_shape::{ByteRate, Shape};
@@ -403,31 +403,6 @@ fn apply_shape_cap(shape: &Shape, bytes_per_second: u64) {
         shape.set_rate(Some(ByteRate::new(bytes_per_second)));
     }
 }
-
-// ---------------------------------------------------------------------
-// IPC: the runtime-side power action
-// ---------------------------------------------------------------------
-
-/// Resolve the runner's current power-driven action without waiting
-/// for the subscriber task to process another event. Returns what
-/// [`compute_action`] says the policy would pick given the AppState's
-/// current settings and the supplied [`PowerState`]. Used by the
-/// Phase 31 smoke to assert the pure policy resolution without
-/// racing the tokio broadcast.
-pub fn compute_action_for_state(state: &AppState, observed: &PowerState) -> PowerAction {
-    let snap = state.settings_snapshot();
-    if !snap.power.enabled {
-        return PowerAction::Continue;
-    }
-    let policies = policies_from_settings(&snap.power);
-    compute_action(observed, &policies)
-}
-
-// Suppress "unused import" warnings on the `PowerBus` name — the
-// type is referenced via the AppState field declaration only, which
-// the linter can't see from inside this module.
-#[allow(dead_code)]
-fn _require_bus_type(_bus: &PowerBus) {}
 
 #[cfg(test)]
 mod tests {

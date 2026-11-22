@@ -33,8 +33,10 @@
 //! fragile until the Phase 18 packaging work pins specific font
 //! packages anyway.
 
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::hash::Hash;
 use std::path::PathBuf;
 
 const LOCALES: &[&str] = &[
@@ -42,10 +44,13 @@ const LOCALES: &[&str] = &[
     "nl", "id", "uk",
 ];
 
-/// Canned arguments keyed by Fluent key. For every key in `en`
-/// that carries placeables, the test feeds this arg dict into the
-/// substitution pipeline. Keys without placeables get an empty
-/// dict (still exercised — they must round-trip unchanged).
+/// Canned arguments keyed by Fluent key: the values the UI passes at
+/// the real call site, where it matters what they look like. Every
+/// other placeable the English string carries gets a plain sample
+/// value ([`args_for`]), so a key added without an entry here is still
+/// checked (until 2026-11-21 such a key leaked by construction: 35 of
+/// them, the test red in every locale). Keys without placeables get an
+/// empty dict (still exercised — they must round-trip unchanged).
 ///
 /// The values here mirror what the UI passes at the real call
 /// site; cross-check when adding new placeables:
@@ -575,7 +580,7 @@ fn phase_11c_substitution_round_trip() {
             let Some(template) = bundle.get(key) else {
                 continue;
             };
-            let args = canned_args(key);
+            let args = args_for(key, &en[key]);
             let out = substitute(template, &args);
 
             // No unsubstituted `{ $var }` placeable remnant. Any
@@ -635,7 +640,7 @@ fn phase_11c_direction_flag() {
 /// Replaces `{ $name }` placeables with the value from `args`;
 /// leaves unknown placeables untouched (the TS behaviour). Used
 /// only in this test module — no public export needed.
-fn substitute(template: &str, args: &HashMap<&'static str, String>) -> String {
+fn substitute<K: Borrow<str> + Eq + Hash>(template: &str, args: &HashMap<K, String>) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     while let Some(lb) = rest.find('{') {
@@ -685,6 +690,30 @@ fn substitute(template: &str, args: &HashMap<&'static str, String>) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// The arguments a call site passes for `key`: the canned ones, and a
+/// sample value for every other placeable of the English string. A
+/// translation that names a placeable English does not (a typo, an
+/// invented one) is left unfilled, and the leak check flags it.
+fn args_for(key: &str, en_template: &str) -> HashMap<String, String> {
+    let mut args: HashMap<String, String> = canned_args(key)
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    let mut rest = en_template;
+    while let Some(at) = rest.find('$') {
+        let after = &rest[at + 1..];
+        let end = after
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .unwrap_or(after.len());
+        if end > 0 {
+            args.entry(after[..end].to_string())
+                .or_insert_with(|| "7".to_string());
+        }
+        rest = &after[end..];
+    }
+    args
 }
 
 /// Scan for `{` followed by (optional whitespace and) `$` — that's
@@ -766,7 +795,7 @@ fn substitute_multiple_placeables() {
 
 #[test]
 fn substitute_unknown_placeable_is_preserved() {
-    let args = HashMap::new();
+    let args: HashMap<&str, String> = HashMap::new();
     let out = substitute("{ $unknown }", &args);
     assert!(out.contains("{"));
     assert!(out.contains("$unknown"));
@@ -775,7 +804,7 @@ fn substitute_unknown_placeable_is_preserved() {
 
 #[test]
 fn substitute_non_placeable_brace_is_literal() {
-    let args = HashMap::new();
+    let args: HashMap<&str, String> = HashMap::new();
     // A literal `{` that's not followed by `$` is emitted as-is
     // — matches the TS `substitute()` behaviour.
     let out = substitute("plain { literal } text", &args);

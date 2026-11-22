@@ -385,6 +385,31 @@ mod windows_main {
 
     #[cfg(not(feature = "vss-com"))]
     fn ps_escape(s: &str) -> String {
-        s.replace('\'', "''")
+        let mut out = String::with_capacity(s.len());
+        for c in s.chars() {
+            // Every quote PowerShell reads as single, the curly ones too, doubled.
+            if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+                out.push(c);
+            }
+            out.push(c);
+        }
+        out
+    }
+
+    #[cfg(all(test, not(feature = "vss-com")))]
+    mod tests {
+        /// PowerShell ends a single-quoted string at any of its four single
+        /// quotes, the curly ones too: each doubled, as `'` is.
+        #[test]
+        fn every_quote_powershell_reads_as_single_is_doubled() {
+            assert_eq!(super::ps_escape("it's"), "it''s");
+            for q in ['\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'] {
+                assert_eq!(
+                    super::ps_escape(&format!("a{q}b")),
+                    format!("a{q}{q}b"),
+                    "{q:?}"
+                );
+            }
+        }
     }
 }

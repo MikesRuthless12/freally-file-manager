@@ -156,17 +156,6 @@ pub fn detect_path(path: &Path) -> Result<MergeFormat> {
     Ok(detect(path, &head[..n]))
 }
 
-/// A one-line verdict the merge UI shows above the panes.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MergeSummary {
-    pub format: MergeFormat,
-    /// `true` when the two inputs are byte-for-byte identical.
-    pub identical: bool,
-    /// Human-facing description of the difference.
-    pub detail: String,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

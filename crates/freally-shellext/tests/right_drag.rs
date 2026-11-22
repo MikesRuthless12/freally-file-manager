@@ -86,7 +86,9 @@ fn a_right_drag_offers_copy_and_move_here_and_starts_freally_on_that_folder() {
     let os = |s: &str| OsString::from(s);
     for (call, verb) in calls.iter().zip(["copy", "move"]) {
         assert!(
-            call[0].to_string_lossy().ends_with("freally-file-manager.exe"),
+            call[0]
+                .to_string_lossy()
+                .ends_with("freally-file-manager.exe"),
             "{call:?}"
         );
         assert_eq!(

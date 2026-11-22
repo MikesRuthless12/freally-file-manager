@@ -18,13 +18,6 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** The published site: GitHub Pages serves this folder as it is. */
 export const SITE = join(ROOT, 'docs');
 
-/**
- * ⛔ What the site serves but did not come from this site's design: the
- * phone app (a built Vite bundle) and the CDR-0 specification. The site's
- * gates read the four pages and their catalogues, never these.
- */
-export const NOT_THE_SITE = new Set(['mobile', 'spec']);
-
 /** A text file read with Windows line endings folded to `\n`. */
 export const lf = (text) => text.replace(/\r\n/g, '\n');
 

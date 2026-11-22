@@ -254,10 +254,10 @@ fn handle_raw_event(
     // a downstream sync consumer treat that path as in-tree, which
     // is a stored exfiltration vector. Drop any event whose first
     // path doesn't lie under `root`.
-    if let Some(first) = evt.paths.first() {
-        if !path_inside_root(first, root) {
-            return;
-        }
+    if let Some(first) = evt.paths.first()
+        && !path_inside_root(first, root)
+    {
+        return;
     }
     // notify's Event can carry 1 or 2 paths (Renamed is the 2-path
     // case). Anything else is mostly ignorable, but we still honour
@@ -340,11 +340,11 @@ fn handle_raw_event(
             // Some backends (macOS rename-cookie re-combining,
             // Windows scope-change events) surface as `Any` on a
             // directory. Enumerate and recover.
-            if let Some(p) = evt.paths.first() {
-                if p.is_dir() {
-                    enumerate_dir_into(p, queue, now);
-                    return;
-                }
+            if let Some(p) = evt.paths.first()
+                && p.is_dir()
+            {
+                enumerate_dir_into(p, queue, now);
+                return;
             }
             // No path given — rescan the root as a last resort.
             rescan_into(root, queue, now);

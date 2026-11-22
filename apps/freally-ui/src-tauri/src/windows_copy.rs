@@ -10,6 +10,7 @@
 //! with it's icon"*. Before this, the "System copy" row was a plain Rust
 //! copy of our own, which is neither Explorer's copy nor what it says.
 
+#[cfg(windows)]
 use std::path::PathBuf;
 
 /// Copy (or move) `sources` into `destination` with Windows' own file
@@ -170,6 +171,7 @@ pub fn bgra_to_rgba(mut pixels: Vec<u8>) -> Vec<u8> {
     pixels
 }
 
+#[cfg(windows)]
 fn encode_png(w: u32, h: u32, rgba: Vec<u8>) -> Option<Vec<u8>> {
     use image::ImageEncoder;
     let mut out = Vec::new();

@@ -17,8 +17,11 @@
         "eula_status",
         "get_settings",
         "globals",
+        "history_search",
         "list_jobs",
         "mobile_onboarding_qr",
+        "mount_backend_name",
+        "queue_get_pinned",
         "queue_list"
       ]
     },
@@ -44,6 +47,7 @@
         "enumerate_tree_files",
         "file_icon",
         "filename_doctor_scan",
+        "history_search",
         "list_jobs",
         "path_metadata",
         "path_total_bytes",
@@ -63,11 +67,53 @@
         "enumerate_tree_files",
         "file_icon",
         "filename_doctor_scan",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "splash_finished",
+        "start_move"
+      ]
+    },
+    {
+      "id": "copy.move-merge",
+      "name": "Move: a folder moved into one already there merges; a clash skipped keeps its source (never deleted); the job's own clash policy answers each file",
+      "specs": [
+        "21-move.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
         "list_jobs",
         "path_metadata",
         "path_total_bytes",
         "queue_list",
         "start_move"
+      ]
+    },
+    {
+      "id": "copy.single-clash",
+      "name": "Copy: one file dropped onto a folder that has it follows the clash policy (kept beside, here), never replaced unasked",
+      "specs": [
+        "21-move.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy"
       ]
     },
     {
@@ -147,6 +193,8 @@
         "30-history.spec.ts"
       ],
       "commands": [
+        "bug_report_context",
+        "history_search",
         "mount_backend_name"
       ]
     },
@@ -174,6 +222,7 @@
         "filelist_import",
         "filelist_plan",
         "filelist_prepare_dirs",
+        "history_search",
         "queue_list",
         "start_copy"
       ]
@@ -191,13 +240,15 @@
         "enumerate_tree_files",
         "file_icon",
         "filename_doctor_scan",
+        "get_settings",
         "list_jobs",
         "path_metadata",
         "path_total_bytes",
         "pause_all",
         "queue_list",
         "resume_all",
-        "start_copy"
+        "start_copy",
+        "update_settings"
       ]
     },
     {
@@ -206,7 +257,11 @@
       "specs": [
         "40-footer-tools.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "history_daily",
+        "history_totals"
+      ]
     },
     {
       "id": "footer.hash",
@@ -259,13 +314,17 @@
         "50-settings.spec.ts"
       ],
       "commands": [
+        "active_cloud_transfer_count",
+        "audit_status",
         "autostart_status",
         "bug_report_context",
         "collab_roster",
+        "crypt_status",
         "favorites_list",
         "favorites_recent_pairs",
         "get_settings",
         "list_backends",
+        "list_conflict_profiles",
         "list_profiles",
         "merge_ffmpeg_prefs_get",
         "merge_ffmpeg_status",
@@ -275,10 +334,15 @@
         "plugin_list",
         "portable_credentials_status",
         "portable_status",
+        "provenance_key_status",
         "queue_get_affinity",
+        "queue_get_pinned",
+        "recovery_status",
         "sanitize_list_devices",
         "schedule_list",
-        "server_status"
+        "server_status",
+        "shell_package_status",
+        "splash_seen"
       ]
     },
     {
@@ -288,11 +352,29 @@
         "56-forensic.spec.ts"
       ],
       "commands": [
-        "provenance_key_status",
-        "provenance_keygen",
+        "audit_status",
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "list_profiles",
+        "path_metadata",
+        "path_total_bytes",
+        "portable_status",
         "provenance_export_public_key",
         "provenance_import_key",
-        "get_settings"
+        "provenance_key_status",
+        "provenance_keygen",
+        "queue_list",
+        "splash_seen",
+        "start_copy",
+        "update_settings"
       ]
     },
     {
@@ -302,14 +384,21 @@
         "57-collab.spec.ts"
       ],
       "commands": [
-        "portable_credentials_unlock",
-        "collab_generate_identity",
+        "autostart_status",
+        "bug_report_context",
         "collab_add_member",
+        "collab_decrypt",
+        "collab_encrypt",
+        "collab_generate_identity",
+        "collab_remove_member",
         "collab_roster",
         "collab_sas",
-        "collab_encrypt",
-        "collab_decrypt",
-        "collab_remove_member"
+        "get_settings",
+        "list_profiles",
+        "portable_credentials_unlock",
+        "portable_status",
+        "provenance_key_status",
+        "splash_seen"
       ]
     },
     {
@@ -319,9 +408,16 @@
         "58-recovery.spec.ts"
       ],
       "commands": [
-        "recovery_status",
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
         "recovery_apply",
         "recovery_rotate_token",
+        "recovery_status",
+        "splash_seen",
         "update_settings"
       ]
     },
@@ -332,12 +428,45 @@
         "59-remotes.spec.ts"
       ],
       "commands": [
+        "active_cloud_transfer_count",
         "add_backend",
-        "list_backends",
-        "copy_local_to_backend",
+        "autostart_status",
+        "bug_report_context",
         "copy_backend_to_local",
+        "copy_local_to_backend",
+        "get_settings",
+        "list_backends",
+        "list_profiles",
+        "portable_credentials_status",
+        "portable_credentials_unlock",
+        "portable_status",
         "remove_backend",
-        "active_cloud_transfer_count"
+        "splash_seen"
+      ]
+    },
+    {
+      "id": "settings.remotes-manage",
+      "name": "Settings → Remotes: a remote's connection tested, its folder edited and saved, the offload template rendered, the credential file locked",
+      "specs": [
+        "59-remotes.spec.ts"
+      ],
+      "commands": [
+        "active_cloud_transfer_count",
+        "add_backend",
+        "autostart_status",
+        "bug_report_context",
+        "get_settings",
+        "list_backends",
+        "list_profiles",
+        "portable_credentials_lock",
+        "portable_credentials_status",
+        "portable_credentials_unlock",
+        "portable_status",
+        "remove_backend",
+        "render_offload_template",
+        "splash_seen",
+        "test_backend_connection",
+        "update_backend"
       ]
     },
     {
@@ -347,10 +476,31 @@
         "36-conflicts.spec.ts"
       ],
       "commands": [
-        "save_conflict_profile",
+        "autostart_status",
+        "bug_report_context",
+        "crypt_status",
+        "delete_conflict_profile",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
         "list_conflict_profiles",
+        "list_jobs",
+        "list_profiles",
+        "long_paths_status",
+        "merge_detect",
+        "path_metadata",
+        "path_total_bytes",
+        "portable_status",
+        "queue_get_pinned",
+        "queue_list",
+        "save_conflict_profile",
         "set_active_conflict_profile",
-        "delete_conflict_profile"
+        "splash_seen",
+        "start_copy",
+        "thumbnail_for"
       ]
     },
     {
@@ -360,12 +510,18 @@
         "50-settings.spec.ts"
       ],
       "commands": [
+        "active_cloud_transfer_count",
+        "audit_status",
+        "autostart_status",
         "bug_report_context",
         "caption_set",
+        "crypt_status",
         "favorites_list",
         "favorites_recent_pairs",
         "get_settings",
         "list_backends",
+        "list_conflict_profiles",
+        "list_profiles",
         "merge_ffmpeg_prefs_get",
         "merge_ffmpeg_prefs_set",
         "merge_ffmpeg_status",
@@ -374,9 +530,15 @@
         "mobile_validate_broker",
         "plugin_list",
         "portable_credentials_status",
+        "portable_status",
+        "provenance_key_status",
         "queue_get_affinity",
+        "queue_get_pinned",
+        "recovery_apply",
         "schedule_list",
-        "update_settings"
+        "splash_seen",
+        "update_settings",
+        "validate_schedule_spec"
       ]
     },
     {
@@ -385,7 +547,17 @@
       "specs": [
         "50-settings.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "queue_get_pinned",
+        "splash_seen",
+        "translations"
+      ]
     },
     {
       "id": "look.intro",
@@ -425,7 +597,50 @@
       "specs": [
         "60-look.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "active_cloud_transfer_count",
+        "autostart_status",
+        "bug_report_context",
+        "get_settings",
+        "list_backends",
+        "list_profiles",
+        "portable_credentials_status",
+        "portable_status",
+        "queue_get_pinned",
+        "splash_seen"
+      ]
+    },
+    {
+      "id": "look.switch-column",
+      "name": "Every switch of a Settings tab on one line",
+      "specs": [
+        "60-look.spec.ts"
+      ],
+      "commands": [
+        "active_cloud_transfer_count",
+        "audit_status",
+        "autostart_status",
+        "bug_report_context",
+        "crypt_status",
+        "favorites_list",
+        "favorites_recent_pairs",
+        "get_settings",
+        "list_backends",
+        "list_conflict_profiles",
+        "list_profiles",
+        "mobile_onboarding_qr",
+        "mobile_pair_status",
+        "mobile_validate_broker",
+        "plugin_list",
+        "portable_credentials_status",
+        "portable_status",
+        "provenance_key_status",
+        "queue_get_affinity",
+        "queue_get_pinned",
+        "sanitize_list_devices",
+        "schedule_list",
+        "splash_seen"
+      ]
     },
     {
       "id": "look.display",
@@ -433,7 +648,11 @@
       "specs": [
         "60-look.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "history_daily",
+        "history_totals"
+      ]
     },
     {
       "id": "bench.many-files",
@@ -441,7 +660,20 @@
       "specs": [
         "70-bench.spec.ts"
       ],
-      "commands": [],
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_items",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy"
+      ],
       "webkit": "never: the release engine's own speed on this PC's disk; the interface draws no part of it that the other WebKit tests do not"
     },
     {
@@ -463,7 +695,8 @@
       ],
       "commands": [
         "bug_report_context",
-        "list_sync_pairs"
+        "list_sync_pairs",
+        "sync_engine_get"
       ]
     },
     {
@@ -488,7 +721,9 @@
       "specs": [
         "45-drawers.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context"
+      ]
     },
     {
       "id": "job.menu",
@@ -496,7 +731,30 @@
       "specs": [
         "26-job-menu.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "cancel_job",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "list_profiles",
+        "path_metadata",
+        "path_total_bytes",
+        "pause_job",
+        "portable_status",
+        "queue_boost_job",
+        "queue_clear_boost",
+        "queue_list",
+        "resume_job",
+        "splash_seen",
+        "start_copy",
+        "update_settings"
+      ]
     },
     {
       "id": "job.checksums",
@@ -518,7 +776,8 @@
         "27-activity.spec.ts"
       ],
       "commands": [
-        "bug_report_context"
+        "bug_report_context",
+        "list_jobs"
       ]
     },
     {
@@ -527,7 +786,12 @@
       "specs": [
         "90-history-clear.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "history_clear_all",
+        "history_purge",
+        "history_search"
+      ]
     },
     {
       "id": "look.sounds",
@@ -535,7 +799,11 @@
       "specs": [
         "60-look.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "history_daily",
+        "history_totals"
+      ]
     },
     {
       "id": "look.caption",
@@ -543,7 +811,16 @@
       "specs": [
         "60-look.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "queue_get_pinned",
+        "splash_seen"
+      ]
     },
     {
       "id": "look.hardware",
@@ -551,7 +828,9 @@
       "specs": [
         "60-look.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context"
+      ]
     },
     {
       "id": "look.controls",
@@ -560,8 +839,37 @@
         "60-look.spec.ts"
       ],
       "commands": [
-        "get_settings"
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "queue_get_pinned",
+        "splash_seen"
       ]
+    },
+    {
+      "id": "shell.guided.watch",
+      "name": "The owner's guided pass in watch mode: the app shows a step over and over on the release window, and stops on OK",
+      "specs": [
+        "62-guided.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context"
+      ],
+      "webkit": "never: the pass is the owner's, driven from Node over the release window's DevTools on his PC, writing his list; its box is no part of the app's interface"
+    },
+    {
+      "id": "shell.guided",
+      "name": "The owner's guided pass: OK, Something's wrong (note and screenshot), Back, Let me try, Watch again and Later, kept as given, resumed, the list's counts said",
+      "specs": [
+        "62-guided.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context"
+      ],
+      "webkit": "never: the pass is the owner's, driven from Node over the release window's DevTools on his PC, writing his list; its box is no part of the app's interface"
     },
     {
       "id": "history.undo",
@@ -569,7 +877,22 @@
       "specs": [
         "35-history-actions.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_move",
+        "undo_apply",
+        "undo_last_candidate",
+        "undo_plan"
+      ]
     },
     {
       "id": "history.rerun",
@@ -577,7 +900,20 @@
       "specs": [
         "35-history-actions.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_rerun",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy"
+      ]
     },
     {
       "id": "sync.pair",
@@ -585,7 +921,16 @@
       "specs": [
         "46-sync.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "add_sync_pair",
+        "bug_report_context",
+        "list_sync_pairs",
+        "remove_sync_pair",
+        "start_live_mirror",
+        "start_sync",
+        "stop_live_mirror",
+        "sync_engine_get"
+      ]
     },
     {
       "id": "sync.conflicts",
@@ -595,22 +940,47 @@
       ],
       "commands": [
         "add_sync_pair",
-        "start_sync",
-        "sync_resolve_conflict",
+        "bug_report_context",
         "list_sync_pairs",
-        "remove_sync_pair"
+        "merge_detect",
+        "remove_sync_pair",
+        "start_sync",
+        "sync_engine_get",
+        "sync_resolve_conflict"
       ]
     },
     {
       "id": "sync.pause",
-      "name": "Sync: a running pass paused and resumed from its pair, nothing arriving while paused, then ending whole",
+      "name": "Sync: a running pass shows its progress (reading the folders, then its files done of those planned), is paused and resumed from its pair, nothing arriving while paused, then ending whole",
       "specs": [
         "46-sync.spec.ts"
       ],
       "commands": [
+        "add_sync_pair",
+        "bug_report_context",
+        "list_sync_pairs",
         "pause_sync",
+        "remove_sync_pair",
         "resume_sync",
-        "start_sync"
+        "start_sync",
+        "sync_engine_get"
+      ]
+    },
+    {
+      "id": "sync.cancel",
+      "name": "Sync: a running pass cancelled from its pair stops there, the rest never written",
+      "specs": [
+        "46-sync.spec.ts"
+      ],
+      "commands": [
+        "add_sync_pair",
+        "bug_report_context",
+        "cancel_sync",
+        "list_sync_pairs",
+        "pause_sync",
+        "remove_sync_pair",
+        "start_sync",
+        "sync_engine_get"
       ]
     },
     {
@@ -620,6 +990,8 @@
         "46-sync.spec.ts"
       ],
       "commands": [
+        "bug_report_context",
+        "list_sync_pairs",
         "sync_engine_get",
         "sync_engine_set"
       ]
@@ -630,7 +1002,31 @@
       "specs": [
         "55-settings-flows.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "crypt_status",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "favorites_list",
+        "favorites_recent_pairs",
+        "favorites_remove",
+        "favorites_save",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_conflict_profiles",
+        "list_jobs",
+        "list_profiles",
+        "path_metadata",
+        "path_total_bytes",
+        "portable_status",
+        "queue_list",
+        "splash_seen",
+        "start_copy",
+        "update_settings"
+      ]
     },
     {
       "id": "settings.profiles",
@@ -638,7 +1034,23 @@
       "specs": [
         "55-settings-flows.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "delete_profile",
+        "export_profile",
+        "favorites_list",
+        "favorites_recent_pairs",
+        "get_settings",
+        "import_profile",
+        "list_profiles",
+        "load_profile",
+        "portable_status",
+        "save_profile",
+        "splash_seen",
+        "update_settings"
+      ]
     },
     {
       "id": "settings.server",
@@ -646,7 +1058,19 @@
       "specs": [
         "55-settings-flows.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "server_start",
+        "server_status",
+        "server_stop",
+        "splash_seen",
+        "update_settings"
+      ]
     },
     {
       "id": "settings.audit",
@@ -656,7 +1080,17 @@
       ],
       "commands": [
         "audit_status",
-        "audit_verify_file"
+        "audit_test_write",
+        "audit_verify",
+        "audit_verify_file",
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "splash_seen",
+        "update_settings"
       ]
     },
     {
@@ -666,6 +1100,15 @@
         "55-settings-flows.spec.ts"
       ],
       "commands": [
+        "audit_status",
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "splash_seen",
+        "update_settings",
         "validate_schedule_spec"
       ]
     },
@@ -676,7 +1119,202 @@
         "55-settings-flows.spec.ts"
       ],
       "commands": [
-        "crypt_status"
+        "autostart_status",
+        "bug_report_context",
+        "crypt_status",
+        "get_settings",
+        "list_conflict_profiles",
+        "list_profiles",
+        "portable_status",
+        "splash_seen",
+        "update_settings"
+      ]
+    },
+    {
+      "id": "settings.sanitize-probe",
+      "name": "Settings → Whole-drive secure sanitize: the system drive's capabilities probed (bus and model), read only",
+      "specs": [
+        "63-settings-more.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "queue_get_pinned",
+        "sanitize_capabilities_cmd",
+        "sanitize_list_devices",
+        "splash_seen"
+      ]
+    },
+    {
+      "id": "settings.tray-pins",
+      "name": "Settings → General: a tray destination pinned under its label, listed, then removed",
+      "specs": [
+        "63-settings-more.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "queue_get_pinned",
+        "queue_pin_destination",
+        "queue_unpin_destination",
+        "sanitize_list_devices",
+        "splash_seen"
+      ]
+    },
+    {
+      "id": "settings.drive-queues",
+      "name": "Settings → Drive queues: a group made with its folder, kept by the queue, then removed",
+      "specs": [
+        "63-settings-more.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "queue_get_affinity",
+        "queue_get_pinned",
+        "queue_set_affinity",
+        "splash_seen"
+      ]
+    },
+    {
+      "id": "settings.plugins",
+      "name": "Settings → Plugins: a plugin installed from its file, switched off and on, its capability granted and taken back",
+      "specs": [
+        "64-plugins.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "get_settings",
+        "list_profiles",
+        "plugin_disable",
+        "plugin_enable",
+        "plugin_grant_capability",
+        "plugin_install_from_file",
+        "plugin_list",
+        "plugin_revoke_capability",
+        "portable_status",
+        "splash_seen"
+      ]
+    },
+    {
+      "id": "settings.bugreport",
+      "name": "Settings → Report a bug: a crash report simulated, previewed with the words typed and the crash, then discarded",
+      "specs": [
+        "63-settings-more.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_clear_crash",
+        "bug_report_context",
+        "bug_report_preview",
+        "bug_report_simulate",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "queue_get_affinity",
+        "splash_seen"
+      ]
+    },
+    {
+      "id": "settings.preserve-acls",
+      "name": "Settings → Transfer: Preserve ACLs on, a copy carries its file's own access list (read back from the disk as SDDL); off, only what its folder gives",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "crypt_status",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_conflict_profiles",
+        "list_jobs",
+        "list_profiles",
+        "path_metadata",
+        "path_total_bytes",
+        "portable_status",
+        "queue_list",
+        "splash_seen",
+        "start_copy",
+        "update_settings"
+      ]
+    },
+    {
+      "id": "transfer.long-paths",
+      "name": "A destination too long for Windows: kept long, shortened or skipped, and Windows' own long paths shown",
+      "specs": [
+        "67-long-paths.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "crypt_status",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_conflict_profiles",
+        "list_jobs",
+        "list_profiles",
+        "long_paths_status",
+        "path_metadata",
+        "path_total_bytes",
+        "plugin_list",
+        "portable_status",
+        "queue_list",
+        "resolve_error",
+        "splash_seen",
+        "start_copy",
+        "update_settings"
+      ],
+      "webkit": "never: Windows only (paths past 259 characters and Windows' own setting; the choice shows only on Windows)"
+    },
+    {
+      "id": "settings.notify-completion",
+      "name": "Settings → Shell: Notify on job completion — a job that ends with the window not in front asks the system for its notice; none in front, none with the switch off",
+      "specs": [
+        "55-settings-flows.spec.ts"
+      ],
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "crypt_status",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_conflict_profiles",
+        "list_jobs",
+        "list_profiles",
+        "path_metadata",
+        "path_total_bytes",
+        "portable_status",
+        "queue_list",
+        "show_desktop_notice",
+        "splash_seen",
+        "start_copy",
+        "update_settings"
       ]
     },
     {
@@ -685,7 +1323,18 @@
       "specs": [
         "55-settings-flows.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "audit_status",
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "get_settings",
+        "list_profiles",
+        "portable_status",
+        "reset_settings",
+        "splash_seen",
+        "update_settings"
+      ]
     },
     {
       "id": "library.backup",
@@ -694,8 +1343,124 @@
         "47-library.spec.ts"
       ],
       "commands": [
+        "backup_now",
+        "backup_sources_status",
+        "bug_report_context",
+        "list_backends",
+        "notifications_get",
+        "notifications_set",
+        "notifications_test",
+        "repository_compact",
+        "repository_compression_get",
+        "repository_compression_set",
+        "repository_create",
+        "repository_diff",
+        "repository_disconnect",
+        "repository_export_report",
+        "repository_forget",
+        "repository_gc",
+        "repository_list",
+        "repository_prune_policy",
         "repository_prune_preview",
-        "sources_update"
+        "repository_remote_get",
+        "repository_repair",
+        "repository_replicate",
+        "repository_report",
+        "repository_set_description",
+        "repository_set_label",
+        "repository_set_pinned",
+        "repository_set_tags",
+        "repository_snapshots",
+        "repository_sources",
+        "repository_stats",
+        "repository_verify",
+        "restore_paths",
+        "restore_preview",
+        "snapshot_tree",
+        "sources_add",
+        "sources_list",
+        "sources_remove",
+        "sources_set_retention",
+        "sources_set_schedule",
+        "sources_update",
+        "tasks_list"
+      ]
+    },
+    {
+      "id": "library.connect",
+      "name": "Library: a forgotten repository connected again from its folder, and the active one switched to another and back",
+      "specs": [
+        "47-library.spec.ts"
+      ],
+      "commands": [
+        "backup_sources_status",
+        "bug_report_context",
+        "list_backends",
+        "notifications_get",
+        "repository_compression_get",
+        "repository_connect",
+        "repository_create",
+        "repository_disconnect",
+        "repository_list",
+        "repository_remote_get",
+        "repository_set_active",
+        "repository_snapshots",
+        "repository_sources",
+        "repository_stats",
+        "sources_list"
+      ]
+    },
+    {
+      "id": "library.prune",
+      "name": "Library: a source's retention prunes its oldest snapshot, and the pack storage chosen and put back",
+      "specs": [
+        "47-library.spec.ts"
+      ],
+      "commands": [
+        "add_backend",
+        "backup_now",
+        "backup_sources_status",
+        "bug_report_context",
+        "list_backends",
+        "notifications_get",
+        "portable_credentials_lock",
+        "portable_credentials_unlock",
+        "remove_backend",
+        "repository_compression_get",
+        "repository_create",
+        "repository_disconnect",
+        "repository_list",
+        "repository_prune",
+        "repository_prune_preview",
+        "repository_remote_get",
+        "repository_remote_set",
+        "repository_snapshots",
+        "repository_sources",
+        "repository_stats",
+        "sources_add",
+        "sources_list",
+        "sources_remove",
+        "sources_set_retention"
+      ]
+    },
+    {
+      "id": "dropstack.stack",
+      "name": "Drop Stack: paths staged, one removed, the rest copied, one moved, the stack cleared",
+      "specs": [
+        "66-dropstack.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "dropstack_add",
+        "dropstack_clear",
+        "dropstack_copy_all_to",
+        "dropstack_list",
+        "dropstack_move_all_to",
+        "dropstack_remove",
+        "enumerate_tree_files",
+        "file_icon",
+        "history_search",
+        "queue_list"
       ]
     },
     {
@@ -704,7 +1469,26 @@
       "specs": [
         "47-library.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "backup_sources_status",
+        "bug_report_context",
+        "list_backends",
+        "notifications_get",
+        "repository_add_key",
+        "repository_change_password",
+        "repository_compression_get",
+        "repository_create",
+        "repository_disconnect",
+        "repository_generate_recovery_key",
+        "repository_list",
+        "repository_list_keys",
+        "repository_remote_get",
+        "repository_remove_key",
+        "repository_snapshots",
+        "repository_sources",
+        "repository_stats",
+        "sources_list"
+      ]
     },
     {
       "id": "copy.conflicts",
@@ -712,7 +1496,28 @@
       "specs": [
         "36-conflicts.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "add_conflict_rule",
+        "bug_report_context",
+        "current_conflict_rules",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "export_preflight_report",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
+        "list_conflict_profiles",
+        "list_jobs",
+        "merge_detect",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "quick_hash_for_collision",
+        "resolve_collision",
+        "save_conflict_profile",
+        "start_copy",
+        "thumbnail_for"
+      ]
     },
     {
       "id": "copy.failures",
@@ -720,7 +1525,26 @@
       "specs": [
         "37-failures.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "clear_error_log",
+        "destination_free_bytes",
+        "elevate_batch_ledger",
+        "enumerate_tree_files",
+        "error_log",
+        "error_log_export",
+        "export_failed_items",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
+        "job_failed_items",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "resolve_error",
+        "start_copy"
+      ]
     },
     {
       "id": "copy.content-collisions",
@@ -728,7 +1552,22 @@
       "specs": [
         "38-content-collisions.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
+        "list_jobs",
+        "merge_detect",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "resolve_collision",
+        "start_copy",
+        "thumbnail_for"
+      ]
     },
     {
       "id": "copy.sidecar-verify",
@@ -736,7 +1575,10 @@
       "specs": [
         "39-sidecar.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "sidecar_verify"
+      ]
     },
     {
       "id": "footer.reaudit-drift",
@@ -744,7 +1586,10 @@
       "specs": [
         "40-footer-tools.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "reaudit_run"
+      ]
     },
     {
       "id": "copy.conflicts-close",
@@ -752,7 +1597,45 @@
       "specs": [
         "36-conflicts.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
+        "list_jobs",
+        "merge_detect",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "resolve_collision",
+        "start_copy",
+        "thumbnail_for"
+      ]
+    },
+    {
+      "id": "copy.conflicts-cancel",
+      "name": "Conflicts: a job cancelled with its clashes still open ends cancelled, its questions leave the dialog, and the next copy runs (the queue is not held)",
+      "specs": [
+        "36-conflicts.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "cancel_job",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
+        "list_jobs",
+        "merge_detect",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy",
+        "thumbnail_for"
+      ]
     },
     {
       "id": "copy.compare",
@@ -761,11 +1644,25 @@
         "36-conflicts.spec.ts"
       ],
       "commands": [
-        "merge_detect",
-        "merge_image_compare",
-        "merge_image_blend",
+        "add_conflict_rule",
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "history_search",
+        "list_jobs",
         "merge_audio_compare",
-        "merge_pdf_compare"
+        "merge_detect",
+        "merge_image_blend",
+        "merge_image_compare",
+        "merge_pdf_compare",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "resolve_collision",
+        "start_copy",
+        "thumbnail_for"
       ]
     },
     {
@@ -775,7 +1672,20 @@
         "98-relaunch-prepare.spec.ts",
         "relaunch/10-restart.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy",
+        "update_settings"
+      ]
     },
     {
       "id": "relaunch.licence",
@@ -783,7 +1693,10 @@
       "specs": [
         "relaunch/10-restart.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "eula_status"
+      ]
     },
     {
       "id": "settings.bar",
@@ -791,7 +1704,20 @@
       "specs": [
         "50-settings.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "autostart_status",
+        "bug_report_context",
+        "caption_set",
+        "crypt_status",
+        "default_settings",
+        "get_settings",
+        "list_conflict_profiles",
+        "list_profiles",
+        "portable_status",
+        "queue_get_pinned",
+        "splash_seen",
+        "update_settings"
+      ]
     },
     {
       "id": "shell.explorer-entries",
@@ -800,11 +1726,21 @@
         "48-explorer.spec.ts"
       ],
       "commands": [
+        "available_locales",
+        "bug_report_context",
+        "caption_set",
+        "enumerate_tree_files",
+        "explorer_icon",
+        "file_icon",
+        "history_search",
+        "list_jobs",
         "paste_choice_request",
         "paste_choose",
-        "explorer_icon",
+        "queue_list",
         "shell_take_pending",
-        "start_copy"
+        "start_copy",
+        "system_locale",
+        "translations"
       ]
     },
     {
@@ -814,8 +1750,15 @@
         "48-explorer.spec.ts"
       ],
       "commands": [
+        "available_locales",
+        "bug_report_context",
+        "caption_set",
+        "explorer_icon",
+        "list_jobs",
         "paste_choice_request",
-        "paste_choose"
+        "paste_choose",
+        "system_locale",
+        "translations"
       ]
     },
     {
@@ -824,7 +1767,9 @@
       "specs": [
         "48-explorer.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context"
+      ]
     },
     {
       "id": "shell.copy-rivals",
@@ -833,8 +1778,10 @@
         "48-explorer.spec.ts"
       ],
       "commands": [
+        "bug_report_context",
         "copy_rivals_list",
-        "copy_rivals_remove"
+        "copy_rivals_remove",
+        "get_settings"
       ],
       "webkit": "never: other Windows copy handlers (TeraCopy's DLL in Explorer's handler lists) exist only on Windows, where WebView2 runs the interface"
     },
@@ -845,6 +1792,7 @@
         "48-explorer.spec.ts"
       ],
       "commands": [
+        "bug_report_context",
         "system_paste"
       ]
     },
@@ -855,8 +1803,9 @@
         "48-explorer.spec.ts"
       ],
       "commands": [
-        "shell_package_status",
-        "shell_package_set"
+        "bug_report_context",
+        "shell_package_set",
+        "shell_package_status"
       ],
       "webkit": "never: Windows 11's first right-click menu is a Windows package; there is no WebKit side to it"
     },
@@ -867,9 +1816,17 @@
         "relaunch/05-paste-cold.spec.ts"
       ],
       "commands": [
+        "bug_report_context",
+        "enumerate_tree_files",
+        "file_icon",
+        "get_settings",
+        "history_search",
         "paste_choice_request",
         "paste_choose",
-        "shell_take_pending"
+        "queue_list",
+        "shell_take_pending",
+        "start_copy",
+        "update_settings"
       ]
     },
     {
@@ -879,6 +1836,14 @@
         "48-explorer.spec.ts"
       ],
       "commands": [
+        "bug_report_context",
+        "enumerate_tree_files",
+        "file_icon",
+        "get_settings",
+        "history_search",
+        "queue_list",
+        "shell_take_pending",
+        "start_copy",
         "update_settings"
       ]
     },
@@ -889,8 +1854,59 @@
         "licence.spec.ts"
       ],
       "commands": [
+        "active_cloud_transfer_count",
+        "available_locales",
+        "bug_report_context",
+        "caption_set",
+        "current_shape_rate",
+        "error_log",
+        "eula_status",
         "get_settings",
+        "globals",
+        "history_search",
+        "list_jobs",
+        "mobile_onboarding_qr",
+        "mount_backend_name",
+        "pending_resumes",
+        "queue_get_pinned",
+        "queue_list",
+        "repository_list",
+        "shell_take_pending",
+        "system_locale",
+        "tasks_list",
+        "translations",
         "update_settings"
+      ]
+    },
+    {
+      "id": "shell.mobile-onboarding",
+      "name": "The first start offers the phone companion once; Maybe later keeps it away",
+      "specs": [
+        "licence.spec.ts"
+      ],
+      "commands": [
+        "active_cloud_transfer_count",
+        "available_locales",
+        "bug_report_context",
+        "caption_set",
+        "current_shape_rate",
+        "error_log",
+        "eula_status",
+        "get_settings",
+        "globals",
+        "history_search",
+        "list_jobs",
+        "mobile_onboarding_dismiss",
+        "mobile_onboarding_qr",
+        "mount_backend_name",
+        "pending_resumes",
+        "queue_get_pinned",
+        "queue_list",
+        "repository_list",
+        "shell_take_pending",
+        "system_locale",
+        "tasks_list",
+        "translations"
       ]
     },
     {
@@ -900,8 +1916,20 @@
         "27-activity-follow.spec.ts"
       ],
       "commands": [
+        "bug_report_context",
         "cancel_job",
-        "start_copy"
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy",
+        "update_settings"
       ]
     },
     {
@@ -910,7 +1938,16 @@
       "specs": [
         "28-window.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "enumerate_tree_files",
+        "file_icon",
+        "history_items",
+        "history_search",
+        "list_jobs",
+        "queue_list",
+        "start_copy"
+      ]
     },
     {
       "id": "window.history-actions",
@@ -919,7 +1956,15 @@
         "28-window.spec.ts"
       ],
       "commands": [
-        "history_delete"
+        "bug_report_context",
+        "enumerate_tree_files",
+        "file_icon",
+        "history_delete",
+        "history_rerun",
+        "history_search",
+        "list_jobs",
+        "queue_list",
+        "start_copy"
       ]
     },
     {
@@ -929,6 +1974,12 @@
         "28-window.spec.ts"
       ],
       "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "favorites_list",
+        "favorites_recent_pairs",
+        "favorites_remove",
+        "favorites_save",
         "list_drives",
         "open_folders"
       ]
@@ -940,7 +1991,10 @@
         "28-window.spec.ts"
       ],
       "commands": [
-        "default_settings"
+        "bug_report_context",
+        "default_settings",
+        "get_settings",
+        "update_settings"
       ]
     },
     {
@@ -949,7 +2003,16 @@
       "specs": [
         "28-window.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "enumerate_tree_files",
+        "file_icon",
+        "history_items",
+        "history_search",
+        "list_jobs",
+        "queue_list",
+        "start_copy"
+      ]
     },
     {
       "id": "window.compact",
@@ -957,7 +2020,24 @@
       "specs": [
         "28-window.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "active_cloud_transfer_count",
+        "bug_report_context",
+        "current_shape_rate",
+        "enumerate_tree_files",
+        "error_log",
+        "file_icon",
+        "get_settings",
+        "history_items",
+        "history_search",
+        "list_jobs",
+        "mobile_onboarding_qr",
+        "mount_backend_name",
+        "queue_get_pinned",
+        "queue_list",
+        "start_copy",
+        "update_settings"
+      ]
     },
     {
       "id": "window.jobs-at-once",
@@ -965,7 +2045,17 @@
       "specs": [
         "28-window.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "enumerate_tree_files",
+        "file_icon",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "queue_list",
+        "start_copy",
+        "update_settings"
+      ]
     },
     {
       "id": "window.running-head",
@@ -973,7 +2063,20 @@
       "specs": [
         "28-window.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "cancel_job",
+        "enumerate_tree_files",
+        "file_icon",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "pause_job",
+        "queue_list",
+        "resume_job",
+        "start_copy",
+        "update_settings"
+      ]
     },
     {
       "id": "window.running-options",
@@ -981,70 +2084,99 @@
       "specs": [
         "28-window.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "reaudit_run",
+        "resolve_collision",
+        "start_copy",
+        "thumbnail_for",
+        "update_settings"
+      ]
     },
     {
-      "id": "library.versions-prune",
-      "name": "Library → Versions: older versions of a file pruned, keeping the newest N, counted and asked first",
+      "id": "copy.verify-progress",
+      "name": "Verify after copy in the progress: one bar of two halves, each said, the percent never going back",
       "specs": [
-        "47-library.spec.ts"
+        "68-verify-progress.spec.ts"
       ],
-      "commands": []
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy",
+        "update_settings"
+      ]
+    },
+    {
+      "id": "queue.f2-mode",
+      "name": "Queue: F2 turns queue mode on and off, the backend told each time and the footer saying so",
+      "specs": [
+        "65-queue.spec.ts"
+      ],
+      "commands": [
+        "bug_report_context",
+        "queue_set_f2_mode"
+      ]
+    },
+    {
+      "id": "look.still-while-copying",
+      "name": "The window draws nothing endlessly; the wordmark never turns",
+      "specs": [
+        "69-still-while-copying.spec.ts"
+      ],
+      "webkit": "never: WebKit never turns the wordmark (no 3D compositing there), so there is nothing to rest; the window-wide animation check needs the real window",
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy",
+        "update_settings"
+      ]
     }
   ],
   "notDriven": {
-    "add_conflict_rule": "not yet driven: no app-leg spec yet (17.5k open, the add area)",
-    "audit_test_write": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
-    "audit_verify": "not yet driven: no app-leg spec yet (17.5k open, the audit area)",
     "autostart_set": "never: writes the machine's own login items (HKCU Run), outside the scratch profile; a Live-To-Do row",
-    "available_locales": "not yet driven: no app-leg spec yet (17.5k open, the available area)",
-    "backup_now": "not yet driven: no app-leg spec yet (17.5k open, the backup area)",
-    "backup_sources_status": "not yet driven: no app-leg spec yet (17.5k open, the backup area)",
-    "bug_report_clear_crash": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
-    "bug_report_preview": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
-    "bug_report_simulate": "not yet driven: no app-leg spec yet (17.5k open, the bug area)",
     "bug_report_submit": "never: sends the bug report off the machine; the preview and the simulated crash stay local and are driven apart from it",
-    "cancel_sync": "not yet driven: no app-leg spec yet (17.5k open, the cancel area)",
-    "clear_error_log": "not yet driven: no app-leg spec yet (17.5k open, the clear area)",
-    "compute_tree_diff": "not yet driven: no app-leg spec yet (17.5k open, the compute area)",
-    "current_conflict_rules": "not yet driven: no app-leg spec yet (17.5k open, the current area)",
-    "delete_profile": "not yet driven: no app-leg spec yet (17.5k open, the delete area)",
-    "discard_all_resumes": "not yet driven: no app-leg spec yet (17.5k open, the discard area)",
-    "discard_resume": "not yet driven: no app-leg spec yet (17.5k open, the discard area)",
-    "dropstack_add": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
-    "dropstack_clear": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
-    "dropstack_copy_all_to": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
-    "dropstack_list": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
-    "dropstack_move_all_to": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
-    "dropstack_remove": "not yet driven: no app-leg spec yet (17.5k open, the dropstack area)",
+    "compute_tree_diff": "never in the app leg: for the owner (2026-11-18): no window loads its component, never since it was written (TreeDiffPreview.svelte, the Phase 41 pre-copy preview): wire it into the drop dialog, or remove it",
+    "discard_all_resumes": "the resume prompt shows only at a launch with \"Resume interrupted copies\" off; the restart pass keeps it on (the default) and proves the copy resumes by itself (@relaunch.resume). Its Discard buttons are worked in the WebKit leg (relaunch.resume)",
+    "discard_resume": "the resume prompt shows only at a launch with \"Resume interrupted copies\" off; the restart pass keeps it on (the default) and proves the copy resumes by itself (@relaunch.resume). Its Discard buttons are worked in the WebKit leg (relaunch.resume)",
     "eject_volume": "never: ejects a real removable drive; a Live-To-Do row (needs a USB drive)",
     "elevate_batch_apply": "never: raises a UAC consent the owner must answer; a Live-To-Do row",
-    "elevate_batch_ledger": "not yet driven: no app-leg spec yet (17.5k open, the elevate area)",
-    "error_log_export": "not yet driven: no app-leg spec yet (17.5k open, the error area)",
     "eula_decline_quit": "never: Decline & Quit ends the app the leg drives; a Live-To-Do row",
-    "export_failed_items": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
-    "export_preflight_report": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
-    "export_profile": "not yet driven: no app-leg spec yet (17.5k open, the export area)",
-    "favorites_remove": "not yet driven: no app-leg spec yet (17.5k open, the favorites area)",
-    "favorites_save": "not yet driven: no app-leg spec yet (17.5k open, the favorites area)",
-    "filename_doctor_apply": "not yet driven: no app-leg spec yet (17.5k open, the filename area)",
-    "history_clear_all": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
-    "history_daily": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
-    "history_purge": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
-    "history_rerun": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
-    "history_totals": "not yet driven: no app-leg spec yet (17.5k open, the history area)",
-    "import_profile": "not yet driven: no app-leg spec yet (17.5k open, the import area)",
-    "job_failed_items": "not yet driven: no app-leg spec yet (17.5k open, the job area)",
-    "list_directory": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
+    "filename_doctor_apply": "its Rename button shows only for a dropped name the destination cannot hold (a reserved name, a trailing dot or space, a path past its limit); Windows will not make such a file through the paths a test writes with, so the leg has none to drop. The WebKit leg works the button (copy.drop)",
+    "list_directory": "never in the app leg: for the owner (2026-11-18): no window loads its component, never since it was written (DestinationPicker.svelte, the Phase 29 spring-loaded folder browser): wire it, or remove it",
     "list_mounts": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
-    "list_roots": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
-    "list_versions": "not yet driven: no app-leg spec yet (17.5k open, the list area)",
-    "load_profile": "not yet driven: no app-leg spec yet (17.5k open, the load area)",
+    "list_roots": "never in the app leg: for the owner (2026-11-18): no window loads its component, never since it was written (DestinationPicker.svelte, the Phase 29 spring-loaded folder browser): wire it, or remove it",
     "merge_psd_layers": "never in the app leg: it writes its media byte by byte, and a PSD or an MP4 is beyond that; the crate's own tests read real ones, and the WebKit leg (copy.compare) drives the view",
     "merge_video_compare": "never in the app leg: it writes its media byte by byte, and a PSD or an MP4 is beyond that; the crate's own tests read real ones, and the WebKit leg (copy.compare) drives the view",
     "merge_video_thumbnails": "never in the app leg: it writes its media byte by byte, and a PSD or an MP4 is beyond that; the crate's own tests read real ones, and the WebKit leg (copy.compare) drives the view",
     "mobile_handle_remote_command": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
-    "mobile_onboarding_dismiss": "not yet driven: no app-leg spec yet (17.5k open, the mobile area)",
     "mobile_pair_commit": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
     "mobile_pair_sas": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
     "mobile_pair_start": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
@@ -1053,100 +2185,23 @@
     "mobile_send_test_push": "never: pairs a phone through the public PeerJS broker, an outside service; a Live-To-Do row (needs you, with your phone)",
     "mount_repo_snapshot": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
     "mount_snapshot": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
-    "notifications_get": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
-    "notifications_set": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
-    "notifications_test": "not yet driven: no app-leg spec yet (17.5k open, the notifications area)",
-    "path_sizes_individual": "not yet driven: no app-leg spec yet (17.5k open, the path area)",
-    "pause_job": "not yet driven: no app-leg spec yet (17.5k open, the pause area)",
-    "pending_resumes": "not yet driven: no app-leg spec yet (17.5k open, the pending area)",
-    "plugin_disable": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
-    "plugin_enable": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
-    "plugin_grant_capability": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
-    "plugin_install_from_file": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
-    "plugin_install_from_url": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
-    "plugin_revoke_capability": "not yet driven: no app-leg spec yet (17.5k open, the plugin area)",
-    "portable_credentials_lock": "not yet driven: no app-leg spec yet (17.5k open, the portable area)",
+    "path_sizes_individual": "the subset picker opens only when the destination lacks the room for what was dropped; the leg's drives have room, and filling one to provoke it would starve the other sessions sharing this PC. The WebKit leg has no feature for it yet: a Live-To-Do row",
+    "plugin_install_from_url": "never in the app leg: it fetches the plugin and its manifest from the network; the WebKit leg (settings.plugins) drives its preview with a mocked answer, and a real install from a URL is a Live-To-Do row",
     "post_completion_action": "never: shut down, log off and sleep act on the machine itself; the choice is driven (shell.when-done), its effect is a Live-To-Do row",
-    "prune_versions": "never until a version is recorded: nothing in the app records a file's versions yet (Phase 42 never hooked into copies; the owner decides, roadmap 17.5m part 3); the WebKit leg (library.versions-prune) drives the controls",
-    "queue_boost_job": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_clear_boost": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_get_pinned": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_merge": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_pin_destination": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_route_job": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_set_affinity": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_set_f2_mode": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "queue_unpin_destination": "not yet driven: no app-leg spec yet (17.5k open, the queue area)",
-    "quick_hash_for_collision": "not yet driven: no app-leg spec yet (17.5k open, the quick area)",
-    "render_offload_template": "not yet driven: no app-leg spec yet (17.5k open, the render area)",
-    "repository_add_key": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_change_password": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_compact": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_compression_set": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_connect": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_create": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_diff": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_disconnect": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_export_report": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_forget": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_gc": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_generate_recovery_key": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_list": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_list_keys": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_prune": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_prune_policy": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_remote_set": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_remove_key": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_repair": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_replicate": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_report": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_set_active": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_set_description": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_set_label": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_set_pinned": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_set_tags": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "repository_verify": "not yet driven: no app-leg spec yet (17.5k open, the repository area)",
-    "reset_settings": "not yet driven: no app-leg spec yet (17.5k open, the reset area)",
-    "resolve_collision": "not yet driven: no app-leg spec yet (17.5k open, the resolve area)",
-    "resolve_error": "not yet driven: no app-leg spec yet (17.5k open, the resolve area)",
-    "restore_paths": "not yet driven: no app-leg spec yet (17.5k open, the restore area)",
-    "restore_preview": "not yet driven: no app-leg spec yet (17.5k open, the restore area)",
-    "resume_job": "not yet driven: no app-leg spec yet (17.5k open, the resume area)",
+    "queue_merge": "two queue tabs need jobs held on two physical drives at once; this PC has one fixed drive and the owner's own removable stick, which the leg never writes to. The WebKit leg drags one tab onto the other (queue.f2-mode); merging on real drives is a Live-To-Do row",
     "retry_elevated": "never: raises a UAC consent the owner must answer; a Live-To-Do row",
     "reveal_in_folder": "never: opens an Explorer window on the owner's desktop; a Live-To-Do row (needs you watching)",
-    "sanitize_capabilities_cmd": "not yet driven: no app-leg spec yet (17.5k open, the sanitize area)",
     "sanitize_free_space_trim": "never: TRIMs a real drive's free space; a Live-To-Do row",
     "sanitize_run": "never: overwrites a whole real drive; a Live-To-Do row (needs a spare drive)",
-    "save_profile": "not yet driven: no app-leg spec yet (17.5k open, the save area)",
     "schedule_remove": "never: writes real tasks into the machine's own Task Scheduler; a Live-To-Do row (needs you)",
     "schedule_save": "never: writes real tasks into the machine's own Task Scheduler; a Live-To-Do row (needs you)",
-    "select_versions_to_prune": "never until a version is recorded: nothing in the app records a file's versions yet (Phase 42 never hooked into copies; the owner decides, roadmap 17.5m part 3); the WebKit leg (library.versions-prune) drives the controls",
-    "server_start": "not yet driven: no app-leg spec yet (17.5k open, the server area)",
-    "server_stop": "not yet driven: no app-leg spec yet (17.5k open, the server area)",
-    "sidecar_verify": "not yet driven: no app-leg spec yet (17.5k open, the sidecar area)",
-    "snapshot_tree": "not yet driven: no app-leg spec yet (17.5k open, the snapshot area)",
-    "sources_add": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
-    "sources_list": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
-    "sources_remove": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
-    "sources_set_retention": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
-    "sources_set_schedule": "not yet driven: no app-leg spec yet (17.5k open, the sources area)",
-    "start_live_mirror": "not yet driven: no app-leg spec yet (17.5k open, the start area)",
-    "stop_live_mirror": "not yet driven: no app-leg spec yet (17.5k open, the stop area)",
-    "system_locale": "not yet driven: no app-leg spec yet (17.5k open, the system area)",
-    "task_cancel": "not yet driven: no app-leg spec yet (17.5k open, the task area)",
-    "tasks_list": "not yet driven: no app-leg spec yet (17.5k open, the tasks area)",
-    "test_backend_connection": "not yet driven: no app-leg spec yet (17.5k open, the test area)",
-    "thumbnail_for": "not yet driven: no app-leg spec yet (17.5k open, the thumbnail area)",
-    "translations": "not yet driven: no app-leg spec yet (17.5k open, the translations area)",
     "trash_delete": "never: moves files into the machine's own Recycle Bin; a Live-To-Do row",
-    "undo_apply": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
-    "undo_last_candidate": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
-    "undo_plan": "not yet driven: no app-leg spec yet (17.5k open, the undo area)",
     "unmount_repo_snapshot": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
     "unmount_snapshot": "never: the shipped build has no mount backend (WinFsp / FUSE are not compiled in), so Mount is not offered; whether it ships one is the owner's decision (roadmap 17.5m part 3)",
-    "update_backend": "not yet driven: no app-leg spec yet (17.5k open, the update area)",
     "updater_check_now": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
     "updater_dismiss_version": "never: asks the release server on the internet for an update; a Live-To-Do row (auto-update, needs a published release)",
-    "cancel_cloud_transfers": "never in the app leg: a transfer the leg can make (a local folder) ends before a click can land; the WebKit leg (settings.remotes-transfer) drives Cancel with a transfer held running"
+    "cancel_cloud_transfers": "never in the app leg: a transfer the leg can make (a local folder) ends before a click can land; the WebKit leg (settings.remotes-transfer) drives Cancel with a transfer held running",
+    "task_cancel": "never in the app leg: a task the leg can make (a small repository's compaction) ends before a click can land on its Cancel; the WebKit leg (footer.tasks) drives Cancel on a task held running, and offers none on work that does not watch for it",
+    "long_paths_enable": "never: turning Windows' long paths on asks Windows' permission (UAC): a Live-To-Do row"
   }
 }

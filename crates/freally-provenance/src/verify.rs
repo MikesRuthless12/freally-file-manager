@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use ed25519_dalek::Verifier;
 
-use crate::error::{ProvenanceError, ProvenanceErrorKind};
+use crate::error::ProvenanceError;
 use crate::manifest::{
     FileRecord, ProvenanceManifest, manifest_root_blake3, manifest_signing_bytes,
     parse_manifest_cbor,
@@ -185,10 +185,10 @@ fn check_signature(
         return Ok(None);
     };
 
-    if let Some(expected) = expected_public_key {
-        if expected != &sig.public_key {
-            return Ok(Some(false));
-        }
+    if let Some(expected) = expected_public_key
+        && expected != &sig.public_key
+    {
+        return Ok(Some(false));
     }
 
     let vk = ed25519_dalek::VerifyingKey::from_bytes(&sig.public_key)
@@ -225,43 +225,6 @@ fn rel_to_native(rel: &str) -> PathBuf {
     } else {
         PathBuf::from(rel)
     }
-}
-
-/// Convenience predicate the CLI uses to map `VerifyReport` →
-/// classified error for the user.
-#[allow(dead_code)]
-pub(crate) fn report_to_classified_error(report: &VerifyReport) -> Option<ProvenanceError> {
-    if !report.merkle_root_ok {
-        return Some(ProvenanceError::classify(
-            ProvenanceErrorKind::MerkleMismatch,
-            "manifest merkle_root does not match per-file roots",
-        ));
-    }
-    if report.signature_ok == Some(false) {
-        return Some(ProvenanceError::classify(
-            ProvenanceErrorKind::BadSignature,
-            "ed25519 signature did not validate",
-        ));
-    }
-    if report.timestamp_ok == Some(false) {
-        return Some(ProvenanceError::classify(
-            ProvenanceErrorKind::BadTimestamp,
-            "RFC 3161 timestamp did not validate",
-        ));
-    }
-    if report.tampered_count > 0 {
-        return Some(ProvenanceError::classify(
-            ProvenanceErrorKind::Tampered,
-            format!("{} file(s) tampered", report.tampered_count),
-        ));
-    }
-    if report.missing_count > 0 {
-        return Some(ProvenanceError::classify(
-            ProvenanceErrorKind::Missing,
-            format!("{} file(s) missing", report.missing_count),
-        ));
-    }
-    None
 }
 
 #[cfg(test)]

@@ -64,7 +64,7 @@ impl JobId {
     /// Construct a [`JobId`] from a raw `u64`. Primarily for IPC
     /// callers that round-trip a job's wire id back to a typed
     /// handle (Phase 45.7+ runner reconciliation does this when the
-    /// `queue_route_job` IPC needs to look the just-added job's
+    /// routed `start_copy` IPC needs to look the just-added job's
     /// `CopyControl` back up from the registry queue).
     pub const fn from_u64(value: u64) -> Self {
         Self(value)
@@ -168,6 +168,10 @@ pub struct Job {
     pub files_done: u64,
     /// Files in the planned set.
     pub files_total: u64,
+    /// Bytes verified so far, when the job verifies its copies (`None`
+    /// when it does not): its progress is then the copy and the verify
+    /// together (2026-11-21).
+    pub bytes_verified: Option<u64>,
     /// Wall-clock instant the job entered `Running`.
     pub started_at: Option<Instant>,
     /// Wall-clock instant the job entered a terminal state.
@@ -341,6 +345,7 @@ impl Queue {
             bytes_total: 0,
             files_done: 0,
             files_total: 0,
+            bytes_verified: None,
             started_at: None,
             finished_at: None,
             last_error: None,
@@ -610,6 +615,16 @@ impl Queue {
             files_done,
             files_total,
         });
+    }
+
+    /// A verifying job's bytes copied and bytes verified, as its progress
+    /// says them (the app's runner counts the verify pass file by file).
+    pub fn set_verified(&self, id: JobId, bytes_copied: u64, bytes_verified: u64) {
+        let mut guard = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(entry) = guard.entries.iter_mut().find(|e| e.job.id == id) {
+            entry.job.bytes_done = bytes_copied;
+            entry.job.bytes_verified = Some(bytes_verified);
+        }
     }
 
     /// Move the job to terminal `Succeeded`. Idempotent.
@@ -1113,16 +1128,16 @@ impl QueueRegistry {
         dst: Option<PathBuf>,
     ) -> (QueueId, JobId, CopyControl) {
         // 1. F2 mode short-circuit.
-        if self.auto_enqueue_next.load(Ordering::Relaxed) {
-            if let Some(queue) = self.find_running_queue() {
-                let qid = queue.id();
-                let (job_id, control) = queue.add(kind, src, dst);
-                let _ = self.tx.send(QueueRegistryEvent::JobRouted {
-                    queue_id: qid,
-                    job_id,
-                });
-                return (qid, job_id, control);
-            }
+        if self.auto_enqueue_next.load(Ordering::Relaxed)
+            && let Some(queue) = self.find_running_queue()
+        {
+            let qid = queue.id();
+            let (job_id, control) = queue.add(kind, src, dst);
+            let _ = self.tx.send(QueueRegistryEvent::JobRouted {
+                queue_id: qid,
+                job_id,
+            });
+            return (qid, job_id, control);
         }
 
         // 2. Probe the destination drive (and label) outside any lock —

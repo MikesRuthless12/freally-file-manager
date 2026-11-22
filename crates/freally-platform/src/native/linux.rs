@@ -26,13 +26,11 @@ use std::time::Instant;
 use freally_core::{CopyControl, CopyEvent};
 use tokio::sync::mpsc;
 
-use super::NativeOutcome;
+use super::{NativeOutcome, PROGRESS_MIN_BYTES, PROGRESS_MIN_INTERVAL};
 use crate::outcome::ChosenStrategy;
 
 const SENDFILE_MAX_FILE_SIZE: u64 = 2 * 1024 * 1024 * 1024; // 2 GiB
 const COPY_CHUNK: usize = 16 * 1024 * 1024; // 16 MiB per syscall iteration
-const PROGRESS_MIN_BYTES: u64 = 16 * 1024;
-const PROGRESS_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn try_native_copy(

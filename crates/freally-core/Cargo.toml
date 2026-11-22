@@ -1,6 +1,6 @@
 [package]
 name = "freally-core"
-description = "Async byte-exact file copy engine for Freally File Manager v1.0.0."
+description = "Async byte-exact file copy engine for Freally File Manager v1.1.0."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -31,10 +31,6 @@ filetime = "0.2"
 # at enumeration time. `globset` is what ripgrep uses; it compiles the
 # patterns once and matches without per-path allocation.
 globset = "0.4"
-# Phase 19a — SQLite-backed scan database. Bundled so the Tauri
-# bundle ships a single binary on every platform. `freally-history`
-# already carries the same version/features combo.
-rusqlite = { version = "0.43", features = ["bundled"] }
 thiserror = "2"
 tokio = { version = "1", features = [
     "fs",
@@ -131,12 +127,6 @@ path = "../../tests/smoke/phase_17b_supply_chain.rs"
 [[test]]
 name = "phase_17c_symlink_race"
 path = "../../tests/smoke/phase_17c_symlink_race.rs"
-
-# Phase 19a — disk-backed file enumeration (TeraCopy-style scan DB):
-# streaming inserts, pause+resume round-trip, cursor-driven copy.
-[[test]]
-name = "phase_19a_scan_db"
-path = "../../tests/smoke/phase_19a_scan_db.rs"
 
 # Phase 30 — cross-platform path translation (NFC/NFD, reserved
 # Windows names, `\\?\` long-path prefix, opt-in CRLF/LF rewrite).

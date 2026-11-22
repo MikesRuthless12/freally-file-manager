@@ -5,7 +5,7 @@ name = "freally-ui"
 # the probe. Without this the bundler picks the explicit `[[bin]]` and fails
 # with "failed to rename app binary ct_elevate_probe.exe".
 default-run = "freally-file-manager"
-description = "Freally File Manager v1.0.0 — Tauri 2.x application shell."
+description = "Freally File Manager v1.1.0 — Tauri 2.x application shell."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -206,6 +206,9 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 # "More Freally apps" panel opens app websites in the OS browser (http(s) only).
 tauri-plugin-opener = "2"
+# Settings → Shell → Notify on job completion: the system's own notice
+# (desktop_notice.rs).
+tauri-plugin-notification = "2"
 thiserror = "2"
 tokio = { version = "1", features = [
     "fs",

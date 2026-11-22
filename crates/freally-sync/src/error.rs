@@ -22,6 +22,12 @@ pub enum SyncError {
     #[error("sync root not accessible: {path} ({reason})")]
     RootNotAccessible { path: PathBuf, reason: String },
 
+    /// A folder on the way to a file, or the file itself, is a link or
+    /// junction: sync never writes or deletes through one (it could lead
+    /// out of the pair).
+    #[error("sync never writes or deletes through a link or junction: {path}")]
+    LinkInTheWay { path: PathBuf },
+
     /// File-system error while walking / reading / writing. Carries
     /// the path at which the error surfaced so the UI can render a
     /// per-file row rather than a generic "sync failed".

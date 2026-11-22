@@ -739,7 +739,7 @@ mod windows_impl {
     fn staged_xml(id: &str, bytes: &[u8]) -> Result<PathBuf, SchedulerError> {
         use std::io::Write;
 
-        let dir = staging_dir()?;
+        let dir = staging_dir();
         std::fs::create_dir_all(&dir)?;
         for attempt in 0..16u32 {
             let path = dir.join(format!("{id}-{}-{attempt}.xml", nonce()));
@@ -766,11 +766,11 @@ mod windows_impl {
     /// Per-install staging directory. Falls back to the temp root only
     /// if the config dir cannot be resolved at all — in which case the
     /// `create_new` + nonce above still carry the guarantee.
-    fn staging_dir() -> Result<PathBuf, SchedulerError> {
+    fn staging_dir() -> PathBuf {
         let base = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
-        Ok(base.join("freally-file-manager").join("staging"))
+        base.join("freally-file-manager").join("staging")
     }
 
     /// Cheap per-call entropy. Not a CSPRNG and does not need to be —

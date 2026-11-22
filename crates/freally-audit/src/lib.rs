@@ -708,16 +708,6 @@ impl AuditSink {
         })
     }
 
-    /// Snapshot the current chain hash — used by tests + the
-    /// Phase 36 CLI verify subcommand fast-path check.
-    pub fn current_chain_hash(&self) -> [u8; 32] {
-        let guard = self
-            .writer
-            .lock()
-            .expect("audit sink writer mutex poisoned");
-        guard.chain_hash
-    }
-
     /// Current file length — tests exercise `rotate` thresholds
     /// by reading this.
     pub fn bytes_written(&self) -> u64 {

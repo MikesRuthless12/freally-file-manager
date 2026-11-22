@@ -264,7 +264,8 @@ pub fn dispatch_cli_action(app: &AppHandle, action: CliAction) {
         }
         CliAction::CopyHandler
         | CliAction::RemoveCopyHandlers(_)
-        | CliAction::TrustShellPackage => {}
+        | CliAction::TrustShellPackage
+        | CliAction::EnableLongPaths => {}
         CliAction::Enqueue(args) => dispatch_enqueue(app, args),
         // FFM-M09 — hashing writes nothing and creates no job, so the
         // paths go straight to the frontend's hash inspector. The same

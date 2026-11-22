@@ -11,10 +11,10 @@
     light), a bright green shoulder, the body falling away;
   - the version inside every layer, so it turns as part of the solid;
   - back-face visible on purpose: the back of the letters goes past;
-  - transform-only, so it composites on the GPU and repaints nothing;
-  - ⛔ still where it must be: reduced motion (the OS's or the app's), and
-    WebKit (WKWebView, WebKitGTK), whose 3D may be software and held a whole
-    page at 11–14 frames a second (`paints3d`).
+  - ⛔ it stands still, facing front, and never turns (owner, 2026-11-22:
+    *"let's stop the wordmark from spinning"*): its endless turn kept the
+    window drawing, and every copy on the PC ran slower while it turned
+    (10,000 small files: 5.59 s against 4.62 s still).
 
   The product name is a brand: never translated.
 -->
@@ -36,20 +36,10 @@
     const lit = Math.round(100 - ((depth - 1) / DEPTH) * 82);
     return `color-mix(in srgb, var(--wordmark-shoulder) ${lit}%, var(--wordmark-depth))`;
   }
-
-  /** Whether this engine turns a 3D transform well enough to leave one running. */
-  export function paints3d(): boolean {
-    const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
-    const webkit = /AppleWebKit/.test(agent) && !/Chrome|Chromium|Edg\//.test(agent);
-    if (webkit) return false;
-    if (typeof matchMedia !== "function") return true;
-    return matchMedia("(-webkit-transform-3d)").matches;
-  }
 </script>
 
 <script lang="ts">
   const version: string | null = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : null;
-  const still = !paints3d();
   /** Back to front, so the painter's order matches the depth order. */
   const layers = Array.from({ length: DEPTH }, (_, i) => DEPTH - 1 - i);
 </script>
@@ -60,7 +50,7 @@
   aria-label={version ? `${NAME} ${versionLabel(version)}` : NAME}
   data-testid="wordmark"
 >
-  <span class="wordmark__spin" data-still={still || undefined}>
+  <span class="wordmark__spin">
     {#each layers as depth (depth)}
       <span
         class="wordmark__layer"
@@ -98,7 +88,6 @@
     position: relative;
     display: grid;
     place-items: center;
-    animation: wordmark-turn 7s cubic-bezier(0.62, 0, 0.38, 1) infinite;
   }
 
   .wordmark__layer {
@@ -127,32 +116,5 @@
 
   .wordmark__layer[data-depth="1"] {
     text-shadow: 0 0 7px var(--wordmark-glow-shoulder);
-  }
-
-  @keyframes wordmark-turn {
-    0%,
-    14% {
-      transform: rotateY(0deg);
-    }
-    50%,
-    64% {
-      transform: rotateY(180deg);
-    }
-    100% {
-      transform: rotateY(360deg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .wordmark__spin {
-      animation: none;
-      transform: rotateY(0deg);
-    }
-  }
-
-  :global(html[data-motion="reduce"]) .wordmark__spin,
-  .wordmark__spin[data-still] {
-    animation: none;
-    transform: rotateY(0deg);
   }
 </style>

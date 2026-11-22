@@ -12,6 +12,7 @@
  * machine's own Task Scheduler (`schedule_save`, a Live-To-Do row).
  */
 
+import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -175,7 +176,7 @@ test("settings: the server starts on loopback, serves its folder and /metrics, a
   });
 });
 
-test("settings: the audit log takes a test write and verifies its chain @settings.audit", async ({ page, pickers }) => {
+test("settings: the audit log takes a test write and verifies its chain @settings.audit", async ({ page, pickers, guard }) => {
   const log = join(paths("audit").dest, "audit.jsonl");
   rmSync(log, { force: true });
   await keepingSettings(page, async () => {
@@ -206,23 +207,29 @@ test("settings: the audit log takes a test write and verifies its chain @setting
     await pickers.answer(copy);
     await modal.getByRole("button", { name: "Verify another log…" }).click();
     await expect(toast(page, "Audit chain verified intact").last()).toBeVisible();
-    // One record's content changed: its hash no longer chains.
+    // One record's content changed: its hash no longer chains (said, meant here).
+    guard.allowToast(/Audit chain verification reported mismatches/);
     const lines = readFileSync(copy, "utf8").split("\n");
     lines[0] = lines[0].replace(/"/, '"x');
     writeFileSync(copy, lines.join("\n"));
     await pickers.answer(copy);
     await modal.getByRole("button", { name: "Verify another log…" }).click();
     await expect(toast(page, "Audit chain verification reported mismatches")).toBeVisible();
+    // Dismissed here, so the next test's guard never meets this one's error.
+    const mismatches = page.locator(".toast").filter({ hasText: "Audit chain verification reported mismatches" });
+    while ((await mismatches.count()) > 0) await mismatches.first().click();
   });
 });
 
-test("settings: the bandwidth schedule is read as it is typed: its rules counted, or why not @settings.schedule-check", async ({ page }) => {
+test("settings: the bandwidth schedule is read as it is typed: its rules counted, or why not @settings.schedule-check", async ({ page, guard }) => {
   await keepingSettings(page, async () => {
     const modal = await openTab(page, "Network");
     await modal.getByRole("combobox").filter({ has: page.locator("option[value=schedule]") }).first().selectOption("schedule");
     const box = modal.locator("textarea").first();
     await box.fill("08:00,512k 12:00,off 18:00,10M");
     await expect(modal.getByTestId("schedule-check")).toHaveText("3 rule(s) read.");
+    // Not a schedule: the check answers why, as a refused call (meant here).
+    guard.expect("validate_schedule_spec");
     await box.fill("25:99,fast");
     await expect(modal.getByTestId("schedule-check")).toContainText("Not a schedule yet");
     await modal.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -238,6 +245,112 @@ test("settings: Transfer says what new copies will do with encryption and compre
     await expect(status).toContainText("As saved: new copies are not encrypted.");
     await expect(status).toContainText(/Compressed at level 5/);
     await modal.getByRole("button", { name: "Cancel", exact: true }).click();
+  });
+});
+
+/** A file's access list as SDDL (`icacls /save`), its SIDs as Windows writes them in any language. */
+function sddl(path: string, scratch: string): string {
+  const saved = join(scratch, `acl-${Date.now()}.txt`);
+  execFileSync("icacls", [path, "/save", saved]);
+  const text = readFileSync(saved).toString("utf16le");
+  rmSync(saved, { force: true });
+  return text;
+}
+
+/** Drop `src` on the window and copy it into `out`. */
+async function copyInto(page: Page, pickers: { answer: (p: string) => Promise<void> }, src: string, out: string) {
+  await drop(page, [src]);
+  const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
+  await expect(dialog).toBeVisible();
+  await pickers.answer(out);
+  await dialog.getByRole("button", { name: "Pick destination" }).click();
+  await dialog.getByRole("button", { name: "Start copying" }).click();
+  expect((await ended(page, src, 60_000, out)).state).toBe("succeeded");
+}
+
+test("settings: Preserve ACLs gives a copy its file's own access list, and off leaves it the folder's @settings.preserve-acls", async ({
+  page,
+  pickers,
+}) => {
+  test.setTimeout(90_000);
+  const base = paths("preserve-acls").dest;
+  rmSync(base, { recursive: true, force: true });
+  const src = join(base, "Guarded");
+  mkdirSync(src, { recursive: true });
+  const file = join(src, "guarded.txt");
+  writeFileSync(file, "only some may read\n");
+  // BUILTIN\Users (BU) may read, an entry of the file's own; by SID, so
+  // nothing depends on the system's language.
+  execFileSync("icacls", [file, "/grant", "*S-1-5-32-545:(R)"]);
+  const own = "(A;;FR;;;BU)";
+  expect(sddl(file, base)).toContain(own);
+
+  await keepingSettings(page, async () => {
+    for (const on of [true, false]) {
+      const modal = await openTab(page, "Transfer");
+      const box = modal.getByRole("switch", { name: "Preserve ACLs", exact: true });
+      await box.setChecked(on);
+      await modal.getByRole("button", { name: "OK", exact: true }).click();
+      await expect(modal).toBeHidden();
+      expect((await invoke<{ transfer: { preserveAcls: boolean } }>(page, "get_settings")).transfer.preserveAcls).toBe(on);
+
+      const out = join(base, on ? "kept" : "plain");
+      mkdirSync(out, { recursive: true });
+      await copyInto(page, pickers, src, out);
+      const copied = sddl(join(out, "Guarded", "guarded.txt"), base);
+      if (on) expect(copied, "the copy has the file's own entry").toContain(own);
+      else expect(copied, "off: the copy has only what its folder gives").not.toContain(own);
+    }
+  });
+});
+
+test("settings: a job that ends behind the window gives the system's notice; none in front, none with the setting off @settings.notify-completion", async ({
+  page,
+  pickers,
+  app,
+}) => {
+  test.setTimeout(120_000);
+  const base = paths("notify-completion").dest;
+  rmSync(base, { recursive: true, force: true });
+  const src = join(base, "Noticed");
+  mkdirSync(src, { recursive: true });
+  writeFileSync(join(src, "n.txt"), "notice me\n");
+  // The window not in front: the page answers as it would with another
+  // window over it (the leg's own window keeps the focus otherwise).
+  const behind = (away: boolean) =>
+    page.evaluate((b) => {
+      const w = window as unknown as { __hasFocus?: () => boolean };
+      w.__hasFocus ??= document.hasFocus.bind(document);
+      document.hasFocus = b ? () => false : w.__hasFocus;
+    }, away);
+
+  await keepingSettings(page, async () => {
+    // The two that give none first: app.calls holds every command of this test.
+    for (const [on, away, out] of [
+      [true, false, "in-front"],
+      [false, true, "switched-off"],
+      [true, true, "behind"],
+    ] as const) {
+      const modal = await openTab(page, "Shell");
+      await modal.getByRole("switch", { name: "Notify on job completion", exact: true }).setChecked(on);
+      await modal.getByRole("button", { name: "OK", exact: true }).click();
+      await expect(modal).toBeHidden();
+      expect((await invoke<{ shell: { notifyOnCompletion: boolean } }>(page, "get_settings")).shell.notifyOnCompletion).toBe(on);
+
+      await behind(away);
+      try {
+        mkdirSync(join(base, out), { recursive: true });
+        await copyInto(page, pickers, src, join(base, out));
+        if (on && away) {
+          await expect.poll(() => app.calls.has("show_desktop_notice"), { message: "the notice asked of the system" }).toBe(true);
+        } else {
+          await page.waitForTimeout(1_000);
+          expect(app.calls.has("show_desktop_notice"), `no notice: ${out}`).toBe(false);
+        }
+      } finally {
+        await behind(false);
+      }
+    }
   });
 });
 

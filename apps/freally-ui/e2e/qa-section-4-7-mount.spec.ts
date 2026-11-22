@@ -13,6 +13,13 @@ test.describe("§4.7 Mount (Phase 33)", () => {
     page,
     tauri,
   }) => {
+    // Mount is offered only where the build has a mount backend: this one
+    // says it has (asked once, as the window opens).
+    await page.addInitScript(() => {
+      const mock = (window as unknown as { __freally_e2e__?: { setHandler(c: string, f: () => unknown): void } }).__freally_e2e__;
+      mock?.setHandler("mount_backend_name", () => "winfsp");
+      mock?.setHandler("list_mounts", () => []);
+    });
     await page.goto("/");
     await expect(page.getByText(/drop files or folders/i)).toBeVisible();
 
@@ -51,15 +58,19 @@ test.describe("§4.7 Mount (Phase 33)", () => {
     expect(mountCall.args?.mountpoint).toBe("/mnt/cp-7");
   });
 
-  test.fixme("Unmount → mountpoint disappears", async ({ page: _page, tauri: _tauri }) => {
-    // The Unmount button isn't wired in HistoryDrawer today —
-    // mounting writes the path via a toast and the user runs the
-    // OS-level unmount themselves. When the per-row Unmount lands,
-    // this test becomes:
-    //   1. Same setup as Mount.
-    //   2. Click Unmount on the row → assert `unmount_snapshot`
-    //      fires with the rowId.
-    //   3. Emit `mount-state-changed { id, mounted: false }` →
-    //      assert the mount badge clears.
+  test("No mount backend in the build: no Mount is offered", async ({ page, tauri }) => {
+    await page.addInitScript(() => {
+      const mock = (window as unknown as { __freally_e2e__?: { setHandler(c: string, f: () => unknown): void } }).__freally_e2e__;
+      mock?.setHandler("mount_backend_name", () => "noop");
+    });
+    await page.goto("/");
+    await tauri.handles({
+      history_search: () => [
+        { rowId: 7, kind: "copy", status: "succeeded", startedAtMs: 1_700_000_000_000, finishedAtMs: 1_700_000_001_000, srcRoot: "/tmp/src", dstRoot: "/tmp/dst", totalBytes: 1024, filesOk: 1, filesFailed: 0, verifyAlgo: "blake3", optionsJson: null },
+      ],
+    });
+    await page.locator("footer").getByRole("button", { name: /^\s*history\s*$/i }).click();
+    await expect(page.getByText("/tmp/src").first()).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByRole("button", { name: "Mount snapshot" })).toHaveCount(0);
   });
 });

@@ -159,10 +159,10 @@ pub(crate) fn collect_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
             let ty = entry.file_type()?;
             if ty.is_dir() {
                 stack.push(path);
-            } else if ty.is_file() {
-                if let Ok(rel) = path.strip_prefix(root) {
-                    out.push(rel.to_path_buf());
-                }
+            } else if ty.is_file()
+                && let Ok(rel) = path.strip_prefix(root)
+            {
+                out.push(rel.to_path_buf());
             }
         }
     }

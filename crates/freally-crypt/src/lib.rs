@@ -79,8 +79,7 @@ pub mod policy;
 pub mod sink;
 
 pub use compress::{
-    CompressionMetrics, CompressionSinkStats, DEFAULT_DENY_EXTENSIONS, compressed_writer,
-    should_compress,
+    CompressionMetrics, DEFAULT_DENY_EXTENSIONS, compressed_writer, should_compress,
 };
 pub use decrypt::{Identity, decrypted_reader, load_identities_from};
 pub use encrypt::{encrypted_writer, is_age_path};

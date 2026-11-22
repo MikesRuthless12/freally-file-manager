@@ -77,6 +77,12 @@ const hadEntries = exists(PASTE_KEY);
 const runBefore = reg('query', RUN, '/v', 'FreallyFileManager');
 const hadRun = runBefore.status === 0;
 const runValue = hadRun ? (runBefore.stdout.match(/REG_SZ\s+(.*)/)?.[1] ?? '').trim() : '';
+// The copy handler's loader at sign-in: put back as it was, never deleted
+// (until 2026-11-21 the pass deleted it, and after the owner's next restart
+// nothing loaded the handler: Windows copied).
+const loaderBefore = reg('query', RUN, '/v', 'FreallyCopyHandler');
+const hadLoader = loaderBefore.status === 0;
+const loaderValue = hadLoader ? (loaderBefore.stdout.match(/REG_SZ\s+(.*)/)?.[1] ?? '').trim() : '';
 // Windows 11's menu package: installed by the pass from this build's
 // folder, so taken out again unless it was there before.
 const packageQuery = "[bool](Get-AppxPackage -Name 'Freally.FileManager.Shell')";
@@ -114,6 +120,9 @@ const passStarted = new Date();
 const handlerLog = join(env.LOCALAPPDATA ?? '', 'Freally', 'FileManager', 'handler', 'handler.log');
 rmSync(handlerLog, { force: true });
 reg('add', String.raw`HKCU\Software\Freally\FileManager`, '/v', 'HandlerLog', '/t', 'REG_SZ', '/d', '1', '/f');
+// This build registers itself, not an installed copy (`explorer_hook::
+// registered_exe`), however it starts: the key is put back afterwards.
+reg('add', String.raw`HKCU\Software\Freally\FileManager`, '/v', 'RegisterThisExe', '/t', 'REG_SZ', '/d', exe, '/f');
 let status = 1;
 let app;
 try {
@@ -152,7 +161,8 @@ try {
     ],
     { windowsHide: true, stdio: 'ignore' },
   );
-  reg('delete', RUN, '/v', 'FreallyCopyHandler', '/f');
+  if (hadLoader) reg('add', RUN, '/v', 'FreallyCopyHandler', '/t', 'REG_SZ', '/d', loaderValue, '/f');
+  else reg('delete', RUN, '/v', 'FreallyCopyHandler', '/f');
   // Put back, in reverse.
   if (!hadEntries) execFileSync(exe, ['--unregister-shell'], { windowsHide: true, stdio: 'ignore' });
   reg('delete', String.raw`HKCU\Software\Freally\FileManager`, '/f');

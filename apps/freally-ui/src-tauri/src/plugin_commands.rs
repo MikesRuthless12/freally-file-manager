@@ -677,12 +677,12 @@ async fn fetch_with_cap(
     if !resp.status().is_success() {
         return Err(format!("GET {url}: HTTP {}", resp.status()));
     }
-    if let Some(len) = resp.content_length() {
-        if len as usize > cap {
-            return Err(format!(
-                "GET {url}: body too large ({len} bytes; cap is {cap})"
-            ));
-        }
+    if let Some(len) = resp.content_length()
+        && len as usize > cap
+    {
+        return Err(format!(
+            "GET {url}: body too large ({len} bytes; cap is {cap})"
+        ));
     }
     let bytes = resp.bytes().await.map_err(|e| format!("read body: {e}"))?;
     if bytes.len() > cap {

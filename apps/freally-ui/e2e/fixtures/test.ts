@@ -419,7 +419,7 @@ export const test = base.extend<Fixtures>({
         path: "",
       }));
       reg.setHandlerIfMissing("bug_report_context", () => ({
-        version: "1.0.0",
+        version: "1.1.0",
         os: "windows",
         arch: "x86_64",
         hasCrash: false,

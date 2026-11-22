@@ -15,9 +15,10 @@
   import { cancelAll, pauseAll, resumeAll } from "../../ipc";
   import { fileActivity, globals, jobs } from "../../stores";
   import { compactView, inFlight, middlePath } from "../../window-selection";
+  import { jobRatio } from "../../job-progress";
 
   const job = $derived($jobs.find((j) => j.state === "running") ?? $jobs.find((j) => j.state === "paused") ?? null);
-  const ratio = $derived(job ? progressRatio(job.bytesDone, job.bytesTotal) : 0);
+  const ratio = $derived(job ? jobRatio(job) : 0);
   const rings = $derived(inFlight($fileActivity));
   const done = $derived($fileActivity.filter((r) => r.phase === "done").length);
   const failed = $derived($fileActivity.filter((r) => r.phase === "error" || r.phase === "source-changed").length);

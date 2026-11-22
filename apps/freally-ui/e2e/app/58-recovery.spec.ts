@@ -16,7 +16,7 @@ async function serverTab(page: Page) {
   const modal = page.getByRole("dialog").filter({ hasText: "Settings" }).first();
   await expect(modal).toBeVisible();
   await modal.locator(".tabs button").filter({ hasText: /^\s*Server\s*$/ }).click();
-  await expect(modal.getByText("Recovery web UI")).toBeVisible();
+  await expect(modal.getByRole("heading", { name: "Recovery web UI" })).toBeVisible();
   return modal;
 }
 

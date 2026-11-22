@@ -10,8 +10,9 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use redb::{Database, ReadableTable, TableDefinition};
+use redb::{Database, Durability, ReadableTable, TableDefinition, WriteTransaction};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -24,6 +25,12 @@ const FILES: TableDefinition<&str, &str> = TableDefinition::new("files");
 const HISTORY: TableDefinition<(u64, u64), &str> = TableDefinition::new("history");
 
 const DEVICE_SELF_KEY: &str = "self";
+
+/// A row's commit waits for the disk once in this many. A pass writes two
+/// rows per file, and each wait costs a millisecond or more on Windows; a
+/// crash loses at most the rows since the last wait, and the next pass
+/// rebuilds those from the two sides, which then agree.
+const DURABLE_EVERY: usize = 256;
 
 /// Default DB path for a left-root: `<left>/.freally-sync.db`. The
 /// engine also accepts an override path via
@@ -78,6 +85,10 @@ pub struct SyncDb {
     inner: Arc<Database>,
     device_id: DeviceId,
     path: PathBuf,
+    /// Row commits since the last one that waited for the disk.
+    unsynced: Arc<AtomicUsize>,
+    /// Commits that waited for the disk, for the tests.
+    durable_commits: Arc<AtomicUsize>,
 }
 
 impl SyncDb {
@@ -142,6 +153,8 @@ impl SyncDb {
             inner: Arc::new(db),
             device_id,
             path: path.to_path_buf(),
+            unsynced: Arc::new(AtomicUsize::new(0)),
+            durable_commits: Arc::new(AtomicUsize::new(0)),
         })
     }
 
@@ -153,6 +166,39 @@ impl SyncDb {
     /// On-disk path the DB lives at.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Commit one row's write: without waiting for the disk, except
+    /// every [`DURABLE_EVERY`]th, which makes every earlier one durable.
+    fn commit(&self, mut txn: WriteTransaction) -> Result<()> {
+        let waits = self.unsynced.fetch_add(1, Ordering::AcqRel) + 1 >= DURABLE_EVERY;
+        if waits {
+            self.unsynced.store(0, Ordering::Release);
+        } else {
+            txn.set_durability(Durability::None);
+        }
+        txn.commit()?;
+        if waits {
+            self.durable_commits.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+
+    /// Make every row written so far durable (one commit that waits for
+    /// the disk). Done when the last handle on the store closes.
+    pub fn persist(&self) -> Result<()> {
+        if self.unsynced.swap(0, Ordering::AcqRel) == 0 {
+            return Ok(());
+        }
+        self.inner.begin_write()?.commit()?;
+        self.durable_commits.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// How many commits have waited for the disk.
+    #[cfg(test)]
+    pub(crate) fn durable_commits(&self) -> usize {
+        self.durable_commits.load(Ordering::Relaxed)
     }
 
     /// Lookup the last-seen baseline for one relpath.
@@ -174,8 +220,7 @@ impl SyncDb {
             let mut t = txn.open_table(FILES)?;
             t.insert(relpath, json.as_str())?;
         }
-        txn.commit()?;
-        Ok(())
+        self.commit(txn)
     }
 
     /// Remove a baseline row (used after a `Delete` action is
@@ -186,8 +231,7 @@ impl SyncDb {
             let mut t = txn.open_table(FILES)?;
             t.remove(relpath)?;
         }
-        txn.commit()?;
-        Ok(())
+        self.commit(txn)
     }
 
     /// Enumerate every baseline row. Used by the engine's decision
@@ -224,8 +268,7 @@ impl SyncDb {
             let mut t = txn.open_table(HISTORY)?;
             t.insert((entry.timestamp_ms, entry.seq), json.as_str())?;
         }
-        txn.commit()?;
-        Ok(())
+        self.commit(txn)
     }
 
     /// Read the most recent `limit` history rows, newest first.
@@ -244,11 +287,20 @@ impl SyncDb {
     }
 }
 
+impl Drop for SyncDb {
+    fn drop(&mut self) {
+        // The last handle on the store: every row it wrote is made durable.
+        // A failure here loses only rows the next pass rebuilds.
+        if Arc::strong_count(&self.inner) == 1 {
+            let _ = self.persist();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clock::VersionVector;
-    use std::collections::HashMap;
     use tempfile::tempdir;
 
     fn sample_record() -> FileRecord {
@@ -260,6 +312,40 @@ mod tests {
             size: 4096,
             blake3: [0xABu8; 32],
         }
+    }
+
+    /// A pass writes two rows per file it copies. Each commit that waits
+    /// for the disk costs milliseconds on Windows: 4 500 files took two
+    /// minutes and looked stuck to the owner (2026-11-18, the app leg's
+    /// `@sync.pause`). Only now and then does a row wait for the disk.
+    #[test]
+    fn rows_written_one_by_one_wait_for_the_disk_only_now_and_then() {
+        let d = tempdir().unwrap();
+        let db = SyncDb::open(&d.path().join("s.db")).unwrap();
+        for i in 0..1_000 {
+            db.put_file(&format!("f{i}.txt"), &sample_record()).unwrap();
+        }
+        assert!(
+            db.durable_commits() <= 1_000 / 256 + 1,
+            "{} commits waited for the disk",
+            db.durable_commits()
+        );
+    }
+
+    /// Rows that did not wait for the disk are still kept once the store
+    /// closes.
+    #[test]
+    fn rows_written_without_waiting_are_kept_when_the_store_closes() {
+        let d = tempdir().unwrap();
+        let path = d.path().join("s.db");
+        {
+            let db = SyncDb::open(&path).unwrap();
+            for i in 0..300 {
+                db.put_file(&format!("f{i}.txt"), &sample_record()).unwrap();
+            }
+        }
+        let db = SyncDb::open(&path).unwrap();
+        assert_eq!(db.all_files().unwrap().len(), 300);
     }
 
     #[test]
@@ -354,9 +440,4 @@ mod tests {
         let db2 = SyncDb::open(&d2.path().join("s.db")).unwrap();
         assert_ne!(db1.device_id(), db2.device_id());
     }
-
-    // Silence unused-import warnings when the tests module skips
-    // these paths on a specific cfg.
-    #[allow(dead_code)]
-    fn _kept_for_future_use(_: HashMap<DeviceId, u64>) {}
 }

@@ -45,8 +45,8 @@ impl IClassFactory_Impl for CopyFactory_Impl {
         qi(unknown, riid, ppvobject)
     }
 
-    fn LockServer(&self, flock: BOOL) -> WinResult<()> {
-        crate::dll::lock_server(flock.as_bool());
+    /// Nothing to count: the DLL never unloads (`DllCanUnloadNow`).
+    fn LockServer(&self, _flock: BOOL) -> WinResult<()> {
         Ok(())
     }
 }
@@ -65,8 +65,8 @@ impl IClassFactory_Impl for MoveFactory_Impl {
         qi(unknown, riid, ppvobject)
     }
 
-    fn LockServer(&self, flock: BOOL) -> WinResult<()> {
-        crate::dll::lock_server(flock.as_bool());
+    /// Nothing to count: the DLL never unloads (`DllCanUnloadNow`).
+    fn LockServer(&self, _flock: BOOL) -> WinResult<()> {
         Ok(())
     }
 }
@@ -85,8 +85,8 @@ impl IClassFactory_Impl for HashFactory_Impl {
         qi(unknown, riid, ppvobject)
     }
 
-    fn LockServer(&self, flock: BOOL) -> WinResult<()> {
-        crate::dll::lock_server(flock.as_bool());
+    /// Nothing to count: the DLL never unloads (`DllCanUnloadNow`).
+    fn LockServer(&self, _flock: BOOL) -> WinResult<()> {
         Ok(())
     }
 }
@@ -109,8 +109,8 @@ impl IClassFactory_Impl for DropFactory_Impl {
         qi(unknown, riid, ppvobject)
     }
 
-    fn LockServer(&self, flock: BOOL) -> WinResult<()> {
-        crate::dll::lock_server(flock.as_bool());
+    /// Nothing to count: the DLL never unloads (`DllCanUnloadNow`).
+    fn LockServer(&self, _flock: BOOL) -> WinResult<()> {
         Ok(())
     }
 }
@@ -133,8 +133,8 @@ impl IClassFactory_Impl for PasteFactory_Impl {
         qi(unknown, riid, ppvobject)
     }
 
-    fn LockServer(&self, flock: BOOL) -> WinResult<()> {
-        crate::dll::lock_server(flock.as_bool());
+    /// Nothing to count: the DLL never unloads (`DllCanUnloadNow`).
+    fn LockServer(&self, _flock: BOOL) -> WinResult<()> {
         Ok(())
     }
 }

@@ -11,7 +11,7 @@
 import type { Page } from "@playwright/test";
 
 import { drop, expect, invoke, paths, test } from "./fixtures";
-import { ended, jobs } from "./tree";
+import { jobs } from "./tree";
 
 /** Whether the row being copied is inside the activity list's view. */
 const activeRowInView = (page: Page) =>
@@ -39,8 +39,9 @@ test("auto-scroll: the activity list follows the file being copied; off, it stay
     dto: { ...settings, network: { ...settings.network, mode: "fixed", fixedBytesPerSecond: 1024 * 1024 } },
   });
   try {
+    // The activity list (and its Auto-scroll) shows once there is a job:
+    // checked when this spec's own copy is under way, so it runs alone too.
     const follow = page.getByRole("checkbox", { name: "Auto-scroll" });
-    await expect(follow).toBeChecked();
 
     await drop(page, [slow]);
     const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
@@ -53,6 +54,7 @@ test("auto-scroll: the activity list follows the file being copied; off, it stay
     await expect
       .poll(async () => (await jobs(page)).some((j) => !!j.dst && into(j.dst).startsWith(into(dest))))
       .toBe(true);
+    await expect(follow).toBeChecked();
 
     // The job list shows the newest job: scrolled to its end.
     await expect
@@ -81,9 +83,24 @@ test("auto-scroll: the activity list follows the file being copied; off, it stay
     await follow.check();
     await expect.poll(() => activeRowInView(page), { timeout: 15_000 }).toBe(true);
 
-    const job = (await jobs(page)).at(-1)!;
-    await invoke(page, "cancel_job", { id: job.id });
-    await ended(page, slow);
+    // Its own job, by where it goes. `list_jobs` is not in the order the
+    // jobs were made, and the job menu's spec copied the same tree: build
+    // 5's leg cancelled that one (`.at(-1)`), took its end for this one's
+    // (`ended(page, slow)`), and left this copy running into the next spec.
+    const own = (await jobs(page)).find((j) => !!j.dst && into(j.dst).startsWith(into(dest)))!;
+    await invoke(page, "cancel_job", { id: own.id });
+    await expect
+      .poll(async () => (await jobs(page)).find((j) => j.id === own.id)?.state, { timeout: 60_000 })
+      .toBe("cancelled");
+    // The window takes a job's messages in order, its end after its last
+    // rows: once it draws the job cancelled, none of its rows is still on
+    // the way into the next spec's list (build 4's and build 5's legs:
+    // rows arrived for 14 and 15 s after the engine stopped).
+    await expect(page.locator(`[role='row'][data-job-id='${own.id}']`).first()).toHaveAttribute(
+      "data-state",
+      "cancelled",
+      { timeout: 60_000 },
+    );
   } finally {
     await invoke(page, "update_settings", { dto: settings });
   }

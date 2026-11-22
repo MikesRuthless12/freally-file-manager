@@ -78,7 +78,7 @@
         <button
           class="collapse"
           type="button"
-          aria-label={collapsed ? t("action-close") : t("action-close")}
+          aria-label={t("error-drawer-toggle")}
           onclick={() => (collapsed = !collapsed)}
           title={t("error-drawer-toggle")}
         >

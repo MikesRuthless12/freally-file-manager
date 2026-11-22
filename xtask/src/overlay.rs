@@ -18,18 +18,11 @@ use std::path::Path;
 
 /// Overlays that deliberately do not close on Escape, with the reason.
 /// Anything else growing a dialog role has to opt in or be listed here.
-const EXEMPT: &[(&str, &str)] = &[
-    (
-        "ErrorPromptDrawer.svelte",
-        "non-modal corner panel rendered in parallel with the UI — its own \
+const EXEMPT: &[(&str, &str)] = &[(
+    "ErrorPromptDrawer.svelte",
+    "non-modal corner panel rendered in parallel with the UI — its own \
          header documents no aria-modal, no focus trap, no Esc-to-skip",
-    ),
-    (
-        "EulaGate.svelte",
-        "blocking first-run gate — dismissing it with Escape would let the \
-         main UI through without acceptance",
-    ),
-];
+)];
 
 /// Markers that make a component an overlay for this lint's purposes.
 const OVERLAY_MARKERS: &[&str] = &["class=\"backdrop\"", "class=\"drawer\"", "role=\"dialog\""];

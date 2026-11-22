@@ -472,18 +472,6 @@ impl Settings {
         // instead of the OS config dir.
         Ok(portable::config_root()?.join("settings.toml"))
     }
-
-    /// Load from the default path (`Settings::default_path()`). Same
-    /// "missing → defaults" semantics as `load_from`.
-    pub fn load_default() -> Result<Self> {
-        Self::load_from(&Self::default_path()?)
-    }
-
-    /// Save to the default path. Creates the config directory as
-    /// needed.
-    pub fn save_default(&self) -> Result<()> {
-        self.save_to(&Self::default_path()?)
-    }
 }
 
 pub(crate) fn project_dirs() -> Result<directories::ProjectDirs> {

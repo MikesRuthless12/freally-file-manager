@@ -20,7 +20,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { fullSettings } from "../fixtures/settings";
 import { applySettings, expect, test, type TauriFixture } from "../fixtures/test";
@@ -234,15 +234,50 @@ feature("relaunch.resume", async ({ page, tauri }) => {
     const mock = (window as unknown as { __freally_e2e__?: { setHandler(c: string, f: () => unknown): void } }).__freally_e2e__;
     mock?.setHandler("pending_resumes", () => [
       { rowId: 3, kind: "copy", srcRoot: "C:\\Users\\me\\Pictures", dstRoot: "D:\\Backup", bytesDone: 1e9, bytesTotal: 4e9, startedAtMs: Date.now() - 600_000 },
+      { rowId: 4, kind: "move", srcRoot: "C:\\Users\\me\\Videos", dstRoot: "E:\\Archive", bytesDone: 2e9, bytesTotal: 8e9, startedAtMs: Date.now() - 300_000 },
     ]);
+    mock?.setHandler("discard_resume", () => null);
+    mock?.setHandler("discard_all_resumes", () => []);
   });
   await page.goto("/");
-  await expect(page.getByRole("dialog").filter({ hasText: /resume|interrupted/i }).first()).toBeVisible();
+  const prompt = page.getByRole("dialog").filter({ hasText: /resume|interrupted/i }).first();
+  await expect(prompt).toBeVisible();
+  // One row left as it is, then the rest thrown away together.
+  await prompt.getByRole("button", { name: "Don't resume" }).first().click();
+  expect((await tauri.waitForCall("discard_resume")).args).toMatchObject({ rowId: 3 });
+  await prompt.getByRole("button", { name: "Discard all" }).click();
+  await tauri.waitForCall("discard_all_resumes");
+});
+
+feature("dropstack.stack", async ({ page, tauri }) => {
+  await page.addInitScript(() => {
+    const mock = (window as unknown as { __freally_e2e__?: { setHandler(c: string, f: () => unknown): void } }).__freally_e2e__;
+    mock?.setHandler("dropstack_list", () => [
+      { path: "C:\\Users\\me\\Pictures\\beach.jpg", addedAtMs: Date.now() - 60_000 },
+      { path: "C:\\Users\\me\\Documents\\notes.txt", addedAtMs: Date.now() - 30_000 },
+    ]);
+    for (const c of ["dropstack_add", "dropstack_remove", "dropstack_clear", "dropstack_copy_all_to", "dropstack_move_all_to"]) mock?.setHandler(c, () => null);
+    mock?.setHandler("plugin:dialog|open", () => "D:\\Sorted");
+  });
+  await page.goto("/dropstack.html");
+  await expect(page.getByRole("heading", { name: "Drop Stack" })).toBeVisible();
+  await expect(page.getByText("beach.jpg")).toBeVisible();
+  // Paths dropped from Explorer join the stack.
+  await tauri.emit("tauri://drag-drop", { paths: ["C:\\Users\\me\\Videos\\clip.mp4"], position: { x: 10, y: 10 } });
+  expect((await tauri.waitForCall("dropstack_add")).args).toMatchObject({ paths: ["C:\\Users\\me\\Videos\\clip.mp4"] });
+  await page.getByRole("button", { name: "Remove from stack" }).first().click();
+  expect((await tauri.waitForCall("dropstack_remove")).args).toMatchObject({ path: "C:\\Users\\me\\Pictures\\beach.jpg" });
+  await page.getByRole("button", { name: "Copy all to…" }).click();
+  expect((await tauri.waitForCall("dropstack_copy_all_to")).args).toMatchObject({ destination: "D:\\Sorted" });
+  await page.getByRole("button", { name: "Move all to…" }).click();
+  expect((await tauri.waitForCall("dropstack_move_all_to")).args).toMatchObject({ destination: "D:\\Sorted" });
+  await page.getByRole("button", { name: "Clear stack" }).click();
+  await tauri.waitForCall("dropstack_clear");
 });
 
 // ── Copy and move ──────────────────────────────────────────────────────────
 
-async function startFromDrop(page: Page, tauri: TauriFixture, kind: "Copy" | "Move") {
+async function startFromDrop(page: Page, tauri: TauriFixture, kind: "Copy" | "Move", beforeStart?: (dialog: Locator) => Promise<void>) {
   await tauri.handle("plugin:dialog|open", () => "D:\\Backup");
   await tauri.handle("start_copy", () => [7]);
   await tauri.handle("start_move", () => [8]);
@@ -252,13 +287,20 @@ async function startFromDrop(page: Page, tauri: TauriFixture, kind: "Copy" | "Mo
   await dialog.getByRole("radio", { name: kind }).check();
   await dialog.getByRole("button", { name: "Pick destination" }).click();
   await expect(dialog.getByText("D:\\Backup", { exact: true })).toBeVisible();
+  await beforeStart?.(dialog);
   await dialog.getByRole("button", { name: kind === "Copy" ? "Start copying" : /Start moving/ }).click();
   await expect(dialog).toBeHidden();
 }
 
 feature("copy.drop", async ({ page, tauri }) => {
   await boot(page, tauri);
-  await startFromDrop(page, tauri, "Copy");
+  // A name the destination cannot hold: the filename doctor offers its rename.
+  await tauri.handle("filename_doctor_scan", () => ({ target: "windows", scanned: 2, rows: [{ rel: "aux.txt", issues: ["reserved-name"], suggested: "aux_.txt" }] }));
+  await tauri.handle("filename_doctor_apply", () => ({ renamed: 1, failed: 0, problems: [] }));
+  await startFromDrop(page, tauri, "Copy", async (dialog) => {
+    await dialog.getByRole("button", { name: "Rename 1 file(s)" }).click();
+    expect((await tauri.waitForCall("filename_doctor_apply")).args).toMatchObject({ renames: [["aux.txt", "aux_.txt"]] });
+  });
   const call = await tauri.waitForCall("start_copy");
   expect(JSON.stringify(call.args)).toContain("D:\\\\Backup");
 });
@@ -268,6 +310,39 @@ feature("copy.move", async ({ page, tauri }) => {
   await startFromDrop(page, tauri, "Move");
   const call = await tauri.waitForCall("start_move");
   expect(JSON.stringify(call.args)).toContain("Pictures");
+});
+
+/** Drop `paths`, choose `kind` and a clash policy, and start. */
+async function startWithPolicy(page: Page, tauri: TauriFixture, paths: string[], kind: "Copy" | "Move", policy: string) {
+  await tauri.handle("plugin:dialog|open", () => "D:\\Backup");
+  await tauri.handle("start_copy", () => [7]);
+  await tauri.handle("start_move", () => [8]);
+  await dropOn(tauri, paths);
+  const dialog = page.getByRole("dialog").filter({ hasText: "Transfer dropped items" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("radio", { name: kind }).check();
+  await dialog.getByLabel("If a file already exists:").selectOption(policy);
+  await dialog.getByRole("button", { name: "Pick destination" }).click();
+  await dialog.getByRole("button", { name: kind === "Copy" ? "Start copying" : /Start moving/ }).click();
+  await expect(dialog).toBeHidden();
+}
+
+// The engine side (a skipped clash keeps its source; one file is asked
+// about) is proven by the app leg and freally-core's tests; here, that the
+// window hands the engine the policy chosen.
+feature("copy.move-merge", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await startWithPolicy(page, tauri, ["C:\\Users\\me\\Pictures"], "Move", "skip");
+  const call = await tauri.waitForCall("start_move");
+  expect(JSON.stringify(call.args)).toMatch(/"skip"/);
+});
+
+feature("copy.single-clash", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await startWithPolicy(page, tauri, ["C:\\Users\\me\\note.txt"], "Copy", "keep-both");
+  const call = await tauri.waitForCall("start_copy");
+  expect(JSON.stringify(call.args)).toMatch(/keep-?both/i);
+  expect(JSON.stringify(call.args)).toContain("note.txt");
 });
 
 feature("header.add", async ({ page, tauri }) => {
@@ -317,6 +392,27 @@ feature("copy.conflicts", async ({ page, tauri }) => {
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: /overwrite/i }).first().click();
   await tauri.waitForCall("resolve_collision");
+});
+
+feature("copy.conflicts-cancel", async ({ page, tauri }) => {
+  await boot(page, tauri, { running: true });
+  await tauri.emit("collision-raised", {
+    id: 1,
+    jobId: 41,
+    src: "C:\\Users\\me\\Pictures\\2026\\a.jpg",
+    dst: "D:\\Backup\\Pictures\\2026\\a.jpg",
+    srcSize: 1000,
+    dstSize: 900,
+    srcModifiedMs: NOW,
+    dstModifiedMs: NOW - 1000,
+  });
+  const dialog = page.getByRole("alertdialog").filter({ hasText: /a\.jpg/ });
+  await expect(dialog).toBeVisible();
+  // The job cancelled with its question open: the question goes with it,
+  // never left to be answered for a job that is over.
+  await tauri.emit("job-cancelled", { id: 41 });
+  await expect(dialog).toBeHidden();
+  expect(await tauri.callsFor("resolve_collision")).toHaveLength(0);
 });
 
 feature("copy.compare", async ({ page, tauri }) => {
@@ -470,6 +566,27 @@ feature("window.running-options", async ({ page, tauri }) => {
     await expect(box).toBeVisible();
     await box.click();
   }
+});
+
+feature("copy.verify-progress", async ({ page, tauri }) => {
+  await boot(page, tauri, { running: true });
+  await expect(page.getByTestId("running-head")).toBeVisible();
+  // Copied, half verified: three quarters of the job's work, in halves.
+  await tauri.emit("job-progress", {
+    id: 41,
+    bytesDone: 18_600_000_000,
+    bytesTotal: 18_600_000_000,
+    filesDone: 4781,
+    filesTotal: 4781,
+    bytesVerified: 9_300_000_000,
+    rateBps: 812_000_000,
+    etaSeconds: 12,
+  });
+  const phases = page.getByTestId("running-phases");
+  await expect(phases).toContainText("Copying 100");
+  await expect(phases).toContainText("Verifying 50");
+  await expect(page.getByTestId("running-figures").locator(".big")).toContainText("75");
+  await expect(page.getByTestId("progress-run").locator("line.halfway")).toHaveCount(1);
 });
 
 // ── The window (TeraCopy's kind) ───────────────────────────────────────────
@@ -714,9 +831,20 @@ feature("footer.salvage", async ({ page, tauri }) => {
 
 feature("footer.tasks", async ({ page, tauri }) => {
   await boot(page, tauri);
-  await tauri.handleValue("tasks_list", []);
+  const task = (id: number, kind: string, label: string, cancellable: boolean) => ({
+    id, kind, label, state: "running", progress: 0.4, detail: "", startedAtMs: 0, finishedAtMs: null, error: null, cancellable,
+  });
+  await tauri.handle("task_cancel", () => true);
+  // Two running tasks, as the backend announces them.
+  await tauri.emit("task-started", task(1, "compact", "Full compaction", true));
+  await tauri.emit("task-started", task(2, "verify", "Verify", false));
   await footer(page, "Tasks").click();
-  await expect(page.getByRole("complementary", { name: "Tasks" })).toBeVisible();
+  const center = page.getByRole("complementary", { name: "Tasks" });
+  const row = (label: string) => center.locator("li.task").filter({ hasText: label });
+  // Cancel only where the work watches for it: a verify goes on to its end.
+  await expect(row("Verify").getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await row("Full compaction").getByRole("button", { name: "Cancel" }).click();
+  expect((await tauri.waitForCall("task_cancel")).args).toMatchObject({ id: 1 });
 });
 
 feature("footer.error-log", async ({ page, tauri }) => {
@@ -788,6 +916,18 @@ feature("sync.conflicts", async ({ page, tauri }) => {
   await expect(view.getByRole("listitem").filter({ hasText: "b.txt" })).toBeVisible();
 });
 
+feature("sync.cancel", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await tauri.handleValue("list_sync_pairs", [{ ...PAIR, running: true }]);
+  await tauri.handle("cancel_sync", () => null);
+  await footer(page, "Sync").click();
+  const pair = page.getByRole("dialog", { name: "Two-way sync" }).getByRole("listitem").filter({ hasText: "Docs" });
+  await pair.getByRole("button", { name: "Cancel" }).click();
+  expect((await tauri.waitForCall("cancel_sync")).args).toMatchObject({ pairId: "p1" });
+  await tauri.emit("sync-cancelled", { pairId: "p1", message: "cancelled" });
+  await expect(pair.getByRole("button", { name: "Run now" })).toBeVisible();
+});
+
 feature("sync.pause", async ({ page, tauri }) => {
   await boot(page, tauri);
   await tauri.handleValue("list_sync_pairs", [{ ...PAIR, running: true }]);
@@ -795,11 +935,22 @@ feature("sync.pause", async ({ page, tauri }) => {
   await tauri.handle("resume_sync", () => null);
   await footer(page, "Sync").click();
   const pair = page.getByRole("dialog", { name: "Two-way sync" }).getByRole("listitem").filter({ hasText: "Docs" });
+  // What the pass is doing, never a bare dot: reading, then its files done
+  // of those planned (owner, 2026-11-18: a long pass looked stuck).
+  const status = pair.getByRole("status");
+  await expect(status).toHaveText("Reading the folders…");
+  await tauri.emit("sync-progress", { pairId: "p1", done: 1234, total: 4500 });
+  await expect(status).toHaveText("1,234 of 4,500 files");
   await pair.getByRole("button", { name: "Pause" }).click();
   await tauri.waitForCall("pause_sync");
   await pair.getByRole("button", { name: "Resume" }).click();
   await tauri.waitForCall("resume_sync");
   await expect(pair.getByRole("button", { name: "Pause" })).toBeVisible();
+  await tauri.emit("sync-completed", {
+    pairId: "p1", appliedLeft: 0, appliedRight: 4500, deletedLeft: 0, deletedRight: 0, conflicts: 0, cancelled: false, durationMs: 9000,
+  });
+  await expect(status).toHaveCount(0);
+  await expect(pair).toContainText("+4500 / −0 / !0");
 });
 
 feature("sync.engine", async ({ page, tauri }) => {
@@ -823,6 +974,50 @@ feature("library.backup", async ({ page, tauri }) => {
   await expect(drawer.getByRole("tab").first()).toBeVisible();
 });
 
+feature("library.connect", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  const repo = (id: string, name: string, active: boolean) => ({ id, name, path: `D:\\${name}`, createdAtMs: 0, active, requiresPassphrase: false });
+  await tauri.handle("repository_list", new Function(`return () => ${JSON.stringify([repo("r1", "Home", true), repo("r2", "Archive", false)])}`)() as () => unknown);
+  await tauri.handle("repository_connect", new Function(`return () => (${JSON.stringify(repo("r3", "Old disk", false))})`)() as () => unknown);
+  await tauri.handle("repository_set_active", new Function(`return () => (${JSON.stringify(repo("r2", "Archive", true))})`)() as () => unknown);
+  await tauri.handle("plugin:dialog|open", () => "E:\\Old disk repo");
+  await footer(page, "Library").click();
+  const drawer = page.getByRole("complementary").filter({ hasText: /library|repositor/i }).first();
+  await drawer.getByRole("button", { name: "Repository" }).click();
+  const wizard = page.getByRole("dialog", { name: "Connect repository" });
+  await wizard.getByRole("button", { name: "Connect existing" }).click();
+  await wizard.getByLabel("Name").fill("Old disk");
+  await wizard.getByRole("button", { name: "Browse…" }).click();
+  await wizard.getByRole("button", { name: "Connect", exact: true }).click();
+  expect((await tauri.waitForCall("repository_connect")).args).toMatchObject({ name: "Old disk", path: "E:\\Old disk repo" });
+  await wizard.getByRole("listitem").filter({ hasText: "Archive" }).getByRole("button", { name: /^Archive/ }).click();
+  expect((await tauri.waitForCall("repository_set_active")).args).toMatchObject({ id: "r2" });
+});
+
+feature("library.prune", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  const stats = { storedBytes: 6000, uniqueBytes: 6000, effectiveBytes: 6000, snapshotCount: 6, chunkCount: 6, savedRatio: 0, physicalUniqueBytes: 6000, compressionRatio: 0 };
+  const source = { id: "s1", label: "Pictures", path: "D:\\Pictures", excludeGlobs: [], lastRunAt: "", lastSnapshotId: 6, retention: { kind: "last-n", n: 5 }, schedule: "", enabled: true };
+  await tauri.handleValue("repository_list", []);
+  await tauri.handleValue("repository_stats", stats);
+  await tauri.handleValue("repository_snapshots", []);
+  await tauri.handleValue("sources_list", [source]);
+  await tauri.handleValue("repository_compression_get", { mode: "auto" });
+  await tauri.handleValue("repository_remote_get", { backend: "", cacheDir: "" });
+  await tauri.handleValue("list_backends", [{ name: "leg-packs", kind: "local-fs", config: {}, enabledInBuild: true }]);
+  await tauri.handleValue("repository_remote_set", null);
+  await tauri.handleValue("repository_prune_preview", [1]);
+  await tauri.handleValue("repository_prune", { snapshotsRemoved: 1, bytesReclaimed: 1000 });
+  await footer(page, "Library").click();
+  const drawer = page.getByRole("complementary").filter({ hasText: /library|repositor/i }).first();
+  await drawer.getByRole("tab", { name: "Live", exact: true }).click();
+  await drawer.getByLabel("Pack storage").selectOption("leg-packs");
+  expect((await tauri.waitForCall("repository_remote_set")).args).toMatchObject({ remote: { backend: "leg-packs" } });
+  await drawer.getByRole("tab", { name: "Sources", exact: true }).click();
+  await drawer.getByRole("listitem").filter({ hasText: "Pictures" }).first().getByRole("button", { name: "Prune now" }).click();
+  expect((await tauri.waitForCall("repository_prune")).args).toMatchObject({ id: "s1" });
+});
+
 feature("library.keys", async ({ page, tauri }) => {
   await boot(page, tauri);
   await tauri.handleValue("repository_list", []);
@@ -830,28 +1025,6 @@ feature("library.keys", async ({ page, tauri }) => {
   await footer(page, "Library").click();
   const drawer = page.getByRole("complementary").filter({ hasText: /library|repositor/i }).first();
   expect(await drawer.getByRole("tab").count()).toBeGreaterThan(1);
-});
-
-feature("library.versions-prune", async ({ page, tauri }) => {
-  await boot(page, tauri);
-  await tauri.handleValue("repository_list", []);
-  await tauri.handle("list_versions", () => [
-    { rowId: 3, dstPath: "D:\\a.txt", tsMs: 1795000000000, size: 300, retainedUntilMs: null, triggeredByJobId: null },
-    { rowId: 2, dstPath: "D:\\a.txt", tsMs: 1794999940000, size: 200, retainedUntilMs: null, triggeredByJobId: null },
-    { rowId: 1, dstPath: "D:\\a.txt", tsMs: 1794999880000, size: 100, retainedUntilMs: null, triggeredByJobId: null },
-  ]);
-  await tauri.handle("select_versions_to_prune", () => [1]);
-  await tauri.handle("prune_versions", () => 1);
-  await footer(page, "Library").click();
-  const drawer = page.getByRole("complementary").filter({ hasText: /library|repositor/i }).first();
-  await drawer.getByRole("tab", { name: "Versions" }).click();
-  await drawer.getByPlaceholder(/path/i).fill("D:\\a.txt");
-  await drawer.getByRole("button", { name: "Show versions" }).click();
-  await drawer.getByLabel("Keep the newest").fill("2");
-  await drawer.getByRole("button", { name: "Prune older versions" }).click();
-  expect((await tauri.waitForCall("select_versions_to_prune")).args).toMatchObject({ dstPath: "D:\\a.txt", policy: { kind: "last-n", n: 2 } });
-  await tauri.waitForCall("prune_versions");
-  await expect(page.locator(".toast").filter({ hasText: "Removed 1 version(s)" })).toBeVisible();
 });
 
 // ── Settings ───────────────────────────────────────────────────────────────
@@ -941,6 +1114,37 @@ feature("settings.conflict-profiles", async ({ page, tauri }) => {
   await group.getByRole("button", { name: "Delete the profile photos" }).click();
   await expect(group.getByRole("radio", { name: "photos" })).toHaveCount(0);
   await expect(group.getByRole("radio", { name: "None: ask about every clash" })).toBeChecked();
+  await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // A clash a profile answered asks nothing: the conflict dialog stays shut
+  // (found 2026-11-18, the app leg: it opened over the window to show a row
+  // already answered). A real question still opens it, the answered row in it.
+  const clash = page.getByRole("alertdialog").filter({ hasText: "file conflicts in" });
+  await tauri.emit("collision-auto-resolved", {
+    jobId: 7,
+    src: "C:\\Users\\me\\Pictures\\r.txt",
+    dst: "D:\\Backup\\Pictures\\r.txt",
+    resolution: "skip",
+    ruleResolution: "skip",
+    matchedRulePattern: "*.txt",
+  });
+  await page.waitForTimeout(300);
+  await expect(clash).toHaveCount(0);
+  // A job that ends with every clash answered unasked leaves nothing behind
+  // for a later question.
+  await tauri.emit("collision-auto-resolved", {
+    jobId: 8,
+    src: "C:\\Users\\me\\Music\\s.txt",
+    dst: "D:\\Backup\\Music\\s.txt",
+    resolution: "skip",
+    ruleResolution: "skip",
+    matchedRulePattern: "*.txt",
+  });
+  await tauri.emit("job-completed", { id: 8 });
+  await conflictRaised(tauri);
+  await expect(clash).toBeVisible();
+  await expect(clash.locator(".rail-list > li")).toHaveCount(2);
+  await expect(clash.locator(".rail-list > li").filter({ hasText: "s.txt" })).toHaveCount(0);
 });
 
 feature("settings.collab", async ({ page, tauri }) => {
@@ -1011,6 +1215,185 @@ feature("settings.remotes-transfer", async ({ page, tauri }) => {
   await tauri.waitForCall("cancel_cloud_transfers");
 });
 
+feature("settings.remotes-manage", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  const config = { root: "D:\\cloud", bucket: "", region: "", endpoint: "", container: "", accountName: "", serviceAccount: "", clientId: "", host: "", username: "", port: 0 };
+  await tauri.handle("list_backends", new Function(`return () => [${JSON.stringify({ name: "nas", kind: "local-fs", config, enabledInBuild: true })}]`)() as () => unknown);
+  await tauri.handle("portable_credentials_status", () => ({ portable: true, initialized: true, unlocked: true, fileExists: true }));
+  await tauri.handle("portable_credentials_lock", () => null);
+  await tauri.handle("active_cloud_transfer_count", () => 0);
+  await tauri.handle("test_backend_connection", () => ({ ok: true }));
+  await tauri.handle("update_backend", () => null);
+  await tauri.handle("render_offload_template", () => "#cloud-config\nruncmd: [freally]\n");
+  const sheet = await openSettings(page, /^\s*Remotes\s*$/);
+  const row = sheet.locator(".backend-row").filter({ hasText: "nas" });
+  await row.getByRole("button", { name: "Test connection" }).click();
+  expect((await tauri.waitForCall("test_backend_connection")).args).toMatchObject({ name: "nas" });
+  await expect(row).toContainText("Connection successful");
+  await row.getByRole("button", { name: "Edit" }).click();
+  const form = sheet.locator("form.add-form");
+  await form.getByLabel("Root path").fill("E:\\cloud");
+  await form.getByRole("button", { name: "Save backend" }).click();
+  expect((await tauri.waitForCall("update_backend")).args).toMatchObject({ dto: { name: "nas", config: { root: "E:\\cloud" } } });
+  const offload = sheet.locator(".offload-section");
+  await offload.getByRole("button", { name: "Render template" }).click();
+  await offload.locator(".offload-form").getByRole("button", { name: "Render template" }).click();
+  await tauri.waitForCall("render_offload_template");
+  await expect(offload.locator("textarea.offload-output")).toHaveValue(/cloud-config/);
+  await sheet.locator(".cred-gate").getByRole("button", { name: "Lock" }).click();
+  await tauri.waitForCall("portable_credentials_lock");
+});
+
+feature("settings.sanitize-probe", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await tauri.handle("sanitize_list_devices", () => ["\\\\.\\PhysicalDrive0"]);
+  await tauri.handle("sanitize_capabilities_cmd", () => ({ model: "Leg NVMe", modes: ["nvme-format"], bus: "NVMe", trimSupported: true }));
+  const sheet = await openSettings(page, /^\s*Whole-drive secure sanitize\s*$/);
+  const field = sheet.locator("label.field").filter({ hasText: "Choose the drive to sanitize" });
+  await field.locator("select").selectOption("\\\\.\\PhysicalDrive0");
+  await field.getByRole("button", { name: "Probe capabilities" }).click();
+  expect((await tauri.waitForCall("sanitize_capabilities_cmd")).args).toMatchObject({ device: "\\\\.\\PhysicalDrive0" });
+  await expect(field.locator("small.hint")).toContainText("Bus: NVMe · Model: Leg NVMe");
+});
+
+feature("settings.tray-pins", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await tauri.handleValue("queue_get_pinned", []);
+  await tauri.handle("queue_pin_destination", () => null);
+  await tauri.handle("queue_unpin_destination", () => null);
+  // Nothing saved before Apply or OK (the fleet's Settings rule, 2026-11-18:
+  // the destinations were pinned and unpinned on the click).
+  let sheet = await openSettings(page, /^\s*General\s*$/);
+  const add = async () => {
+    await sheet.getByPlaceholder("Label").fill("Photos");
+    await sheet.getByPlaceholder("Path or backend URI").fill("D:\\Photos");
+    await sheet.locator(".tray-pin-add-btn").click();
+  };
+  const row = () => sheet.locator(".tray-pin-row").filter({ hasText: "Photos" });
+  const bar = (name: string) => sheet.locator(".settings-bar").getByRole("button", { name, exact: true });
+  // Added, then Cancel: shown while choosing, never saved.
+  await add();
+  await expect(row()).toBeVisible();
+  await bar("Cancel").click();
+  expect(await tauri.callsFor("queue_pin_destination")).toHaveLength(0);
+  // Added, then Apply: saved.
+  sheet = await openSettings(page, /^\s*General\s*$/);
+  await expect(row()).toHaveCount(0);
+  await add();
+  await tauri.handleValue("queue_get_pinned", [{ label: "Photos", path: "D:\\Photos" }]);
+  await bar("Apply").click();
+  expect((await tauri.waitForCall("queue_pin_destination")).args).toMatchObject({ label: "Photos", path: "D:\\Photos" });
+  // Removed, then OK: unpinned only then.
+  await row().getByRole("button", { name: "Remove" }).click();
+  await expect(row()).toHaveCount(0);
+  expect(await tauri.callsFor("queue_unpin_destination")).toHaveLength(0);
+  await tauri.handleValue("queue_get_pinned", []);
+  await bar("OK").click();
+  expect((await tauri.waitForCall("queue_unpin_destination")).args).toMatchObject({ label: "Photos", path: "D:\\Photos" });
+});
+
+feature("settings.drive-queues", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await tauri.handleValue("queue_get_affinity", []);
+  await tauri.handle("queue_set_affinity", new Function(`return (a) => a.groups`)() as (a: unknown) => unknown);
+  await tauri.handle("plugin:dialog|open", () => ["D:\\Photos"]);
+  const sheet = await openSettings(page, /^\s*Drive queues\s*$/);
+  await sheet.getByRole("button", { name: "Add group" }).click();
+  const group = sheet.locator("ul.groups > li").last();
+  await group.getByLabel("Group name").fill("Photos drive");
+  await group.getByLabel("Group name").blur();
+  await group.getByRole("button", { name: "Add folder…" }).click();
+  await expect(group.getByText("D:\\Photos")).toBeVisible();
+  // Nothing saved before Apply or OK (the fleet's Settings rule, 2026-11-18:
+  // each edit of a group was saved as it was made).
+  expect(await tauri.callsFor("queue_set_affinity")).toHaveLength(0);
+  await expect(sheet.locator(".tabs button").filter({ hasText: /Drive queues/ }).locator(".unsaved-dot")).toHaveCount(1);
+  await sheet.locator(".settings-bar").getByRole("button", { name: "Apply", exact: true }).click();
+  expect((await tauri.waitForCall("queue_set_affinity")).args).toMatchObject({ groups: [{ name: "Photos drive", prefixes: ["D:\\Photos"] }] });
+});
+
+feature("settings.plugins", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  const entry = (enabled: boolean, granted: string[]) => ({
+    name: "leg-plugin", version: "0.1.0", hooks: ["after_job"], manifestCapabilities: ["read_fs:source"],
+    grantedCapabilities: granted, enabled, directory: "C:\\plugins\\leg-plugin",
+  });
+  const list = (enabled: boolean, granted: string[]) => new Function(`return () => [${JSON.stringify(entry(enabled, granted))}]`)() as () => unknown;
+  await tauri.handle("plugin_list", list(true, []));
+  await tauri.handle("plugin:dialog|open", () => "C:\\downloads\\leg-plugin\\plugin.wasm");
+  for (const c of ["plugin_install_from_file", "plugin_disable", "plugin_enable", "plugin_grant_capability", "plugin_revoke_capability"]) {
+    await tauri.handle(c, () => null);
+  }
+  await tauri.handle("plugin_install_from_url", () => ({ name: "web-plugin", version: "1.0.0", hooks: ["after_job"], capabilities: [], hash: "ab12", installed: false }));
+  const sheet = await openSettings(page, /^\s*Plugins\s*$/);
+  await sheet.getByRole("button", { name: "Install from file…" }).click();
+  expect((await tauri.waitForCall("plugin_install_from_file")).args).toMatchObject({ args: { wasmPath: "C:\\downloads\\leg-plugin\\plugin.wasm" } });
+  const row = sheet.locator(".plugin-row").filter({ hasText: "leg-plugin" });
+  await tauri.handle("plugin_list", list(false, []));
+  await row.locator("input[role=switch]").click();
+  await tauri.waitForCall("plugin_disable");
+  await tauri.handle("plugin_list", list(false, ["read_fs:source"]));
+  await row.getByLabel("leg-plugin: read_fs:source").check();
+  expect((await tauri.waitForCall("plugin_grant_capability")).args).toMatchObject({ name: "leg-plugin" });
+  // From a URL: previewed (its hash and hooks) before anything is written.
+  await sheet.getByRole("button", { name: "Install from URL…" }).click();
+  await sheet.getByLabel("WASM URL").fill("https://example.com/web-plugin.wasm");
+  await sheet.getByLabel("Manifest URL").fill("https://example.com/plugin.toml");
+  await sheet.getByRole("button", { name: "Preview" }).click();
+  expect((await tauri.waitForCall("plugin_install_from_url")).args).toMatchObject({ args: { expectedHash: null } });
+  await expect(sheet.locator(".preview-card")).toContainText("ab12");
+});
+
+feature("shell.mobile-onboarding", async ({ page, tauri }) => {
+  await tauri.handle("mobile_onboarding_dismiss", () => null);
+  const general = fullSettings().general as Record<string, unknown>;
+  await boot(page, tauri, { settings: { general: { ...general, mobileOnboardingDismissed: false } } });
+  const modal = page.getByRole("dialog").filter({ hasText: "Get the Freally File Manager mobile companion" });
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "Maybe later" }).click();
+  await tauri.waitForCall("mobile_onboarding_dismiss");
+  await expect(modal).toBeHidden();
+});
+
+feature("queue.f2-mode", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await tauri.handle("queue_set_f2_mode", () => null);
+  await page.keyboard.press("F2");
+  expect((await tauri.waitForCall("queue_set_f2_mode")).args).toMatchObject({ enabled: true });
+  await expect(page.locator("footer .f2-pill")).toHaveText("F2 queue mode: ON");
+  // Two drives' queues as tabs; one dragged onto the other merges them.
+  await tauri.handleValue("queue_list", [
+    { id: 1, name: "C: queue", badgeCount: 2, running: true },
+    { id: 2, name: "E: queue", badgeCount: 1, running: false },
+  ]);
+  await tauri.handle("queue_merge", () => null);
+  await tauri.emit("queue-added", { id: 2, name: "E: queue" });
+  const tab = (name: string) => page.getByRole("tab", { name: new RegExp(name) });
+  await expect(tab("E: queue")).toBeVisible();
+  await tab("E: queue").dragTo(tab("C: queue"));
+  expect((await tauri.waitForCall("queue_merge")).args).toMatchObject({ srcId: 2, dstId: 1 });
+});
+
+feature("settings.bugreport", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await tauri.handle("bug_report_simulate", () => null);
+  await tauri.handle("bug_report_clear_crash", () => null);
+  await tauri.handle("bug_report_preview", () => "the leg's own report\n--- crash ---");
+  const sheet = await openSettings(page, /^\s*Report a bug\s*$/);
+  await tauri.handle("bug_report_context", new Function(`return () => (${JSON.stringify({ pendingCrash: "panic at leg.rs:1" })})`)() as () => unknown);
+  await sheet.getByRole("button", { name: "Simulate a crash report" }).click();
+  await tauri.waitForCall("bug_report_simulate");
+  await expect(sheet.getByText("A crash report from a previous run is waiting.")).toBeVisible();
+  await sheet.getByLabel("What happened?").fill("the leg's own report");
+  await sheet.getByRole("button", { name: "Show exactly what will be sent" }).click();
+  expect((await tauri.waitForCall("bug_report_preview")).args).toMatchObject({ description: "the leg's own report" });
+  await expect(sheet.locator("pre.bug-preview")).toContainText("the leg's own report");
+  await tauri.handle("bug_report_context", () => ({ pendingCrash: null }));
+  await sheet.getByRole("button", { name: "Discard the crash report" }).click();
+  await tauri.waitForCall("bug_report_clear_crash");
+  await expect(sheet.getByText("A crash report from a previous run is waiting.")).toBeHidden();
+});
+
 feature("settings.favorites", async ({ page, tauri }) => {
   await boot(page, tauri);
   const sheet = await openSettings(page, /Favorites/);
@@ -1071,6 +1454,49 @@ feature("settings.crypt-status", async ({ page, tauri }) => {
   const status = sheet.getByTestId("crypt-status");
   await expect(status).toContainText("encrypted for 2 recipient(s) (age)");
   await expect(status).toContainText("Not compressed.");
+});
+
+feature("settings.preserve-acls", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await tauri.handle("update_settings", (args) => (args as { dto?: unknown })?.dto);
+  const sheet = await openSettings(page, /^\s*Transfer\s*$/);
+  const box = sheet.getByRole("switch", { name: "Preserve ACLs", exact: true });
+  // A Windows access list: offered on Windows only; elsewhere the POSIX
+  // ACL switch does it (WebKit runs on Linux in ci:linux).
+  if (!(await page.evaluate(() => navigator.userAgent.toLowerCase().includes("windows")))) {
+    await expect(box).toHaveCount(0);
+    await sheet.getByRole("switch", { name: "Preserve security metadata", exact: true }).check();
+    const posix = sheet.getByRole("switch", { name: /POSIX ACLs/ });
+    await posix.setChecked(true);
+    await applySettings(page);
+    await tauri.waitForCall("update_settings");
+    const [saved] = await tauri.callsFor("update_settings");
+    expect((saved.args as { dto: { transfer: { preservePosixAcls: boolean } } }).dto.transfer.preservePosixAcls).toBe(true);
+    return;
+  }
+  await expect(box).not.toBeChecked();
+  await box.click();
+  await applySettings(page);
+  await tauri.waitForCall("update_settings");
+  const [call] = await tauri.callsFor("update_settings");
+  expect((call.args as { dto: { transfer: { preserveAcls: boolean } } }).dto.transfer.preserveAcls).toBe(true);
+});
+
+feature("settings.notify-completion", async ({ page, tauri }) => {
+  await boot(page, tauri, { running: true });
+  await tauri.handle("show_desktop_notice", () => null);
+  // In front: a job's end gives no notice.
+  await tauri.emit("job-completed", { id: 41 });
+  await page.waitForTimeout(300);
+  expect(await tauri.callsFor("show_desktop_notice"), "in front, none").toHaveLength(0);
+  // Behind another window: the system's notice, named and counted.
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+  });
+  await tauri.emit("job-failed", { id: 41, message: "the disk is full" });
+  await tauri.waitForCall("show_desktop_notice");
+  const [call] = await tauri.callsFor("show_desktop_notice");
+  expect(call.args).toEqual({ title: "Transfer failed", body: "2026: the disk is full" });
 });
 
 feature("settings.reset", async ({ page, tauri }) => {
@@ -1146,6 +1572,23 @@ feature("look.toggles", async ({ page, tauri }) => {
   const green = await first.evaluate((el) => getComputedStyle(el).color);
   const [r, g, b] = (green.match(/[\d.]+/g) ?? []).map(Number);
   expect(g > r + 30 && g > b + 30, green).toBe(true);
+});
+
+feature("look.switch-column", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  const sheet = await openSettings(page);
+  const tabs = sheet.locator(".tabs button");
+  const off: string[] = [];
+  for (let i = 0; i < (await tabs.count()); i++) {
+    await tabs.nth(i).click();
+    const xs = await sheet.locator(".tabpanel").evaluate((panel) =>
+      Array.from(panel.querySelectorAll<HTMLInputElement>("input.hw-switch"))
+        .filter((el) => el.getClientRects().length > 0 && !el.closest("li, tr"))
+        .map((el) => Math.round(el.getBoundingClientRect().left)),
+    );
+    for (const x of xs) if (Math.abs(x - xs[0]) > 1) off.push(`tab ${i}: ${x} against ${xs[0]}`);
+  }
+  expect(off).toEqual([]);
 });
 
 feature("look.display", async ({ page, tauri }) => {

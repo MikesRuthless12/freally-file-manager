@@ -23,7 +23,11 @@
  * windows are `Live-To-Do-List.md` rows, and the WebKit leg runs the
  * interface in the Linux container). Elsewhere it prints SKIPPED, with why.
  *
- * Usage: node scripts/e2e-app.mjs [--no-build] [--exe <path>] [-- playwright args]
+ * Usage: node scripts/e2e-app.mjs [--no-build] [--exe <path>] [--guided-test] [-- playwright args]
+ *
+ * `--guided-test` runs the owner's guided pass instead of the specs (roadmap
+ * 17.5m part 6; `pnpm test:guided`): his `Live-To-Do-List.md` walked on the
+ * release window, his answers kept in the git-ignored `private/`.
  *
  * Playwright's arguments come after `--`: a re-run of the red specs only is
  * `-- 26-job-menu.spec.ts` (file names, matched against the path) or
@@ -104,6 +108,34 @@ if (!flag('--no-build')) {
 if (!existsSync(exe)) {
   console.error(`e2e-app: no release app at ${exe}`);
   exit(1);
+}
+
+// ⛔⛔ THE OWNER'S GUIDED PASS (roadmap 17.5m part 6; `pnpm test:guided`):
+// the same release app on a scratch profile of its own, and instead of the
+// specs the pass (`e2e/guided/guided.spec.ts`), as long as he takes. Heard:
+// nothing here mutes the app (never WebView2's shared runtime).
+if (flag('--guided-test')) {
+  let guidedStatus = 1;
+  const guidedApp = await startApp({ tool: 'guided', exe });
+  try {
+    guidedStatus =
+      spawnSync(platform === 'win32' ? 'npx.cmd' : 'npx', ['playwright', 'test', '-c', 'playwright.guided.config.ts'], {
+        cwd: UI_ROOT,
+        stdio: 'inherit',
+        shell: platform === 'win32',
+        windowsHide: true,
+        env: {
+          ...env,
+          FREALLY_APP_CDP: guidedApp.endpoint,
+          FREALLY_APP_PID: String(guidedApp.pid),
+          FREALLY_APP_HOME: guidedApp.home,
+          FREALLY_APP_DATA: guidedApp.data,
+        },
+      }).status ?? 1;
+  } finally {
+    guidedApp.stop();
+  }
+  exit(guidedStatus);
 }
 
 /**

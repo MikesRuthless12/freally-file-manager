@@ -31,6 +31,19 @@ const HASH_BUF_SIZE: usize = 64 * 1024;
 /// walker should skip lets the caller exclude the pair DB file when
 /// it lives inside the tree.
 pub fn scan_side(root: &Path, skip_filenames: &[&str]) -> Result<BTreeMap<String, SideState>> {
+    scan_side_until(root, skip_filenames, || false)
+}
+
+/// [`scan_side`], asking `stop` before each file; `true` ends the walk
+/// with [`SyncError::Cancelled`]. Every file is opened and hashed, so a
+/// big side takes a while, and a pass cancelled while it reads must
+/// stop there (RC mark, 2026-11-18: the app leg's `@sync.cancel` saw a
+/// cancelled pass go on reading for over 30 s).
+pub fn scan_side_until(
+    root: &Path,
+    skip_filenames: &[&str],
+    stop: impl Fn() -> bool,
+) -> Result<BTreeMap<String, SideState>> {
     if !root.exists() {
         return Err(SyncError::RootNotAccessible {
             path: root.to_path_buf(),
@@ -99,16 +112,19 @@ pub fn scan_side(root: &Path, skip_filenames: &[&str]) -> Result<BTreeMap<String
         if !entry.file_type().is_file() {
             continue;
         }
+        if stop() {
+            return Err(SyncError::Cancelled);
+        }
         let rel = entry.path().strip_prefix(root).map_err(|_| SyncError::Io {
             path: entry.path().to_path_buf(),
             source: std::io::Error::other("strip_prefix failed"),
         })?;
 
         // Skip the pair DB + any caller-supplied exclusions.
-        if let Some(name) = rel.file_name().and_then(|n| n.to_str()) {
-            if skip_filenames.contains(&name) {
-                continue;
-            }
+        if let Some(name) = rel.file_name().and_then(|n| n.to_str())
+            && skip_filenames.contains(&name)
+        {
+            continue;
         }
 
         let relpath = normalize_relpath(rel);
@@ -305,6 +321,25 @@ mod tests {
         let d = tempdir().unwrap();
         let map = scan_side(d.path(), &[]).unwrap();
         assert!(map.is_empty());
+    }
+
+    /// RC mark, 2026-11-18: a pass cancelled while it reads a side stops
+    /// reading, rather than opening and hashing every file left.
+    #[test]
+    fn a_scan_asked_to_stop_stops_before_the_next_file() {
+        use std::cell::Cell;
+        let d = tempdir().unwrap();
+        for i in 0..50 {
+            std::fs::write(d.path().join(format!("f{i}.txt")), b"x").unwrap();
+        }
+        let asked = Cell::new(0);
+        let err = scan_side_until(d.path(), &[], || {
+            asked.set(asked.get() + 1);
+            asked.get() > 3
+        })
+        .unwrap_err();
+        assert!(matches!(err, SyncError::Cancelled), "got {err:?}");
+        assert_eq!(asked.get(), 4, "asked once a file, until it said stop");
     }
 
     #[test]

@@ -65,17 +65,17 @@ pub fn default_filter(path: &Path) -> PathFilter {
     };
 
     // Emacs lock: `.#foo`
-    if let Some(stripped) = name.strip_prefix(".#") {
-        if !stripped.is_empty() {
-            return PathFilter::EmacsLock;
-        }
+    if let Some(stripped) = name.strip_prefix(".#")
+        && !stripped.is_empty()
+    {
+        return PathFilter::EmacsLock;
     }
 
     // Office owner-lock: `~$file.docx`
-    if let Some(stripped) = name.strip_prefix("~$") {
-        if !stripped.is_empty() {
-            return PathFilter::OfficeLock;
-        }
+    if let Some(stripped) = name.strip_prefix("~$")
+        && !stripped.is_empty()
+    {
+        return PathFilter::OfficeLock;
     }
 
     // Vim swap: `.<name>.swp` / `.<name>.swpx` / `.<name>.swx`

@@ -7,11 +7,6 @@
 //! - `queue_list() -> Vec<QueueSnapshotDto>` — one entry per queue
 //!   currently held by the registry, with the badge count the
 //!   Phase 45.3 tab strip uses.
-//! - `queue_route_job(kind, src, dst) -> RoutedJobDto` — drop a new
-//!   job into the right queue (auto-discriminating by physical drive
-//!   id, or honouring F2-mode when set). Returns the assigned ids;
-//!   actual execution is wired in a later sub-phase as the runner
-//!   learns to consume every registry queue.
 //! - `queue_merge(src_id, dst_id) -> Result<()>` — collapse two
 //!   queues; emits `queue-merged` + `queue-removed` events.
 //! - `queue_set_f2_mode(enabled)` — toggle the registry's
@@ -24,9 +19,7 @@
 
 use std::sync::atomic::Ordering;
 
-use freally_core::{
-    JobKind, JobState, Queue, QueueEvent, QueueId, QueueRegistry, QueueRegistryEvent,
-};
+use freally_core::{JobState, Queue, QueueEvent, QueueId, QueueRegistry, QueueRegistryEvent};
 use freally_settings::{AffinityGroupSetting, PinnedDestination};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -117,19 +110,6 @@ pub struct QueueSnapshotDto {
     pub running: bool,
 }
 
-/// Wire shape returned from [`queue_route_job`]. Frontend stashes
-/// the ids on the JobList row so subsequent pause/resume/cancel
-/// IPC calls can reference the right queue.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RoutedJobDto {
-    /// Queue the job ended up in (matches a row from
-    /// [`queue_list`]).
-    pub queue_id: u64,
-    /// Per-job id, unique across the whole registry.
-    pub job_id: u64,
-}
-
 /// Wire shape for [`PinnedDestination`]. Mirrors the persisted form
 /// 1:1 — kept distinct from the settings struct so adding a UI-only
 /// field (e.g. a colour swatch in a future phase) doesn't churn
@@ -168,27 +148,6 @@ impl From<PinnedDestinationDto> for PinnedDestination {
 #[tauri::command]
 pub fn queue_list(state: tauri::State<'_, AppState>) -> Vec<QueueSnapshotDto> {
     queue_list_impl(state.inner())
-}
-
-/// `queue_route_job(kind, src, dst)` — enqueue a job through the
-/// registry's auto-discriminating router. The wire-string `kind`
-/// uses the same vocabulary as the legacy `start_copy` / job-list
-/// surface (`"copy"`, `"move"`, `"delete"`, `"secure-delete"`,
-/// `"verify"`).
-#[tauri::command]
-pub fn queue_route_job(
-    state: tauri::State<'_, AppState>,
-    kind: String,
-    src: String,
-    dst: Option<String>,
-) -> Result<RoutedJobDto, String> {
-    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
-    // is refused with its NUL, control characters or `..` segments.
-    crate::ipc_safety::validate_ipc_path(&src).map_err(|e| e.to_string())?;
-    if let Some(dst) = dst.as_deref() {
-        crate::ipc_safety::validate_ipc_path(dst).map_err(|e| e.to_string())?;
-    }
-    queue_route_job_impl(state.inner(), &kind, &src, dst.as_deref())
 }
 
 /// `queue_merge(src_id, dst_id)` — collapse two queues. No-op when
@@ -283,32 +242,6 @@ pub fn queue_list_impl(state: &AppState) -> Vec<QueueSnapshotDto> {
             }
         })
         .collect()
-}
-
-/// Implementation of [`queue_route_job`]. Public for tests.
-///
-/// Phase 45.7 follow-up — gate `src` and `dst` through the standing
-/// Phase 17e IPC path validator (rejects `..` traversal, NUL bytes,
-/// U+FFFD-poisoned strings, and empty-after-trim). Same gate every
-/// other path-typed command flows through; matches the contract
-/// documented in `ipc_safety.rs:11`.
-pub fn queue_route_job_impl(
-    state: &AppState,
-    kind: &str,
-    src: &str,
-    dst: Option<&str>,
-) -> Result<RoutedJobDto, String> {
-    let kind = job_kind_from_wire(kind)?;
-    let src = validate_ipc_path(src).map_err(err_string)?;
-    let dst = match dst {
-        Some(d) => Some(validate_ipc_path(d).map_err(err_string)?),
-        None => None,
-    };
-    let (qid, jid, _control) = state.queues.route(kind, src, dst);
-    Ok(RoutedJobDto {
-        queue_id: qid.as_u64(),
-        job_id: jid.as_u64(),
-    })
 }
 
 /// Implementation of [`queue_merge`]. Public for tests.
@@ -432,17 +365,6 @@ pub fn queue_unpin_destination_impl(
 // ---------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------
-
-fn job_kind_from_wire(s: &str) -> Result<JobKind, String> {
-    Ok(match s {
-        "copy" => JobKind::Copy,
-        "move" => JobKind::Move,
-        "delete" => JobKind::Delete,
-        "secure-delete" => JobKind::SecureDelete,
-        "verify" => JobKind::Verify,
-        other => return Err(format!("unknown job kind: {other:?}")),
-    })
-}
 
 // =====================================================================
 // FFM-M18 — queue-affinity + concurrency overrides
@@ -771,6 +693,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use freally_core::JobKind;
 
     /// The page learned of a pause only from the engine's chunk loop, so
     /// a tree of small files (which waits between files) or a job paused

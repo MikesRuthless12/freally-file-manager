@@ -427,6 +427,10 @@
     min-height: 0;
     overflow: auto;
     font-size: 11.5px;
+    /* Rows changing ten times a second lay out only in here, never the
+       window around them (2026-11-21: drawing the window during a copy
+       of 10,000 small files cost the copy a third of a second). */
+    contain: layout paint;
   }
 
   .empty {
@@ -437,6 +441,7 @@
   }
 
   .row {
+    contain: layout style;
     display: grid;
     grid-template-columns: 22px 1fr minmax(140px, 220px);
     align-items: center;

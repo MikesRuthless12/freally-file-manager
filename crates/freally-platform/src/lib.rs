@@ -90,6 +90,9 @@ mod hook;
 pub mod meta;
 mod native;
 pub mod network;
+/// Windows access lists copied onto a copy (Settings → Transfer → Preserve ACLs).
+#[cfg(windows)]
+pub mod nt_acl;
 pub mod os;
 mod outcome;
 pub mod presence;
@@ -110,6 +113,8 @@ pub mod sparse;
 pub mod topology;
 pub mod volume;
 pub mod wake_lock;
+#[cfg(windows)]
+mod win_path;
 
 pub use dedup::{DedupMode, DedupOptions, DedupOutcome, DedupStrategy, HardlinkPolicy, try_dedup};
 pub use disk::DiskBusySampler;

@@ -63,14 +63,11 @@ where
 
     let age_recipients = build_age_recipients(&policy.recipients)?;
     // age 0.11's `Encryptor::with_recipients` accepts any iterator
-    // over `&dyn age::Recipient`; we construct the owning Box<dyn>
-    // chain here so its lifetime outlives the encryptor build.
-    let recipient_refs: Vec<&dyn age::Recipient> = age_recipients
-        .iter()
-        .map(|r| &**r as &dyn age::Recipient)
-        .collect();
-    let encryptor = age::Encryptor::with_recipients(recipient_refs.into_iter())
-        .map_err(|e| CryptError::InvalidRecipient(e.to_string()))?;
+    // over `&dyn age::Recipient`; the owning Box<dyn> list above
+    // outlives the encryptor build.
+    let encryptor =
+        age::Encryptor::with_recipients(age_recipients.iter().map(|r| &**r as &dyn age::Recipient))
+            .map_err(|e| CryptError::InvalidRecipient(e.to_string()))?;
     let writer = encryptor
         .wrap_output(inner)
         .map_err(|_| CryptError::AgeEncrypt(CryptFinishError::WrapOutput))?;

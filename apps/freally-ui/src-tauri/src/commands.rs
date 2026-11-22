@@ -336,6 +336,15 @@ fn apply_options(
         preserve_times: settings.transfer.preserve_timestamps,
         preserve_permissions: settings.transfer.preserve_permissions,
         preserve_sparseness: settings.transfer.preserve_sparseness,
+        // A destination too long for Windows: kept long, shortened or
+        // refused, as Settings ▸ Transfer says (owner, 2026-11-21).
+        long_paths: match settings.path_translation.long_path_strategy {
+            freally_settings::LongPathChoice::Win32LongPath => {
+                freally_core::LongPathStrategy::Win32LongPath
+            }
+            freally_settings::LongPathChoice::Truncate => freally_core::LongPathStrategy::Truncate,
+            freally_settings::LongPathChoice::Reject => freally_core::LongPathStrategy::Reject,
+        },
         // Phase 42 — bridge the new transfer knobs into the engine.
         // Defaults match `CopyOptions::default()`; users can change
         // them via Settings.
@@ -365,6 +374,10 @@ fn apply_options(
             preserve_selinux: settings.transfer.preserve_selinux_contexts,
             preserve_resource_forks: settings.transfer.preserve_resource_forks,
             appledouble_fallback: settings.transfer.appledouble_fallback,
+            // Settings → Transfer → Preserve ACLs: a Windows file's own DACL.
+            // Elsewhere the POSIX switch does it, and a pass per file for
+            // nothing is not run.
+            preserve_nt_acls: cfg!(windows) && settings.transfer.preserve_acls,
         },
         // Phase 13c — an explicit "parallel multi-chunk" opt-in
         // (Settings → Transfer) overrides the reflink-derived strategy
@@ -416,7 +429,10 @@ fn apply_options(
     // Arc-is-free pattern. The engine skips the apply pass at
     // runtime if `meta_ops.capture` returns an empty snapshot
     // (vanilla files with no out-of-band streams).
-    if opts.preserve_security_metadata {
+    // ...and for Preserve ACLs on its own: the access list is copied by the
+    // same handler (found by the app leg, 2026-11-18: with the security
+    // switch off, a copy kept only its folder's rights).
+    if opts.preserve_security_metadata || opts.meta_policy.preserve_nt_acls {
         opts.meta_ops = Some(std::sync::Arc::new(freally_platform::PlatformMetaOps));
     }
 
@@ -1301,6 +1317,8 @@ pub fn update_settings(
     // or not audit is enabled; the record call is a no-op when the
     // sink is idle.
     let prev_snapshot = state.settings_snapshot();
+    // The tray speaks the chosen language: rebuilt when it changes.
+    let language_changed = prev_snapshot.general.language != next.general.language;
     // The DTO models only the groups the Settings modal renders, and
     // `into_settings` rebuilds everything else from `Default`. Carry
     // the backend-owned groups across so a wholesale replace can't
@@ -1345,41 +1363,39 @@ pub fn update_settings(
     // user flipped an unrelated field.
     let next_enabled = next.general.paste_shortcut_enabled;
     let next_combo = next.general.paste_shortcut.clone();
-    if prev_enabled != next_enabled || prev_combo != next_combo {
-        if let Err(e) =
+    if (prev_enabled != next_enabled || prev_combo != next_combo)
+        && let Err(e) =
             crate::global_paste::rebind_paste_shortcut(&app, &prev_combo, &next_combo, next_enabled)
-        {
-            // Don't fail `update_settings` — the new combo is on disk;
-            // the user just can't use it until they fix the conflict.
-            // A toast through `toast-shortcut-rebind-failed` would be
-            // nice but the DTO doesn't carry toasts back.
-            eprintln!("[paste-hotkey] rebind failed: {e}");
-        }
+    {
+        // Don't fail `update_settings` — the new combo is on disk;
+        // the user just can't use it until they fix the conflict.
+        // A toast through `toast-shortcut-rebind-failed` would be
+        // nice but the DTO doesn't carry toasts back.
+        eprintln!("[paste-hotkey] rebind failed: {e}");
     }
     // Start / stop the clipboard watcher to match the toggle. Drop
     // semantics on `WatcherHandle` stop the prior task within one
     // poll interval; storing a fresh handle leaves the old one
     // owned by `slot` briefly, which is fine.
     let next_watcher_enabled = next.general.clipboard_watcher_enabled;
-    if prev_watcher_enabled != next_watcher_enabled {
-        if let Ok(mut slot) = state.clipboard_watcher.lock() {
-            if next_watcher_enabled {
-                *slot = Some(crate::clipboard_watcher::spawn(app.clone()));
-            } else {
-                *slot = None;
-            }
+    if prev_watcher_enabled != next_watcher_enabled
+        && let Ok(mut slot) = state.clipboard_watcher.lock()
+    {
+        if next_watcher_enabled {
+            *slot = Some(crate::clipboard_watcher::spawn(app.clone()));
+        } else {
+            *slot = None;
         }
     }
     // FFM-M01 — register / unregister the Explorer context-menu handler
     // when its toggle flips, before the interceptor (which references
     // the class this registers). Windows-only; failures are logged, not
     // fatal — the setting is already persisted.
-    if prev_context_menu != next.shell.context_menu_enabled {
-        if let Err(e) =
+    if prev_context_menu != next.shell.context_menu_enabled
+        && let Err(e) =
             crate::shell_commands::sync_context_menu_registration(next.shell.context_menu_enabled)
-        {
-            eprintln!("[shell-context-menu] {e}");
-        }
+    {
+        eprintln!("[shell-context-menu] {e}");
     }
     // Who copies Explorer's pastes and drops: written where the copy
     // handler inside Explorer reads it, at each paste.
@@ -1391,12 +1407,11 @@ pub fn update_settings(
     // A failure (e.g. the copy handler DLL isn't registered) is logged;
     // it must not abort the save — the rest of the settings are on disk,
     // and the Settings status line re-probes the true state.
-    if prev_intercept_copy != next.shell.intercept_default_copy {
-        if let Err(e) =
+    if prev_intercept_copy != next.shell.intercept_default_copy
+        && let Err(e) =
             crate::shell_commands::sync_copy_interceptor(next.shell.intercept_default_copy)
-        {
-            eprintln!("[shell-intercept] {e}");
-        }
+    {
+        eprintln!("[shell-intercept] {e}");
     }
 
     // Phase 21 — re-apply the network settings to the live Shape and
@@ -1452,6 +1467,9 @@ pub fn update_settings(
         );
     }
 
+    if language_changed && let Err(e) = crate::rebuild_tray_menu(&app) {
+        tracing::warn!(error = %e, "the tray menu kept its old language");
+    }
     Ok((&next).into())
 }
 
@@ -2553,7 +2571,9 @@ pub struct ConflictProfilesDto {
     pub active: Option<String>,
 }
 
-fn conflict_profiles_listing(cp: &freally_settings::ConflictProfileSettings) -> ConflictProfilesDto {
+fn conflict_profiles_listing(
+    cp: &freally_settings::ConflictProfileSettings,
+) -> ConflictProfilesDto {
     ConflictProfilesDto {
         names: cp.profiles.keys().cloned().collect(),
         active: cp.active.clone(),
@@ -2779,6 +2799,35 @@ pub async fn list_roots() -> Result<Vec<DirChildDto>, String> {
 }
 
 #[cfg(test)]
+mod access_list_tests {
+    use super::*;
+
+    /// The app leg, 2026-11-18 (`@settings.preserve-acls`, red since it was
+    /// written): with Preserve ACLs on and the security-metadata switch off
+    /// (its default), a copy kept only its folder's rights. The engine had
+    /// the policy but no metadata handler: one was attached only for the
+    /// security-metadata switch.
+    #[test]
+    fn preserve_acls_alone_gives_the_engine_what_it_copies_the_access_list_with() {
+        let mut settings = freally_settings::Settings::default();
+        settings.transfer.preserve_security_metadata = false;
+        settings.transfer.preserve_acls = true;
+        let opts = apply_options(&CopyOptionsDto::default(), &settings).unwrap();
+        assert_eq!(opts.meta_policy.preserve_nt_acls, cfg!(windows));
+        assert_eq!(
+            opts.meta_ops.is_some(),
+            cfg!(windows),
+            "the handler that copies it"
+        );
+
+        settings.transfer.preserve_acls = false;
+        let off = apply_options(&CopyOptionsDto::default(), &settings).unwrap();
+        assert!(!off.meta_policy.preserve_nt_acls);
+        assert!(off.meta_ops.is_none(), "nothing to copy, no pass per file");
+    }
+}
+
+#[cfg(test)]
 mod conflict_profiles_tests {
     use super::*;
 
@@ -2787,10 +2836,19 @@ mod conflict_profiles_tests {
         let mut cp = freally_settings::ConflictProfileSettings::default();
         assert_eq!(
             conflict_profiles_listing(&cp),
-            ConflictProfilesDto { names: vec![], active: None }
+            ConflictProfilesDto {
+                names: vec![],
+                active: None
+            }
         );
-        cp.profiles.insert("photos".into(), freally_settings::ConflictProfile::default());
-        cp.profiles.insert("archive".into(), freally_settings::ConflictProfile::default());
+        cp.profiles.insert(
+            "photos".into(),
+            freally_settings::ConflictProfile::default(),
+        );
+        cp.profiles.insert(
+            "archive".into(),
+            freally_settings::ConflictProfile::default(),
+        );
         cp.active = Some("photos".into());
         assert_eq!(
             conflict_profiles_listing(&cp),

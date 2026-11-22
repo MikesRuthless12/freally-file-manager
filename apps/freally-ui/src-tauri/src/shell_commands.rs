@@ -13,7 +13,6 @@
 
 use serde::Serialize;
 
-
 /// Apply or revert the copy interceptor to match `enabled`.
 ///
 /// Returns the OS error message on failure (most commonly: the copy

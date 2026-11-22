@@ -10,8 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::Router;
 use axum::middleware::from_fn_with_state;
-use axum::routing::{get, post};
-use freally_chunk::ChunkStore;
+use axum::routing::get;
 use freally_history::History;
 use secrecy::SecretString;
 use tokio::sync::oneshot;
@@ -29,7 +28,6 @@ use crate::handlers;
 #[derive(Clone)]
 pub(crate) struct ServerState {
     pub(crate) db: Arc<History>,
-    pub(crate) chunk: Arc<ChunkStore>,
     pub(crate) token: Arc<SecretString>,
 }
 
@@ -100,10 +98,8 @@ impl JoinHandle {
 /// `addr` may use port `0` for "OS-assigned"; the actual bound port
 /// is available via [`JoinHandle::local_addr`].
 ///
-/// `db` is the shared history handle (Phase 9 SQLite store);
-/// `chunk` is the Phase 27 content-defined chunk store. The recovery
-/// UI reads from both — it never writes to the chunk store, and only
-/// records new `restore` rows in History via `POST /restore`.
+/// `db` is the shared history handle (Phase 9 SQLite store); the page
+/// only reads it.
 ///
 /// `token` is the bearer token presented as either `Authorization:
 /// Bearer <token>` or `?t=<token>` query parameter. Requests without
@@ -111,7 +107,6 @@ impl JoinHandle {
 pub fn serve(
     addr: SocketAddr,
     db: Arc<History>,
-    chunk: Arc<ChunkStore>,
     token: SecretString,
 ) -> Result<JoinHandle, ServeError> {
     // `Handle::try_current` so we surface a clean error rather than
@@ -132,7 +127,6 @@ pub fn serve(
 
     let state = ServerState {
         db,
-        chunk,
         token: Arc::new(token),
     };
 
@@ -171,9 +165,6 @@ fn build_router(state: ServerState) -> Router {
         .route("/", get(handlers::landing))
         .route("/jobs", get(handlers::jobs_list))
         .route("/jobs/{id}", get(handlers::job_detail))
-        .route("/jobs/{id}/files/{*path}", get(handlers::job_file_download))
-        .route("/restore", get(handlers::restore_form))
-        .route("/restore", post(handlers::restore_submit))
         .route("/sessions", get(handlers::sessions_stub))
         .route("/metrics", get(handlers::metrics_stub))
         .layer(from_fn_with_state(state.clone(), require_token))

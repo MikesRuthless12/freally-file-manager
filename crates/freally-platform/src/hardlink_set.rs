@@ -139,9 +139,7 @@ fn is_unsupported(err: &io::Error) -> bool {
 
 #[cfg(target_os = "windows")]
 fn identity_impl(src: &Path) -> Option<LinkIdentity> {
-    use std::ffi::OsStr;
     use std::mem::MaybeUninit;
-    use std::os::windows::ffi::OsStrExt;
     use std::ptr;
 
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
@@ -151,8 +149,7 @@ fn identity_impl(src: &Path) -> Option<LinkIdentity> {
         GetFileInformationByHandle, OPEN_EXISTING,
     };
 
-    let mut wide: Vec<u16> = OsStr::new(src).encode_wide().collect();
-    wide.push(0);
+    let wide = crate::win_path::wide(src);
     // FILE_FLAG_BACKUP_SEMANTICS: required to open directories.
     // FILE_FLAG_OPEN_REPARSE_POINT: get info on the link itself, not
     // its target — matters for symlink/junction sources.
@@ -211,16 +208,12 @@ fn identity_impl(_src: &Path) -> Option<LinkIdentity> {
 
 #[cfg(target_os = "windows")]
 fn create_hardlink(existing: &Path, new_link: &Path) -> io::Result<()> {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
     use std::ptr;
 
     use windows_sys::Win32::Storage::FileSystem::CreateHardLinkW;
 
-    let mut existing_w: Vec<u16> = OsStr::new(existing).encode_wide().collect();
-    existing_w.push(0);
-    let mut new_w: Vec<u16> = OsStr::new(new_link).encode_wide().collect();
-    new_w.push(0);
+    let existing_w = crate::win_path::wide(existing);
+    let new_w = crate::win_path::wide(new_link);
     // SAFETY: both buffers are NUL-terminated.
     let ok = unsafe { CreateHardLinkW(new_w.as_ptr(), existing_w.as_ptr(), ptr::null_mut()) };
     if ok != 0 {

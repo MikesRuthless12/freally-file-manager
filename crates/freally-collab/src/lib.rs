@@ -414,7 +414,7 @@ fn hex_to_bytes(s: &str) -> Option<Vec<u8>> {
     // and this parses values that come off disk, where a hand-edited
     // or truncated file can put one there.
     let raw = s.as_bytes();
-    if raw.len() % 2 != 0 {
+    if !raw.len().is_multiple_of(2) {
         return None;
     }
     raw.chunks(2)

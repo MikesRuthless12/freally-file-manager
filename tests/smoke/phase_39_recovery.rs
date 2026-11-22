@@ -6,9 +6,8 @@
 //!    "Freally Recovery" appears in the rendered HTML.
 //! 2. `GET /` without a token → 401 (loopback gate alone is not
 //!    enough — every request must present the bearer token).
-//! 3. `POST /restore` with `{job_id, path, timestamp_ms}` → 202 +
-//!    JSON body whose `job_id` is the freshly-minted restore-job
-//!    rowid.
+//! 3. The page is read-only: no Restore, no per-file download (the
+//!    owner's word, 2026-11-18).
 //!
 //! Plus a fourth case asserting all eight Phase 39 Fluent keys exist
 //! in every one of the 18 locales (Standing Per-Phase Rule #3).
@@ -18,7 +17,6 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use freally_chunk::ChunkStore;
 use freally_history::{History, JobSummary};
 use freally_recovery::{generate_token, serve};
 use secrecy::SecretString;
@@ -43,11 +41,9 @@ struct Harness {
     handle: freally_recovery::JoinHandle,
     token: String,
     seed_job_id: i64,
-    _tmp: tempfile::TempDir,
 }
 
 async fn boot() -> Harness {
-    let tmp = tempfile::tempdir().expect("tmpdir");
     let history = History::open_in_memory().await.expect("history");
     // Seed one job so `GET /` has something to render and
     // `POST /restore` has a valid `job_id` to reference.
@@ -68,18 +64,16 @@ async fn boot() -> Harness {
         })
         .await
         .expect("seed job");
-    let chunk = ChunkStore::open(tmp.path()).expect("chunk store");
 
     let token = generate_token();
     let secret: SecretString = token.clone().into();
     let addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let handle = serve(addr, Arc::new(history), Arc::new(chunk), secret).expect("serve");
+    let handle = serve(addr, Arc::new(history), secret).expect("serve");
 
     Harness {
         handle,
         token,
         seed_job_id: id.0,
-        _tmp: tmp,
     }
 }
 
@@ -131,35 +125,76 @@ async fn case02_landing_returns_401_without_token() {
     h.handle.shutdown().await;
 }
 
+/// The page is read-only (the owner's word, 2026-11-18): it shows the
+/// copy history and nothing else. Its Restore form only ever recorded a
+/// "running" job nothing ran, and its per-file Download could never find a
+/// file; both are gone, and asking for them records nothing.
 #[tokio::test]
-async fn case03_post_restore_returns_202_and_job_id() {
+async fn case03_the_page_is_read_only_no_restore_no_file_download() {
     let h = boot().await;
-    let url = format!("http://{}/restore", h.handle.local_addr());
-    let resp = client()
-        .post(&url)
-        .header("Authorization", format!("Bearer {}", h.token))
-        .json(&serde_json::json!({
-            "job_id": h.seed_job_id,
-            "path": "docs/quarterly-report.pdf",
-            "timestamp_ms": 1_777_400_000_000_i64,
-        }))
+    let base = format!("http://{}", h.handle.local_addr());
+    let auth = format!("Bearer {}", h.token);
+    let restore_form = client()
+        .get(format!("{base}/restore"))
+        .header("Authorization", &auth)
         .send()
         .await
-        .expect("send");
+        .unwrap();
     assert_eq!(
-        resp.status(),
-        reqwest::StatusCode::ACCEPTED,
-        "POST /restore valid body"
+        restore_form.status(),
+        reqwest::StatusCode::NOT_FOUND,
+        "no Restore page"
     );
-    let body: serde_json::Value = resp.json().await.expect("json body");
-    let new_id = body
-        .get("job_id")
-        .and_then(|v| v.as_i64())
-        .expect("`job_id` field in 202 response");
+    let restore = client()
+        .post(format!("{base}/restore"))
+        .header("Authorization", &auth)
+        .json(&serde_json::json!({ "job_id": h.seed_job_id, "path": "a.txt", "timestamp_ms": 0 }))
+        .send()
+        .await
+        .unwrap();
     assert!(
-        new_id > h.seed_job_id,
-        "new restore-job rowid must be greater than the seed job's rowid (got {new_id}, seed {})",
-        h.seed_job_id
+        matches!(
+            restore.status(),
+            reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::METHOD_NOT_ALLOWED
+        ),
+        "no restore to start: {}",
+        restore.status()
+    );
+    let download = client()
+        .get(format!("{base}/jobs/{}/files/a.txt", h.seed_job_id))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        download.status(),
+        reqwest::StatusCode::NOT_FOUND,
+        "no per-file download"
+    );
+    let page = client()
+        .get(format!("{base}/jobs/{}", h.seed_job_id))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(page.status(), reqwest::StatusCode::OK);
+    let html = page.text().await.unwrap();
+    assert!(
+        !html.contains("/files/"),
+        "the job page links no file to download"
+    );
+    let landing = client()
+        .get(&base)
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        !landing.contains("href=\"/restore\""),
+        "the menu offers no Restore"
     );
     h.handle.shutdown().await;
 }

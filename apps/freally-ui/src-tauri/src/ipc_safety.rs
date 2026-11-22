@@ -44,7 +44,7 @@
 //!   exist as a directory") on top of this lexical gate. The gate
 //!   is the floor, not the ceiling.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use freally_core::{PathSafetyError, validate_path_no_traversal};
 use serde::{Deserialize, Serialize};
@@ -154,14 +154,6 @@ where
         return Err(IpcError::EmptyList);
     }
     Ok(out)
-}
-
-/// Convenience for commands that already hold a `&Path` (e.g.
-/// because a sibling command parsed a DTO). Performs the lexical
-/// gate without the trim/encoding pass — those have already run
-/// earlier in the pipeline.
-pub fn validate_ipc_path_ref(p: &Path) -> Result<(), IpcError> {
-    validate_path_no_traversal(p).map_err(IpcError::from)
 }
 
 /// Render an [`IpcError`] into the `String` shape Tauri expects from

@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = 警告: この対象は SSD 上にあります。ウェアレベリングとオーバープロビジョニングによりデータが論理ブロックアドレスの下から移動するため、複数回の上書きではフラッシュメモリを確実に消去できません。ソリッドステートメディアには、ATA SECURE ERASE、NVMe Format（Secure Erase 付き）、または鍵を破棄した全ディスク暗号化を推奨します。
 
 # Global aggregate states (header pill)
 state-idle = アイドル
 state-copying = コピー中
 state-verifying = 検証中
+job-copying-percent = コピー { $percent }
+job-verifying-percent = 検証 { $percent }
 state-paused = 一時停止中
 state-error = エラー
 
@@ -186,6 +188,7 @@ err-disk-full = コピー先のディスクがいっぱいです
 err-interrupted = 操作が中断されました
 err-verify-failed = コピー後の検証に失敗しました
 err-path-escape = パスが拒否されました — 親ディレクトリ（..）セグメントまたは不正なバイトが含まれています
+err-path-too-long = Windows には長すぎるパスです（259 文字超）
 err-path-invalid-encoding = パスが拒否されました — 文字列に無効な UTF-8 / 置換文字が含まれています
 err-helper-invalid-json = 特権ヘルパーが不正な形式の JSON を受信しました。この要求を無視します
 err-helper-grant-out-of-band = GrantCapabilities はステートレスハンドラーではなくヘルパーの run-loop で処理する必要があります
@@ -347,7 +350,6 @@ settings-loading = 設定を読み込み中…
 settings-tab-transfer = 転送
 settings-tab-filters = フィルター
 settings-tab-shell = シェル
-settings-tab-secure-delete = 安全な削除
 settings-tab-advanced = 詳細設定
 settings-tab-updater = 更新
 settings-tab-profiles = プロファイル
@@ -467,7 +469,7 @@ settings-reflink-disabled = 常に非同期エンジンを使用
 settings-fsync-on-close = 閉じるときにディスクへ同期（低速・安全）
 settings-preserve-timestamps = タイムスタンプを保持
 settings-preserve-permissions = アクセス権を保持
-settings-preserve-acls = ACL を保持（Phase 14）
+settings-preserve-acls = ACL を保持
 settings-preserve-sparseness = スパースファイルを保持
 settings-preserve-sparseness-hint = スパースファイル（VM ディスク、データベースファイル）の割り当て済みエクステントのみをコピーし、コピー先のディスク上サイズがソースと同じになるようにします。
 settings-force-parallel-chunks = 並列マルチチャンクコピー（RAID/アレイのみ）
@@ -478,19 +480,15 @@ settings-context-menu = シェルのコンテキストメニュー項目を有�
 settings-intercept-copy = 既定のコピーハンドラーをインターセプト（Windows）
 settings-intercept-copy-hint = 有効にすると、Explorer の Ctrl+C / Ctrl+V が Freally File Manager を経由します。登録は Phase 14 で実装されます。
 settings-notify-completion = ジョブ完了時に通知
+notice-job-done-title = 転送が完了しました
+notice-job-done-body = { $name }: { $files } 個のファイル、{ $size }
+notice-job-failed-title = 転送に失敗しました
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = 既定のシュレッド方式
-settings-shred-zero = ゼロ（1 パス）
-settings-shred-random = ランダム（1 パス）
-settings-shred-dod3 = DoD 5220.22-M（3 パス）
-settings-shred-dod7 = DoD 5220.22-M（7 パス）
-settings-shred-gutmann = Gutmann（35 パス）
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = シュレッド前に二重確認を要求
 
 # Advanced tab
 settings-log-level = ログレベル
+settings-applies-next-start = 次回アプリを起動したときに反映されます。
 settings-log-off = オフ
 settings-telemetry = テレメトリ
 settings-telemetry-never = なし — どのログレベルでも外部送信しません
@@ -580,6 +578,18 @@ advanced-scan-retention-days = 完了したスキャンを自動削除するま�
 advanced-scan-max-keep = 保持するスキャンデータベースの最大数
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Windows には長すぎるパス
+settings-long-paths-keep = 長いまま残す
+settings-long-paths-shorten = 収まるようにファイル名を短くする
+settings-long-paths-skip = ファイルをスキップして理由を示す
+settings-long-paths-hint = 259 文字を超えるパスです。Freally はどんな長さのパスでもコピーしますが、長いパスを読めないプログラム（Windows の長いパスがオフのときはエクスプローラーも）は開けません。短くするときは名前の先頭と拡張子を残します。
+settings-windows-long-paths = Windows の長いパス
+settings-windows-long-paths-on = オン
+settings-windows-long-paths-off = オフ
+settings-windows-long-paths-turn-on = オンにする…
+settings-windows-long-paths-hint = コンピューター全体で 1 つの設定です。オンにすると、長いパスを読めるプログラムがそれを開けます。Windows が一度だけ許可を求めます。
+settings-windows-long-paths-failed = Windows の長いパスをオンにできませんでした: { $error }
 settings-on-locked = ファイルがロックされている場合
 settings-on-locked-ask = 初回に確認する
 settings-on-locked-retry = 短時間リトライした後、エラーを表示
@@ -725,6 +735,8 @@ sync-no-pairs = 同期ペアはまだ設定されていません。「ペアを�
 sync-loading = 設定済みのペアを読み込み中…
 sync-never-run = 未実行
 sync-running = 実行中
+sync-reading = フォルダーを読み込み中…
+sync-progress = { $total } 件中 { $done } 件のファイル
 sync-run-now = 今すぐ実行
 sync-cancel = キャンセル
 sync-remove-pair = 削除
@@ -779,8 +791,10 @@ chunk-store-disk-usage = { $chunks } 個のチャンクで { $size } を使用�
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = 表示
+tray-quit = 終了
 dropstack-empty-title = Drop Stack は空です
-dropstack-empty-hint = Explorer からここにファイルをドラッグするか、ジョブ行を右クリックして追加してください。
+dropstack-empty-hint = Explorer からここにファイルをドラッグして追加してください。
 dropstack-add-to-stack = Drop Stack に追加
 dropstack-copy-all-to = すべてを次の場所にコピー…
 dropstack-move-all-to = すべてを次の場所に移動…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = コピーのスループットを最大化す�
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = リカバリ Web UI
-settings-recovery-hint = このウィンドウが開けないときに、ブラウザでコピー履歴を見てファイルを取り出せるページです。トークンを求めます。
+settings-recovery-hint = このウィンドウが開けないときに、ブラウザでコピー履歴を見られるページです。トークンを求めます。
 settings-recovery-running = ポート { $port } で動作中。
 settings-recovery-stopped = 停止中。
 settings-recovery-rotate-confirm = 新しいトークンを作りますか？ 古いトークンのリンクやブックマークは使えなくなります。
@@ -1067,7 +1081,7 @@ settings-recovery-port = ポート（0 = 空きポートを選択）
 settings-recovery-show-url = URL とトークンを表示
 settings-recovery-rotate-token = トークンを更新
 settings-recovery-allow-non-loopback = 非ループバックバインドを許可
-settings-recovery-non-loopback-warning = 警告: 非ループバックバインドを有効にすると、リカバリ UI がローカルネットワークに公開されます。トークンを知る者は誰でもファイル履歴を閲覧してファイルをダウンロードできます。LAN が信頼できない場合は、TLS またはリバースプロキシを前段に配置してください。
+settings-recovery-non-loopback-warning = 警告: 非ループバックバインドを有効にすると、リカバリ UI がローカルネットワークに公開されます。トークンを知る者は誰でもコピー履歴を閲覧できます。LAN が信頼できない場合は、TLS またはリバースプロキシを前段に配置してください。
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = トレイのコピー先ラベルは空にできません。
 err-pinned-destination-path-empty = トレイのコピー先パスは空にできません。
 err-pinned-destination-label-too-long = トレイのコピー先ラベルが長すぎます（最大 64 文字）。
@@ -1240,7 +1254,6 @@ library-loading = リポジトリを読み込み中…
 library-unavailable = リポジトリを利用できません
 library-tab-live = 現在
 library-tab-snapshots = スナップショット
-library-tab-versions = バージョン
 library-hero-savings = 実効 { $effective } を提供 · { $pct } 削減
 library-hero-empty = { $chunks } 個のチャンクを保存 — スナップショットはまだありません
 library-stat-stored = ディスク使用量
@@ -1249,14 +1262,6 @@ library-stat-snapshots = スナップショット
 library-stat-chunks = 一意のチャンク
 library-snapshot-empty = スナップショットはまだありません
 library-snapshot-files = { $n } 個のファイル
-library-version-path-ph = コピー先パス…
-library-version-load = バージョンを表示
-library-version-empty = このパスのバージョンはありません
-library-version-keep = 最新を保持
-library-version-prune = 古い版を整理
-library-version-prune-none = 整理する古い版はありません
-library-version-prune-confirm = このファイルの古い版 { $count } 件を削除しますか？
-library-version-pruned = { $count } 件の版を削除しました
 repo-kind-copy = コピー
 repo-kind-sync = 同期
 repo-kind-version = バージョン管理
@@ -1833,7 +1838,6 @@ settings-favorites-name = 名前
 settings-favorites-kind = 種類
 settings-favorites-path = フォルダー
 settings-favorites-destination = コピー先
-settings-favorites-hotkey = ショートカット
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = 実行中 { $running } 件、完了 { $done } 件、失敗 { $failed } 件
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = 保持したいデータのバックアップがある
 sanitize-model-mismatch = ドライブのモデル名が一致しません。
 sanitize-trim-heading = 空き領域の TRIM
 details-avg-speed = 平均速度
-pair-onboarding-body = プライベートな WebRTC 接続で、デスクトップのコピー / 移動 / 同期 / 安全な削除のジョブをスマートフォンから操作できます。下の QR をスマートフォンのカメラで読み取り、ブラウザーでインストール URL を開いて「ホーム画面に追加」をタップしてください。App Store は不要です。
+pair-onboarding-body = プライベートな WebRTC 接続で、デスクトップのコピーと移動のジョブをスマートフォンから見守れます。一時停止・再開・キャンセルや、過去のジョブの再実行もできます。下の QR をスマートフォンのカメラで読み取り、ブラウザーでインストール URL を開いて「ホーム画面に追加」をタップしてください。App Store は不要です。
 pair-onboarding-have-app = アプリを持っています。今すぐペアリング
 pair-onboarding-later = 後で
 pair-no-device-warning = 自動接続は有効ですが、まだスマートフォンがペアリングされていません。スマートフォンに Freally File Manager モバイル PWA をインストールし（下の QR をカメラで読み取り）、「ペアリングを開始」をクリックすると、デスクトップが接続先を認識します。
@@ -1953,7 +1957,7 @@ window-options-motw = ダウンロード元の印
 window-options-forks = リソース フォーク
 window-options-security = セキュリティ
 window-options-acl = アクセス リスト (ACL)
-window-options-owner = 所有者と監査
+window-options-owner = セキュリティメタデータ
 window-options-selinux = SELinux ラベル
 window-options-transfer = 転送
 window-options-exists = ファイルが存在する場合

@@ -72,7 +72,11 @@ fn argv_preserves_weird_names_after_double_dash() {
 #[test]
 fn per_user_registration_layout_has_expected_keys() {
     let dll = r"C:\Program Files\freally-file-manager\freally_shellext.dll";
-    let keys = all_registration_keys(InstallScope::PerUser, dll, r"C:\app\freally-file-manager.exe");
+    let keys = all_registration_keys(
+        InstallScope::PerUser,
+        dll,
+        r"C:\app\freally-file-manager.exe",
+    );
 
     // 4 classes × 3 tuples (default + InprocServer32 default + ThreadingModel)
     // + 3 verbs × 2 targets × 3 tuples (default + MUIVerb + DelegateExecute)
@@ -163,7 +167,7 @@ fn class_registration_separates_threading_model_from_default() {
     let keys = class_registration_keys(
         InstallScope::PerUser,
         CLSID_MOVE_STR,
-        "Freally File Manager v1.0.0 — Move command",
+        "Freally File Manager v1.1.0 — Move command",
         r"C:\x.dll",
     );
     // Three tuples: class-key default + InprocServer32 default + InprocServer32 ThreadingModel.

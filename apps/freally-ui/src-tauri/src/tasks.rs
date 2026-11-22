@@ -43,6 +43,8 @@ pub struct TaskDto {
     pub started_at_ms: i64,
     pub finished_at_ms: Option<i64>,
     pub error: Option<String>,
+    /// Whether its worker watches for Cancel: the center offers Cancel only then.
+    pub cancellable: bool,
 }
 
 struct TaskRecord {
@@ -77,8 +79,19 @@ impl TaskRegistry {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Create a new `Running` task and return its id.
+    /// Create a new `Running` task and return its id. It offers no Cancel:
+    /// nothing in its worker would stop (see [`Self::create_cancellable`]).
     pub fn create(&self, kind: &str, label: &str) -> TaskId {
+        self.create_with(kind, label, false)
+    }
+
+    /// Create a task whose worker watches for Cancel, and the flag it watches.
+    pub fn create_cancellable(&self, kind: &str, label: &str) -> (TaskId, Arc<AtomicBool>) {
+        let id = self.create_with(kind, label, true);
+        (id, self.cancel_flag(id))
+    }
+
+    fn create_with(&self, kind: &str, label: &str, cancellable: bool) -> TaskId {
         let mut g = self.lock();
         g.next_id += 1;
         let id = g.next_id;
@@ -95,6 +108,7 @@ impl TaskRegistry {
                     started_at_ms: now_ms(),
                     finished_at_ms: None,
                     error: None,
+                    cancellable,
                 },
                 cancel: Arc::new(AtomicBool::new(false)),
             },
@@ -117,11 +131,11 @@ impl TaskRegistry {
     pub fn request_cancel(&self, id: TaskId) -> bool {
         let g = self.lock();
         match g.active.get(&id.0) {
-            Some(r) => {
+            Some(r) if r.dto.cancellable => {
                 r.cancel.store(true, Ordering::Relaxed);
                 true
             }
-            None => false,
+            _ => false,
         }
     }
 
@@ -247,6 +261,22 @@ pub fn task_cancel(state: tauri::State<'_, crate::state::AppState>, id: u64) -> 
 mod tests {
     use super::*;
 
+    /// The RC review, 2026-11-18: the Tasks center offered Cancel on every
+    /// running task, but only compaction watches for it; a verify or a
+    /// replication went on to its end after "Cancel". A task offers Cancel
+    /// only when its worker watches for it.
+    #[test]
+    fn only_a_task_whose_worker_watches_for_cancel_offers_it() {
+        let reg = TaskRegistry::default();
+        let plain = reg.create("verify", "Verify");
+        assert!(!reg.get(plain).unwrap().cancellable);
+        assert!(!reg.request_cancel(plain), "nothing would stop it");
+        let (id, flag) = reg.create_cancellable("compact", "Full compaction");
+        assert!(reg.get(id).unwrap().cancellable);
+        assert!(reg.request_cancel(id));
+        assert!(flag.load(Ordering::Relaxed), "its worker sees the request");
+    }
+
     #[test]
     fn lifecycle_create_progress_complete() {
         let reg = TaskRegistry::default();
@@ -271,8 +301,7 @@ mod tests {
         assert_eq!(dto.state, "failed");
         assert_eq!(dto.error.as_deref(), Some("disk full"));
 
-        let b = reg.create("compact", "Compaction");
-        let flag = reg.cancel_flag(b);
+        let (b, flag) = reg.create_cancellable("compact", "Compaction");
         assert!(!flag.load(Ordering::Relaxed));
         assert!(reg.request_cancel(b));
         assert!(flag.load(Ordering::Relaxed));

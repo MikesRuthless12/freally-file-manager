@@ -199,6 +199,11 @@ pub struct MetaPolicy {
     /// `._<filename>` AppleDouble sidecar so the data is recoverable
     /// when the file lands back on a capable FS.
     pub appledouble_fallback: bool,
+    /// Windows: copy the file's own access list onto the copy (its
+    /// explicit DACL entries, and whether it blocks inheritance), as
+    /// Settings → Transfer → Preserve ACLs asks. Entries a file only
+    /// inherits from its folder are left to the destination's folder.
+    pub preserve_nt_acls: bool,
 }
 
 impl Default for MetaPolicy {
@@ -210,11 +215,26 @@ impl Default for MetaPolicy {
             preserve_selinux: true,
             preserve_resource_forks: true,
             appledouble_fallback: true,
+            preserve_nt_acls: true,
         }
     }
 }
 
 impl MetaPolicy {
+    /// Only the access list (Preserve ACLs), every stream left behind:
+    /// what a copy keeps with the security-metadata switch off.
+    pub fn access_list_only() -> Self {
+        Self {
+            preserve_motw: false,
+            preserve_xattrs: false,
+            preserve_posix_acls: false,
+            preserve_selinux: false,
+            preserve_resource_forks: false,
+            appledouble_fallback: false,
+            preserve_nt_acls: true,
+        }
+    }
+
     /// Filter `snapshot` in place down to only the streams this
     /// policy permits. Used by the engine before handing the snapshot
     /// to the apply hook so the per-OS code can stay policy-agnostic.
@@ -310,6 +330,14 @@ pub trait MetaOps: Send + Sync + std::fmt::Debug + 'static {
         snapshot: &MetaSnapshot,
         policy: &MetaPolicy,
     ) -> std::io::Result<MetaApplyOutcome>;
+
+    /// Copy `src`'s own access list onto `dst` (Windows: the explicit
+    /// DACL entries and the inheritance block). Called only when
+    /// [`MetaPolicy::preserve_nt_acls`] is on. Platforms without one do
+    /// nothing.
+    fn copy_access_control(&self, _src: &Path, _dst: &Path) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// A trivial [`MetaOps`] that captures nothing and applies nothing.
@@ -347,27 +375,32 @@ pub async fn transfer(
     dst: std::path::PathBuf,
     policy: MetaPolicy,
 ) -> std::io::Result<MetaApplyOutcome> {
-    if !policy.preserve_motw
-        && !policy.preserve_xattrs
-        && !policy.preserve_posix_acls
-        && !policy.preserve_selinux
-        && !policy.preserve_resource_forks
-    {
+    let streams = policy.preserve_motw
+        || policy.preserve_xattrs
+        || policy.preserve_posix_acls
+        || policy.preserve_selinux
+        || policy.preserve_resource_forks;
+    if !streams && !policy.preserve_nt_acls {
         // Every individual gate is off — capture would be wasted.
         // Caller still gets the default outcome so existing
         // signatures keep round-tripping.
         return Ok(MetaApplyOutcome::default());
     }
     tokio::task::spawn_blocking(move || {
-        let mut snap = ops.capture(&src)?;
-        if snap.is_empty() {
-            return Ok(MetaApplyOutcome::default());
+        let mut outcome = MetaApplyOutcome::default();
+        if streams {
+            let mut snap = ops.capture(&src)?;
+            policy.filter(&mut snap);
+            if !snap.is_empty() {
+                outcome = ops.apply(&dst, &snap, &policy)?;
+            }
         }
-        policy.filter(&mut snap);
-        if snap.is_empty() {
-            return Ok(MetaApplyOutcome::default());
+        // The access list last: the streams are written while the copy
+        // still has the rights its folder gave it.
+        if policy.preserve_nt_acls {
+            ops.copy_access_control(&src, &dst)?;
         }
-        ops.apply(&dst, &snap, &policy)
+        Ok(outcome)
     })
     .await
     .map_err(|e| std::io::Error::other(format!("meta transfer join: {e}")))?
@@ -548,6 +581,7 @@ mod tests {
             preserve_selinux: false,
             preserve_resource_forks: false,
             appledouble_fallback: false,
+            preserve_nt_acls: false,
         };
         let outcome = transfer(
             ops,
@@ -563,5 +597,72 @@ mod tests {
             0,
             "capture must be skipped when every individual toggle is off"
         );
+    }
+
+    /// Preserve ACLs alone (every stream toggle off) still copies the
+    /// access list, and only it: nothing is captured. Off, nothing is.
+    #[tokio::test]
+    async fn the_access_list_is_copied_when_asked_even_with_every_stream_off() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Debug, Default)]
+        struct AclOps {
+            captures: AtomicUsize,
+            acl_copies: AtomicUsize,
+        }
+        impl MetaOps for AclOps {
+            fn capture(&self, _path: &Path) -> std::io::Result<MetaSnapshot> {
+                self.captures.fetch_add(1, Ordering::SeqCst);
+                Ok(MetaSnapshot::default())
+            }
+            fn apply(
+                &self,
+                _: &Path,
+                _: &MetaSnapshot,
+                _: &MetaPolicy,
+            ) -> std::io::Result<MetaApplyOutcome> {
+                Ok(MetaApplyOutcome::default())
+            }
+            fn copy_access_control(&self, _src: &Path, _dst: &Path) -> std::io::Result<()> {
+                self.acl_copies.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+        }
+
+        let streams_off = MetaPolicy {
+            preserve_motw: false,
+            preserve_xattrs: false,
+            preserve_posix_acls: false,
+            preserve_selinux: false,
+            preserve_resource_forks: false,
+            appledouble_fallback: false,
+            preserve_nt_acls: true,
+        };
+        for (policy, copies) in [
+            (streams_off, 1),
+            (
+                MetaPolicy {
+                    preserve_nt_acls: false,
+                    ..streams_off
+                },
+                0,
+            ),
+        ] {
+            let counting = Arc::new(AclOps::default());
+            let ops: Arc<dyn MetaOps> = counting.clone();
+            transfer(ops, "/tmp/src".into(), "/tmp/dst".into(), policy)
+                .await
+                .unwrap();
+            assert_eq!(
+                counting.acl_copies.load(Ordering::SeqCst),
+                copies,
+                "{policy:?}"
+            );
+            assert_eq!(
+                counting.captures.load(Ordering::SeqCst),
+                0,
+                "no stream asked for, none captured"
+            );
+        }
     }
 }

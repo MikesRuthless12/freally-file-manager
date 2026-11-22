@@ -1,4 +1,4 @@
-// Freally File Manager v1.0.0 — macOS Services menu handler.
+// Freally File Manager v1.1.0 — macOS Services menu handler.
 //
 // Registers two entries in every app's `<AppName> ▸ Services` submenu:
 // "Copy with Freally File Manager" and "Move with Freally File Manager". They show up
@@ -33,7 +33,7 @@ public final class FreallyServiceHandler: NSObject {
     private static let binaryCandidates: [String] = [
         "/usr/local/bin/freally",
         "/opt/homebrew/bin/freally",
-        "/Applications/Freally File Manager v1.0.0.app/Contents/MacOS/freally",
+        "/Applications/Freally File Manager v1.1.0.app/Contents/MacOS/freally",
     ]
 
     /// Register this handler with NSApplication so the selectors are

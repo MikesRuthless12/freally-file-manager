@@ -20,9 +20,9 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::ipc::{
-    EVENT_SYNC_ACTION, EVENT_SYNC_CANCELLED, EVENT_SYNC_COMPLETED, EVENT_SYNC_CONFLICT,
-    EVENT_SYNC_FAILED, EVENT_SYNC_STARTED, EVENT_SYNC_WALK_COMPLETED, EVENT_SYNC_WALK_STARTED,
-    SyncActionDto, SyncCompletedDto, SyncConflictDto, SyncFailedDto, SyncPairDto, SyncStartedDto,
+    EVENT_SYNC_CANCELLED, EVENT_SYNC_COMPLETED, EVENT_SYNC_CONFLICT, EVENT_SYNC_FAILED,
+    EVENT_SYNC_PROGRESS, EVENT_SYNC_STARTED, EVENT_SYNC_WALK_COMPLETED, EVENT_SYNC_WALK_STARTED,
+    SyncCompletedDto, SyncConflictDto, SyncFailedDto, SyncPairDto, SyncProgressDto, SyncStartedDto,
     SyncWalkDto,
 };
 use crate::state::AppState;
@@ -276,11 +276,29 @@ pub async fn start_sync(
             ..SyncOptions::default()
         };
         let result = sync(&pair, mode, opts, ctrl, tx).await;
+        let engine_ms = started_at.elapsed().as_millis() as u64;
         // Drain the event forwarder before reading `changed`: `sync` drops
         // `tx` on return, closing the channel, so this await completes once
         // the forwarder has processed every `ActionCompleted` event —
         // otherwise the Sync snapshot below could miss trailing files.
         let _ = forwarder.await;
+        // One line per pass, as the copy runner logs its jobs: a slow pass
+        // is measured here, not guessed at (2026-11-18, the app leg's
+        // `@sync.pause` ran past two minutes with nothing logged).
+        match &result {
+            Ok(r) => tracing::info!(
+                pair = %pair_id_for_run,
+                applied = r.applied_left + r.applied_right,
+                deleted = r.deleted_left + r.deleted_right,
+                conflicts = r.conflicts.len(),
+                engine_ms,
+                drained_ms = started_at.elapsed().as_millis() as u64 - engine_ms,
+                "sync: the pass ended"
+            ),
+            Err(e) => {
+                tracing::info!(pair = %pair_id_for_run, engine_ms, error = %e, "sync: the pass ended")
+            }
+        }
         registry.remove(&pair_id_for_run);
         match result {
             Ok(report) => {
@@ -423,7 +441,8 @@ pub fn sync_resolve_conflict(
     keep: String,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    let kept_copy = crate::ipc_safety::validate_ipc_path(&preservation_path).map_err(crate::ipc_safety::err_string)?;
+    let kept_copy = crate::ipc_safety::validate_ipc_path(&preservation_path)
+        .map_err(crate::ipc_safety::err_string)?;
     let keep = match keep.as_str() {
         "left" => freally_sync::settle::Keep::Left,
         "right" => freally_sync::settle::Keep::Right,
@@ -431,7 +450,9 @@ pub fn sync_resolve_conflict(
         other => return Err(format!("unknown side to keep: {other}")),
     };
     if state.syncs.get(&pair_id).is_some() {
-        return Err(format!("pair {pair_id} is running; settle its conflicts when it ends"));
+        return Err(format!(
+            "pair {pair_id} is running; settle its conflicts when it ends"
+        ));
     }
     let cfg = state
         .settings_snapshot()
@@ -455,16 +476,78 @@ pub fn sync_resolve_conflict(
 // Event forwarding
 // ---------------------------------------------------------------------
 
-async fn forward_sync_events(
-    app: AppHandle,
+/// How often the drawer hears a running pass's progress.
+const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// A running pass's work: what it planned (a file already in step is not
+/// work) and how much of it is done.
+#[derive(Default)]
+struct PassProgress {
+    planned: u64,
+    done: u64,
+    told_at: Option<Instant>,
+}
+
+impl PassProgress {
+    /// Count `evt`; `Some((done, planned))` when the drawer should be told:
+    /// the first file at once, then at most every [`PROGRESS_EVERY`], and
+    /// always the last.
+    fn on_event(&mut self, evt: &SyncEvent, now: Instant) -> Option<(u64, u64)> {
+        let is_work =
+            |a: &freally_sync::SyncAction| !matches!(a, freally_sync::SyncAction::Noop { .. });
+        match evt {
+            SyncEvent::ActionPlanned { action } if is_work(action) => {
+                self.planned += 1;
+                return None;
+            }
+            SyncEvent::ActionCompleted { action } if is_work(action) => self.done += 1,
+            _ => return None,
+        }
+        let due = self
+            .told_at
+            .is_none_or(|t| now.duration_since(t) >= PROGRESS_EVERY);
+        if due || self.done >= self.planned {
+            self.told_at = Some(now);
+            Some((self.done, self.planned))
+        } else {
+            None
+        }
+    }
+}
+
+/// What the event forwarder tells the window: the app's own handle, or a
+/// test's recorder.
+pub(crate) trait TellWindow: Send + 'static {
+    fn tell<S: serde::Serialize + Clone>(&self, event: &str, payload: S);
+}
+
+impl TellWindow for AppHandle {
+    fn tell<S: serde::Serialize + Clone>(&self, event: &str, payload: S) {
+        let _ = self.emit(event, payload);
+    }
+}
+
+async fn forward_sync_events<W: TellWindow>(
+    app: W,
     pair_id: String,
     mut rx: mpsc::Receiver<SyncEvent>,
     changed: Arc<Mutex<Vec<String>>>,
 ) {
+    let mut progress = PassProgress::default();
     while let Some(evt) = rx.recv().await {
+        if let Some((done, total)) = progress.on_event(&evt, Instant::now()) {
+            app.tell(
+                EVENT_SYNC_PROGRESS,
+                SyncProgressDto {
+                    pair_id: pair_id.clone(),
+                    done,
+                    total,
+                },
+            );
+        }
         match evt {
             SyncEvent::WalkStarted { side } => {
-                let _ = app.emit(
+                app.tell(
                     EVENT_SYNC_WALK_STARTED,
                     SyncWalkDto {
                         pair_id: pair_id.clone(),
@@ -474,7 +557,7 @@ async fn forward_sync_events(
                 );
             }
             SyncEvent::WalkCompleted { side, files_total } => {
-                let _ = app.emit(
+                app.tell(
                     EVENT_SYNC_WALK_COMPLETED,
                     SyncWalkDto {
                         pair_id: pair_id.clone(),
@@ -495,17 +578,12 @@ async fn forward_sync_events(
                 {
                     g.push(action.relpath().to_string());
                 }
-                let _ = app.emit(
-                    EVENT_SYNC_ACTION,
-                    SyncActionDto {
-                        pair_id: pair_id.clone(),
-                        relpath: action.relpath().to_string(),
-                        kind: action_kind_wire(&action),
-                    },
-                );
+                // No message to the window per file: nothing there listened,
+                // and each one held the engine (a 4,500-file pass took 129 s
+                // in the app, 17.6 s alone). The progress above tells it.
             }
             SyncEvent::Conflict(c) => {
-                let _ = app.emit(
+                app.tell(
                     EVENT_SYNC_CONFLICT,
                     SyncConflictDto {
                         pair_id: pair_id.clone(),
@@ -538,19 +616,6 @@ fn conflict_kind_wire(k: freally_sync::ConflictKind) -> &'static str {
         freally_sync::ConflictKind::DeleteEdit => "delete-edit",
         freally_sync::ConflictKind::AddAdd => "add-add",
         freally_sync::ConflictKind::CorruptEqual => "corrupt-equal",
-    }
-}
-
-fn action_kind_wire(a: &freally_sync::SyncAction) -> String {
-    match a {
-        freally_sync::SyncAction::Noop { .. } => "noop".to_string(),
-        freally_sync::SyncAction::Copy { direction, .. } => {
-            format!("copy-{}", direction_wire(*direction))
-        }
-        freally_sync::SyncAction::Delete { direction, .. } => {
-            format!("delete-{}", direction_wire(*direction))
-        }
-        freally_sync::SyncAction::KeepConflict { .. } => "keep-conflict".to_string(),
     }
 }
 
@@ -625,4 +690,125 @@ pub fn sync_engine_set(state: tauri::State<'_, AppState>, enabled: bool) -> Resu
     guard
         .save_to(path)
         .map_err(|e| format!("save settings: {e}"))
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+    use freally_sync::{Direction, SyncAction};
+    use std::time::Duration;
+
+    fn copy(rel: &str) -> SyncAction {
+        SyncAction::Copy {
+            relpath: rel.to_string(),
+            direction: Direction::LeftToRight,
+        }
+    }
+
+    #[test]
+    fn files_already_in_step_are_not_counted_as_work() {
+        let mut p = PassProgress::default();
+        let t = Instant::now();
+        for a in [
+            copy("a"),
+            copy("b"),
+            SyncAction::Noop {
+                relpath: "c".into(),
+            },
+        ] {
+            assert_eq!(p.on_event(&SyncEvent::ActionPlanned { action: a }, t), None);
+        }
+        assert_eq!(
+            p.on_event(&SyncEvent::ActionCompleted { action: copy("a") }, t),
+            Some((1, 2))
+        );
+        let noop = SyncAction::Noop {
+            relpath: "c".into(),
+        };
+        assert_eq!(
+            p.on_event(&SyncEvent::ActionCompleted { action: noop }, t),
+            None
+        );
+    }
+
+    /// What the window was told, by event name.
+    #[derive(Clone, Default)]
+    struct Heard(Arc<Mutex<Vec<String>>>);
+
+    impl TellWindow for Heard {
+        fn tell<S: serde::Serialize + Clone>(&self, event: &str, _: S) {
+            self.0.lock().unwrap().push(event.to_string());
+        }
+    }
+
+    /// The app leg, 2026-11-18: a pass of 4,500 small files took 129 s in
+    /// the app against 17.6 s for the engine alone. The window was told of
+    /// every file (`sync-action`, which nothing in it listens to), each a
+    /// message through every webview, and the engine waited on each. The
+    /// window hears a pass's progress, a few times, never each file.
+    #[tokio::test]
+    async fn the_window_hears_a_passs_progress_never_each_file() {
+        let heard = Heard::default();
+        let (tx, rx) = tokio::sync::mpsc::channel(16);
+        let task = tokio::spawn(forward_sync_events(
+            heard.clone(),
+            "p".into(),
+            rx,
+            Arc::new(Mutex::new(Vec::new())),
+        ));
+        for i in 0..500 {
+            tx.send(SyncEvent::ActionPlanned {
+                action: copy(&format!("f{i}")),
+            })
+            .await
+            .unwrap();
+        }
+        for i in 0..500 {
+            tx.send(SyncEvent::ActionCompleted {
+                action: copy(&format!("f{i}")),
+            })
+            .await
+            .unwrap();
+        }
+        drop(tx);
+        task.await.unwrap();
+        let heard = heard.0.lock().unwrap();
+        let per_file = heard.iter().filter(|e| *e == "sync-action").count();
+        assert_eq!(per_file, 0, "no event per file");
+        let progress = heard.iter().filter(|e| *e == EVENT_SYNC_PROGRESS).count();
+        assert!(
+            (1..=3).contains(&progress),
+            "the progress, a few times: {progress}"
+        );
+    }
+
+    #[test]
+    fn the_drawer_is_told_at_most_every_quarter_second_and_always_at_the_end() {
+        let mut p = PassProgress::default();
+        let t0 = Instant::now();
+        for i in 0..5 {
+            p.on_event(
+                &SyncEvent::ActionPlanned {
+                    action: copy(&format!("f{i}")),
+                },
+                t0,
+            );
+        }
+        let done = |p: &mut PassProgress, at: Instant| {
+            p.on_event(&SyncEvent::ActionCompleted { action: copy("x") }, at)
+        };
+        assert_eq!(done(&mut p, t0), Some((1, 5)), "the first file at once");
+        assert_eq!(
+            done(&mut p, t0 + Duration::from_millis(100)),
+            None,
+            "then not before 250 ms"
+        );
+        assert_eq!(done(&mut p, t0 + Duration::from_millis(260)), Some((3, 5)));
+        assert_eq!(done(&mut p, t0 + Duration::from_millis(300)), None);
+        assert_eq!(
+            done(&mut p, t0 + Duration::from_millis(310)),
+            Some((5, 5)),
+            "the last file always"
+        );
+    }
 }

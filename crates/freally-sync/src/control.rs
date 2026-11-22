@@ -126,6 +126,15 @@ impl SyncControl {
     pub fn is_cancelled(&self) -> bool {
         self.state() == SyncState::Cancelled
     }
+
+    /// For blocking work (a side's scan, once a file): wait out a pause,
+    /// then say whether the pass was cancelled.
+    pub fn stop_requested_blocking(&self) -> bool {
+        while self.state() == SyncState::Paused {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        self.is_cancelled()
+    }
 }
 
 impl Default for SyncControl {

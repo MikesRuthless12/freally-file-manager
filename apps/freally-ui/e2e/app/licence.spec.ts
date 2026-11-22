@@ -44,3 +44,26 @@ test("the first start asks once who copies in Explorer; Ask me every time is kep
   await page.waitForTimeout(800);
   await expect(page.getByRole("dialog", { name: "Who copies files in Explorer?" })).toHaveCount(0);
 });
+
+test("the first start offers the phone companion once; Maybe later keeps it away @shell.mobile-onboarding", async ({ page }) => {
+  type General = { general: { mobileOnboardingDismissed: boolean } };
+  const modal = page.getByRole("dialog").filter({ hasText: "Get the Freally File Manager mobile companion" });
+  // Unanswered, whatever an earlier start answered (build 7's leg: an
+  // answered profile skipped the button, and with it its command).
+  const settings = await invoke<General & Record<string, unknown>>(page, "get_settings");
+  if (settings.general.mobileOnboardingDismissed) {
+    await invoke(page, "update_settings", {
+      dto: { ...settings, general: { ...settings.general, mobileOnboardingDismissed: false } },
+    });
+    await page.reload();
+  }
+  await expect(modal, "offered on a profile that has not answered it").toBeVisible();
+  await modal.getByRole("button", { name: "Maybe later" }).click();
+  await expect(modal).toBeHidden();
+  expect((await invoke<General>(page, "get_settings")).general.mobileOnboardingDismissed).toBe(true);
+  // Answered once: the window started again does not offer it.
+  await page.reload();
+  await expect(page.getByText(/drop files or folders/i).first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(modal).toHaveCount(0);
+});

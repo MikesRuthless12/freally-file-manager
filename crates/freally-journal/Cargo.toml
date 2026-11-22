@@ -1,6 +1,6 @@
 [package]
 name = "freally-journal"
-description = "Crash/reboot resume journal (redb-backed WAL) for Freally File Manager v1.0.0."
+description = "Crash/reboot resume journal (redb-backed WAL) for Freally File Manager v1.1.0."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

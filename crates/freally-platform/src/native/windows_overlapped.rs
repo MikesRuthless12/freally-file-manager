@@ -48,7 +48,8 @@ use std::time::{Duration, Instant};
 use freally_core::{CopyControl, CopyEvent};
 use tokio::sync::mpsc;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_HANDLE_EOF, ERROR_IO_PENDING, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    CloseHandle, ERROR_DISK_FULL, ERROR_HANDLE_EOF, ERROR_IO_PENDING, GetLastError, HANDLE,
+    INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CREATE_ALWAYS, CreateFileW, FILE_BEGIN, FILE_FLAG_NO_BUFFERING, FILE_FLAG_OVERLAPPED,
@@ -335,6 +336,110 @@ impl Drop for OwnedBuffer {
     }
 }
 
+/// Every buffer and OVERLAPPED the kernel may be reading or writing,
+/// owned together with the count of completions the IOCP still owes
+/// for them (RC mark, 2026-11-18). They are freed only once nothing
+/// is owed: a read or write still in the kernel completes into its
+/// buffer and its OVERLAPPED, and freeing them first is a
+/// use-after-free.
+struct Slots {
+    buffers: Vec<OwnedBuffer>,
+    // Each OVERLAPPED is handed to the kernel by address: a box of its
+    // own keeps that address fixed whatever the Vec does.
+    #[allow(clippy::vec_box)]
+    ctxs: Vec<Box<OpCtx>>,
+    /// Completions not yet taken from the IOCP: every op that returned
+    /// `ERROR_IO_PENDING`, or that finished at once on a handle that
+    /// still posts on success.
+    pending: usize,
+    /// The IOCP that owes those completions, and the two file handles
+    /// to cancel. All three outlive the slots (declared before them).
+    iocp: HANDLE,
+    src: HANDLE,
+    dst: HANDLE,
+}
+
+impl Slots {
+    /// Count an op just issued, by what its call returned.
+    fn issued(&mut self, ok: i32, err: u32, skip_iocp_on_success: bool) {
+        if (ok != 0 && !skip_iocp_on_success) || (ok == 0 && err == ERROR_IO_PENDING) {
+            self.pending += 1;
+        }
+    }
+
+    /// One completion taken from the IOCP.
+    fn reaped(&mut self) {
+        debug_assert!(self.pending > 0, "a completion the slots never counted");
+        self.pending = self.pending.saturating_sub(1);
+    }
+
+    /// Free the buffers and OVERLAPPEDs; leaked instead if the kernel
+    /// may still complete into them.
+    fn release(&mut self) {
+        #[cfg(test)]
+        fault::PENDING_AT_FREE.with(|p| p.set(Some(self.pending)));
+        if self.pending > 0 {
+            std::mem::forget(std::mem::take(&mut self.buffers));
+            std::mem::forget(std::mem::take(&mut self.ctxs));
+        }
+    }
+}
+
+impl Drop for Slots {
+    fn drop(&mut self) {
+        // An early return (a failed read or write, the stall timeout)
+        // leaves other slots' I/O in the kernel: cancel it and take every
+        // completion before the memory goes. A wedged driver that never
+        // answers within 30 s gets the memory leaked, never freed.
+        if self.pending > 0 {
+            // SAFETY: both handles and the IOCP outlive the slots.
+            unsafe {
+                CancelIoEx(self.src, ptr::null_mut());
+                CancelIoEx(self.dst, ptr::null_mut());
+            }
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while self.pending > 0 && Instant::now() < deadline {
+                let mut bytes = 0u32;
+                let mut key = 0usize;
+                let mut ov: *mut OVERLAPPED = ptr::null_mut();
+                // SAFETY: a live IOCP; every out pointer is a local.
+                unsafe { GetQueuedCompletionStatus(self.iocp, &mut bytes, &mut key, &mut ov, 250) };
+                if !ov.is_null() {
+                    self.reaped();
+                }
+            }
+        }
+        self.release();
+    }
+}
+
+/// The write the tests make fail, while another op is in the kernel.
+#[cfg(test)]
+fn inject_write_failure(pending: usize) -> bool {
+    pending > 0
+        && fault::FAIL_A_WRITE.with(|f| f.replace(false))
+        && fault::FIRED.with(|f| {
+            f.set(true);
+            true
+        })
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+fn inject_write_failure(_pending: usize) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod fault {
+    use std::cell::Cell;
+    thread_local! {
+        pub static FAIL_A_WRITE: Cell<bool> = const { Cell::new(false) };
+        pub static FIRED: Cell<bool> = const { Cell::new(false) };
+        pub static PENDING_AT_FREE: Cell<Option<usize>> = const { Cell::new(None) };
+    }
+}
+
 /// SAFETY: caller owns the unsafe FFI surface. This function:
 /// - Opens fresh src + dst handles via CreateFileW (exclusive write
 ///   on dst). Both auto-close via OwnedHandle.
@@ -361,7 +466,7 @@ unsafe fn do_overlapped_copy(
     debug_assert!(sector_bytes.is_power_of_two());
     let buffer_bytes = buffer_bytes();
     let n_slots = n_slots();
-    debug_assert!(buffer_bytes as u32 % sector_bytes == 0);
+    debug_assert!((buffer_bytes as u32).is_multiple_of(sector_bytes));
 
     // --- Open handles -----------------------------------------------
     let src_handle = OwnedHandle(
@@ -444,7 +549,16 @@ unsafe fn do_overlapped_copy(
         SetFileCompletionNotificationModes(dst_handle.0, skip_flags) != 0;
 
     // --- Allocate buffers + contexts --------------------------------
-    let mut buffers: Vec<OwnedBuffer> = Vec::with_capacity(n_slots);
+    // Declared after the handles and the IOCP, so on any return it is
+    // dropped before them (RC mark, 2026-11-18).
+    let mut slots = Slots {
+        buffers: Vec::with_capacity(n_slots),
+        ctxs: Vec::with_capacity(n_slots),
+        pending: 0,
+        iocp,
+        src: src_handle.0,
+        dst: dst_handle.0,
+    };
     for _ in 0..n_slots {
         let buf = VirtualAlloc(
             ptr::null_mut(),
@@ -455,21 +569,18 @@ unsafe fn do_overlapped_copy(
         if buf.is_null() {
             return Err(io::Error::last_os_error());
         }
-        buffers.push(OwnedBuffer(buf as *mut u8));
+        slots.buffers.push(OwnedBuffer(buf as *mut u8));
     }
-
-    let mut ctxs: Vec<Box<OpCtx>> = (0..n_slots)
-        .map(|i| {
-            Box::new(OpCtx {
-                overlapped: zeroed_overlapped(),
-                op: OpKind::Read,
-                slot_idx: i,
-                file_offset: 0,
-                op_bytes: 0,
-                generation: 0,
-            })
-        })
-        .collect();
+    for i in 0..n_slots {
+        slots.ctxs.push(Box::new(OpCtx {
+            overlapped: zeroed_overlapped(),
+            op: OpKind::Read,
+            slot_idx: i,
+            file_offset: 0,
+            op_bytes: 0,
+            generation: 0,
+        }));
+    }
 
     // --- Submit initial reads ---------------------------------------
     //
@@ -493,17 +604,22 @@ unsafe fn do_overlapped_copy(
         }
         let want = (alloc_size - next_read_offset).min(buffer_bytes as u64) as u32;
         let aligned = round_up_sector(want, sector_bytes);
-        if let Some(sync_bytes) = post_read(
+        let buffer = slots.buffers[slot].0;
+        match post_read(
             src_handle.0,
-            buffers[slot].0,
+            buffer,
             aligned,
             next_read_offset,
-            &mut ctxs[slot],
+            &mut slots.ctxs[slot],
             src_skip_iocp_on_success,
         )? {
-            let ctx_ptr: *mut OpCtx = &mut *ctxs[slot];
-            let gen_snapshot = ctxs[slot].generation;
-            initial_inline.push((ctx_ptr, sync_bytes, gen_snapshot));
+            Some(sync_bytes) => {
+                let ctx_ptr: *mut OpCtx = &mut *slots.ctxs[slot];
+                let gen_snapshot = slots.ctxs[slot].generation;
+                initial_inline.push((ctx_ptr, sync_bytes, gen_snapshot));
+            }
+            // The IOCP owes this one a completion.
+            None => slots.pending += 1,
         }
         next_read_offset += aligned as u64;
         in_flight += 1;
@@ -629,6 +745,8 @@ unsafe fn do_overlapped_copy(
                 }
                 continue;
             }
+            // A completion taken, failed or not: the IOCP owes one fewer.
+            slots.reaped();
 
             // GQCS returned 0 with a non-null overlapped → I/O failed.
             if ok == 0 {
@@ -682,13 +800,19 @@ unsafe fn do_overlapped_copy(
                 ctx.generation = ctx.generation.wrapping_add(1);
                 set_overlapped_offset(&mut ctx.overlapped, read_offset);
                 let mut sync_bytes: u32 = 0;
-                let ok = WriteFile(
-                    dst_handle.0,
-                    buffers[slot].0,
-                    bytes_xferred,
-                    &mut sync_bytes,
-                    &mut ctx.overlapped,
-                );
+                let (ok, write_err) = if inject_write_failure(slots.pending) {
+                    (0, ERROR_DISK_FULL)
+                } else {
+                    let ok = WriteFile(
+                        dst_handle.0,
+                        slots.buffers[slot].0,
+                        bytes_xferred,
+                        &mut sync_bytes,
+                        &mut ctx.overlapped,
+                    );
+                    (ok, if ok == 0 { GetLastError() } else { 0 })
+                };
+                slots.issued(ok, write_err, dst_skip_iocp_on_success);
                 if ok != 0 {
                     // Phase 42 hardening (finding #4) — validate the
                     // sync-write byte count. A short write returned
@@ -716,13 +840,10 @@ unsafe fn do_overlapped_copy(
                         let gen_snapshot = ctx.generation;
                         inline_queue.push_back((ctx_ptr, sync_bytes, gen_snapshot));
                     }
-                } else {
-                    let err = GetLastError();
-                    if err != ERROR_IO_PENDING {
-                        return Err(io::Error::from_raw_os_error(err as i32));
-                    }
-                    // ERROR_IO_PENDING: IOCP will deliver completion.
+                } else if write_err != ERROR_IO_PENDING {
+                    return Err(io::Error::from_raw_os_error(write_err as i32));
                 }
+                // ERROR_IO_PENDING: IOCP will deliver completion.
             }
             OpKind::Write => {
                 // Phase 42 hardening (finding #4) — bytes_xferred
@@ -750,11 +871,13 @@ unsafe fn do_overlapped_copy(
                     let mut sync_bytes: u32 = 0;
                     let ok = ReadFile(
                         src_handle.0,
-                        buffers[slot].0,
+                        slots.buffers[slot].0,
                         aligned,
                         &mut sync_bytes,
                         &mut ctx.overlapped,
                     );
+                    let read_err = if ok == 0 { GetLastError() } else { 0 };
+                    slots.issued(ok, read_err, src_skip_iocp_on_success);
                     if ok != 0 {
                         // Synchronous read completion (cached / EOF).
                         // Same pattern as the Write site (finding #2):
@@ -765,15 +888,12 @@ unsafe fn do_overlapped_copy(
                             inline_queue.push_back((ctx_ptr, sync_bytes, gen_snapshot));
                         }
                         next_read_offset += aligned as u64;
+                    } else if read_err == ERROR_IO_PENDING {
+                        next_read_offset += aligned as u64;
+                    } else if read_err == ERROR_HANDLE_EOF {
+                        in_flight -= 1;
                     } else {
-                        let err = GetLastError();
-                        if err == ERROR_IO_PENDING {
-                            next_read_offset += aligned as u64;
-                        } else if err == ERROR_HANDLE_EOF {
-                            in_flight -= 1;
-                        } else {
-                            return Err(io::Error::from_raw_os_error(err as i32));
-                        }
+                        return Err(io::Error::from_raw_os_error(read_err as i32));
                     }
                 } else {
                     in_flight -= 1;
@@ -810,10 +930,9 @@ unsafe fn do_overlapped_copy(
     // --- Truncate dst back to the source's exact length --------------
     seek_and_set_eof(dst_handle.0, total as i64)?;
 
-    // OwnedHandle / OwnedBuffer / iocp_guard drop here.
+    // The slots first, while the IOCP they may still drain is open.
+    drop(slots);
     drop(iocp_guard);
-    drop(ctxs);
-    drop(buffers);
 
     Ok(())
 }
@@ -824,7 +943,7 @@ unsafe fn do_overlapped_copy(
 
 #[allow(unsafe_op_in_unsafe_fn)]
 unsafe fn open_for_overlapped(path: &Path, read_only: bool) -> io::Result<HANDLE> {
-    let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
+    let wide = crate::win_path::wide(path);
     let access = if read_only {
         GENERIC_READ
     } else {
@@ -983,6 +1102,47 @@ mod tests {
         let dst_bytes = std::fs::read(&dst).expect("read dst");
         assert_eq!(dst_bytes.len(), bytes.len(), "dst length differs from src");
         assert_eq!(dst_bytes, bytes, "dst content differs from src");
+    }
+
+    /// RC mark, 2026-11-18: a write that fails while other slots' reads
+    /// are still in the kernel used to return at once, freeing their
+    /// buffers and OVERLAPPEDs under them. Every one of them must be
+    /// reaped before the memory goes.
+    #[test]
+    fn a_failed_write_reaps_every_op_in_the_kernel_before_freeing_its_memory() {
+        let dir = tempdir().expect("tempdir");
+        let src = dir.path().join("src.bin");
+        let dst = dir.path().join("dst.bin");
+        // 64 MiB: every slot has a read posted when the first write is issued.
+        std::fs::write(&src, vec![0x5a_u8; 64 * 1024 * 1024]).expect("write src");
+
+        fault::FAIL_A_WRITE.with(|f| f.set(true));
+        fault::FIRED.with(|f| f.set(false));
+        fault::PENDING_AT_FREE.with(|p| p.set(None));
+        let ctrl = CopyControl::new();
+        // SAFETY: the test owns both paths; the engine owns its handles.
+        let outcome = unsafe {
+            do_overlapped_copy(
+                &src,
+                &dst,
+                64 * 1024 * 1024,
+                &ctrl,
+                Arc::new(AtomicU64::new(0)),
+            )
+        };
+        fault::FAIL_A_WRITE.with(|f| f.set(false));
+
+        assert!(
+            fault::FIRED.with(|f| f.get()),
+            "no write was issued with another op in the kernel"
+        );
+        let err = outcome.expect_err("the injected write failure ends the copy");
+        assert_eq!(err.raw_os_error(), Some(ERROR_DISK_FULL as i32));
+        assert_eq!(
+            fault::PENDING_AT_FREE.with(|p| p.get()),
+            Some(0),
+            "buffers and OVERLAPPEDs freed with completions still owed by the kernel"
+        );
     }
 
     /// Smoke: a file smaller than one buffer (16 KiB) still copies

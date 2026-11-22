@@ -180,10 +180,10 @@ impl BlobBackend for LocalFsBackend {
                 path: self.root.clone(),
                 source: e,
             })?;
-            if let Some(name) = ent.file_name().to_str() {
-                if name.starts_with(prefix) {
-                    out.push(name.to_string());
-                }
+            if let Some(name) = ent.file_name().to_str()
+                && name.starts_with(prefix)
+            {
+                out.push(name.to_string());
             }
         }
         Ok(out)

@@ -113,10 +113,10 @@ async fn shred_tree_inner(
 
         // Symlinks inside the tree get unlinked, never followed.
         if file_entry.is_symlink {
-            if let Err(e) = tokio::fs::remove_file(&file_entry.path).await {
-                if e.kind() != std::io::ErrorKind::NotFound {
-                    return Err(ShredError::from_io(&file_entry.path, e));
-                }
+            if let Err(e) = tokio::fs::remove_file(&file_entry.path).await
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(ShredError::from_io(&file_entry.path, e));
             }
             files_done += 1;
             let _ = events

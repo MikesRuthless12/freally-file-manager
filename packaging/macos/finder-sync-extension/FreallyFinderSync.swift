@@ -1,4 +1,4 @@
-// Freally File Manager v1.0.0 — Finder Sync Extension.
+// Freally File Manager v1.1.0 — Finder Sync Extension.
 //
 // Registers "Copy with Freally File Manager" and "Move with Freally File Manager" in the
 // Finder context menu (right-click on a selection) and in the Finder
@@ -8,7 +8,7 @@
 //     freally --enqueue <copy|move> -- <paths…>
 //
 // The extension lives in a .appex bundle embedded inside the main
-// `Freally File Manager v1.0.0.app` (see packaging/macos/scripts/bundle-appex.sh).
+// `Freally File Manager v1.1.0.app` (see packaging/macos/scripts/bundle-appex.sh).
 // macOS loads the bundle in a sandboxed XPC process; the spawned
 // `freally` child runs in the user's session, and the Phase 7a
 // single-instance plumbing hands its argv to the live app instance.
@@ -25,7 +25,7 @@ import FinderSync
 private let FreallyBinaryCandidates: [String] = [
     "/usr/local/bin/freally",
     "/opt/homebrew/bin/freally",
-    "/Applications/Freally File Manager v1.0.0.app/Contents/MacOS/freally",
+    "/Applications/Freally File Manager v1.1.0.app/Contents/MacOS/freally",
 ]
 
 /// Root the sync watches. `/` covers every local volume; macOS scopes

@@ -103,19 +103,6 @@ export function formatPercent(
   return `${formatNumber(pct, loc ?? currentLocale(), fractionDigits)}%`;
 }
 
-/// Two-decimal percentage for the main progress readout. Always
-/// renders with exactly two decimals ("38.95%", "0.00%", "100.00%")
-/// so the text doesn't visually jitter as digits roll over.
-export function formatPercent2(
-  done: number,
-  total: number,
-  loc?: string,
-): string {
-  if (total <= 0) return "—";
-  const ratio = Math.min(1, Math.max(0, done / total));
-  return `${formatNumber(ratio * 100, loc ?? currentLocale(), 2)}%`;
-}
-
 /// Compact ETA in `3h 10m 38s` shape. Deliberately does NOT route
 /// through Fluent — the requirement is a fixed visual form for every
 /// locale. Leading zero components are dropped: `0h 4m 12s` renders

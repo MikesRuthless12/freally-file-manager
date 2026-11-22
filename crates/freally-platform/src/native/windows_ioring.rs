@@ -30,7 +30,6 @@
 
 use std::io;
 use std::mem::MaybeUninit;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::Arc;
@@ -357,7 +356,7 @@ unsafe fn do_ioring_copy(
     debug_assert!(sector_bytes.is_power_of_two());
     let buffer_bytes = buffer_bytes();
     let n_slots = n_slots();
-    debug_assert!(buffer_bytes as u32 % sector_bytes == 0);
+    debug_assert!((buffer_bytes as u32).is_multiple_of(sector_bytes));
 
     // --- Open handles -----------------------------------------------
     let src_handle = OwnedHandle(open_for_ioring(src, true)?);
@@ -735,11 +734,7 @@ fn make_buffer_ref_registered(buffer_idx: u32, offset: u32) -> IORING_BUFFER_REF
 }
 
 fn open_for_ioring(path: &Path, read: bool) -> io::Result<HANDLE> {
-    let wide: Vec<u16> = path
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
+    let wide = crate::win_path::wide(path);
     let (access, share, disposition) = if read {
         (GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING)
     } else {

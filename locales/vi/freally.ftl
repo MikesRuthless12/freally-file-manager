@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = Cảnh báo: ổ đích này là SSD. Ghi đè nhiều lượt không thể xóa sạch bộ nhớ flash một cách đáng tin cậy vì cơ chế cân bằng hao mòn và dự phòng dung lượng đẩy dữ liệu ra khỏi địa chỉ khối logic. Với ổ thể rắn, hãy dùng ATA SECURE ERASE, NVMe Format kèm Secure Erase, hoặc mã hóa toàn ổ rồi hủy khóa.
 
 # Global aggregate states (header pill)
 state-idle = Rảnh
 state-copying = Đang sao chép
 state-verifying = Đang xác minh
+job-copying-percent = Đang sao chép { $percent }
+job-verifying-percent = Đang xác minh { $percent }
 state-paused = Tạm dừng
 state-error = Lỗi
 
@@ -186,6 +188,7 @@ err-disk-full = Ổ đĩa đích đã đầy
 err-interrupted = Thao tác bị gián đoạn
 err-verify-failed = Xác minh sau sao chép thất bại
 err-path-escape = Đường dẫn bị từ chối — chứa đoạn thư mục cha (..) hoặc byte không hợp lệ
+err-path-too-long = Đường dẫn quá dài đối với Windows (hơn 259 ký tự)
 err-path-invalid-encoding = Đường dẫn bị từ chối — chuỗi chứa UTF-8 không hợp lệ / ký tự thay thế
 err-helper-invalid-json = Trình trợ giúp đặc quyền nhận JSON sai định dạng; bỏ qua yêu cầu này
 err-helper-grant-out-of-band = GrantCapabilities phải do vòng lặp chạy của trình trợ giúp xử lý, không phải trình xử lý không trạng thái
@@ -347,7 +350,6 @@ settings-loading = Đang tải cài đặt…
 settings-tab-transfer = Chuyển
 settings-tab-filters = Bộ lọc
 settings-tab-shell = Shell
-settings-tab-secure-delete = Xóa an toàn
 settings-tab-advanced = Nâng cao
 settings-tab-updater = Cập nhật
 settings-tab-profiles = Hồ sơ
@@ -467,7 +469,7 @@ settings-reflink-disabled = Luôn dùng engine bất đồng bộ
 settings-fsync-on-close = Đồng bộ xuống đĩa khi đóng (chậm hơn, an toàn hơn)
 settings-preserve-timestamps = Giữ dấu thời gian
 settings-preserve-permissions = Giữ quyền truy cập
-settings-preserve-acls = Giữ ACL (Phase 14)
+settings-preserve-acls = Giữ ACL
 settings-preserve-sparseness = Giữ tệp thưa
 settings-preserve-sparseness-hint = Chỉ sao chép các vùng đã cấp phát của tệp thưa (đĩa máy ảo, tệp cơ sở dữ liệu) để ổ đích giữ cùng kích thước trên đĩa như nguồn.
 settings-force-parallel-chunks = Sao chép song song nhiều khối (chỉ RAID / mảng đĩa)
@@ -478,19 +480,15 @@ settings-context-menu = Bật mục menu ngữ cảnh của shell
 settings-intercept-copy = Chặn trình xử lý sao chép mặc định (Windows)
 settings-intercept-copy-hint = Khi bật, Ctrl+C / Ctrl+V của Explorer sẽ đi qua Freally File Manager. Việc đăng ký sẽ có ở Phase 14.
 settings-notify-completion = Thông báo khi hoàn tất tác vụ
+notice-job-done-title = Đã hoàn tất chuyển
+notice-job-done-body = { $name }: { $files } tệp, { $size }
+notice-job-failed-title = Truyền thất bại
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = Phương pháp hủy mặc định
-settings-shred-zero = Số không (1 lượt)
-settings-shred-random = Ngẫu nhiên (1 lượt)
-settings-shred-dod3 = DoD 5220.22-M (3 lượt)
-settings-shred-dod7 = DoD 5220.22-M (7 lượt)
-settings-shred-gutmann = Gutmann (35 lượt)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = Yêu cầu xác nhận hai lần trước khi hủy
 
 # Advanced tab
 settings-log-level = Cấp độ nhật ký
+settings-applies-next-start = Có hiệu lực vào lần khởi động ứng dụng tiếp theo.
 settings-log-off = Tắt
 settings-telemetry = Đo lường từ xa
 settings-telemetry-never = Không bao giờ — không gửi dữ liệu về ở bất kỳ cấp độ nhật ký nào
@@ -580,6 +578,18 @@ advanced-scan-retention-days = Tự xóa các lần quét đã xong sau (ngày)
 advanced-scan-max-keep = Số cơ sở dữ liệu quét tối đa được giữ
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Đường dẫn quá dài đối với Windows
+settings-long-paths-keep = Giữ nguyên độ dài
+settings-long-paths-shorten = Rút ngắn tên tệp cho vừa
+settings-long-paths-skip = Bỏ qua tệp và nêu lý do
+settings-long-paths-hint = Dài hơn 259 ký tự. Freally sao chép đường dẫn với mọi độ dài; các chương trình không đọc được đường dẫn dài (kể cả Explorer, trừ khi đường dẫn dài của Windows được bật) sẽ không mở được. Khi rút ngắn, phần đầu của tên và phần mở rộng được giữ lại.
+settings-windows-long-paths = Đường dẫn dài của Windows
+settings-windows-long-paths-on = Bật
+settings-windows-long-paths-off = Tắt
+settings-windows-long-paths-turn-on = Bật…
+settings-windows-long-paths-hint = Một thiết lập cho cả máy tính: khi bật, các chương trình đọc được đường dẫn dài có thể mở chúng. Windows sẽ xin phép bạn một lần.
+settings-windows-long-paths-failed = Chưa bật được đường dẫn dài của Windows: { $error }
 settings-on-locked = Khi một tệp bị khóa
 settings-on-locked-ask = Hỏi vào lần đầu
 settings-on-locked-retry = Thử lại trong giây lát, rồi báo lỗi
@@ -725,6 +735,8 @@ sync-no-pairs = Chưa cấu hình cặp đồng bộ nào. Nhấp "Thêm cặp" 
 sync-loading = Đang tải các cặp đã cấu hình…
 sync-never-run = Chưa chạy lần nào
 sync-running = Đang chạy
+sync-reading = Đang đọc các thư mục…
+sync-progress = { $done } / { $total } tệp
 sync-run-now = Chạy ngay
 sync-cancel = Hủy
 sync-remove-pair = Gỡ
@@ -779,8 +791,10 @@ chunk-store-disk-usage = Đang dùng { $size } trên { $chunks } khối
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = Hiển thị
+tray-quit = Thoát
 dropstack-empty-title = Drop Stack đang trống
-dropstack-empty-hint = Kéo tệp vào đây từ Explorer hoặc nhấp chuột phải vào một dòng tác vụ để thêm.
+dropstack-empty-hint = Kéo tệp vào đây từ Explorer để thêm.
 dropstack-add-to-stack = Thêm vào Drop Stack
 dropstack-copy-all-to = Sao chép tất cả tới…
 dropstack-move-all-to = Di chuyển tất cả tới…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = Để có thông lượng sao chép tối đa,
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = Giao diện web khôi phục
-settings-recovery-hint = Một trang trong trình duyệt để xem lịch sử sao chép và lấy tệp khi cửa sổ này không mở được. Trang sẽ hỏi mã của nó.
+settings-recovery-hint = Một trang trong trình duyệt để xem lịch sử sao chép khi cửa sổ này không mở được. Trang sẽ hỏi mã của nó.
 settings-recovery-running = Đang chạy trên cổng { $port }.
 settings-recovery-stopped = Không chạy.
 settings-recovery-rotate-confirm = Tạo mã mới? Liên kết và dấu trang dùng mã cũ sẽ ngừng hoạt động.
@@ -1067,7 +1081,7 @@ settings-recovery-port = Cổng (0 = chọn cổng trống)
 settings-recovery-show-url = Hiện URL & token
 settings-recovery-rotate-token = Xoay vòng token
 settings-recovery-allow-non-loopback = Cho phép liên kết ngoài loopback
-settings-recovery-non-loopback-warning = CẢNH BÁO: bật liên kết ngoài loopback sẽ phơi bày giao diện khôi phục ra mạng nội bộ của bạn. Bất kỳ ai biết token đều có thể duyệt lịch sử tệp và tải tệp về. Hãy che chắn bằng TLS hoặc reverse proxy nếu mạng LAN không đáng tin.
+settings-recovery-non-loopback-warning = CẢNH BÁO: bật liên kết ngoài loopback sẽ phơi bày giao diện khôi phục ra mạng nội bộ của bạn. Bất kỳ ai biết token đều có thể duyệt lịch sử sao chép. Hãy che chắn bằng TLS hoặc reverse proxy nếu mạng LAN không đáng tin.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = Nhãn đích trên khay không được để trống.
 err-pinned-destination-path-empty = Đường dẫn đích trên khay không được để trống.
 err-pinned-destination-label-too-long = Nhãn đích trên khay quá dài (tối đa 64 ký tự).
@@ -1322,7 +1336,6 @@ library-loading = Đang tải kho lưu trữ…
 library-unavailable = Kho lưu trữ không khả dụng
 library-tab-live = Trực tiếp
 library-tab-snapshots = Ảnh chụp
-library-tab-versions = Phiên bản
 library-hero-savings = Cung cấp { $effective } hiệu dụng · tiết kiệm { $pct }
 library-hero-empty = Đã lưu { $chunks } khối — chưa có ảnh chụp
 library-stat-stored = Lưu trên đĩa
@@ -1331,14 +1344,6 @@ library-stat-snapshots = Ảnh chụp
 library-stat-chunks = Khối riêng biệt
 library-snapshot-empty = Chưa có ảnh chụp
 library-snapshot-files = { $n } tệp
-library-version-path-ph = Đường dẫn đích…
-library-version-load = Hiển thị phiên bản
-library-version-empty = Không có phiên bản cho đường dẫn này
-library-version-keep = Giữ các bản mới nhất
-library-version-prune = Cắt các phiên bản cũ
-library-version-prune-none = Không có phiên bản cũ để cắt
-library-version-prune-confirm = Xóa { $count } phiên bản cũ của tệp này?
-library-version-pruned = Đã xóa { $count } phiên bản
 repo-kind-copy = Sao chép
 repo-kind-sync = Đồng bộ
 repo-kind-version = Phiên bản
@@ -1833,7 +1838,6 @@ settings-favorites-name = Tên
 settings-favorites-kind = Loại
 settings-favorites-path = Thư mục
 settings-favorites-destination = Đích
-settings-favorites-hotkey = Phím tắt
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = { $running } đang chạy, { $done } xong, { $failed } thất bại
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = Tôi xác nhận đã sao lưu mọi dữ liệu tôi 
 sanitize-model-mismatch = Tên kiểu ổ đĩa không khớp.
 sanitize-trim-heading = TRIM vùng trống
 details-avg-speed = Tốc độ trung bình
-pair-onboarding-body = Điều khiển các tác vụ sao chép / di chuyển / đồng bộ / xoá an toàn trên máy tính từ điện thoại qua liên kết WebRTC riêng tư. Quét mã QR bên dưới bằng camera điện thoại để mở URL cài đặt trong trình duyệt, rồi chạm "Thêm vào màn hình chính" — không cần App Store.
+pair-onboarding-body = Theo dõi các tác vụ sao chép và di chuyển trên máy tính từ điện thoại qua liên kết WebRTC riêng tư: tạm dừng, tiếp tục hoặc huỷ chúng, và chạy lại các tác vụ trước đó. Quét mã QR bên dưới bằng camera điện thoại để mở URL cài đặt trong trình duyệt, rồi chạm "Thêm vào màn hình chính" — không cần App Store.
 pair-onboarding-have-app = Tôi đã có ứng dụng, ghép nối ngay
 pair-onboarding-later = Để sau
 pair-no-device-warning = Tự động kết nối đang bật, nhưng chưa có điện thoại nào được ghép nối. Hãy cài PWA di động Freally File Manager trên điện thoại (quét mã QR bên dưới bằng camera), rồi nhấp "Bắt đầu ghép nối" để máy tính biết cần kết nối tới đâu.
@@ -1953,7 +1957,7 @@ window-options-motw = Dấu đã tải xuống
 window-options-forks = Resource fork
 window-options-security = Bảo mật
 window-options-acl = Danh sách truy cập (ACL)
-window-options-owner = Chủ sở hữu và kiểm tra
+window-options-owner = Siêu dữ liệu bảo mật
 window-options-selinux = Nhãn SELinux
 window-options-transfer = Truyền
 window-options-exists = Nếu tệp đã có

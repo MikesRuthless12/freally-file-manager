@@ -95,6 +95,10 @@ pub enum CopyEvent {
     // ---------- verify pipeline (Phase 3) ----------
     /// Post-copy verify pass started.
     VerifyStarted {
+        /// The source this verify pass is for: in a tree several files
+        /// verify at once on one channel (2026-11-21, a job's progress
+        /// counts its verify pass file by file).
+        src: PathBuf,
         /// Algorithm short name (e.g. `sha256`, `blake3`).
         algorithm: &'static str,
         /// Destination total byte count the verify pass will re-read.
@@ -102,6 +106,8 @@ pub enum CopyEvent {
     },
     /// Streaming verify-pass progress.
     VerifyProgress {
+        /// The source this verify pass is for (see `VerifyStarted`).
+        src: PathBuf,
         /// Bytes hashed to date.
         bytes: u64,
         /// Total bytes to hash (== destination size).
@@ -373,6 +379,10 @@ pub enum ResumeAbortReason {
     /// transfer was discarded and the file is being re-copied from
     /// the start".
     VerifyIncompatible,
+    /// The source is not the file the crashed run was copying: its bytes
+    /// no longer hash to what the journal recorded (edited since the
+    /// crash). Wire string: `"source-changed"`.
+    SourceChanged,
 }
 
 impl ResumeAbortReason {
@@ -387,6 +397,7 @@ impl ResumeAbortReason {
             ResumeAbortReason::DstShrunk => "dst-shrunk",
             ResumeAbortReason::PrefixHashMismatch => "prefix-hash-mismatch",
             ResumeAbortReason::VerifyIncompatible => "verify-incompatible",
+            ResumeAbortReason::SourceChanged => "source-changed",
         }
     }
 }
@@ -436,17 +447,21 @@ impl Clone for CopyEvent {
                 recopying: *recopying,
             },
             CopyEvent::VerifyStarted {
+                src,
                 algorithm,
                 total_bytes,
             } => CopyEvent::VerifyStarted {
+                src: src.clone(),
                 algorithm,
                 total_bytes: *total_bytes,
             },
             CopyEvent::VerifyProgress {
+                src,
                 bytes,
                 total,
                 rate_bps,
             } => CopyEvent::VerifyProgress {
+                src: src.clone(),
                 bytes: *bytes,
                 total: *total,
                 rate_bps: *rate_bps,

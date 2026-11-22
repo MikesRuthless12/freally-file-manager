@@ -33,8 +33,8 @@ use crate::error::ProvenanceError;
 #[cfg(not(feature = "tsa"))]
 use crate::error::ProvenanceErrorKind;
 use crate::manifest::{
-    FileRecord, ProvenanceManifest, Rfc3161Token, Signature, manifest_root_blake3,
-    manifest_signing_bytes, validate_rel_path, write_manifest_cbor,
+    FileRecord, ProvenanceManifest, Rfc3161Token, Signature, manifest_signing_bytes,
+    validate_rel_path, write_manifest_cbor,
 };
 use crate::sign::SigningKey;
 
@@ -198,16 +198,6 @@ impl FreallyProvenanceSink {
         }
 
         Ok(manifest)
-    }
-
-    /// Re-compute the Merkle root over the currently-buffered files
-    /// without finalizing the manifest. Cheap; useful for live UI
-    /// updates ("manifest will hash to: 0xab12…").
-    pub fn live_merkle_root(&self) -> [u8; 32] {
-        let state = self.state.lock().expect("provenance sink state poisoned");
-        let mut sorted = state.files.clone();
-        sorted.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
-        manifest_root_blake3(&sorted)
     }
 }
 

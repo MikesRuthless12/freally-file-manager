@@ -45,12 +45,6 @@ pub const DISPLAY_MOVE: &str = "Move with Freally File Manager";
 /// Display string for the hash verb. See [`DISPLAY_COPY`].
 pub const DISPLAY_HASH: &str = "Hash with Freally File Manager";
 
-/// ProgID-style friendly names under `HKCR\CLSID\{guid}\(default)`.
-pub const PROG_COPY: &str = "Freally File Manager v1.0.0 — Copy command";
-
-/// See [`PROG_COPY`].
-pub const PROG_MOVE: &str = "Freally File Manager v1.0.0 — Move command";
-
 /// CLSID for the right-drag menu ("Copy here / Move here with Freally
 /// File Manager"), an `IShellExtInit` + `IContextMenu` drag-and-drop
 /// handler. `{A7D2C004-C097-4C96-8F7A-5C970C097004}`.
@@ -80,7 +74,7 @@ pub const DISPLAY_DROP_COPY: &str = "Copy here with Freally File Manager";
 pub const DISPLAY_DROP_MOVE: &str = "Move here with Freally File Manager";
 
 /// ProgID-style friendly name of the right-drag handler's class.
-pub const PROG_DROP: &str = "Freally File Manager v1.0.0 — Right-drag menu";
+pub const PROG_DROP: &str = "Freally File Manager v1.1.0 — Right-drag menu";
 
 /// Where Freally's Settings write who copies a paste or a drop in
 /// Explorer (`ask`, `freally`, `windows`), for the copy handler inside

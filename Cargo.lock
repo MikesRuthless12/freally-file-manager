@@ -2779,11 +2779,10 @@ checksum = "dea2df4cf52843e0452895c455a1a2cfbb842a1e7329671acf418fdc53ed4c59"
 
 [[package]]
 name = "event-listener"
-version = "5.4.1"
+version = "5.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e13b66accf52311f30a0db42147dadea9850cb48cd070028831ae5f5d4b856ab"
+checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
 dependencies = [
- "concurrent-queue",
  "parking",
  "pin-project-lite",
 ]
@@ -3055,16 +3054,16 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
 
 [[package]]
 name = "freally-audit"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "blake3",
  "chrono",
@@ -3087,7 +3086,7 @@ dependencies = [
 
 [[package]]
 name = "freally-chunk"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -3122,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "freally-chunk-remote"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "freally-chunk",
  "freally-cloud",
@@ -3133,7 +3132,7 @@ dependencies = [
 
 [[package]]
 name = "freally-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "assert_cmd",
  "chrono",
@@ -3160,7 +3159,7 @@ dependencies = [
 
 [[package]]
 name = "freally-cloud"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -3194,7 +3193,7 @@ dependencies = [
 
 [[package]]
 name = "freally-collab"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "age",
  "blake3",
@@ -3209,7 +3208,7 @@ dependencies = [
 
 [[package]]
 name = "freally-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "blake3",
  "criterion",
@@ -3220,7 +3219,6 @@ dependencies = [
  "globset",
  "nix 0.29.0",
  "rand 0.9.4",
- "rusqlite",
  "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
@@ -3233,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "freally-crypt"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "age",
  "freally-core",
@@ -3247,7 +3245,7 @@ dependencies = [
 
 [[package]]
 name = "freally-diag"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3256,7 +3254,7 @@ dependencies = [
 
 [[package]]
 name = "freally-hash"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "blake3",
  "crc32fast",
@@ -3275,7 +3273,7 @@ dependencies = [
 
 [[package]]
 name = "freally-helper"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "freally-core",
  "freally-hash",
@@ -3291,7 +3289,7 @@ dependencies = [
 
 [[package]]
 name = "freally-history"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "directories",
  "freally-core",
@@ -3303,11 +3301,11 @@ dependencies = [
 
 [[package]]
 name = "freally-i18n"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "freally-journal"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "blake3",
  "directories",
@@ -3323,7 +3321,7 @@ dependencies = [
 
 [[package]]
 name = "freally-mergeview"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "image",
  "mp4",
@@ -3338,7 +3336,7 @@ dependencies = [
 
 [[package]]
 name = "freally-mobile"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "base32",
@@ -3364,7 +3362,7 @@ dependencies = [
 
 [[package]]
 name = "freally-mount"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "freally-chunk",
  "freally-core",
@@ -3380,7 +3378,7 @@ dependencies = [
 
 [[package]]
 name = "freally-paste-catch"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "core-foundation 0.10.1",
  "core-graphics",
@@ -3391,7 +3389,7 @@ dependencies = [
 
 [[package]]
 name = "freally-perceptual"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "image",
  "image_hasher",
@@ -3403,7 +3401,7 @@ dependencies = [
 
 [[package]]
 name = "freally-platform"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "blake3",
  "compio",
@@ -3426,7 +3424,7 @@ dependencies = [
 
 [[package]]
 name = "freally-plugin"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3439,7 +3437,7 @@ dependencies = [
 
 [[package]]
 name = "freally-power"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "battery",
  "freally-platform",
@@ -3455,7 +3453,7 @@ dependencies = [
 
 [[package]]
 name = "freally-provenance"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bao",
  "blake3",
@@ -3478,19 +3476,17 @@ dependencies = [
 
 [[package]]
 name = "freally-recovery"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "askama",
  "axum",
  "base32",
- "freally-chunk",
  "freally-history",
  "getrandom 0.3.4",
  "http",
  "percent-encoding",
  "reqwest 0.12.28",
  "secrecy",
- "serde",
  "serde_json",
  "subtle",
  "tempfile",
@@ -3503,7 +3499,7 @@ dependencies = [
 
 [[package]]
 name = "freally-secure-delete"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "freally-core",
  "freally-platform",
@@ -3516,7 +3512,7 @@ dependencies = [
 
 [[package]]
 name = "freally-server"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3552,7 +3548,7 @@ dependencies = [
 
 [[package]]
 name = "freally-settings"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "directories",
  "globset",
@@ -3565,7 +3561,7 @@ dependencies = [
 
 [[package]]
 name = "freally-shape"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "arc-swap",
  "blake3",
@@ -3581,7 +3577,7 @@ dependencies = [
 
 [[package]]
 name = "freally-shellext"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "tempfile",
  "windows 0.61.3",
@@ -3591,9 +3587,10 @@ dependencies = [
 
 [[package]]
 name = "freally-snapshot"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "freally-core",
+ "freally-platform",
  "getrandom 0.3.4",
  "hex",
  "libc",
@@ -3610,7 +3607,7 @@ dependencies = [
 
 [[package]]
 name = "freally-sync"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "blake3",
  "chrono",
@@ -3627,7 +3624,7 @@ dependencies = [
 
 [[package]]
 name = "freally-ui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "arboard",
  "async-trait",
@@ -3684,6 +3681,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
+ "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
@@ -3702,7 +3700,7 @@ dependencies = [
 
 [[package]]
 name = "freally-watch"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "notify",
  "tempfile",
@@ -5527,6 +5525,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "112b39cec0b298b6c1999fee3e31427f74f676e4cb9879ed1a121b43661a4154"
 
 [[package]]
+name = "mac-notification-sys"
+version = "0.6.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd604973958ddcc11b561193c0fb96ba146506ef2f231ef2e7c35fd2cbc9beca"
+dependencies = [
+ "cc",
+ "log",
+ "objc2",
+ "objc2-foundation",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "mach"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5905,6 +5917,20 @@ dependencies = [
  "notify-types",
  "walkdir",
  "windows-sys 0.60.2",
+]
+
+[[package]]
+name = "notify-rust"
+version = "4.18.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4587364a9a0074333429b3df75a30a205340c56a536ca3eb6ca0e59b87bbf8af"
+dependencies = [
+ "futures-lite",
+ "log",
+ "mac-notification-sys",
+ "serde",
+ "tauri-winrt-notification",
+ "zbus",
 ]
 
 [[package]]
@@ -6682,7 +6708,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -7664,15 +7690,16 @@ dependencies = [
 
 [[package]]
 name = "quinn-proto"
-version = "0.11.15"
+version = "0.11.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fcb935c5bec503c2f0e306bdd3e58bb9029dcb14fa8d9ac76e3a5256ac0763e"
+checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
  "aws-lc-rs",
  "bytes",
- "getrandom 0.3.4",
+ "getrandom 0.4.2",
  "lru-slab",
- "rand 0.9.4",
+ "rand 0.10.1",
+ "rand_pcg",
  "ring",
  "rustc-hash 2.1.2",
  "rustls",
@@ -7686,9 +7713,9 @@ dependencies = [
 
 [[package]]
 name = "quinn-udp"
-version = "0.5.14"
+version = "0.5.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "addec6a0dcad8a8d96a771f815f0eaf55f9d1805756410b39f5fa81332574cbd"
+checksum = "af66907df18639dcf4db56ca65490cabc4b27a97dbadd96f2926cca73298f016"
 dependencies = [
  "cfg_aliases",
  "libc",
@@ -7794,6 +7821,15 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "rand_pcg"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
+dependencies = [
+ "rand_core 0.10.1",
+]
 
 [[package]]
 name = "raw-cpuid"
@@ -8480,9 +8516,9 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.4"
+version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190"
+checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
 dependencies = [
  "bitflags 2.11.1",
  "errno",
@@ -10014,6 +10050,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-notification"
+version = "2.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14a226bfb8189ec4ab2c1936e66330ad06c44d9f6c54a674338208491dee177f"
+dependencies = [
+ "log",
+ "notify-rust",
+ "rand 0.10.1",
+ "serde",
+ "serde_json",
+ "serde_repr",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+ "time",
+ "url",
+ "zbus",
+]
+
+[[package]]
 name = "tauri-plugin-opener"
 version = "2.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10182,6 +10238,17 @@ dependencies = [
  "dunce",
  "embed-resource",
  "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "tauri-winrt-notification"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36"
+dependencies = [
+ "thiserror 2.0.21",
+ "windows 0.62.2",
+ "windows-version",
 ]
 
 [[package]]
@@ -10907,9 +10974,9 @@ dependencies = [
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",
@@ -12727,7 +12794,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "freally-chunk",
  "freally-core",

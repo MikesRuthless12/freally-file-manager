@@ -551,7 +551,7 @@ pub fn translate_path(
                     return Ok(apply_long_path_prefix(&composed));
                 }
                 LongPathStrategy::Truncate => {
-                    return Ok(truncate_to_max_path(&composed));
+                    return Ok(shorten_for_windows(&composed).unwrap_or(composed));
                 }
                 LongPathStrategy::Reject => {
                     return Err(TranslateError::PathTooLong { len: utf16_len });
@@ -563,32 +563,42 @@ pub fn translate_path(
     Ok(composed)
 }
 
-/// Shrink `path`'s final segment until the composed path fits inside
-/// [`WINDOWS_MAX_PATH`], preserving the extension and appending a
-/// trailing `-t` to distinguish the truncated form. Last-ditch
-/// fallback for [`LongPathStrategy::Truncate`].
-fn truncate_to_max_path(path: &Path) -> PathBuf {
-    const SUFFIX: &str = "-t";
-    let Some(parent) = path.parent() else {
-        return path.to_path_buf();
+/// The most UTF-16 units a Windows program that does not read long paths
+/// can open: [`WINDOWS_MAX_PATH`] less its terminating NUL.
+pub const WINDOWS_PATH_FITS: usize = WINDOWS_MAX_PATH - 1;
+
+/// Whether `path` is longer than a Windows program that does not read
+/// long paths can open.
+pub fn too_long_for_windows(path: &Path) -> bool {
+    path_utf16_len(path) > WINDOWS_PATH_FITS
+}
+
+/// `path` with its file name cut so the whole fits in
+/// [`WINDOWS_PATH_FITS`]: as much of the name's start as there is room
+/// for, `~` and six hex digits of the whole name's BLAKE3 (two long names
+/// that start alike never shorten to the same file), the extension kept.
+/// `None` when the folder alone leaves no room for a name.
+pub fn shorten_for_windows(path: &Path) -> Option<PathBuf> {
+    let parent = path.parent()?;
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if dot > 0 => (&name[..dot], &name[dot..]),
+        _ => (name.as_str(), ""),
     };
-    let Some(filename) = path.file_name().map(|f| f.to_string_lossy().into_owned()) else {
-        return path.to_path_buf();
-    };
-    let (stem, ext) = match filename.rfind('.') {
-        Some(dot) => (filename[..dot].to_string(), filename[dot..].to_string()),
-        None => (filename.clone(), String::new()),
-    };
-    let parent_len = path_utf16_len(parent);
-    // `parent + sep + stem' + SUFFIX + ext` must fit in MAX_PATH.
-    let sep_len = 1;
-    let budget =
-        WINDOWS_MAX_PATH.saturating_sub(parent_len + sep_len + SUFFIX.len() + ext.chars().count());
-    let mut truncated_stem: String = stem.chars().take(budget).collect();
-    if truncated_stem.is_empty() {
-        truncated_stem.push('x');
+    let tag = format!("~{}", &blake3::hash(name.as_bytes()).to_hex()[..6]);
+    let units = |s: &str| s.encode_utf16().count();
+    let used = path_utf16_len(parent) + 1 + units(&tag) + units(ext);
+    let room = WINDOWS_PATH_FITS.checked_sub(used).filter(|r| *r > 0)?;
+    let mut cut = String::new();
+    let mut taken = 0;
+    for c in stem.chars() {
+        if taken + c.len_utf16() > room {
+            break;
+        }
+        cut.push(c);
+        taken += c.len_utf16();
     }
-    parent.join(format!("{truncated_stem}{SUFFIX}{ext}"))
+    Some(parent.join(format!("{cut}{tag}{ext}")))
 }
 
 // ---------------------------------------------------------------------

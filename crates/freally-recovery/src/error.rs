@@ -38,15 +38,9 @@ pub(crate) enum RouteError {
     /// Caller asked for a job rowid we couldn't find.
     #[error("not found")]
     NotFound,
-    /// Caller's POST body was malformed.
-    #[error("bad request: {0}")]
-    BadRequest(String),
     /// The history database failed to read or write.
     #[error("history error: {0}")]
     History(#[from] freally_history::HistoryError),
-    /// The chunk store failed to read.
-    #[error("chunk store error: {0}")]
-    Chunk(#[from] freally_chunk::ChunkStoreError),
     /// askama failed to render a template — this is always a bug,
     /// rendered as 500.
     #[error("template render: {0}")]
@@ -55,11 +49,4 @@ pub(crate) enum RouteError {
     /// (`/sessions`, `/metrics`).
     #[error("not implemented")]
     NotImplemented,
-    /// Phase 40 review-fix — the requested file's manifest exceeds the
-    /// `MAX_FILE_DOWNLOAD_BYTES` cap that bounds in-RAM buffering. The
-    /// caller can retry by configuring a follow-up streaming endpoint
-    /// once it lands; for now this surfaces as `413 Payload Too Large`
-    /// with the size + limit in the body.
-    #[error("payload too large: file is {size} bytes, max {limit}")]
-    PayloadTooLarge { size: u64, limit: u64 },
 }

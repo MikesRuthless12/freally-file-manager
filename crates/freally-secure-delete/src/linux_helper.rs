@@ -391,16 +391,16 @@ fn nvme_id_ctrl(device: &Path) -> Result<u32, String> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     for line in stdout.lines() {
         let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("\"sanicap\"") {
-            if let Some(num_str) = rest.split(':').nth(1) {
-                let cleaned: String = num_str
-                    .trim()
-                    .trim_end_matches(',')
-                    .trim_matches('"')
-                    .to_string();
-                if let Some(n) = parse_decimal_or_hex(&cleaned) {
-                    return Ok(n);
-                }
+        if let Some(rest) = trimmed.strip_prefix("\"sanicap\"")
+            && let Some(num_str) = rest.split(':').nth(1)
+        {
+            let cleaned: String = num_str
+                .trim()
+                .trim_end_matches(',')
+                .trim_matches('"')
+                .to_string();
+            if let Some(n) = parse_decimal_or_hex(&cleaned) {
+                return Ok(n);
             }
         }
     }
@@ -472,17 +472,17 @@ fn nvme_sanitize_log_percent(device: &Path) -> Result<u8, String> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     for line in stdout.lines() {
         let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("\"sprog\"") {
-            if let Some(num_str) = rest.split(':').nth(1) {
-                let cleaned: String = num_str
-                    .trim()
-                    .trim_end_matches(',')
-                    .trim_matches('"')
-                    .to_string();
-                if let Some(n) = parse_decimal_or_hex(&cleaned) {
-                    let pct = ((n as u64 * 100) / 65_535) as u8;
-                    return Ok(pct.min(100));
-                }
+        if let Some(rest) = trimmed.strip_prefix("\"sprog\"")
+            && let Some(num_str) = rest.split(':').nth(1)
+        {
+            let cleaned: String = num_str
+                .trim()
+                .trim_end_matches(',')
+                .trim_matches('"')
+                .to_string();
+            if let Some(n) = parse_decimal_or_hex(&cleaned) {
+                let pct = ((n as u64 * 100) / 65_535) as u8;
+                return Ok(pct.min(100));
             }
         }
     }

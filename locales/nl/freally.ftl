@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = Waarschuwing: dit doel staat op een SSD. Meerdere overschrijfdoorgangen wissen flashgeheugen niet betrouwbaar, omdat wear-leveling en over-provisioning gegevens onder het logische blokadres vandaan verplaatsen. Gebruik voor solid-state media liever ATA SECURE ERASE, NVMe Format met Secure Erase of volledige-schijfversleuteling met een weggegooide sleutel.
 
 # Global aggregate states (header pill)
 state-idle = Inactief
 state-copying = Bezig met kopiëren
 state-verifying = Bezig met verifiëren
+job-copying-percent = Kopiëren { $percent }
+job-verifying-percent = Controleren { $percent }
 state-paused = Gepauzeerd
 state-error = Fout
 
@@ -186,6 +188,7 @@ err-disk-full = Bestemmingsschijf is vol
 err-interrupted = Bewerking onderbroken
 err-verify-failed = Verificatie na kopiëren mislukt
 err-path-escape = Pad geweigerd — bevat segmenten naar de bovenliggende map (..) of ongeldige bytes
+err-path-too-long = Pad te lang voor Windows (meer dan 259 tekens)
 err-path-invalid-encoding = Pad geweigerd — tekenreeks bevat ongeldige UTF-8 / vervangingstekens
 err-helper-invalid-json = Bevoegde helper ontving onjuist gevormde JSON; dit verzoek wordt genegeerd
 err-helper-grant-out-of-band = GrantCapabilities moet door de run-loop van de helper worden afgehandeld, niet door de stateless handler
@@ -347,7 +350,6 @@ settings-loading = Instellingen laden…
 settings-tab-transfer = Overdracht
 settings-tab-filters = Filters
 settings-tab-shell = Shell
-settings-tab-secure-delete = Veilig verwijderen
 settings-tab-advanced = Geavanceerd
 settings-tab-updater = Updates
 settings-tab-profiles = Profielen
@@ -467,7 +469,7 @@ settings-reflink-disabled = Altijd async-engine gebruiken
 settings-fsync-on-close = Bij sluiten naar schijf synchroniseren (trager, veiliger)
 settings-preserve-timestamps = Tijdstempels behouden
 settings-preserve-permissions = Rechten behouden
-settings-preserve-acls = ACL's behouden (fase 14)
+settings-preserve-acls = ACL's behouden
 settings-preserve-sparseness = Sparse-bestanden behouden
 settings-preserve-sparseness-hint = Kopieer alleen de toegewezen extents van sparse-bestanden (vm-schijven, databasebestanden) zodat de bestemming op schijf dezelfde grootte houdt als de bron.
 settings-force-parallel-chunks = Parallelle multi-chunk kopie (alleen RAID / arrays)
@@ -478,19 +480,15 @@ settings-context-menu = Items in shell-contextmenu inschakelen
 settings-intercept-copy = Standaard kopieerafhandeling onderscheppen (Windows)
 settings-intercept-copy-hint = Wanneer ingeschakeld, lopen Ctrl+C / Ctrl+V van Explorer via Freally File Manager. Registratie komt in fase 14.
 settings-notify-completion = Melden bij voltooiing van taak
+notice-job-done-title = Overdracht voltooid
+notice-job-done-body = { $name }: { $files } bestand(en), { $size }
+notice-job-failed-title = Overdracht mislukt
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = Standaard shred-methode
-settings-shred-zero = Nul (1 doorgang)
-settings-shred-random = Willekeurig (1 doorgang)
-settings-shred-dod3 = DoD 5220.22-M (3 doorgangen)
-settings-shred-dod7 = DoD 5220.22-M (7 doorgangen)
-settings-shred-gutmann = Gutmann (35 doorgangen)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = Dubbele bevestiging vereisen voor het shredden
 
 # Advanced tab
 settings-log-level = Logniveau
+settings-applies-next-start = Gaat in bij de volgende start van de app.
 settings-log-off = Uit
 settings-telemetry = Telemetrie
 settings-telemetry-never = Nooit — geen verzending naar huis op enig logniveau
@@ -580,6 +578,18 @@ advanced-scan-retention-days = Voltooide scans automatisch verwijderen na (dagen
 advanced-scan-max-keep = Maximaal aantal te bewaren scandatabases
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Paden die te lang zijn voor Windows
+settings-long-paths-keep = Lang laten
+settings-long-paths-shorten = De bestandsnaam inkorten tot hij past
+settings-long-paths-skip = Het bestand overslaan en zeggen waarom
+settings-long-paths-hint = Meer dan 259 tekens. Freally kopieert een pad van elke lengte; programma’s die geen lange paden lezen (waaronder Verkenner, tenzij de lange paden van Windows aan staan) kunnen het niet openen. Inkorten houdt het begin van de naam en de extensie.
+settings-windows-long-paths = Lange paden van Windows
+settings-windows-long-paths-on = Aan
+settings-windows-long-paths-off = Uit
+settings-windows-long-paths-turn-on = Inschakelen…
+settings-windows-long-paths-hint = Eén instelling voor de hele computer: staat ze aan, dan kunnen programma’s die lange paden lezen ze openen. Windows vraagt één keer om toestemming.
+settings-windows-long-paths-failed = De lange paden van Windows zijn niet ingeschakeld: { $error }
 settings-on-locked = Wanneer een bestand vergrendeld is
 settings-on-locked-ask = De eerste keer vragen
 settings-on-locked-retry = Kort opnieuw proberen en daarna de fout tonen
@@ -725,6 +735,8 @@ sync-no-pairs = Nog geen synchronisatieparen geconfigureerd. Klik op "Paar toevo
 sync-loading = Geconfigureerde paren laden…
 sync-never-run = Nooit uitgevoerd
 sync-running = Actief
+sync-reading = Mappen worden gelezen…
+sync-progress = { $done } van { $total } bestanden
 sync-run-now = Nu uitvoeren
 sync-cancel = Annuleren
 sync-remove-pair = Verwijderen
@@ -779,8 +791,10 @@ chunk-store-disk-usage = { $size } in gebruik over { $chunks } chunks
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = Tonen
+tray-quit = Afsluiten
 dropstack-empty-title = Drop Stack is leeg
-dropstack-empty-hint = Sleep hier bestanden naartoe vanuit Explorer of klik met de rechtermuisknop op een taakregel om die toe te voegen.
+dropstack-empty-hint = Sleep hier bestanden naartoe vanuit Explorer om ze toe te voegen.
 dropstack-add-to-stack = Toevoegen aan Drop Stack
 dropstack-copy-all-to = Alles kopiëren naar…
 dropstack-move-all-to = Alles verplaatsen naar…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = Voeg voor maximale kopieersnelheid de bestemmi
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = Herstel-web-UI
-settings-recovery-hint = Een pagina in uw browser om de kopieergeschiedenis te zien en bestanden op te halen als dit venster niet opent. Ze vraagt om haar token.
+settings-recovery-hint = Een pagina in uw browser om de kopieergeschiedenis te zien als dit venster niet opent. Ze vraagt om haar token.
 settings-recovery-running = Actief op poort { $port }.
 settings-recovery-stopped = Niet actief.
 settings-recovery-rotate-confirm = Een nieuw token maken? Links en bladwijzers met het oude werken dan niet meer.
@@ -1067,7 +1081,7 @@ settings-recovery-port = Poort (0 = kies een vrije)
 settings-recovery-show-url = URL & token tonen
 settings-recovery-rotate-token = Token roteren
 settings-recovery-allow-non-loopback = Niet-loopback-binding toestaan
-settings-recovery-non-loopback-warning = WAARSCHUWING: het inschakelen van een niet-loopback-binding stelt de herstel-UI bloot aan je lokale netwerk. Iedereen die het token achterhaalt, kan je bestandsgeschiedenis doorbladeren en bestanden downloaden. Zet er TLS of een reverse proxy voor als het LAN niet vertrouwd is.
+settings-recovery-non-loopback-warning = WAARSCHUWING: het inschakelen van een niet-loopback-binding stelt de herstel-UI bloot aan je lokale netwerk. Iedereen die het token achterhaalt, kan je kopieergeschiedenis doorbladeren. Zet er TLS of een reverse proxy voor als het LAN niet vertrouwd is.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = Label van systeemvakbestemming mag niet leeg zijn.
 err-pinned-destination-path-empty = Pad van systeemvakbestemming mag niet leeg zijn.
 err-pinned-destination-label-too-long = Label van systeemvakbestemming is te lang (max. 64 tekens).
@@ -1322,7 +1336,6 @@ library-loading = Repository laden…
 library-unavailable = Repository niet beschikbaar
 library-tab-live = Live
 library-tab-snapshots = Snapshots
-library-tab-versions = Versies
 library-hero-savings = { $effective } effectieve gegevens geleverd · { $pct } bespaard
 library-hero-empty = { $chunks } chunks opgeslagen — nog geen snapshots
 library-stat-stored = Op schijf opgeslagen
@@ -1331,14 +1344,6 @@ library-stat-snapshots = Snapshots
 library-stat-chunks = Unieke chunks
 library-snapshot-empty = Nog geen snapshots
 library-snapshot-files = { $n } bestanden
-library-version-path-ph = Bestemmingspad…
-library-version-load = Versies tonen
-library-version-empty = Geen versies voor dit pad
-library-version-keep = De nieuwste bewaren
-library-version-prune = Oudere versies snoeien
-library-version-prune-none = Geen oudere versie om te snoeien
-library-version-prune-confirm = { $count } oudere versie(s) van dit bestand verwijderen?
-library-version-pruned = { $count } versie(s) verwijderd
 repo-kind-copy = Kopie
 repo-kind-sync = Synchronisatie
 repo-kind-version = Versie
@@ -1833,7 +1838,6 @@ settings-favorites-name = Naam
 settings-favorites-kind = Type
 settings-favorites-path = Map
 settings-favorites-destination = Bestemming
-settings-favorites-hotkey = Sneltoets
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = { $running } bezig, { $done } klaar, { $failed } mislukt
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = Ik bevestig dat ik een back-up heb van alle gegevens d
 sanitize-model-mismatch = De modelnaam van de schijf komt niet overeen.
 sanitize-trim-heading = TRIM van vrije ruimte
 details-avg-speed = Gem. snelheid
-pair-onboarding-body = Bestuur de kopieer-, verplaats-, synchronisatie- en veilig-verwijderentaken van je desktop vanaf je telefoon via een privé-WebRTC-verbinding. Scan de QR hieronder met je telefooncamera om de installatie-URL in je browser te openen en tik daarna op "Zet op beginscherm" — geen App Store nodig.
+pair-onboarding-body = Volg de kopieer- en verplaatstaken van je desktop vanaf je telefoon via een privé-WebRTC-verbinding: pauzeer, hervat of annuleer ze, en start eerdere opnieuw. Scan de QR hieronder met je telefooncamera om de installatie-URL in je browser te openen en tik daarna op "Zet op beginscherm" — geen App Store nodig.
 pair-onboarding-have-app = Ik heb de app, nu koppelen
 pair-onboarding-later = Misschien later
 pair-no-device-warning = Automatisch verbinden staat aan, maar er is nog geen telefoon gekoppeld. Installeer de mobiele PWA van Freally File Manager op je telefoon (scan de QR hieronder met je camera) en klik daarna op "Koppelen starten" zodat de desktop weet waarheen te verbinden.
@@ -1953,7 +1957,7 @@ window-options-motw = Gedownload-markering
 window-options-forks = Resource forks
 window-options-security = Beveiliging
 window-options-acl = Toegangslijsten (ACL)
-window-options-owner = Eigenaar en controle
+window-options-owner = Beveiligingsmetadata
 window-options-selinux = SELinux-labels
 window-options-transfer = Overdracht
 window-options-exists = Als een bestand bestaat

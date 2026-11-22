@@ -1,0 +1,227 @@
+//! A move deletes only what it moved, and answers a clash as the job says
+//! (the RC review of the engine, 2026-11-18). Before: a move across drives
+//! copied the tree and then deleted the whole source, so a file skipped at a
+//! clash (the destination kept its old one) or a file that failed lost its
+//! only copy; it also used the default clash policy, whatever the job's;
+//! a folder moved into one that already existed failed instead of merging;
+//! and a file moved or copied onto an existing one replaced it unasked.
+
+use std::path::Path;
+
+use freally_core::{
+    CollisionPolicy, CopyControl, CopyEvent, CopyOptions, MoveOptions, TreeOptions,
+    copy_file_resolving, move_file, move_tree,
+};
+use tempfile::tempdir;
+use tokio::sync::mpsc;
+
+fn write(p: &Path, text: &str) {
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, text).unwrap();
+}
+
+fn read(p: &Path) -> String {
+    std::fs::read_to_string(p).unwrap()
+}
+
+fn moving(collision: CollisionPolicy) -> MoveOptions {
+    MoveOptions {
+        tree: Some(TreeOptions {
+            collision,
+            ..TreeOptions::default()
+        }),
+        ..MoveOptions::default()
+    }
+}
+
+async fn drained<T: Send + 'static>(
+    run: impl FnOnce(mpsc::Sender<CopyEvent>) -> tokio::task::JoinHandle<T>,
+) -> T {
+    let (tx, mut rx) = mpsc::channel::<CopyEvent>(256);
+    let task = run(tx);
+    while rx.recv().await.is_some() {}
+    task.await.unwrap()
+}
+
+async fn run_move_tree(
+    src: &Path,
+    dst: &Path,
+    opts: MoveOptions,
+) -> Result<(), freally_core::CopyError> {
+    let (src, dst) = (src.to_path_buf(), dst.to_path_buf());
+    drained(move |tx| {
+        tokio::spawn(async move {
+            move_tree(&src, &dst, opts, CopyControl::new(), tx)
+                .await
+                .map(|_| ())
+        })
+    })
+    .await
+}
+
+async fn run_move_file(
+    src: &Path,
+    dst: &Path,
+    opts: MoveOptions,
+) -> Result<(), freally_core::CopyError> {
+    let (src, dst) = (src.to_path_buf(), dst.to_path_buf());
+    drained(move |tx| {
+        tokio::spawn(async move {
+            move_file(&src, &dst, opts, CopyControl::new(), tx)
+                .await
+                .map(|_| ())
+        })
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_moved_into_an_existing_one_merges_and_a_skipped_clash_keeps_its_source() {
+    let d = tempdir().unwrap();
+    let src = d.path().join("src");
+    let dst = d.path().join("dst");
+    write(&src.join("a.txt"), "new a");
+    write(&src.join("sub/b.txt"), "new b");
+    write(&dst.join("sub/b.txt"), "old b");
+
+    run_move_tree(&src, &dst, moving(CollisionPolicy::Skip))
+        .await
+        .expect("the move merges");
+
+    assert_eq!(read(&dst.join("a.txt")), "new a", "the free file moved in");
+    assert!(!src.join("a.txt").exists(), "and left its source");
+    assert_eq!(
+        read(&dst.join("sub/b.txt")),
+        "old b",
+        "the clash was skipped"
+    );
+    assert_eq!(
+        read(&src.join("sub/b.txt")),
+        "new b",
+        "so its source is kept, never deleted"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_merge_that_overwrites_moves_every_file_and_clears_the_source() {
+    let d = tempdir().unwrap();
+    let src = d.path().join("src");
+    let dst = d.path().join("dst");
+    write(&src.join("a.txt"), "new a");
+    write(&src.join("sub/b.txt"), "new b");
+    write(&dst.join("sub/b.txt"), "old b");
+
+    run_move_tree(&src, &dst, moving(CollisionPolicy::Overwrite))
+        .await
+        .unwrap();
+
+    assert_eq!(read(&dst.join("sub/b.txt")), "new b");
+    assert_eq!(read(&dst.join("a.txt")), "new a");
+    assert!(
+        !src.exists(),
+        "every file moved, and the emptied source folders went too"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_moved_onto_an_existing_one_follows_the_clash_policy() {
+    let d = tempdir().unwrap();
+    let src = d.path().join("x.txt");
+    let dst = d.path().join("out/x.txt");
+
+    write(&src, "new");
+    write(&dst, "old");
+    run_move_file(&src, &dst, moving(CollisionPolicy::Skip))
+        .await
+        .unwrap();
+    assert_eq!(read(&dst), "old", "skipped: never replaced unasked");
+    assert_eq!(read(&src), "new", "and the source stays");
+
+    run_move_file(&src, &dst, moving(CollisionPolicy::KeepBoth))
+        .await
+        .unwrap();
+    assert_eq!(read(&dst), "old");
+    assert_eq!(
+        read(&d.path().join("out/x_2.txt")),
+        "new",
+        "kept both: the new one beside it"
+    );
+    assert!(!src.exists(), "moved");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_single_file_copy_follows_the_clash_policy() {
+    let d = tempdir().unwrap();
+    let src = d.path().join("x.txt");
+    let dst = d.path().join("out/x.txt");
+    write(&src, "new");
+    write(&dst, "old");
+
+    let copy = |policy: CollisionPolicy| {
+        let (src, dst) = (src.clone(), dst.clone());
+        drained(move |tx| {
+            tokio::spawn(async move {
+                copy_file_resolving(
+                    &src,
+                    &dst,
+                    &policy,
+                    CopyOptions::default(),
+                    CopyControl::new(),
+                    tx,
+                )
+                .await
+            })
+        })
+    };
+    assert!(
+        copy(CollisionPolicy::Skip).await.unwrap().is_none(),
+        "skipped: nothing copied"
+    );
+    assert_eq!(read(&dst), "old");
+    assert!(copy(CollisionPolicy::KeepBoth).await.unwrap().is_some());
+    assert_eq!(read(&d.path().join("out/x_2.txt")), "new");
+    assert_eq!(read(&dst), "old");
+    assert!(copy(CollisionPolicy::Overwrite).await.unwrap().is_some());
+    assert_eq!(read(&dst), "new");
+}
+
+/// A real move across filesystems (`/dev/shm` is tmpfs; the temp folder is
+/// not): every file is copied, then its own source removed, and a skipped
+/// clash keeps its source. Runs in `ci:linux`.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_move_across_filesystems_deletes_only_what_it_copied() {
+    use std::os::unix::fs::MetadataExt;
+    let shm = Path::new("/dev/shm");
+    if !shm.is_dir() {
+        eprintln!("SKIPPED: no /dev/shm");
+        return;
+    }
+    let from = tempfile::tempdir_in(shm).unwrap();
+    let to = tempdir().unwrap();
+    if from.path().metadata().unwrap().dev() == to.path().metadata().unwrap().dev() {
+        eprintln!("SKIPPED: /dev/shm and the temp folder are one filesystem here");
+        return;
+    }
+    let src = from.path().join("Moved");
+    let dst = to.path().join("Moved");
+    write(&src.join("a.txt"), "new a");
+    write(&src.join("b.txt"), "new b");
+    write(&dst.join("b.txt"), "old b");
+
+    run_move_tree(&src, &dst, moving(CollisionPolicy::Skip))
+        .await
+        .unwrap();
+
+    assert_eq!(read(&dst.join("a.txt")), "new a");
+    assert!(
+        !src.join("a.txt").exists(),
+        "copied, then its own source removed"
+    );
+    assert_eq!(read(&dst.join("b.txt")), "old b");
+    assert_eq!(
+        read(&src.join("b.txt")),
+        "new b",
+        "the skipped one keeps its only copy"
+    );
+}

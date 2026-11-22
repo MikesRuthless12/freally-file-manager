@@ -271,7 +271,9 @@ mod tests {
             "Freally File Manager",
         );
         assert!(
-            entry.contains("Exec=\"/opt/Freally File Manager/freally-file-manager\" --start-minimized"),
+            entry.contains(
+                "Exec=\"/opt/Freally File Manager/freally-file-manager\" --start-minimized"
+            ),
             "{entry}"
         );
         assert!(entry.contains("Type=Application"));
@@ -292,7 +294,9 @@ mod tests {
 
     #[test]
     fn the_run_key_value_quotes_a_program_files_path() {
-        let value = render_run_key_value(Path::new(r"C:\Program Files\Freally\freally-file-manager.exe"));
+        let value = render_run_key_value(Path::new(
+            r"C:\Program Files\Freally\freally-file-manager.exe",
+        ));
         assert_eq!(
             value,
             r#""C:\Program Files\Freally\freally-file-manager.exe" --start-minimized"#

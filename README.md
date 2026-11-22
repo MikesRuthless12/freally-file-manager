@@ -1,4 +1,4 @@
-# Freally File Manager v1.0.0
+# Freally File Manager v1.1.0
 
 A lightweight, cross-platform, async, byte-exact file/folder copier in Rust —
 matching every feature of TeraCopy and pushing past it, while staying as fast
@@ -17,7 +17,7 @@ workloads.
 - **Byte-exact async copy** with selectable verification (CRC32, MD5, SHA-1, SHA-256, SHA-512, xxHash3-64, xxHash3-128, BLAKE3).
 - **OS-native fast paths** dispatched per platform: `CopyFileExW` (Windows, with `COPY_FILE_NO_BUFFERING` for files ≥ 256 MiB), `copyfile(3)` with `COPYFILE_ALL` (macOS), `copy_file_range(2)` + `sendfile(2)` fallback (Linux).
 - **Reflink clones** on supported filesystems (Btrfs, XFS with reflink, ZFS, bcachefs, APFS, ReFS / Dev Drive) via `reflink-copy`, with a same-volume guard that skips the syscall on cross-volume copies.
-- **Parallel multi-chunk** copy for large files (default 4 chunks at matched memory budget). Opt-in via `FREALLY_PARALLEL_CHUNKS`; see [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+- **Parallel multi-chunk** copy for large files (default 4 chunks at matched memory budget). Opt-in via `FREALLY_PARALLEL_CHUNKS`; see [`COMPETITOR-TEST.md`](COMPETITOR-TEST.md).
 - **Dynamic buffer sizing** — 64 KiB → 4 MiB picked per file by `CopyOptions::buffer_size_for_file` from the Phase 13b sweep, which confirmed 1 MiB as the mid-band optimum.
 - **Streaming tree enumeration** — walker feeds 100 k-entry `Plan` chunks through a bounded channel while copies run in parallel. **Tree size is bounded only by the destination volume, not by RAM** — drives with tens of millions of files work the same as ten-file folders.
 - **Concurrency control** tuned per-destination with an HDD heuristic that clamps to a single worker on rotational media.
@@ -315,6 +315,18 @@ timeout, blocking_send → try_send) before commit.
 
 ### Performance
 
+- **The app itself against Robocopy** (2026-11-22, a quiet PC, the release app timed by its own history, its window, history and activity list all running; C: → C:, KIOXIA NVMe, Windows Defender on; `pnpm bench:app`, [`COMPETITOR-TEST.md`](COMPETITOR-TEST.md)):
+
+  | Tree | Robocopy | bare engine | **the app** | the app ÷ Robocopy |
+  | --- | ---: | ---: | ---: | ---: |
+  | 10 000 × 4 KiB | 5.32–5.41 s | 3.64–5.91 s | **5.89–5.94 s** | **level**, ≈ 1.0× (0.89–1.02× across the night) |
+  | 1 200 mixed files (456 MiB) | 1.56 s | 0.65 s | **0.82 s** | **1.90× faster** |
+  | 2 × 512 MiB | 0.48 s | 0.45 s | **0.38 s** | **1.26× faster** |
+
+  The 2026-11-16 figures (1.63× on the tiny files) were measured while other builds slowed Robocopy to 10.71 s on that tree; quiet, it takes 5.2 to 6.0 s.
+
+  Every release build's app leg holds the app's own path to a floor: 2 000 small files copied above 400 files a second, every file's history row written (`@bench.many-files`; 1 394 files/s on 2026-11-21).
+
 - **Beats every measured competitor on Windows 11 NVMe** (10 GiB · same-volume copy):
 
   | Tool | MiB/s | vs Freally CLI |
@@ -345,7 +357,7 @@ timeout, blocking_send → try_send) before commit.
 - **Phase 42 hardlink scaffolding** — `HardlinkSet` data structure + native `CreateHardLinkW` / `std::fs::hard_link` plumbing. Library consumers can preserve hardlink sets today; engine tree-walk integration is Phase 43.
 - **Phase 42 OpenZFS 2.2.x corruption warning** — one-shot stderr warning (suppressible via `FREALLY_SUPPRESS_ZFS_WARNING=1`) if the host runs OpenZFS 2.2.0-2.2.6 with `zfs_bclone_enabled=1` (openzfs/zfs#15526 data-corruption bug). Reflink path stays active.
 - **Phase 42 fix-swarm** — 15 parallel agents addressed every CRITICAL/HIGH/MEDIUM finding from a 10-agent review-swarm pass: HMAC-authenticated named-pipe broker, mobile pairing nonce challenge-response, IOCP loop generation-counter + cancel-drain hardening, CopyFile2 HRESULT facility-7 check, EncryptionSink explicit-finish enforcement, cloud PUT atomicity, audit chain-hash de-circularization, and ~75 more.
-- **1 MiB** is the measured optimum buffer size on the default `CopyFileExW` path; all other sizes regressed in the Phase 13b sweep — see [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+- **1 MiB** is the measured optimum buffer size on the default `CopyFileExW` path; all other sizes regressed in the Phase 13b sweep — see [`COMPETITOR-TEST.md`](COMPETITOR-TEST.md).
 - **Head-to-head methodology + per-scenario numbers** live in [`COMPETITOR-TEST.md`](COMPETITOR-TEST.md) at the repo root (256 MiB + 10 GiB workloads across same-volume, cross-NTFS, external-SSD destinations).
 - **Cross-volume reflink guard** avoids a pointless syscall on copies that can't possibly reflink (different volume IDs). Phase 42 added the `Win11 24H2 + ReFS` skip — on those targets `CopyFileExW` itself fires the block-clone IOCTL natively.
 - **Criterion benches** live at `crates/freally-core/benches/copy_bench.rs`: `single_huge_file`, `buffer_size_sweep`, `many_small_files` (10 KiB / 100 KiB / 1 MiB / 10 MiB mix), `mixed_tree` (10 KiB → 250 MiB).

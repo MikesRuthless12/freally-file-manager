@@ -15,9 +15,6 @@ workspace = true
 [dependencies]
 # Phase 9 — read history rows for the landing page + job detail.
 freally-history = { path = "../freally-history", version = "1.0" }
-# Phase 27 — pull manifests + materialise chunks for the file-as-of-
-# timestamp download path.
-freally-chunk = { path = "../freally-chunk", version = "1.0" }
 
 # Phase 39 — HTTP framework. axum 0.8 is the current stable line; it
 # pulls in hyper / tower / tokio which are already in the workspace
@@ -50,7 +47,6 @@ subtle = "2"
 secrecy = "0.10"
 
 http = "1"
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", features = [

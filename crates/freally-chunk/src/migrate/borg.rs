@@ -286,7 +286,7 @@ struct BorgKey {
     mac_key: [u8; 32],
 }
 
-fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+pub(super) fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
     let mut m = <HmacSha256 as Mac>::new_from_slice(key).expect("HMAC accepts any key length");
     m.update(msg);
     m.finalize().into_bytes().into()
@@ -294,7 +294,7 @@ fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
 
 /// PBKDF2-HMAC-SHA256 for a 32-byte key (a single output block, which is
 /// all Borg's `repokey` needs).
-fn pbkdf2_sha256_32(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
+pub(super) fn pbkdf2_sha256_32(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
     let mut block = salt.to_vec();
     block.extend_from_slice(&1u32.to_be_bytes()); // INT(i=1)
     let mut u = hmac_sha256(password, &block);
@@ -308,7 +308,7 @@ fn pbkdf2_sha256_32(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
     out
 }
 
-fn aes_ctr(key: &[u8; 32], iv16: &[u8; 16], data: &[u8]) -> Vec<u8> {
+pub(super) fn aes_ctr(key: &[u8; 32], iv16: &[u8; 16], data: &[u8]) -> Vec<u8> {
     let mut buf = data.to_vec();
     Aes256Ctr::new(
         GenericArray::from_slice(key),

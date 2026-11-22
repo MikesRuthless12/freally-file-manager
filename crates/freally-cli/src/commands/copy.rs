@@ -168,6 +168,7 @@ pub(crate) async fn run(
             if is_move {
                 let mv = MoveOptions {
                     copy: copy_opts.clone(),
+                    tree: Some(cli_move_tree(args.fail_if_exists)),
                     ..MoveOptions::default()
                 };
                 move_tree(&src_path, &dst_path, mv, ctrl, tx)
@@ -185,6 +186,7 @@ pub(crate) async fn run(
         } else if is_move {
             let mv = MoveOptions {
                 copy: copy_opts.clone(),
+                tree: Some(cli_move_tree(args.fail_if_exists)),
                 ..MoveOptions::default()
             };
             move_file(&src_path, &dst_path, mv, ctrl, tx)
@@ -415,10 +417,10 @@ fn dst_root_ok(dst: &Path, multi_source: bool) -> bool {
 }
 
 fn pick_destination(src: &Path, dst_root: &Path) -> PathBuf {
-    if dst_root.is_dir() {
-        if let Some(name) = src.file_name() {
-            return dst_root.join(name);
-        }
+    if dst_root.is_dir()
+        && let Some(name) = src.file_name()
+    {
+        return dst_root.join(name);
     }
     dst_root.to_path_buf()
 }
@@ -433,4 +435,19 @@ fn generate_job_id(src: &Path) -> String {
         "cli-{}-{nonce:x}",
         src.file_name().and_then(|n| n.to_str()).unwrap_or("job")
     )
+}
+
+/// The command line's clash rule for a move, as for its copies: a file
+/// already there is replaced, unless `--fail-if-exists` keeps it (the
+/// engine's own default for a move is to keep it, and the CLI's moves
+/// always replaced).
+fn cli_move_tree(fail_if_exists: bool) -> TreeOptions {
+    TreeOptions {
+        collision: if fail_if_exists {
+            freally_core::CollisionPolicy::Skip
+        } else {
+            freally_core::CollisionPolicy::Overwrite
+        },
+        ..TreeOptions::default()
+    }
 }

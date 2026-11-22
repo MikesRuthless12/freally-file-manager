@@ -45,6 +45,9 @@ pub enum CliAction {
     /// `--trust-shell-package`: the elevated run that trusts the Windows 11
     /// menu package's certificate (`shell_package`).
     TrustShellPackage,
+    /// `--enable-long-paths`: the elevated run that turns Windows' long
+    /// paths on (`long_paths`).
+    EnableLongPaths,
     /// The installers: write the Explorer entries (as Settings says).
     RegisterShell,
     /// The uninstaller: remove the Explorer entries.
@@ -118,7 +121,7 @@ pub enum CliError {
 /// Short CLI help text printed by `--help` / `-h`. Not localised; see
 /// [`CliError`] note above.
 pub const HELP: &str = "\
-Freally File Manager v1.0.0 — shell-integration CLI
+Freally File Manager v1.1.0 — shell-integration CLI
 
 Usage:
     freally                                  Launch the GUI
@@ -163,6 +166,7 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
     let mut copy_handler = false;
     let mut remove_handlers: Option<Vec<String>> = None;
     let mut trust_package = false;
+    let mut enable_long_paths = false;
     let mut help = false;
     let mut version = false;
 
@@ -245,6 +249,7 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
             }
             "--copy-handler" => copy_handler = true,
             "--trust-shell-package" => trust_package = true,
+            "--enable-long-paths" => enable_long_paths = true,
             "--remove-copy-handlers" => {
                 remove_handlers = Some(
                     iter.by_ref()
@@ -282,6 +287,9 @@ pub fn parse_args(argv: Vec<OsString>) -> Result<CliAction, CliError> {
     }
     if trust_package {
         return Ok(CliAction::TrustShellPackage);
+    }
+    if enable_long_paths {
+        return Ok(CliAction::EnableLongPaths);
     }
     if let Some(clsids) = remove_handlers {
         return Ok(CliAction::RemoveCopyHandlers(clsids));
@@ -398,15 +406,6 @@ fn collect_paths(
         paths.push(PathBuf::from(next));
     }
     Ok(paths)
-}
-
-/// Convenience for tests and for `std::env::args_os()` at runtime.
-pub fn parse_args_iter<I, S>(argv: I) -> Result<CliAction, CliError>
-where
-    I: IntoIterator<Item = S>,
-    S: Into<OsString>,
-{
-    parse_args(argv.into_iter().map(Into::into).collect())
 }
 
 #[cfg(test)]
@@ -780,6 +779,10 @@ mod tests {
         assert_eq!(
             parse_args(args(&["freally", "--trust-shell-package"])).unwrap(),
             CliAction::TrustShellPackage
+        );
+        assert_eq!(
+            parse_args(args(&["freally", crate::long_paths::ENABLE_FLAG])).unwrap(),
+            CliAction::EnableLongPaths
         );
     }
 }

@@ -155,6 +155,18 @@ test("sync: a running pass paused and resumed from its pair, then ending whole @
   for (const name of ["one", "two", "three"]) bigFolder(left, name);
   const total = ["one", "two", "three"].reduce((n, d) => n + readdirSync(join(left, d)).length, 0);
   const { drawer, pair } = await pairOf(page, "Leg pause", left, right);
+  // Every word the pair's status says while the pass runs, kept as said: a
+  // pass can move from "Reading the folders…" to its end between two looks.
+  await page.evaluate(() => {
+    const said: string[] = [];
+    (window as unknown as { __syncSaid: string[] }).__syncSaid = said;
+    new MutationObserver(() => {
+      for (const el of document.querySelectorAll("[role=dialog] li [role=status]")) {
+        const text = (el.textContent ?? "").trim();
+        if (text && said.at(-1) !== text) said.push(text);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await pair.getByRole("button", { name: "Run now" }).click();
   await pair.getByRole("button", { name: "Pause" }).click();
   await expect(pair.getByRole("button", { name: "Resume" })).toBeVisible();
@@ -166,10 +178,45 @@ test("sync: a running pass paused and resumed from its pair, then ending whole @
   expect(count(), "no file arrives while paused").toBe(held);
   expect(held).toBeLessThan(total);
   await pair.getByRole("button", { name: "Resume" }).click();
+  // The pass says how far it has got, never a bare dot (owner, 2026-11-18:
+  // this very pass looked stuck to him).
   await expect(pair).toContainText(`+${total} / −0 / !0`, { timeout: 120_000 });
+  const said = await page.evaluate(() => (window as unknown as { __syncSaid: string[] }).__syncSaid);
+  const of = ` of ${total.toLocaleString("en-US")} files`;
+  expect(said, "it said it was reading the folders").toContain("Reading the folders…");
+  expect(
+    said.some((t) => /^[\d,]+ of /.test(t) && t.endsWith(of)),
+    `it said how far it got: ${said.slice(0, 6).join(" | ")}`,
+  ).toBe(true);
   expect(count()).toBe(total);
   await drawer.getByRole("button", { name: "Close" }).last().click();
   await removePair(page, "Leg pause");
+});
+
+test("sync: a running pass cancelled from its pair stops there, the rest never written @sync.cancel", async ({ page }) => {
+  test.setTimeout(120_000);
+  const base = paths("sync-cancel").dest;
+  const left = join(base, "left");
+  const right = join(base, "right");
+  rmSync(base, { recursive: true, force: true });
+  mkdirSync(left, { recursive: true });
+  mkdirSync(right, { recursive: true });
+  for (const name of ["one", "two", "three"]) bigFolder(left, name);
+  const total = ["one", "two", "three"].reduce((n, d) => n + readdirSync(join(left, d)).length, 0);
+  const count = () => ["one", "two", "three"].reduce((n, d) => n + (existsSync(join(right, d)) ? readdirSync(join(right, d)).length : 0), 0);
+  const { drawer, pair } = await pairOf(page, "Leg cancel", left, right);
+  await pair.getByRole("button", { name: "Run now" }).click();
+  // Held first, so Cancel lands on a pass still running.
+  await pair.getByRole("button", { name: "Pause" }).click();
+  await expect(pair.getByRole("button", { name: "Resume" })).toBeVisible();
+  await pair.getByRole("button", { name: "Cancel" }).click();
+  await expect(pair.getByRole("button", { name: "Run now" })).toBeVisible({ timeout: 30_000 });
+  const stopped = count();
+  await page.waitForTimeout(1_500);
+  expect(count(), "nothing more arrives once cancelled").toBe(stopped);
+  expect(stopped).toBeLessThan(total);
+  await drawer.getByRole("button", { name: "Close" }).last().click();
+  await removePair(page, "Leg cancel");
 });
 
 test("sync: the conflict engine switched to the three-tree machine and back, saved at once @sync.engine", async ({ page }) => {

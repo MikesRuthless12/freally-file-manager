@@ -39,10 +39,19 @@ fn io(path: &Path, source: std::io::Error) -> SyncError {
 }
 
 /// Settle one conflict of the pair `left` ↔ `right` (see the module).
-pub fn settle_conflict(left: &Path, right: &Path, relpath: &str, kept_copy: &Path, keep: Keep) -> Result<()> {
+pub fn settle_conflict(
+    left: &Path,
+    right: &Path,
+    relpath: &str,
+    kept_copy: &Path,
+    keep: Keep,
+) -> Result<()> {
     let unsafe_path = || SyncError::UnsafeRelpath(relpath.to_string());
     let left_file = join_relpath(left, relpath).ok_or_else(unsafe_path)?;
     let right_file = join_relpath(right, relpath).ok_or_else(unsafe_path)?;
+    // Never through a link on either side: it could lead out of the pair.
+    crate::engine::refuse_links(left, relpath)?;
+    crate::engine::refuse_links(right, relpath)?;
 
     let is_conflict_copy = kept_copy
         .file_name()
@@ -173,5 +182,35 @@ mod tests {
         // A relpath that escapes the pair.
         assert!(settle_conflict(&left, &right, "../x.txt", &kept, Keep::Right).is_err());
         assert!(kept.exists());
+    }
+
+    /// A folder on the other side that is a link out of the pair is never
+    /// written through when the loser's copy goes back (the RC security
+    /// review, 2026-11-18).
+    #[test]
+    fn a_link_on_the_other_side_is_never_written_through() {
+        let (d, left, right, kept) = after_conflict();
+        let outside = d.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::remove_dir_all(right.join("notes")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, right.join("notes")).unwrap();
+        #[cfg(windows)]
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(right.join("notes"))
+                .arg(&outside)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        assert!(settle_conflict(&left, &right, "notes/a.txt", &kept, Keep::Left).is_err());
+        assert!(
+            !outside.join("a.txt").exists(),
+            "nothing landed outside the pair"
+        );
+        assert_eq!(read(&kept), "mine", "the kept copy is untouched");
     }
 }

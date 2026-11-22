@@ -241,6 +241,26 @@ pub fn collab_sas(a: String, b: String) -> String {
     freally_collab::sas(&a, &b)
 }
 
+/// The largest file sealed for the team or opened from it: it is held whole
+/// in memory, with its sealed (or opened) copy beside it (RC review,
+/// 2026-11-18: a 10 GB file would have exhausted memory).
+const TEAM_FILE_CAP: u64 = 256 * 1024 * 1024;
+
+/// A file read whole for sealing or opening, refused past `cap` before a
+/// byte is read.
+fn read_for_team(src: &std::path::Path, cap: u64) -> Result<Vec<u8>, String> {
+    let len = std::fs::metadata(src)
+        .map_err(|e| format!("read {}: {e}", src.display()))?
+        .len();
+    if len > cap {
+        return Err(format!(
+            "{} is too large to seal or open for the team ({len} bytes; at most {cap})",
+            src.display()
+        ));
+    }
+    std::fs::read(src).map_err(|e| format!("read {}: {e}", src.display()))
+}
+
 /// `collab_encrypt(path, dst)` — encrypt a file to every member.
 #[tauri::command]
 pub fn collab_encrypt(
@@ -251,7 +271,7 @@ pub fn collab_encrypt(
     let src = crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let out = crate::ipc_safety::validate_ipc_path(&dst).map_err(|e| e.to_string())?;
     let roster = load_roster(&state)?.ok_or("collab-no-roster")?;
-    let plaintext = std::fs::read(&src).map_err(|e| format!("read {}: {e}", src.display()))?;
+    let plaintext = read_for_team(&src, TEAM_FILE_CAP)?;
     let sealed = freally_collab::encrypt_for(&roster, &plaintext).map_err(|e| e.to_string())?;
     std::fs::write(&out, sealed).map_err(|e| format!("write {}: {e}", out.display()))
 }
@@ -261,7 +281,7 @@ pub fn collab_encrypt(
 pub fn collab_decrypt(path: String, dst: String, secret: String) -> Result<(), String> {
     let src = crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let out = crate::ipc_safety::validate_ipc_path(&dst).map_err(|e| e.to_string())?;
-    let sealed = std::fs::read(&src).map_err(|e| format!("read {}: {e}", src.display()))?;
+    let sealed = read_for_team(&src, TEAM_FILE_CAP)?;
     let plaintext = freally_collab::decrypt_with(&secret, &sealed).map_err(|e| e.to_string())?;
     std::fs::write(&out, plaintext).map_err(|e| format!("write {}: {e}", out.display()))
 }
@@ -269,6 +289,18 @@ pub fn collab_decrypt(path: String, dst: String, secret: String) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_past_the_cap_is_refused_whole_before_it_is_read() {
+        let d = tempfile::tempdir().unwrap();
+        let small = d.path().join("small.bin");
+        let big = d.path().join("big.bin");
+        std::fs::write(&small, [1u8; 10]).unwrap();
+        std::fs::write(&big, [1u8; 11]).unwrap();
+        assert_eq!(read_for_team(&small, 10).unwrap().len(), 10);
+        let err = read_for_team(&big, 10).unwrap_err();
+        assert!(err.contains("too large"), "{err}");
+    }
 
     #[test]
     fn seed_hex_round_trips() {

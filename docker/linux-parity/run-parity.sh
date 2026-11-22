@@ -28,13 +28,30 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 FAILED=0
+GATES=0
+REDS=0
+# Each gate ends with its fleet report line (`✓ pass  <name>  <secs>s`), which
+# `C:\Users\miken\.claude\ci-gates.mjs` reads to report the run gate by gate
+# against the last one (the owner, 2026-10-24).
 step() {
   local name="$1"; shift
+  # `-e ONLY="clippy,test"`: only those gates, so the red ones re-run by
+  # themselves (the fleet's rule).
+  if [ -n "${ONLY:-}" ] && [[ ",${ONLY}," != *",${name},"* ]]; then return 0; fi
   echo "=== ${name} ==="
+  local t0=$SECONDS
   "$@"
   local code=$?
+  local secs=$((SECONDS - t0))
   echo "--- ${name} exit=${code}"
-  if [ "${code}" -ne 0 ]; then FAILED=1; fi
+  GATES=$((GATES + 1))
+  if [ "${code}" -ne 0 ]; then
+    FAILED=1
+    REDS=$((REDS + 1))
+    echo "✗ FAIL  ${name}  ${secs}s"
+  else
+    echo "✓ pass  ${name}  ${secs}s"
+  fi
   echo
 }
 
@@ -78,4 +95,5 @@ else
   echo
 fi
 
+echo "ci:linux: $((GATES - REDS)) of ${GATES} gates green"
 echo "EXITCODE=${FAILED}"

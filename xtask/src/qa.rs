@@ -92,6 +92,7 @@ const WORKSPACE_CRATES: &[&str] = &[
     "freally-helper",
     "freally-mobile",
     "freally-recovery",
+    "freally-paste-catch",
     "freally-perceptual",
     "freally-mergeview",
     "freally-provenance",

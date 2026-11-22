@@ -163,9 +163,17 @@ fn command_path_args_pass_through_the_gate() {
             let path_typed = suspicious_kw.iter().any(|kw| {
                 signature.match_indices(kw).any(|(at, _)| {
                     let ty = signature[at + kw.len()..].trim_start();
-                    ["String", "PathBuf", "&str", "Vec<String>", "Vec<PathBuf>", "Option<String>", "Option<PathBuf>"]
-                        .iter()
-                        .any(|t| ty.starts_with(t))
+                    [
+                        "String",
+                        "PathBuf",
+                        "&str",
+                        "Vec<String>",
+                        "Vec<PathBuf>",
+                        "Option<String>",
+                        "Option<PathBuf>",
+                    ]
+                    .iter()
+                    .any(|t| ty.starts_with(t))
                 })
             });
             if !path_typed {
@@ -183,6 +191,10 @@ fn command_path_args_pass_through_the_gate() {
                 // path through `validate_ipc_path` before opening it, so
                 // commands that only reach the disk through it are gated.
                 || block.contains("read_gated(")
+                // RC mark — `merge_detect` sniffs a file's head through
+                // `mergeview_commands::preview_format`, which gates the
+                // path with `validate_ipc_path` before it stats or opens it.
+                || block.contains("preview_format(")
                 // FFM-M16 — `elevate_batch_apply` re-derives its paths
                 // from the history DB via the ledger command, which
                 // gates them; the wire entries are only a selection.

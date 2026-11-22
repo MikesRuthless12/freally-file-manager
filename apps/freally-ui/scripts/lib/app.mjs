@@ -73,6 +73,31 @@ export function emptied(dir) {
  * What a missing endpoint leaves to look at: whether WebView2's browser
  * processes started at all, and with which arguments.
  */
+/** The WebView2 processes still holding a profile under `home`, counted. */
+function webviewsIn(home) {
+  const ps = spawnSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      `@(Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*${home.replace(/'/g, "''")}*' }).Count`,
+    ],
+    { encoding: 'utf8', windowsHide: true },
+  );
+  return Number.parseInt((ps.stdout ?? '').trim(), 10) || 0;
+}
+
+/** Wait (up to 30 s) until no WebView2 process has `home`'s profile open. */
+async function webviewLetGo(home) {
+  const until = Date.now() + 30_000;
+  let held = webviewsIn(home);
+  if (held) console.log(`▶ waiting for ${held} WebView2 process(es) to let go of ${home}`);
+  while (held && Date.now() < until) {
+    await sleep(1000);
+    held = webviewsIn(home);
+  }
+}
+
 function diagnose() {
   const ps = spawnSync(
     'powershell',
@@ -118,6 +143,10 @@ export async function startApp({ tool, exe = appExe(), args = [], env = {}, keep
   const attempts = 4;
   for (let attempt = 1; ; attempt++) {
     const kept = join(scratchDir(tool), 'app');
+    // The app last stopped on this profile may still have WebView2 winding
+    // down in its folder: a start then fails with "the requested resource is
+    // in use", four times in a row (the intro pass, 2026-11-18 17:47).
+    await webviewLetGo(kept);
     const reopen = keep && existsSync(join(kept, APP_EXE));
     const home = reopen ? kept : emptied(kept);
     const copy = installed ? exe : join(home, APP_EXE);

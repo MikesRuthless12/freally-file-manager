@@ -1,6 +1,6 @@
 [package]
 name = "freally-shellext"
-description = "Windows COM in-proc shell extension (IExplorerCommand + IExplorerCommandState) for Freally File Manager v1.0.0."
+description = "Windows COM in-proc shell extension (IExplorerCommand + IExplorerCommandState) for Freally File Manager v1.1.0."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

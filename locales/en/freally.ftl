@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = Warning: this target lives on an SSD. Multi-pass overwrites do not reliably sanitize flash memory because wear-leveling and over-provisioning move data out from under the logical block address. For solid-state media, prefer ATA SECURE ERASE, NVMe Format with Secure Erase, or full-disk encryption with a discarded key.
 
 # Global aggregate states (header pill)
 state-idle = Idle
 state-copying = Copying
 state-verifying = Verifying
+job-copying-percent = Copying { $percent }
+job-verifying-percent = Verifying { $percent }
 state-paused = Paused
 state-error = Error
 
@@ -186,6 +188,7 @@ err-disk-full = Destination disk is full
 err-interrupted = Operation interrupted
 err-verify-failed = Post-copy verification failed
 err-path-escape = Path rejected — contains parent-directory (..) segments or illegal bytes
+err-path-too-long = Path too long for Windows (over 259 characters)
 err-path-invalid-encoding = Path rejected — string contains invalid UTF-8 / replacement characters
 err-helper-invalid-json = Privileged helper received malformed JSON; ignoring this request
 err-helper-grant-out-of-band = GrantCapabilities must be handled by the helper run-loop, not the stateless handler
@@ -345,7 +348,6 @@ settings-loading = Loading settings…
 settings-tab-transfer = Transfer
 settings-tab-filters = Filters
 settings-tab-shell = Shell
-settings-tab-secure-delete = Secure delete
 settings-tab-advanced = Advanced
 settings-tab-updater = Updates
 settings-tab-profiles = Profiles
@@ -460,7 +462,7 @@ settings-reflink-disabled = Always use async engine
 settings-fsync-on-close = Sync to disk on close (slower, safer)
 settings-preserve-timestamps = Preserve timestamps
 settings-preserve-permissions = Preserve permissions
-settings-preserve-acls = Preserve ACLs (Phase 14)
+settings-preserve-acls = Preserve ACLs
 settings-preserve-sparseness = Preserve sparse files
 settings-preserve-sparseness-hint = Copy only the allocated extents of sparse files (VM disks, database files) so the destination stays the same on-disk size as the source.
 settings-force-parallel-chunks = Parallel multi-chunk copy (RAID / arrays only)
@@ -474,19 +476,15 @@ settings-intercept-copy-unsupported = Copy interception is only available on Win
 settings-intercept-copy-needs-menu = Enable context-menu integration first — the copy handler must be registered before interception can take over.
 settings-revert-copy-handler = Revert to Windows copy handler
 settings-notify-completion = Notify on job completion
+notice-job-done-title = Transfer completed
+notice-job-done-body = { $name }: { $files } file(s), { $size }
+notice-job-failed-title = Transfer failed
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = Default shred method
-settings-shred-zero = Zero (1 pass)
-settings-shred-random = Random (1 pass)
-settings-shred-dod3 = DoD 5220.22-M (3 passes)
-settings-shred-dod7 = DoD 5220.22-M (7 passes)
-settings-shred-gutmann = Gutmann (35 passes)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = Require double confirmation before shredding
 
 # Advanced tab
 settings-log-level = Log level
+settings-applies-next-start = Takes effect the next time the app starts.
 settings-log-off = Off
 settings-telemetry = Telemetry
 settings-telemetry-never = Never — no phone-home at any log level
@@ -576,6 +574,18 @@ advanced-scan-retention-days = Auto-delete completed scans after (days)
 advanced-scan-max-keep = Maximum scan databases to keep
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = Paths too long for Windows
+settings-long-paths-keep = Keep them long
+settings-long-paths-shorten = Shorten the file name to fit
+settings-long-paths-skip = Skip the file and say why
+settings-long-paths-hint = Over 259 characters. Freally copies a path of any length; programs that don't read long paths (Explorer among them, unless Windows' long paths are on) can't open one. Shortening keeps the start of the name and its extension.
+settings-windows-long-paths = Windows long paths
+settings-windows-long-paths-on = On
+settings-windows-long-paths-off = Off
+settings-windows-long-paths-turn-on = Turn on…
+settings-windows-long-paths-hint = One setting for the whole computer: with it on, programs that read long paths can open them. Windows asks your permission once.
+settings-windows-long-paths-failed = Windows' long paths were not turned on: { $error }
 settings-on-locked = When a file is locked
 settings-on-locked-ask = Ask the first time
 settings-on-locked-retry = Retry briefly, then surface the error
@@ -721,6 +731,8 @@ sync-no-pairs = No sync pairs configured yet. Click "Add pair" to start.
 sync-loading = Loading configured pairs…
 sync-never-run = Never run
 sync-running = Running
+sync-reading = Reading the folders…
+sync-progress = { $done } of { $total } files
 sync-run-now = Run now
 sync-cancel = Cancel
 sync-remove-pair = Remove
@@ -775,8 +787,10 @@ chunk-store-disk-usage = Using { $size } across { $chunks } chunks
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = Show
+tray-quit = Quit
 dropstack-empty-title = Drop Stack is empty
-dropstack-empty-hint = Drag files here from Explorer or right-click a job row to add it.
+dropstack-empty-hint = Drag files here from Explorer to add them.
 dropstack-add-to-stack = Add to Drop Stack
 dropstack-copy-all-to = Copy all to…
 dropstack-move-all-to = Move all to…
@@ -1052,7 +1066,7 @@ phase42-defender-exclusion-hint = For maximum copy throughput, add the destinati
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = Recovery web UI
-settings-recovery-hint = A page in your browser to see your copy history and fetch files when this window cannot open. It asks for its token.
+settings-recovery-hint = A page in your browser to see your copy history when this window cannot open. It asks for its token.
 settings-recovery-running = Running on port { $port }.
 settings-recovery-stopped = Not running.
 settings-recovery-rotate-confirm = Make a new token? Links and bookmarks with the old one stop working.
@@ -1062,7 +1076,7 @@ settings-recovery-port = Port (0 = pick a free one)
 settings-recovery-show-url = Show URL & token
 settings-recovery-rotate-token = Rotate token
 settings-recovery-allow-non-loopback = Allow non-loopback bind
-settings-recovery-non-loopback-warning = WARNING: enabling a non-loopback bind exposes the recovery UI to your local network. Anyone who learns the token can browse your file history and download files. Front it with TLS or a reverse proxy if the LAN is untrusted.
+settings-recovery-non-loopback-warning = WARNING: enabling a non-loopback bind exposes the recovery UI to your local network. Anyone who learns the token can browse your copy history. Front it with TLS or a reverse proxy if the LAN is untrusted.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1218,7 +1232,7 @@ tray-target-active-pill = → { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = Tray destination label can't be empty.
 err-pinned-destination-path-empty = Tray destination path can't be empty.
 err-pinned-destination-label-too-long = Tray destination label is too long (max 64 characters).
@@ -1323,7 +1337,6 @@ library-loading = Loading repository…
 library-unavailable = Repository unavailable
 library-tab-live = Live
 library-tab-snapshots = Snapshots
-library-tab-versions = Versions
 library-tab-compare = Compare
 library-tab-reports = Reports
 library-hero-savings = serving { $effective } effective · { $pct } saved
@@ -1334,14 +1347,6 @@ library-stat-snapshots = Snapshots
 library-stat-chunks = Distinct chunks
 library-snapshot-empty = No snapshots yet
 library-snapshot-files = { $n } files
-library-version-path-ph = Destination path…
-library-version-load = Show versions
-library-version-empty = No versions for this path
-library-version-keep = Keep the newest
-library-version-prune = Prune older versions
-library-version-prune-none = No older version to prune
-library-version-prune-confirm = Remove { $count } older version(s) of this file?
-library-version-pruned = Removed { $count } version(s)
 repo-kind-copy = Copy
 repo-kind-sync = Sync
 repo-kind-version = Version
@@ -1825,7 +1830,6 @@ settings-favorites-name = Name
 settings-favorites-kind = Type
 settings-favorites-path = Folder
 settings-favorites-destination = Destination
-settings-favorites-hotkey = Shortcut
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = { $running } running, { $done } done, { $failed } failed
@@ -1851,7 +1855,7 @@ sanitize-confirm-backup = I confirm I have a backup of any data I want to keep
 sanitize-model-mismatch = Drive model name does not match.
 sanitize-trim-heading = Free-space TRIM
 details-avg-speed = Avg speed
-pair-onboarding-body = Drive your desktop's copy / move / sync / secure-delete jobs from your phone over a private WebRTC link. Scan the QR below with your phone's camera to open the install URL in your browser, then tap "Add to Home Screen" — no App Store needed.
+pair-onboarding-body = Follow your desktop's copy and move jobs from your phone over a private WebRTC link: pause, resume or cancel them, and run past ones again. Scan the QR below with your phone's camera to open the install URL in your browser, then tap "Add to Home Screen" — no App Store needed.
 pair-onboarding-have-app = I have the app, pair now
 pair-onboarding-later = Maybe later
 pair-no-device-warning = Auto-connect is on, but no phone is paired yet. Install the Freally File Manager mobile PWA on your phone (scan the QR below with your camera), then click "Start pairing" so the desktop knows where to dial.
@@ -1945,7 +1949,7 @@ window-options-motw = Downloaded-from mark
 window-options-forks = Resource forks
 window-options-security = Security
 window-options-acl = Access lists (ACL)
-window-options-owner = Owner and audit
+window-options-owner = Security metadata
 window-options-selinux = SELinux labels
 window-options-transfer = Transfer
 window-options-exists = If a file exists

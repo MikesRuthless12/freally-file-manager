@@ -43,32 +43,18 @@
 //! message), which this exporter does not synthesise — reading with a
 //! stock `borg` is out of scope.
 
-// Staged ahead of its caller: the `migrate::export` dispatcher that
-// invokes `export_borg` is wired separately, so every item here is
-// momentarily unreachable from a crate-public root. The allowance turns
-// into a no-op the instant that dispatcher lands (mirrors
-// `export_restic`).
-#![allow(dead_code)]
-
 use std::collections::HashSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use super::borg::{aes_ctr, hmac_sha256, pbkdf2_sha256_32};
 use super::fill_random;
-use aes::cipher::generic_array::GenericArray;
-use aes::cipher::{KeyIvInit, StreamCipher};
 use base64::Engine as _;
-use ctr::Ctr128BE;
-use hmac::{Hmac, Mac};
-use sha2::Sha256;
 
 use super::{MigrateError, MigrateReport};
 use crate::manifest::materialise_range;
 use crate::repository::{Repository, Snapshot};
 use crate::types::hex_of;
-
-type Aes256Ctr = Ctr128BE<aes::Aes256>;
-type HmacSha256 = Hmac<Sha256>;
 
 /// The Borg manifest is always stored under this fixed all-zero id.
 const MANIFEST_ID: [u8; 32] = [0u8; 32];
@@ -88,42 +74,9 @@ const MAX_SEGMENT_SIZE: usize = 500 * 1024 * 1024;
 /// a cap just bounds a single sealed blob's size.
 const MAX_ITEM_CHUNK: usize = 8 * 1024 * 1024;
 
-// ----------------------------------------------------------------------
-// crypto (the ENCRYPT direction of `borg`'s decrypt primitives — same
-// crates, so no new dependency)
-// ----------------------------------------------------------------------
-
-fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
-    let mut m = <HmacSha256 as Mac>::new_from_slice(key).expect("HMAC accepts any key length");
-    m.update(msg);
-    m.finalize().into_bytes().into()
-}
-
-/// PBKDF2-HMAC-SHA256 for a single 32-byte output block — byte-identical
-/// to `borg::pbkdf2_sha256_32` so the derived KEK matches on import.
-fn pbkdf2_sha256_32(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
-    let mut block = salt.to_vec();
-    block.extend_from_slice(&1u32.to_be_bytes()); // INT(i=1)
-    let mut u = hmac_sha256(password, &block);
-    let mut out = u;
-    for _ in 1..iterations {
-        u = hmac_sha256(password, &u);
-        for k in 0..32 {
-            out[k] ^= u[k];
-        }
-    }
-    out
-}
-
-fn aes_ctr(key: &[u8; 32], iv16: &[u8; 16], data: &[u8]) -> Vec<u8> {
-    let mut buf = data.to_vec();
-    Aes256Ctr::new(
-        GenericArray::from_slice(key),
-        GenericArray::from_slice(iv16),
-    )
-    .apply_keystream(&mut buf);
-    buf
-}
+// The crypto is the importer's own (`borg::{hmac_sha256,
+// pbkdf2_sha256_32, aes_ctr}`: AES-CTR runs both ways), so the derived
+// KEK and every sealed chunk match on import by construction.
 
 fn io_err(path: &Path, source: std::io::Error) -> MigrateError {
     MigrateError::Io {

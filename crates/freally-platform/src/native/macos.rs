@@ -24,11 +24,8 @@ use std::time::Instant;
 use freally_core::{CopyControl, CopyEvent};
 use tokio::sync::mpsc;
 
-use super::NativeOutcome;
+use super::{NativeOutcome, PROGRESS_MIN_BYTES, PROGRESS_MIN_INTERVAL};
 use crate::outcome::ChosenStrategy;
-
-const PROGRESS_MIN_BYTES: u64 = 16 * 1024;
-const PROGRESS_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 
 // libc on macOS doesn't ship copyfile bindings; declare just the slice
 // we need.

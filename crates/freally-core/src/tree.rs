@@ -32,7 +32,6 @@ use crate::event::{CopyEvent, ErrorPrompt, TreeReport};
 use crate::filter::CompiledFilters;
 use crate::options::{ErrorAction, ErrorPolicy, MoveOptions, TreeOptions};
 use crate::safety::validate_path_no_traversal;
-use crate::scan::{EntryKind as ScanEntryKind, ScanCursor};
 
 /// Copy `src_dir` into `dst_dir`, preserving structure.
 ///
@@ -45,341 +44,28 @@ pub async fn copy_tree(
     ctrl: CopyControl,
     events: mpsc::Sender<CopyEvent>,
 ) -> Result<TreeReport, CopyError> {
-    copy_tree_inner(src_dir, dst_dir, opts, ctrl, events).await
+    copy_tree_inner(src_dir, dst_dir, opts, ctrl, events, false).await
 }
 
-/// Phase 19a — copy a tree using a previously-built scan DB as the
-/// file list instead of walking `src_root` live.
-///
-/// The cursor yields items in `rel_path ASC` order; directories are
-/// re-created at the destination inline, files and symlinks are
-/// dispatched to the same bounded-concurrency worker pool
-/// `copy_tree` uses. When the source-side row carries a
-/// `content_hash`, it is already a cryptographic receipt that the
-/// scan-time bytes matched — but the verify pipeline still re-hashes
-/// the destination during the write pass, so correctness does not
-/// rely on trusting the scan-time bytes being the same as the
-/// copy-time bytes.
-///
-/// Callers typically use this after running a [`crate::scan::Scanner`]
-/// to completion; the Tauri runner drives the pair so the user sees
-/// "Scanning…" and "Copying…" as two distinct phases.
-pub async fn copy_tree_from_scan(
-    scan_db_path: &Path,
-    src_root: &Path,
-    dst_dir: &Path,
-    opts: TreeOptions,
+/// One file copied as a tree copies each of its files: a file already at
+/// `dst` is answered by `collision` first (skipped, kept beside, asked,
+/// or replaced). `Ok(None)` when it was skipped. A single-file job used
+/// `copy_file` straight, which replaced an existing file unasked (the RC
+/// review, 2026-11-18).
+pub async fn copy_file_resolving(
+    src: &Path,
+    dst: &Path,
+    collision: &collision::CollisionPolicy,
+    opts: crate::options::CopyOptions,
     ctrl: CopyControl,
     events: mpsc::Sender<CopyEvent>,
-) -> Result<TreeReport, CopyError> {
-    let src_root_buf = src_root.to_path_buf();
-    let dst_root = dst_dir.to_path_buf();
-    let scan_db_buf = scan_db_path.to_path_buf();
-
-    // Phase 17a — lexical safety at the trust boundary. The scan DB
-    // itself is covered only indirectly here; the Scanner already
-    // validated the root before it started enumerating, and every
-    // per-file copy_file call re-validates the concrete src/dst.
-    if let Err(e) = validate_path_no_traversal(&src_root_buf) {
-        return Err(CopyError::path_escape(&src_root_buf, &dst_root, e));
+) -> Result<Option<crate::event::CopyReport>, CopyError> {
+    let dst = &crate::engine::fit_destination(dst.to_path_buf(), &opts);
+    match collision::resolve(collision, src, dst, &events, &ctrl).await {
+        Decision::Skip => Ok(None),
+        Decision::Abort => Err(CopyError::cancelled(src, dst)),
+        Decision::Write(target) => copy_file(src, &target, opts, ctrl, events).await.map(Some),
     }
-    if let Err(e) = validate_path_no_traversal(&dst_root) {
-        return Err(CopyError::path_escape(&src_root_buf, &dst_root, e));
-    }
-
-    tokio::fs::create_dir_all(&dst_root)
-        .await
-        .map_err(|e| CopyError::from_io(&src_root_buf, &dst_root, e))?;
-
-    // Read the precomputed totals (populated at Scanner::run exit) so
-    // the UI gets a correct denominator immediately.
-    let scan_db_for_meta = scan_db_buf.clone();
-    let (total_files, total_bytes) =
-        tokio::task::spawn_blocking(move || read_scan_totals(&scan_db_for_meta).unwrap_or((0, 0)))
-            .await
-            .unwrap_or((0, 0));
-
-    let _ = events
-        .send(CopyEvent::TreeStarted {
-            root_src: src_root_buf.clone(),
-            root_dst: dst_root.clone(),
-            total_files,
-            total_bytes,
-        })
-        .await;
-
-    let started = Instant::now();
-    let bytes_done = Arc::new(AtomicU64::new(0));
-    let files_done = Arc::new(AtomicU64::new(0));
-    let skipped = Arc::new(AtomicU64::new(0));
-    let errored = Arc::new(AtomicU64::new(0));
-    let source_changed = Arc::new(AtomicU64::new(0));
-
-    let on_error = opts.clamped_on_error();
-    let semaphore = Arc::new(Semaphore::new(opts.clamped_concurrency()));
-    let mut set: JoinSet<Result<FileOutcome, CopyError>> = JoinSet::new();
-
-    let mut first_error: Option<CopyError> = None;
-    let mut aborted = false;
-
-    // Cursor → (rel_path, size, kind) item stream. The blocking
-    // walker pushes onto an mpsc so the dispatcher can `.await`
-    // cleanly; channel capacity 1024 matches the scan enumerator.
-    let (item_tx, mut item_rx) = mpsc::channel::<ScanSpawnItem>(1024);
-    let scan_db_for_cursor = scan_db_buf.clone();
-    let cursor_handle = tokio::task::spawn_blocking(move || -> std::io::Result<()> {
-        let cursor = ScanCursor::open(&scan_db_for_cursor).map_err(|e| {
-            std::io::Error::other(format!("cannot open scan DB {scan_db_for_cursor:?}: {e}"))
-        })?;
-        for item in cursor {
-            let spawn_item = ScanSpawnItem {
-                rel_path: PathBuf::from(&item.rel_path),
-                kind: item.kind,
-            };
-            if item_tx.blocking_send(spawn_item).is_err() {
-                break;
-            }
-        }
-        Ok(())
-    });
-
-    while let Some(scan_item) = item_rx.recv().await {
-        if ctrl.is_cancelled() {
-            break;
-        }
-        let entry_src = src_root_buf.join(&scan_item.rel_path);
-        let entry_dst = dst_root.join(&scan_item.rel_path);
-
-        match scan_item.kind {
-            ScanEntryKind::Dir => {
-                if let Err(e) = tokio::fs::create_dir_all(&entry_dst).await {
-                    let err = CopyError::from_io(&entry_src, &entry_dst, e);
-                    if first_error.is_none() {
-                        first_error = Some(err);
-                    }
-                    ctrl.cancel();
-                    break;
-                }
-            }
-            ScanEntryKind::File | ScanEntryKind::Symlink | ScanEntryKind::Other => {
-                let permit_owner = semaphore.clone();
-                let ctrl_task = ctrl.clone();
-                let events_task = events.clone();
-                let opts_file = opts.file.clone();
-                let collision = opts.collision.clone();
-                let resume_since = opts.file.resume_since_ms;
-                let bytes_done_task = bytes_done.clone();
-                let files_done_task = files_done.clone();
-                let skipped_task = skipped.clone();
-                let errored_task = errored.clone();
-                let source_changed_task = source_changed.clone();
-                let on_error_task = on_error;
-                let kind = scan_item.kind;
-                let src_root_task = src_root_buf.clone();
-                let entry_src_task = entry_src.clone();
-                let entry_dst_task = entry_dst.clone();
-                let total_files_denom = total_files;
-                let total_bytes_denom = total_bytes;
-
-                set.spawn(async move {
-                    let permit = permit_owner.acquire_owned().await.map_err(|_| CopyError {
-                        kind: CopyErrorKind::IoOther,
-                        src: entry_src_task.clone(),
-                        dst: entry_dst_task.clone(),
-                        raw_os_error: None,
-                        message: "scan tree copy semaphore closed".to_string(),
-                    })?;
-
-                    let decision = match resume_since {
-                        Some(since)
-                            if collision::left_by_crashed_run(
-                                &entry_src_task,
-                                &entry_dst_task,
-                                since,
-                            )
-                            .await =>
-                        {
-                            collision::Decision::Write(entry_dst_task.clone())
-                        }
-                        _ => {
-                            collision::resolve(
-                                &collision,
-                                &entry_src_task,
-                                &entry_dst_task,
-                                &events_task,
-                            )
-                            .await
-                        }
-                    };
-
-                    let outcome: Result<FileOutcome, CopyError> = match decision {
-                        Decision::Skip => {
-                            skipped_task.fetch_add(1, Ordering::Relaxed);
-                            Ok(FileOutcome::Skipped)
-                        }
-                        Decision::Abort => Ok(FileOutcome::Aborted),
-                        Decision::Write(dst_final) => match kind {
-                            ScanEntryKind::Symlink => {
-                                match copy_symlink_entry(
-                                    &entry_src_task,
-                                    &dst_final,
-                                    &src_root_task,
-                                )
-                                .await
-                                {
-                                    Ok(()) => Ok(FileOutcome::Done(0)),
-                                    Err(err) => {
-                                        handle_per_file_error(
-                                            err,
-                                            on_error_task,
-                                            &events_task,
-                                            &errored_task,
-                                        )
-                                        .await
-                                    }
-                                }
-                            }
-                            ScanEntryKind::File | ScanEntryKind::Other => {
-                                attempt_copy_with_policy(
-                                    &entry_src_task,
-                                    &dst_final,
-                                    &opts_file,
-                                    &ctrl_task,
-                                    &events_task,
-                                    on_error_task,
-                                    TreeTallies {
-                                        errored: &errored_task,
-                                        source_changed: &source_changed_task,
-                                    },
-                                )
-                                .await
-                            }
-                            ScanEntryKind::Dir => unreachable!("dirs filtered above"),
-                        },
-                    };
-
-                    let outcome = outcome?;
-                    if let FileOutcome::Done(bytes) = &outcome {
-                        let done_bytes =
-                            bytes_done_task.fetch_add(*bytes, Ordering::Relaxed) + *bytes;
-                        let done_files = files_done_task.fetch_add(1, Ordering::Relaxed) + 1;
-                        let elapsed = started.elapsed();
-                        let rate = rate_bps(done_bytes, elapsed);
-                        let _ = events_task
-                            .send(CopyEvent::TreeProgress {
-                                files_done: done_files,
-                                files_total: total_files_denom,
-                                bytes_done: done_bytes,
-                                bytes_total: total_bytes_denom,
-                                rate_bps: rate,
-                            })
-                            .await;
-                    }
-
-                    drop(permit);
-                    Ok(outcome)
-                });
-            }
-        }
-    }
-
-    while let Some(joined) = set.join_next().await {
-        match joined {
-            Ok(Ok(FileOutcome::Aborted)) => {
-                aborted = true;
-                ctrl.cancel();
-            }
-            Ok(Ok(_)) => {}
-            Ok(Err(err)) => {
-                if first_error.is_none() {
-                    first_error = Some(err);
-                }
-                ctrl.cancel();
-            }
-            Err(_join_err) => {
-                if first_error.is_none() {
-                    first_error = Some(CopyError {
-                        kind: CopyErrorKind::IoOther,
-                        src: src_root_buf.clone(),
-                        dst: dst_root.clone(),
-                        raw_os_error: None,
-                        message: "scan-copy task panicked".to_string(),
-                    });
-                }
-                ctrl.cancel();
-            }
-        }
-    }
-
-    // Close the channel first — see the matching note in `copy_tree`.
-    // The cursor thread parks in `blocking_send` until the receiver is
-    // gone, so joining while `item_rx` is still alive deadlocks on any
-    // early `break` out of the loop above (cancel, or a failed
-    // `create_dir_all`).
-    drop(item_rx);
-
-    // Drain the cursor task so its blocking thread exits cleanly.
-    let _ = cursor_handle.await;
-
-    if let Some(err) = first_error {
-        let _ = events.send(CopyEvent::Failed { err: err.clone() }).await;
-        return Err(err);
-    }
-    if aborted || ctrl.is_cancelled() {
-        let err = CopyError::cancelled(&src_root_buf, &dst_root);
-        let _ = events.send(CopyEvent::Failed { err: err.clone() }).await;
-        return Err(err);
-    }
-
-    let elapsed = started.elapsed();
-    let final_bytes = bytes_done.load(Ordering::Relaxed);
-    let final_files = files_done.load(Ordering::Relaxed);
-    let rate = rate_bps(final_bytes, elapsed);
-    let _ = events
-        .send(CopyEvent::TreeCompleted {
-            files: final_files,
-            bytes: final_bytes,
-            duration: elapsed,
-            rate_bps: rate,
-        })
-        .await;
-
-    Ok(TreeReport {
-        root_src: src_root_buf,
-        root_dst: dst_root,
-        files: final_files,
-        bytes: final_bytes,
-        duration: elapsed,
-        rate_bps: rate,
-        skipped: skipped.load(Ordering::Relaxed),
-        errored: errored.load(Ordering::Relaxed),
-        source_changed: source_changed.load(Ordering::Relaxed),
-    })
-}
-
-struct ScanSpawnItem {
-    rel_path: PathBuf,
-    kind: ScanEntryKind,
-}
-
-fn read_scan_totals(db_path: &Path) -> rusqlite::Result<(u64, u64)> {
-    let conn =
-        rusqlite::Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let files: String = conn
-        .query_row(
-            "SELECT value FROM scan_meta WHERE key='total_files'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or_default();
-    let bytes: String = conn
-        .query_row(
-            "SELECT value FROM scan_meta WHERE key='total_bytes'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or_default();
-    Ok((files.parse().unwrap_or(0), bytes.parse().unwrap_or(0)))
 }
 
 /// Move a single file. Tries `rename` first, falls back to
@@ -400,6 +86,36 @@ pub async fn move_file(
     }
     if let Err(e) = validate_path_no_traversal(dst) {
         return Err(CopyError::path_escape(src, dst, e));
+    }
+    // A file already there is answered by the job's clash policy first: a
+    // rename replaces its target unasked (the RC review, 2026-11-18).
+    let policy = opts
+        .tree
+        .as_ref()
+        .map(|t| t.collision.clone())
+        .unwrap_or_else(|| TreeOptions::default().collision);
+    let dst = &crate::engine::fit_destination(dst.to_path_buf(), &opts.copy);
+    let target = match collision::resolve(&policy, src, dst, &events, &ctrl).await {
+        Decision::Write(target) => target,
+        Decision::Abort => return Err(CopyError::cancelled(src, dst)),
+        Decision::Skip => {
+            // Skipped: nothing moved, the source stays where it is.
+            return Ok(crate::event::CopyReport {
+                src: src.to_path_buf(),
+                dst: dst.to_path_buf(),
+                bytes: 0,
+                duration: Duration::ZERO,
+                rate_bps: 0,
+                source_changed: None,
+            });
+        }
+    };
+    let dst = target.as_path();
+    // A destination the job refuses as too long is refused before
+    // anything moves.
+    if crate::engine::refuses_as_too_long(dst, &opts.copy) {
+        let len = crate::translate::path_utf16_len(dst);
+        return Err(CopyError::path_too_long(src, dst, len));
     }
     // Fast path: atomic rename.
     match tokio::fs::rename(src, dst).await {
@@ -524,8 +240,10 @@ async fn report_renamed_tree(
     (files, bytes)
 }
 
-/// Move `src_dir` to `dst_dir`. Rename first, fall back to
-/// `copy_tree` + bottom-up deletion on cross-device error.
+/// Move `src_dir` to `dst_dir`: one rename when nothing is at the
+/// destination yet; otherwise (a folder already there, or another drive)
+/// file by file, each answered by the job's [`MoveOptions::tree`] choices,
+/// so only what was really moved leaves its source.
 pub async fn move_tree(
     src_dir: &Path,
     dst_dir: &Path,
@@ -540,117 +258,154 @@ pub async fn move_tree(
     if let Err(e) = validate_path_no_traversal(dst_dir) {
         return Err(CopyError::path_escape(src_dir, dst_dir, e));
     }
-    let renamed_at = Instant::now();
-    match tokio::fs::rename(src_dir, dst_dir).await {
-        Ok(()) => {
-            let (files, bytes) = report_renamed_tree(src_dir, dst_dir, &events).await;
-            let duration = renamed_at.elapsed();
-            let report = TreeReport {
-                root_src: src_dir.to_path_buf(),
-                root_dst: dst_dir.to_path_buf(),
-                files,
-                bytes,
-                duration,
-                rate_bps: rate_bps(bytes, duration),
-                skipped: 0,
-                errored: 0,
-                // An atomic rename never reads the sources, so there
-                // is no read window for them to change underneath.
-                source_changed: 0,
-            };
-            let _ = events
-                .send(CopyEvent::TreeCompleted {
+    refuse_into_itself(src_dir, dst_dir)?;
+    // One rename moves the whole tree when nothing is at the destination
+    // yet. A folder already there is merged file by file instead (a
+    // folder rename refuses an existing target).
+    let dst_taken = tokio::fs::symlink_metadata(dst_dir).await.is_ok();
+    if dst_taken && opts.strict_rename {
+        return Err(CopyError::from_io(
+            src_dir,
+            dst_dir,
+            std::io::Error::from(std::io::ErrorKind::AlreadyExists),
+        ));
+    }
+    if !dst_taken {
+        let renamed_at = Instant::now();
+        match tokio::fs::rename(src_dir, dst_dir).await {
+            Ok(()) => {
+                let (files, bytes) = report_renamed_tree(src_dir, dst_dir, &events).await;
+                let duration = renamed_at.elapsed();
+                let report = TreeReport {
+                    root_src: src_dir.to_path_buf(),
+                    root_dst: dst_dir.to_path_buf(),
                     files,
                     bytes,
                     duration,
-                    rate_bps: report.rate_bps,
-                })
-                .await;
-            return Ok(report);
-        }
-        Err(e) => {
-            if opts.strict_rename || !is_cross_device(&e) {
-                return Err(CopyError::from_io(src_dir, dst_dir, e));
+                    rate_bps: rate_bps(bytes, duration),
+                    skipped: 0,
+                    errored: 0,
+                    // An atomic rename never reads the sources, so there
+                    // is no read window for them to change underneath.
+                    source_changed: 0,
+                };
+                let _ = events
+                    .send(CopyEvent::TreeCompleted {
+                        files,
+                        bytes,
+                        duration,
+                        rate_bps: report.rate_bps,
+                    })
+                    .await;
+                return Ok(report);
+            }
+            Err(e) => {
+                if opts.strict_rename || !is_cross_device(&e) {
+                    return Err(CopyError::from_io(src_dir, dst_dir, e));
+                }
             }
         }
     }
 
-    let tree_opts = TreeOptions {
-        file: opts.copy.clone(),
-        ..TreeOptions::default()
+    // File by file (into a folder already there, or across drives): each
+    // file is moved on its own (`move_one`), answered by the job's own
+    // choices (clash, errors, filters, concurrency). Only a file really
+    // moved leaves its source: a skipped clash, a failed file, a torn copy
+    // or one the filters leave out keeps it (found 2026-11-18: this path
+    // copied the tree and then deleted the whole source, by the default
+    // clash policy).
+    let tree_opts = match opts.tree.clone() {
+        Some(tree) => TreeOptions {
+            file: opts.copy.clone(),
+            ..tree
+        },
+        None => TreeOptions {
+            file: opts.copy.clone(),
+            ..TreeOptions::default()
+        },
     };
-    let report = copy_tree_inner(src_dir, dst_dir, tree_opts, ctrl.clone(), events.clone()).await?;
+    let result = copy_tree_inner(
+        src_dir,
+        dst_dir,
+        tree_opts,
+        ctrl.clone(),
+        events.clone(),
+        true,
+    )
+    .await;
+    remove_emptied_dirs(src_dir).await;
+    let report = result?;
     if ctrl.is_cancelled() {
         return Err(CopyError::cancelled(src_dir, dst_dir));
     }
-    // FFM-M23 — at least one file was rewritten underneath its copy,
-    // so at least one destination file is internally inconsistent. The
-    // deletion walker below is path-driven and has no way to know
-    // which ones, so keep the whole source tree and degrade the move
-    // to a copy. Losing the "move" semantics is recoverable; unlinking
-    // the only coherent copy of a torn file is not.
-    if report.source_changed > 0 {
-        return Ok(report);
-    }
+    Ok(report)
+}
 
-    // Streaming bottom-up source deletion. `walkdir::contents_first`
-    // yields files before their containing directory, which is what
-    // delete order wants — we never hold the full list in memory.
-    let src_for_delete = src_dir.to_path_buf();
-    let dst_for_delete = dst_dir.to_path_buf();
-    let delete_result = tokio::task::spawn_blocking(move || -> Result<(), CopyError> {
-        // `follow_root_links(false)` so the delete half enumerates the
-        // same set the copy half did. Left at walkdir's default `true`,
-        // a junctioned source root would be descended into and the
-        // *target's* contents deleted — while the copy half, which now
-        // refuses that root outright, had copied nothing.
-        for entry in walkdir::WalkDir::new(&src_for_delete)
+/// One file of a move: renamed where it can be (the same drive: nothing is
+/// read), else copied and then its own source removed, only once the copy
+/// is whole and its source did not change under the read (a torn copy
+/// keeps its source).
+async fn move_one(
+    src: &Path,
+    dst: &Path,
+    opts_file: &crate::options::CopyOptions,
+    ctrl: &CopyControl,
+    events: &mpsc::Sender<CopyEvent>,
+    policy: ErrorPolicy,
+    tallies: TreeTallies<'_>,
+) -> Result<FileOutcome, CopyError> {
+    let size = tokio::fs::metadata(src).await.map(|m| m.len()).unwrap_or(0);
+    // A destination the job refuses as too long is never renamed into:
+    // the copy below refuses it, through the job's error choice.
+    if !crate::engine::refuses_as_too_long(dst, opts_file)
+        && tokio::fs::rename(src, dst).await.is_ok()
+    {
+        let _ = events
+            .send(CopyEvent::Started {
+                src: src.to_path_buf(),
+                dst: dst.to_path_buf(),
+                total_bytes: size,
+            })
+            .await;
+        let _ = events
+            .send(CopyEvent::Completed {
+                src: src.to_path_buf(),
+                bytes: size,
+                duration: Duration::ZERO,
+                rate_bps: 0,
+            })
+            .await;
+        return Ok(FileOutcome::Done(size));
+    }
+    let outcome =
+        attempt_copy_with_policy(src, dst, opts_file, ctrl, events, policy, tallies).await?;
+    if let FileOutcome::Done(_) = outcome
+        && let Err(e) = tokio::fs::remove_file(src).await
+    {
+        // Copied, but the source could not go: said, and it stays.
+        record_file_error(CopyError::from_io(src, dst, e), events, tallies.errored).await;
+    }
+    Ok(outcome)
+}
+
+/// The source's folders a move emptied, deepest first. A folder still
+/// holding anything (a kept file, one the filters left out) stays; links
+/// are never followed.
+async fn remove_emptied_dirs(root: &Path) {
+    let root = root.to_path_buf();
+    let _ = tokio::task::spawn_blocking(move || {
+        for entry in walkdir::WalkDir::new(&root)
             .follow_root_links(false)
             .contents_first(true)
+            .into_iter()
+            .flatten()
         {
-            let entry = match entry {
-                Ok(e) => e,
-                Err(e) => {
-                    let denied = e
-                        .io_error()
-                        .map(|io| io.kind() == std::io::ErrorKind::PermissionDenied)
-                        .unwrap_or(false);
-                    if denied {
-                        continue;
-                    }
-                    return Err(CopyError::from_io(
-                        &src_for_delete,
-                        &dst_for_delete,
-                        std::io::Error::other(format!("walk error at {:?}: {e}", e.path())),
-                    ));
-                }
-            };
-            let path = entry.path();
-            let ft = entry.file_type();
-            let result = if ft.is_dir() {
-                std::fs::remove_dir(path)
-            } else {
-                std::fs::remove_file(path)
-            };
-            if let Err(e) = result {
-                match e.kind() {
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::DirectoryNotEmpty => {}
-                    _ => return Err(CopyError::from_io(path, &dst_for_delete, e)),
-                }
+            if entry.file_type().is_dir() {
+                let _ = std::fs::remove_dir(entry.path());
             }
         }
-        Ok(())
     })
-    .await
-    .map_err(|e| CopyError {
-        kind: CopyErrorKind::IoOther,
-        src: src_dir.to_path_buf(),
-        dst: dst_dir.to_path_buf(),
-        raw_os_error: None,
-        message: format!("source-delete task panicked: {e}"),
-    })?;
-    delete_result?;
-    Ok(report)
+    .await;
 }
 
 #[cfg(unix)]
@@ -698,12 +453,53 @@ struct Plan {
     total_bytes: u64,
 }
 
+/// `path` as the file system knows it (case, links and `.` settled), when
+/// it does not exist yet: its nearest existing folder settled, the rest
+/// joined on as written.
+fn settled(path: &Path) -> Option<PathBuf> {
+    let mut existing = path;
+    let mut rest = Vec::new();
+    loop {
+        if let Ok(real) = std::fs::canonicalize(existing) {
+            return Some(rest.iter().rev().fold(real, |p, part| p.join(part)));
+        }
+        rest.push(existing.file_name()?);
+        existing = existing.parent()?;
+    }
+}
+
+/// A folder is never copied or moved into itself: the destination the
+/// source itself, or inside it, is refused before anything is written
+/// (the RC review, 2026-11-18). Explorer refuses that drop; with Freally
+/// as the copy handler it came here, and the tree walk, which reads each
+/// folder as it reaches it, copied into the copy it was making.
+fn refuse_into_itself(src: &Path, dst: &Path) -> Result<(), CopyError> {
+    let (Some(src_real), Some(dst_real)) = (settled(src), settled(dst)) else {
+        return Ok(());
+    };
+    if dst_real.starts_with(&src_real) {
+        return Err(CopyError {
+            kind: CopyErrorKind::IoOther,
+            src: src.to_path_buf(),
+            dst: dst.to_path_buf(),
+            raw_os_error: None,
+            message: "the destination is inside the folder being copied: a folder \
+                      cannot be copied or moved into itself"
+                .to_string(),
+        });
+    }
+    Ok(())
+}
+
 async fn copy_tree_inner(
     src_dir: &Path,
     dst_dir: &Path,
     opts: TreeOptions,
     ctrl: CopyControl,
     events: mpsc::Sender<CopyEvent>,
+    // A move, file by file: each file moved (see [`move_one`]) rather than
+    // copied, so only what was really moved leaves its source.
+    moving: bool,
 ) -> Result<TreeReport, CopyError> {
     let src_root = src_dir.to_path_buf();
     let dst_root = dst_dir.to_path_buf();
@@ -718,6 +514,7 @@ async fn copy_tree_inner(
     if let Err(e) = validate_path_no_traversal(&dst_root) {
         return Err(CopyError::path_escape(&src_root, &dst_root, e));
     }
+    refuse_into_itself(&src_root, &dst_root)?;
 
     // Validate source. `metadata` follows links, so a symlinked root
     // passes `is_dir()` — check the link itself separately below.
@@ -913,7 +710,8 @@ async fn copy_tree_inner(
                     message: "tree copy semaphore closed".to_string(),
                 })?;
 
-                let dst_initial = dst_root_task.join(&entry.rel);
+                let dst_initial =
+                    crate::engine::fit_destination(dst_root_task.join(&entry.rel), &opts_file);
                 let decision = match resume_since {
                     Some(since)
                         if collision::left_by_crashed_run(&entry.src, &dst_initial, since)
@@ -922,7 +720,14 @@ async fn copy_tree_inner(
                         collision::Decision::Write(dst_initial.clone())
                     }
                     _ => {
-                        collision::resolve(&collision, &entry.src, &dst_initial, &events_task).await
+                        collision::resolve(
+                            &collision,
+                            &entry.src,
+                            &dst_initial,
+                            &events_task,
+                            &ctrl_task,
+                        )
+                        .await
                     }
                 };
 
@@ -935,17 +740,39 @@ async fn copy_tree_inner(
                     Decision::Write(dst_final) => match entry.kind {
                         EntryKind::Symlink => {
                             match copy_symlink_entry(&entry.src, &dst_final, &src_root_task).await {
-                                Ok(()) => Ok(FileOutcome::Done(0)),
+                                Ok(()) => {
+                                    if moving {
+                                        // The link itself moved: its copy stands, so the source link goes.
+                                        let _ = tokio::fs::remove_file(&entry.src).await;
+                                    }
+                                    Ok(FileOutcome::Done(0))
+                                }
                                 Err(err) => {
                                     handle_per_file_error(
                                         err,
                                         on_error_task,
                                         &events_task,
                                         &errored_task,
+                                        &ctrl_task,
                                     )
                                     .await
                                 }
                             }
+                        }
+                        EntryKind::File if moving => {
+                            move_one(
+                                &entry.src,
+                                &dst_final,
+                                &opts_file,
+                                &ctrl_task,
+                                &events_task,
+                                on_error_task,
+                                TreeTallies {
+                                    errored: &errored_task,
+                                    source_changed: &source_changed_task,
+                                },
+                            )
+                            .await
                         }
                         EntryKind::File => {
                             attempt_copy_with_policy(
@@ -967,7 +794,7 @@ async fn copy_tree_inner(
                 };
 
                 let outcome = outcome?;
-                if let FileOutcome::Done(bytes) = &outcome {
+                if let FileOutcome::Done(bytes) | FileOutcome::Torn(bytes) = &outcome {
                     let done_bytes = bytes_done_task.fetch_add(*bytes, Ordering::Relaxed) + *bytes;
                     let done_files = files_done_task.fetch_add(1, Ordering::Relaxed) + 1;
                     let tot_files = files_total_task.load(Ordering::Relaxed);
@@ -1138,6 +965,9 @@ async fn copy_tree_inner(
 
 enum FileOutcome {
     Done(u64),
+    /// Copied whole, but its source changed under the read (FFM-M23): the
+    /// copy may be torn, so a move keeps this source.
+    Torn(u64),
     Skipped,
     /// Per-file failure absorbed by the error policy (Skip or
     /// RetryN-exhausted). Separate from `Skipped` because the tree
@@ -1153,6 +983,7 @@ enum FileOutcome {
 /// list to eight, which is past the point clippy stops believing a
 /// caller can keep them in the right order — and the two are easy to
 /// transpose, since both are `&Arc<AtomicU64>`.
+#[derive(Clone, Copy)]
 struct TreeTallies<'a> {
     /// Files whose copy failed and whose error the policy absorbed.
     errored: &'a Arc<AtomicU64>,
@@ -1197,6 +1028,7 @@ async fn attempt_copy_with_policy(
                 // `move_tree` so it does not unlink the sources.
                 if report.source_changed.is_some() {
                     tallies.source_changed.fetch_add(1, Ordering::Relaxed);
+                    return Ok(FileOutcome::Torn(report.bytes));
                 }
                 return Ok(FileOutcome::Done(report.bytes));
             }
@@ -1229,7 +1061,13 @@ async fn attempt_copy_with_policy(
                             record_file_error(err, events, tallies.errored).await;
                             return Ok(FileOutcome::Errored);
                         }
-                        match rx.await {
+                        // The answer, or the job's cancellation (a cancelled
+                        // job's question is never answered).
+                        let answer = tokio::select! {
+                            answer = rx => answer,
+                            () = ctrl.cancelled() => return Ok(FileOutcome::Aborted),
+                        };
+                        match answer {
                             Ok(ErrorAction::Retry) => continue,
                             Ok(ErrorAction::Skip) | Err(_) => {
                                 record_file_error(err, events, tallies.errored).await;
@@ -1252,6 +1090,7 @@ async fn handle_per_file_error(
     policy: ErrorPolicy,
     events: &mpsc::Sender<CopyEvent>,
     errored: &Arc<AtomicU64>,
+    ctrl: &CopyControl,
 ) -> Result<FileOutcome, CopyError> {
     match policy {
         ErrorPolicy::Abort => Err(err),
@@ -1266,7 +1105,11 @@ async fn handle_per_file_error(
                 record_file_error(err, events, errored).await;
                 return Ok(FileOutcome::Errored);
             }
-            match rx.await {
+            let answer = tokio::select! {
+                answer = rx => answer,
+                () = ctrl.cancelled() => return Ok(FileOutcome::Aborted),
+            };
+            match answer {
                 Ok(ErrorAction::Retry) | Ok(ErrorAction::Skip) | Err(_) => {
                     // Retry doesn't make sense for non-copy_file
                     // failures; honour the user's intent as best we
@@ -1386,20 +1229,20 @@ fn enumerate_streaming(
         if let Some(f) = filters.as_deref() {
             match kind {
                 EntryKind::Dir => {
-                    if let Some(m) = meta.as_ref() {
-                        if !f.passes_dir(&rel, m) {
-                            it.skip_current_dir();
-                            skipped_by_filter = skipped_by_filter.saturating_add(1);
-                            continue;
-                        }
+                    if let Some(m) = meta.as_ref()
+                        && !f.passes_dir(&rel, m)
+                    {
+                        it.skip_current_dir();
+                        skipped_by_filter = skipped_by_filter.saturating_add(1);
+                        continue;
                     }
                 }
                 EntryKind::File | EntryKind::Symlink => {
-                    if let Some(m) = meta.as_ref() {
-                        if !f.passes_file(&rel, m) {
-                            skipped_by_filter = skipped_by_filter.saturating_add(1);
-                            continue;
-                        }
+                    if let Some(m) = meta.as_ref()
+                        && !f.passes_file(&rel, m)
+                    {
+                        skipped_by_filter = skipped_by_filter.saturating_add(1);
+                        continue;
                     }
                 }
             }
@@ -1561,4 +1404,85 @@ fn rate_bps(bytes: u64, elapsed: Duration) -> u64 {
         return 0;
     }
     (bytes as f64 / secs) as u64
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::*;
+
+    /// The window took every event and holds them, its questions unanswered.
+    fn holding_window() -> (mpsc::Sender<CopyEvent>, tokio::task::JoinHandle<()>) {
+        let (tx, mut rx) = mpsc::channel(16);
+        let held = tokio::spawn(async move {
+            let mut kept = Vec::new();
+            while let Some(event) = rx.recv().await {
+                kept.push(event);
+            }
+        });
+        (tx, held)
+    }
+
+    fn cancel_soon(ctrl: &CopyControl) {
+        let cancel = ctrl.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            cancel.cancel();
+        });
+    }
+
+    /// An error nobody answers ends when its copy is cancelled, at both
+    /// of the places one is asked (found 2026-11-18, with the clash: a
+    /// cancelled job waited forever and held its queue).
+    #[tokio::test]
+    async fn an_error_nobody_answers_ends_when_the_copy_is_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        // A source that is not there: the copy fails at once, and asks.
+        let src = dir.path().join("missing.txt");
+        let dst = dir.path().join("dst.txt");
+        let errored = Arc::new(AtomicU64::new(0));
+        let changed = Arc::new(AtomicU64::new(0));
+
+        let (tx, held) = holding_window();
+        let ctrl = CopyControl::new();
+        cancel_soon(&ctrl);
+        let outcome = tokio::time::timeout(
+            Duration::from_secs(5),
+            attempt_copy_with_policy(
+                &src,
+                &dst,
+                &crate::options::CopyOptions::default(),
+                &ctrl,
+                &tx,
+                ErrorPolicy::Ask,
+                TreeTallies {
+                    errored: &errored,
+                    source_changed: &changed,
+                },
+            ),
+        )
+        .await
+        .expect("the copy's question ends with it");
+        assert!(
+            matches!(outcome, Ok(FileOutcome::Aborted)),
+            "a cancelled copy is aborted, not errored"
+        );
+        held.abort();
+
+        let (tx, held) = holding_window();
+        let ctrl = CopyControl::new();
+        cancel_soon(&ctrl);
+        let err = CopyError::from_io(
+            &src,
+            &dst,
+            std::io::Error::from(std::io::ErrorKind::NotFound),
+        );
+        let outcome = tokio::time::timeout(
+            Duration::from_secs(5),
+            handle_per_file_error(err, ErrorPolicy::Ask, &tx, &errored, &ctrl),
+        )
+        .await
+        .expect("a link's question ends with its copy");
+        assert!(matches!(outcome, Ok(FileOutcome::Aborted)));
+        held.abort();
+    }
 }

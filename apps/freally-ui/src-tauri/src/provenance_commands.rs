@@ -104,7 +104,10 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// Where a job's manifest is written: beside its destination, never
 /// inside a copied tree (`D:\Backup\Photos` → `D:\Backup\Photos.freally-provenance.cbor`).
 pub fn manifest_path_for(dst: &Path) -> PathBuf {
-    let mut name = dst.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    let mut name = dst
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_default();
     if name.is_empty() {
         name.push("job");
     }
@@ -162,14 +165,20 @@ pub fn sink_for_job(
 /// workers (signing, and the TSA's round trip). `None` when nothing was
 /// recorded (a move within one drive is a rename: no byte was read) or the
 /// manifest could not be written (said in the log).
-pub async fn finish_job(sink: Arc<FreallyProvenanceSink>, dst: PathBuf, job_id: u64) -> Option<ManifestDto> {
+pub async fn finish_job(
+    sink: Arc<FreallyProvenanceSink>,
+    dst: PathBuf,
+    job_id: u64,
+) -> Option<ManifestDto> {
     if sink.file_count() == 0 {
         tracing::info!(job_id, "provenance: no file was read, so no manifest");
         return None;
     }
     let path = manifest_path_for(&dst);
     let at = path.clone();
-    let written = tauri::async_runtime::spawn_blocking(move || sink.finalize_to_path_unless_stamp_fails(&at)).await;
+    let written =
+        tauri::async_runtime::spawn_blocking(move || sink.finalize_to_path_unless_stamp_fails(&at))
+            .await;
     match written {
         Ok(Ok((manifest, stamp_error))) => Some(ManifestDto {
             job_id,
@@ -236,10 +245,7 @@ fn read_key_file(from: &Path) -> Result<SigningKey, String> {
         .map_err(|e| format!("{}: {e}", from.display()))?
         .len();
     if size > KEY_FILE_LIMIT {
-        return Err(format!(
-            "{}: not a PEM key ({size} bytes)",
-            from.display()
-        ));
+        return Err(format!("{}: not a PEM key ({size} bytes)", from.display()));
     }
     let pem = std::fs::read_to_string(from).map_err(|e| format!("{}: {e}", from.display()))?;
     freally_provenance::signing_key_from_pem(&pem).map_err(|e| format!("{}: {e}", from.display()))
@@ -267,14 +273,20 @@ mod tests {
     #[test]
     fn the_key_is_kept_beside_the_settings() {
         let settings = Path::new("C:/data/FreallyData/settings.toml");
-        assert_eq!(key_path(settings), Path::new("C:/data/FreallyData").join(KEY_FILE));
+        assert_eq!(
+            key_path(settings),
+            Path::new("C:/data/FreallyData").join(KEY_FILE)
+        );
     }
 
     #[test]
     fn a_stored_key_reads_back_with_the_same_fingerprint() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(KEY_FILE);
-        assert!(load_signing_key(&path).is_none(), "no key before one is made");
+        assert!(
+            load_signing_key(&path).is_none(),
+            "no key before one is made"
+        );
         let key = freally_provenance::generate_signing_key();
         store_key(&path, &key).unwrap();
         let back = load_signing_key(&path).expect("the key reads back");
@@ -283,7 +295,10 @@ mod tests {
             fingerprint(&key.verifying_key())
         );
         assert!(fingerprint(&key.verifying_key()).starts_with("ed25519:"));
-        assert_eq!(fingerprint(&key.verifying_key()).len(), "ed25519:".len() + 32);
+        assert_eq!(
+            fingerprint(&key.verifying_key()).len(),
+            "ed25519:".len() + 32
+        );
     }
 
     #[cfg(unix)]

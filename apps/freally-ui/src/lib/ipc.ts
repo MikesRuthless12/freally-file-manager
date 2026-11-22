@@ -26,6 +26,7 @@ export async function pickFolders(): Promise<string[]> {
 import type {
   CopyRivalDto,
   DriveDto,
+  LongPathsStatusDto,
   ShellPackageStatusDto,
   ShellEnqueueDto,
   ShellRequestDto,
@@ -834,7 +835,7 @@ export async function queueMerge(srcId: number, dstId: number): Promise<void> {
 }
 
 /** Phase 45.5 — flip the registry's `auto_enqueue_next` atomic. When
- *  enabled, every subsequent `queue_route_job` lands in whichever
+ *  enabled, every subsequent routed job (`start_copy` / `start_move`) lands in whichever
  *  queue currently owns a running job rather than spawning a new
  *  parallel queue. Transient state — never persisted. */
 export async function queueSetF2Mode(enabled: boolean): Promise<void> {
@@ -999,6 +1000,8 @@ export type TaskDto = {
   startedAtMs: number;
   finishedAtMs: number | null;
   error: string | null;
+  /** Whether its worker watches for Cancel: Cancel is offered only then. */
+  cancellable: boolean;
 };
 
 export async function tasksList(): Promise<TaskDto[]> {
@@ -1335,16 +1338,6 @@ export type RepositorySnapshotDto = {
   tags: string[];
 };
 
-/** One Phase 42 per-file version. Mirrors `version_commands::VersionRecordDto`. */
-export type VersionRecordDto = {
-  rowId: number;
-  dstPath: string;
-  tsMs: number;
-  manifestBlake3Hex: string;
-  size: number;
-  retainedUntilMs: number | null;
-  triggeredByJobId: number | null;
-};
 
 /** Repository dedup stats for the Library "hero" readout. */
 export async function repositoryStats(): Promise<RepositoryStatsDto> {
@@ -1453,25 +1446,6 @@ export async function repositoryPrunePolicy(
   return invoke<number[]>("repository_prune_policy", { keepLast, keepWithinMs, nowMs });
 }
 
-/** Per-file rolling versions (Phase 42) for a destination path. */
-export async function listVersions(
-  dstPath: string,
-): Promise<VersionRecordDto[]> {
-  return invoke<VersionRecordDto[]>("list_versions", { dstPath });
-}
-
-/** A per-file version retention rule, as `version_commands` reads it. */
-export type VersionRetentionDto = { kind: "last-n"; n: number } | { kind: "older-than-days"; days: number };
-
-/** The version rows `policy` would remove for `dstPath` (nothing removed). */
-export async function selectVersionsToPrune(dstPath: string, policy: VersionRetentionDto, nowMs: number): Promise<number[]> {
-  return invoke<number[]>("select_versions_to_prune", { dstPath, policy, nowMs });
-}
-
-/** Remove the version rows `policy` selects for `dstPath`; how many went. */
-export async function pruneVersions(dstPath: string, policy: VersionRetentionDto, nowMs: number): Promise<number> {
-  return invoke<number>("prune_versions", { dstPath, policy, nowMs });
-}
 
 /**
  * A backup source's retention policy (Phase 49e). Mirrors
@@ -1605,6 +1579,11 @@ export async function notificationsSet(onSuccess: boolean, onFailure: boolean): 
   return invoke<void>("notifications_set", { onSuccess, onFailure });
 }
 
+/** The system's own notice (Settings → Shell → Notify on job completion). */
+export async function showDesktopNotice(title: string, body: string): Promise<void> {
+  return invoke<void>("show_desktop_notice", { title, body });
+}
+
 /** Send a test notification to the configured webhooks; returns the count attempted. */
 export async function notificationsTest(): Promise<number> {
   return invoke<number>("notifications_test");
@@ -1693,13 +1672,6 @@ export async function eulaDeclineQuit(): Promise<void> {
 // FFM-M01 — Explorer copy-verb takeover.
 // ---------------------------------------------------------------------
 
-/** Live state of the Windows copy-verb interceptor for the Settings UI. */
-export interface CopyInterceptStatus {
-  supported: boolean;
-  handlerRegistered: boolean;
-  active: boolean;
-}
-
 /** Completion report of a plain "System copy / move" paste. */
 export interface SystemPasteReport {
   items: number;
@@ -1731,6 +1703,16 @@ export async function openFolders(): Promise<string[]> {
 /** Whether the Freally intro has played all the way through (its Skip is offered only then). */
 export async function splashSeen(): Promise<boolean> {
   return invoke<boolean>("splash_seen");
+}
+
+/** Windows' own long paths, on or off (Settings ▸ Transfer). */
+export async function longPathsStatus(): Promise<LongPathsStatusDto> {
+  return invoke<LongPathsStatusDto>("long_paths_status");
+}
+
+/** Turn Windows' long paths on (Windows asks its permission once). */
+export async function longPathsEnable(): Promise<LongPathsStatusDto> {
+  return invoke<LongPathsStatusDto>("long_paths_enable");
 }
 
 export async function shellPackageStatus(): Promise<ShellPackageStatusDto> {

@@ -387,6 +387,16 @@
     else clearConflictBatch();
   }
 
+  // The dialog opens for a question, never for a clash a profile already
+  // answered (found 2026-11-18, the app leg: it opened over the window to
+  // show a row nothing needed). Once open it stays, its answers in it, until
+  // it is closed.
+  let asked = $state(false);
+  $effect(() => {
+    if (rows.some((r) => r.state.phase === "pending")) asked = true;
+    else if (rows.length === 0) asked = false;
+  });
+
   // Clear selection when rows drop below the selected index.
   $effect(() => {
     if (selectedIdx >= rows.length && rows.length > 0) selectedIdx = rows.length - 1;
@@ -408,7 +418,7 @@
   });
 </script>
 
-{#if rows.length > 0}
+{#if asked && rows.length > 0}
   <div in:modalIn out:modalOut class="backdrop" role="presentation">
     {#key $i18nVersion}
       <div

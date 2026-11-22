@@ -542,10 +542,9 @@ pub async fn repository_compact(
 
     let repo = state.repository().ok_or("repository-unavailable")?;
     let tasks = state.tasks.clone();
-    let task = tasks.create("compact", "Full compaction");
+    let (task, cancel) = tasks.create_cancellable("compact", "Full compaction");
     tasks.started(&app, task);
     let task_id = task.0;
-    let cancel = tasks.cancel_flag(task);
 
     tokio::task::spawn_blocking(move || {
         let cancel_fn = || cancel.load(Ordering::Relaxed);
@@ -645,15 +644,15 @@ fn open_or_reuse(
 ) -> Result<std::sync::Arc<freally_chunk::Repository>, String> {
     let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let want = canon(std::path::Path::new(path));
-    if let Some(def) = state.default_repository() {
-        if canon(def.root()) == want {
-            return Ok(def);
-        }
+    if let Some(def) = state.default_repository()
+        && canon(def.root()) == want
+    {
+        return Ok(def);
     }
-    if let Some(active) = state.repository() {
-        if canon(active.root()) == want {
-            return Ok(active);
-        }
+    if let Some(active) = state.repository()
+        && canon(active.root()) == want
+    {
+        return Ok(active);
     }
     let mut repo = freally_chunk::Repository::open_existing(std::path::Path::new(path), password)
         .map_err(|e| e.to_string())?;

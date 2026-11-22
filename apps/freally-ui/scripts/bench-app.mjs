@@ -33,6 +33,7 @@ import { randomBytes } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -162,8 +163,29 @@ async function appWindow() {
   // (Footer's `freally-after-done`). The benchmark reads the history after
   // the copy, so it asks the window to stay, as a user can in the footer.
   await page.evaluate(() => localStorage.setItem('freally-after-done', 'keep-open'));
+  // `--settings=<file.json>`: settings laid over the app's own before any
+  // copy, section by section (to measure what each one costs).
+  const over = flag('settings', null);
+  if (over) {
+    const extra = JSON.parse(readFileSync(String(over), 'utf8'));
+    const now = await invoke(page, 'get_settings');
+    for (const [section, fields] of Object.entries(extra)) now[section] = { ...now[section], ...fields };
+    await invoke(page, 'update_settings', { dto: now });
+  }
   await page.reload();
   await page.waitForFunction(() => Boolean(window.__TAURI_INTERNALS__?.invoke));
+  // `--still`: every animation in the window paused (to measure what
+  // the window's animations cost a copy).
+  if (flag('still', false)) {
+    await page.addStyleTag({ content: '* { animation-play-state: paused !important; }' });
+  }
+  // `--minimized`: the window minimized, so it draws nothing (to measure
+  // what drawing the window costs a copy).
+  if (flag('minimized', false)) {
+    // The app's ACL forbids minimizing from the page: nothing laid out
+    // or painted comes to the same, with every script still running.
+    await page.addStyleTag({ content: 'body { display: none !important; }' });
+  }
   // Let the first paint and the start-up work settle before any clock starts.
   await sleep(1500);
   return page;
@@ -184,6 +206,39 @@ async function viaApp(src, dst, expected) {
     }, 50);
   });
 
+  // `--metrics`: what the window's own engine spent over the copy.
+  const cdp = flag('metrics', false) ? await window_.context().newCDPSession(window_) : null;
+  const metrics = async () => {
+    if (!cdp) return null;
+    const { metrics: m } = await cdp.send('Performance.getMetrics');
+    return Object.fromEntries(m.map((x) => [x.name, x.value]));
+  };
+  if (cdp) await cdp.send('Performance.enable');
+  const before = await metrics();
+  // ...and which parts of the window changed, counted by their test id.
+  if (cdp) {
+    await window_.evaluate(() => {
+      const tally = new Map();
+      const where = (n) => {
+        const el = n.nodeType === 1 ? n : n.parentElement;
+        const owner = el?.closest('[data-testid]');
+        return owner ? owner.getAttribute('data-testid') : el?.tagName?.toLowerCase() ?? '?';
+      };
+      window.__benchTally = tally;
+      window.__benchObserver = new MutationObserver((records) => {
+        for (const r of records) tally.set(where(r.target), (tally.get(where(r.target)) ?? 0) + 1);
+      });
+      window.__benchObserver.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      const frames = { n: 0 };
+      window.__benchFrames = frames;
+      const tick = () => {
+        frames.n += 1;
+        if (window.__benchObserver) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
   const t0 = process.hrtime.bigint();
   const ids = await invoke(window_, 'start_copy', { sources: [src], destination: dst });
   let state = 'running';
@@ -198,6 +253,24 @@ async function viaApp(src, dst, expected) {
     await sleep(25);
   }
   const took = seconds(t0);
+  const after = await metrics();
+  if (before && after) {
+    const spent = ['TaskDuration', 'ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration']
+      .map((k) => `${k.replace('Duration', '')} ${(after[k] - before[k]).toFixed(2)} s`)
+      .join(' · ');
+    const counts = ['LayoutCount', 'RecalcStyleCount'].map((k) => `${k} ${after[k] - before[k]}`).join(' · ');
+    console.log(`  window over the copy: ${spent} · ${counts} · Nodes ${after.Nodes}`);
+    const changed = await window_.evaluate(() => {
+      window.__benchObserver.disconnect();
+      window.__benchObserver = null;
+      return {
+        frames: window.__benchFrames.n,
+        top: [...window.__benchTally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12),
+      };
+    });
+    console.log(`  frames drawn: ${changed.frames}; changes by part of the window:`);
+    for (const [part, n] of changed.top) console.log(`    ${String(n).padStart(7)}  ${part}`);
+  }
 
   const probe = await window_.evaluate(() => {
     clearInterval(window.__benchProbeTimer);
@@ -242,16 +315,19 @@ try {
     console.log(
       `\n═ ${name}: ${src.files} files, ${(src.bytes / MIB).toFixed(1)} MiB ═══════════════════════`,
     );
+    // `--tools=app,engine`: only those tools (all three by default).
+    const onlyTools = flag('tools', null);
     const tools = [
       ['robocopy', (dst) => robocopy(src.dir, dst)],
       ['engine', (dst) => engine(src.dir, dst)],
       ...(withApp ? [['app', (dst) => viaApp(src.dir, dst, src.files)]] : []),
-    ];
+    ].filter(([tool]) => !onlyTools || String(onlyTools).split(',').includes(tool));
     const row = { workload: name, files: src.files, bytes: src.bytes, tools: {} };
     for (const [tool, run] of tools) {
       const dst = emptied(join(ROOT, `dst-${name}-${tool}`));
       // The deletes above are still settling in the file system's log.
-      await sleep(500);
+      // `--pause=<s>` waits longer, for whatever the last tool left running.
+      await sleep(500 + Number(flag('pause', 0)) * 1000);
       const out = await run(dst);
       if (out === null) {
         console.log(`  ${tool.padEnd(9)} SKIPPED — no release binary (cargo build --release -p freally-cli)`);

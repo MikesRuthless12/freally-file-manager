@@ -23,10 +23,6 @@ export function setThemePreference(next: ThemePreference | string | undefined): 
   return applyTheme();
 }
 
-export function themePreference(): ThemePreference {
-  return preference;
-}
-
 /// Write the theme on `<html>` now. Each window's entry calls this
 /// before its first render: the Freally UI kit's tokens are dark on a
 /// bare `:root` and light only under `data-theme="light"`, so a window

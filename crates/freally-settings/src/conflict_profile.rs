@@ -154,12 +154,6 @@ impl ConflictProfile {
         }
     }
 
-    /// Builder — set the fallback without rebuilding the rule vec.
-    pub fn with_fallback(mut self, fallback: ConflictRuleResolution) -> Self {
-        self.fallback = Some(fallback);
-        self
-    }
-
     /// True when this profile has nothing to apply — empty rules and
     /// no fallback. The runner skips the per-collision match call in
     /// that case so a "no rules" active profile has zero overhead.

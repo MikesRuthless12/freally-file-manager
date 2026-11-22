@@ -29,13 +29,13 @@ pub fn handle_request(request: &Request, granted: &[Capability]) -> Response {
     // main app already gates input, but defence-in-depth: never
     // trust a path arriving from an external process, even one we
     // spawned ourselves.
-    if let Some(off) = path_to_validate(request) {
-        if let Err(err) = validate_path_no_traversal(off) {
-            return Response::PathRejected {
-                offending: off.to_path_buf(),
-                localized_key: err.localized_key().to_string(),
-            };
-        }
+    if let Some(off) = path_to_validate(request)
+        && let Err(err) = validate_path_no_traversal(off)
+    {
+        return Response::PathRejected {
+            offending: off.to_path_buf(),
+            localized_key: err.localized_key().to_string(),
+        };
     }
 
     // Capability gate.

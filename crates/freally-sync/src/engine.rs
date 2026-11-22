@@ -33,7 +33,7 @@ use crate::types::{
     Conflict, ConflictKind, CopyHookFactory, Direction, FileMeta, SideState, SyncAction, SyncEvent,
     SyncMode, SyncOptions, SyncPair, SyncReport,
 };
-use crate::walker::{fold_relpath, is_case_insensitive, join_relpath, scan_side};
+use crate::walker::{fold_relpath, is_case_insensitive, join_relpath, scan_side_until};
 
 /// The one public entry point.
 ///
@@ -82,9 +82,11 @@ pub async fn sync(
     let left = {
         let root = pair.left.clone();
         let skip_vec = skip.clone();
+        // Asked once a file: a pause holds the scan, a cancel ends it.
+        let scan_ctrl = ctrl.clone();
         tokio::task::spawn_blocking(move || {
             let refs: Vec<&str> = skip_vec.iter().map(String::as_str).collect();
-            scan_side(&root, &refs)
+            scan_side_until(&root, &refs, || scan_ctrl.stop_requested_blocking())
         })
         .await
         .map_err(|e| SyncError::Io {
@@ -108,9 +110,11 @@ pub async fn sync(
     let right = {
         let root = pair.right.clone();
         let skip_vec = skip.clone();
+        // Asked once a file: a pause holds the scan, a cancel ends it.
+        let scan_ctrl = ctrl.clone();
         tokio::task::spawn_blocking(move || {
             let refs: Vec<&str> = skip_vec.iter().map(String::as_str).collect();
-            scan_side(&root, &refs)
+            scan_side_until(&root, &refs, || scan_ctrl.stop_requested_blocking())
         })
         .await
         .map_err(|e| SyncError::Io {
@@ -562,12 +566,12 @@ pub fn decide_action(
     }
 
     // Both present with identical content → Noop (advance baseline).
-    if let (Some(l), Some(r)) = (lm, rm) {
-        if l.blake3 == r.blake3 {
-            return SyncAction::Noop {
-                relpath: relpath.to_string(),
-            };
-        }
+    if let (Some(l), Some(r)) = (lm, rm)
+        && l.blake3 == r.blake3
+    {
+        return SyncAction::Noop {
+            relpath: relpath.to_string(),
+        };
     }
 
     let l_matches_baseline = matches_baseline(lm, baseline);
@@ -862,6 +866,29 @@ fn resolve_conflict_sides(
     }
 }
 
+/// Refuse to write or delete through a link. The walker never follows one,
+/// but a folder on the side being written can be a link or junction to
+/// somewhere outside the pair (right/`sub` -> elsewhere while the left has a
+/// real `sub/x.txt`): a copy would land, and a propagated delete would
+/// remove, outside the pair (the RC security review, 2026-11-18). Every
+/// part of `relpath` under `root`, the file itself included, must be no
+/// link; refused loudly, as a linked root is.
+pub(crate) fn refuse_links(root: &Path, relpath: &str) -> Result<()> {
+    let mut path = root.to_path_buf();
+    for segment in relpath.split('/').filter(|s| !s.is_empty()) {
+        path.push(segment);
+        match std::fs::symlink_metadata(&path) {
+            // A junction is a link here too (std counts every name-surrogate
+            // reparse point as one).
+            Ok(md) if md.file_type().is_symlink() => return Err(SyncError::LinkInTheWay { path }),
+            Ok(_) => {}
+            // Not there yet: nothing further on can be passed through.
+            Err(_) => break,
+        }
+    }
+    Ok(())
+}
+
 async fn apply_copy(
     pair: &SyncPair,
     relpath: &str,
@@ -876,6 +903,7 @@ async fn apply_copy(
         .ok_or_else(|| SyncError::UnsafeRelpath(relpath.to_string()))?;
     let dst = join_relpath(dst_root, relpath)
         .ok_or_else(|| SyncError::UnsafeRelpath(relpath.to_string()))?;
+    refuse_links(dst_root, relpath)?;
 
     if let Some(parent) = dst.parent() {
         std::fs::create_dir_all(parent).map_err(|e| SyncError::Io {
@@ -1000,6 +1028,7 @@ async fn apply_delete(
         return Ok(DeleteOutcome::Skipped);
     }
 
+    refuse_links(dst_root, relpath)?;
     if dst.exists() {
         std::fs::remove_file(&dst).map_err(|e| SyncError::Io {
             path: dst.clone(),
@@ -1033,6 +1062,8 @@ async fn apply_conflict(
         .ok_or_else(|| SyncError::UnsafeRelpath(relpath.to_string()))?;
     let winner_path = join_relpath(winner_root, relpath)
         .ok_or_else(|| SyncError::UnsafeRelpath(relpath.to_string()))?;
+    refuse_links(loser_root, relpath)?;
+    refuse_links(winner_root, relpath)?;
 
     let preservation_dir = loser_path
         .parent()
@@ -2019,5 +2050,71 @@ mod tri_parity_tests {
             }
             other => panic!("expected a conflict, got {other:?}"),
         }
+    }
+
+    /// `link` made a link (Unix) or junction (Windows, no admin needed) to `target`.
+    fn link_dir(target: &Path, link: &Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).unwrap();
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .output()
+                .unwrap();
+            assert!(
+                made.status.success(),
+                "mklink /J: {}",
+                String::from_utf8_lossy(&made.stderr)
+            );
+        }
+    }
+
+    /// A folder on the side being written that is a link out of the pair
+    /// is never written through, nor deleted through (the RC security
+    /// review, 2026-11-18).
+    #[tokio::test]
+    async fn a_link_in_the_way_is_never_written_or_deleted_through() {
+        let left = tempfile::tempdir().unwrap();
+        let right = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(left.path().join("sub")).unwrap();
+        std::fs::write(left.path().join("sub").join("x.txt"), b"new").unwrap();
+        std::fs::write(outside.path().join("keep.txt"), b"not the pair's").unwrap();
+        link_dir(outside.path(), &right.path().join("sub"));
+        let pair = SyncPair::new("p", left.path(), right.path());
+        let factory = DefaultCopyHookFactory::new(&SyncOptions::default());
+
+        let copied = apply_copy(&pair, "sub/x.txt", Direction::LeftToRight, &factory).await;
+        assert!(copied.is_err(), "a copy through the link is refused");
+        assert!(
+            !outside.path().join("x.txt").exists(),
+            "nothing landed outside the pair"
+        );
+
+        let deleted = apply_delete(&pair, "sub/keep.txt", Direction::LeftToRight, None).await;
+        assert!(deleted.is_err(), "a delete through the link is refused");
+        assert!(
+            outside.path().join("keep.txt").exists(),
+            "nothing outside the pair was removed"
+        );
+
+        let settled = apply_conflict(
+            &pair,
+            "sub/keep.txt",
+            Direction::LeftToRight,
+            Direction::RightToLeft,
+            ConflictKind::DeleteEdit,
+            "host",
+            &factory,
+        )
+        .await;
+        assert!(
+            settled.is_err(),
+            "a conflict is never settled through the link"
+        );
+        assert!(outside.path().join("keep.txt").exists());
     }
 }

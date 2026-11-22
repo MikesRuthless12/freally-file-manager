@@ -1,11 +1,13 @@
-app-name = Freally File Manager v1.0.0
-window-title = Freally File Manager v1.0.0
+app-name = Freally File Manager v1.1.0
+window-title = Freally File Manager v1.1.0
 shred-ssd-advisory = تحذير: هذا الهدف موجود على قرص SSD. عمليات الكتابة فوق البيانات متعددة المرات لا تمسح ذاكرة الفلاش بشكل موثوق، لأن موازنة التآكل والتخصيص الزائد ينقلان البيانات بعيدًا عن عنوان الكتلة المنطقي. بالنسبة لوسائط الحالة الصلبة، يُفضّل استخدام ATA SECURE ERASE أو NVMe Format مع المسح الآمن أو التشفير الكامل للقرص مع التخلص من المفتاح.
 
 # Global aggregate states (header pill)
 state-idle = خامل
 state-copying = جارٍ النسخ
 state-verifying = جارٍ التحقق
+job-copying-percent = النسخ { $percent }
+job-verifying-percent = التحقق { $percent }
 state-paused = متوقف مؤقتًا
 state-error = خطأ
 
@@ -186,6 +188,7 @@ err-disk-full = قرص الوجهة ممتلئ
 err-interrupted = تمت مقاطعة العملية
 err-verify-failed = فشل التحقق بعد النسخ
 err-path-escape = تم رفض المسار — يحتوي على أجزاء للمجلد الأصل (..) أو بايتات غير مسموح بها
+err-path-too-long = المسار أطول مما يحتمله Windows (أكثر من 259 حرفًا)
 err-path-invalid-encoding = تم رفض المسار — تحتوي السلسلة على ترميز UTF-8 غير صالح / أحرف استبدال
 err-helper-invalid-json = استلم المساعد المميّز بيانات JSON مشوّهة؛ يتم تجاهل هذا الطلب
 err-helper-grant-out-of-band = يجب معالجة GrantCapabilities عبر حلقة تشغيل المساعد، وليس عبر المعالج عديم الحالة
@@ -347,7 +350,6 @@ settings-loading = جارٍ تحميل الإعدادات…
 settings-tab-transfer = النقل
 settings-tab-filters = عوامل التصفية
 settings-tab-shell = الصدفة
-settings-tab-secure-delete = الحذف الآمن
 settings-tab-advanced = متقدم
 settings-tab-updater = التحديثات
 settings-tab-profiles = الملفات الشخصية
@@ -467,7 +469,7 @@ settings-reflink-disabled = استخدام المحرك غير المتزامن 
 settings-fsync-on-close = المزامنة إلى القرص عند الإغلاق (أبطأ، أكثر أمانًا)
 settings-preserve-timestamps = الحفاظ على الطوابع الزمنية
 settings-preserve-permissions = الحفاظ على الأذونات
-settings-preserve-acls = الحفاظ على قوائم ACL (المرحلة 14)
+settings-preserve-acls = الحفاظ على قوائم ACL
 settings-preserve-sparseness = الحفاظ على الملفات المتفرّقة
 settings-preserve-sparseness-hint = نسخ المقاطع المخصّصة فقط من الملفات المتفرّقة (أقراص الأجهزة الافتراضية، ملفات قواعد البيانات) بحيث تبقى الوجهة بنفس الحجم على القرص كالمصدر.
 settings-force-parallel-chunks = نسخ متوازٍ متعدد الأجزاء (RAID/المصفوفات فقط)
@@ -478,19 +480,15 @@ settings-context-menu = تمكين إدخالات قائمة سياق الصدف
 settings-intercept-copy = اعتراض معالج النسخ الافتراضي (Windows)
 settings-intercept-copy-hint = عند التفعيل، يمر Ctrl+C / Ctrl+V في Explorer عبر Freally File Manager. سيصل التسجيل في المرحلة 14.
 settings-notify-completion = الإشعار عند اكتمال المهمة
+notice-job-done-title = اكتمل النقل
+notice-job-done-body = { $name }: { $files } ملف، { $size }
+notice-job-failed-title = فشل النقل
+notice-job-failed-body = { $name }: { $error }
 
-# Secure delete tab
-settings-shred-method = طريقة التمزيق الافتراضية
-settings-shred-zero = صفر (مرور واحد)
-settings-shred-random = عشوائي (مرور واحد)
-settings-shred-dod3 = DoD 5220.22-M (3 مرّات)
-settings-shred-dod7 = DoD 5220.22-M (7 مرّات)
-settings-shred-gutmann = Gutmann (35 مرة)
-settings-shred-nist = NIST 800-88
-settings-shred-confirm-twice = اشتراط تأكيد مزدوج قبل التمزيق
 
 # Advanced tab
 settings-log-level = مستوى السجل
+settings-applies-next-start = يسري في المرة التالية التي يبدأ فيها التطبيق.
 settings-log-off = إيقاف
 settings-telemetry = القياس عن بُعد
 settings-telemetry-never = أبدًا — بلا أي اتصال خارجي عند أي مستوى تسجيل
@@ -580,6 +578,18 @@ advanced-scan-retention-days = حذف عمليات الفحص المكتملة �
 advanced-scan-max-keep = الحد الأقصى لعدد قواعد بيانات الفحص المحتفظ بها
 
 # Phase 19b — filesystem-snapshot source for locked files.
+# A destination too long for Windows, and Windows' own long paths (2026-11-21).
+settings-long-paths = مسارات أطول مما يحتمله Windows
+settings-long-paths-keep = إبقاؤها طويلة
+settings-long-paths-shorten = تقصير اسم الملف ليتسع
+settings-long-paths-skip = تخطي الملف مع ذكر السبب
+settings-long-paths-hint = أكثر من 259 حرفًا. ينسخ Freally مسارًا بأي طول؛ أما البرامج التي لا تقرأ المسارات الطويلة (ومنها المستكشف ما لم تُفعَّل المسارات الطويلة في Windows) فلا تستطيع فتحه. التقصير يُبقي بداية الاسم وامتداده.
+settings-windows-long-paths = المسارات الطويلة في Windows
+settings-windows-long-paths-on = مفعّلة
+settings-windows-long-paths-off = معطّلة
+settings-windows-long-paths-turn-on = تفعيل…
+settings-windows-long-paths-hint = إعداد واحد للحاسوب كله: عند تفعيله تستطيع البرامج التي تقرأ المسارات الطويلة فتحها. يطلب Windows إذنك مرة واحدة.
+settings-windows-long-paths-failed = لم تُفعَّل المسارات الطويلة في Windows: { $error }
 settings-on-locked = عندما يكون الملف مقفلًا
 settings-on-locked-ask = السؤال في المرة الأولى
 settings-on-locked-retry = إعادة المحاولة لفترة وجيزة، ثم إظهار الخطأ
@@ -725,6 +735,8 @@ sync-no-pairs = لم يتم تكوين أي أزواج مزامنة بعد. ان
 sync-loading = جارٍ تحميل الأزواج المكوّنة…
 sync-never-run = لم يُشغَّل قط
 sync-running = قيد التشغيل
+sync-reading = جارٍ قراءة المجلدات…
+sync-progress = { $done } من { $total } ملف
 sync-run-now = التشغيل الآن
 sync-cancel = إلغاء
 sync-remove-pair = إزالة
@@ -779,8 +791,10 @@ chunk-store-disk-usage = استخدام { $size } عبر { $chunks } جزء
 # can dispatch to a destination in one go.
 dropstack-window-title = Drop Stack
 dropstack-tray-open = Drop Stack
+tray-show = إظهار
+tray-quit = إنهاء
 dropstack-empty-title = Drop Stack فارغ
-dropstack-empty-hint = اسحب الملفات إلى هنا من Explorer أو انقر بزر الفأرة الأيمن على صف مهمة لإضافته.
+dropstack-empty-hint = اسحب الملفات إلى هنا من Explorer لإضافتها.
 dropstack-add-to-stack = إضافة إلى Drop Stack
 dropstack-copy-all-to = نسخ الكل إلى…
 dropstack-move-all-to = نقل الكل إلى…
@@ -1057,7 +1071,7 @@ phase42-defender-exclusion-hint = لأقصى معدّل نقل، أضِف مجل
 # templates that always read English — these eight keys are the
 # Settings prose the user actually reads in their preferred locale.
 settings-recovery-heading = واجهة الاسترداد عبر الويب
-settings-recovery-hint = صفحة في متصفحك لرؤية سجل النسخ وجلب الملفات عندما لا تفتح هذه النافذة. تطلب رمزها.
+settings-recovery-hint = صفحة في متصفحك لرؤية سجل النسخ عندما لا تفتح هذه النافذة. تطلب رمزها.
 settings-recovery-running = يعمل على المنفذ { $port }.
 settings-recovery-stopped = لا يعمل.
 settings-recovery-rotate-confirm = إنشاء رمز جديد؟ ستتوقف الروابط والإشارات المرجعية بالرمز القديم.
@@ -1067,7 +1081,7 @@ settings-recovery-port = المنفذ (0 = اختيار منفذ حر)
 settings-recovery-show-url = إظهار عنوان URL والرمز المميّز
 settings-recovery-rotate-token = تدوير الرمز المميّز
 settings-recovery-allow-non-loopback = السماح بالربط على غير loopback
-settings-recovery-non-loopback-warning = تحذير: تمكين الربط على غير loopback يعرّض واجهة الاسترداد لشبكتك المحلية. أي شخص يعرف الرمز المميّز يمكنه تصفّح سجل ملفاتك وتنزيل الملفات. ضعها خلف TLS أو وكيل عكسي إذا كانت الشبكة المحلية غير موثوقة.
+settings-recovery-non-loopback-warning = تحذير: تمكين الربط على غير loopback يعرّض واجهة الاسترداد لشبكتك المحلية. أي شخص يعرف الرمز المميّز يمكنه تصفّح سجل نسخك. ضعها خلف TLS أو وكيل عكسي إذا كانت الشبكة المحلية غير موثوقة.
 
 # Phase 40 — SMB compression negotiation + cloud-VM offload helper.
 # 6 SMB keys (header badge + Settings prose) + 6 cloud-offload keys
@@ -1224,7 +1238,7 @@ tray-target-active-pill = ← { $label }
 # them via `t(...)` (Toast.svelte detects kebab-case-lowercase and
 # routes through the locale table). Phase 17e's `err-path-escape` /
 # `err-destination-empty` cover the path-traversal + empty cases for
-# `queue_route_job`; the keys below are pin-specific.
+# a routed job (`start_copy`); the keys below are pin-specific.
 err-pinned-destination-label-empty = لا يمكن أن تكون تسمية وجهة علبة النظام فارغة.
 err-pinned-destination-path-empty = لا يمكن أن يكون مسار وجهة علبة النظام فارغًا.
 err-pinned-destination-label-too-long = تسمية وجهة علبة النظام طويلة جدًا (بحد أقصى 64 حرفًا).
@@ -1322,7 +1336,6 @@ library-loading = جارٍ تحميل المستودع…
 library-unavailable = المستودع غير متوفر
 library-tab-live = مباشر
 library-tab-snapshots = اللقطات
-library-tab-versions = الإصدارات
 library-hero-savings = يقدّم { $effective } فعلية · تم توفير { $pct }
 library-hero-empty = تم تخزين { $chunks } جزء — لا توجد لقطات بعد
 library-stat-stored = مُخزَّن على القرص
@@ -1331,14 +1344,6 @@ library-stat-snapshots = اللقطات
 library-stat-chunks = أجزاء فريدة
 library-snapshot-empty = لا توجد لقطات بعد
 library-snapshot-files = { $n } ملف
-library-version-path-ph = مسار الوجهة…
-library-version-load = عرض الإصدارات
-library-version-empty = لا توجد إصدارات لهذا المسار
-library-version-keep = الاحتفاظ بالأحدث
-library-version-prune = تقليم الإصدارات الأقدم
-library-version-prune-none = لا يوجد إصدار أقدم لتقليمه
-library-version-prune-confirm = إزالة { $count } إصدار أقدم من هذا الملف؟
-library-version-pruned = أُزيلت { $count } إصدارات
 repo-kind-copy = نسخ
 repo-kind-sync = مزامنة
 repo-kind-version = إصدار
@@ -1833,7 +1838,6 @@ settings-favorites-name = الاسم
 settings-favorites-kind = النوع
 settings-favorites-path = المجلد
 settings-favorites-destination = الوجهة
-settings-favorites-hotkey = الاختصار
 
 # FFM-M22 — screen-reader queue announcement
 a11y-queue-status = { $running } قيد التنفيذ، { $done } مكتملة، { $failed } فاشلة
@@ -1859,7 +1863,7 @@ sanitize-confirm-backup = أؤكد أن لدي نسخة احتياطية من أ
 sanitize-model-mismatch = اسم طراز محرك الأقراص غير مطابق.
 sanitize-trim-heading = TRIM للمساحة الحرة
 details-avg-speed = متوسط السرعة
-pair-onboarding-body = تحكّم في مهام النسخ / النقل / المزامنة / الحذف الآمن على سطح المكتب من هاتفك عبر رابط WebRTC خاص. امسح رمز QR أدناه بكاميرا هاتفك لفتح رابط التثبيت في المتصفح، ثم اضغط على "إضافة إلى الشاشة الرئيسية" — دون الحاجة إلى متجر التطبيقات.
+pair-onboarding-body = تابع مهام النسخ والنقل على سطح المكتب من هاتفك عبر رابط WebRTC خاص: أوقفها مؤقتًا أو استأنفها أو ألغِها، وأعد تشغيل المهام السابقة. امسح رمز QR أدناه بكاميرا هاتفك لفتح رابط التثبيت في المتصفح، ثم اضغط على "إضافة إلى الشاشة الرئيسية" — دون الحاجة إلى متجر التطبيقات.
 pair-onboarding-have-app = لديّ التطبيق، اقترن الآن
 pair-onboarding-later = ربما لاحقًا
 pair-no-device-warning = الاتصال التلقائي مفعّل، لكن لم يتم اقتران أي هاتف بعد. ثبّت تطبيق Freally File Manager المحمول (PWA) على هاتفك (امسح رمز QR أدناه بالكاميرا)، ثم انقر على "بدء الاقتران" ليعرف سطح المكتب وجهة الاتصال.
@@ -1953,7 +1957,7 @@ window-options-motw = علامة التنزيل
 window-options-forks = تفرعات الموارد
 window-options-security = الأمان
 window-options-acl = قوائم الوصول (ACL)
-window-options-owner = المالك والتدقيق
+window-options-owner = البيانات الوصفية الأمنية
 window-options-selinux = تسميات SELinux
 window-options-transfer = النقل
 window-options-exists = إذا كان الملف موجوداً

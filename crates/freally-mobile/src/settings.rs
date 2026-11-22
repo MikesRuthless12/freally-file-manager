@@ -51,11 +51,6 @@ pub struct MobileSettings {
 }
 
 impl MobileSettings {
-    /// Look up a previously-paired device by its public key.
-    pub fn find_by_pubkey(&self, key: &[u8; 32]) -> Option<&PairingRecord> {
-        self.pairings.iter().find(|p| &p.phone_public_key == key)
-    }
-
     /// Drop a pairing record. No-op when the key isn't present.
     pub fn revoke(&mut self, key: &[u8; 32]) {
         self.pairings.retain(|p| &p.phone_public_key != key);

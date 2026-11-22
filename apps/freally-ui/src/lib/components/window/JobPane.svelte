@@ -16,7 +16,8 @@
   import LogTab from "./LogTab.svelte";
   import HistoryFiles from "./HistoryFiles.svelte";
   import RunningHead from "./RunningHead.svelte";
-  import { formatBytes, formatCount, progressRatio } from "../../format";
+  import { formatBytes, formatCount } from "../../format";
+  import { jobRatio } from "../../job-progress";
   import { copiedTo } from "../../job-extras";
   import { t } from "../../i18n";
   import { historyRerun, pickFiles, reauditRun, startCopy, startMove } from "../../ipc";
@@ -52,7 +53,7 @@
   const source = $derived(job?.src ?? row?.srcRoot ?? "");
   const target = $derived(job?.dst ?? row?.dstRoot ?? $newTarget);
   const ratio = $derived(
-    job ? progressRatio(job.bytesDone, job.bytesTotal) : row ? (row.status === "succeeded" ? 1 : 0) : 0,
+    job ? jobRatio(job) : row ? (row.status === "succeeded" ? 1 : 0) : 0,
   );
   const percent = $derived(Math.round(ratio * 100));
   const filesLine = $derived(
@@ -138,7 +139,11 @@
     </div>
     <div class="totals" class:none={!job && !row}>
       <div class="ring">
-        <CircularProgress {ratio} status={status as never} size={72} stroke={6} showLabel={false} />
+        <!-- No ring with nothing to show: hidden, a waiting ring still spun
+             forever, and every copy on the PC paid for it (2026-11-21). -->
+        {#if job || row}
+          <CircularProgress {ratio} status={status as never} size={72} stroke={6} showLabel={false} />
+        {/if}
         <span class="pct">{percent}%</span>
       </div>
       {#if filesLine}<span class="mono">{filesLine}</span>{/if}

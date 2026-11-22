@@ -37,7 +37,6 @@ pub struct History {
 struct Inner {
     /// Path on disk. Kept around for the Tauri layer's "show in
     /// folder" affordance and for `Display` on errors.
-    #[allow(dead_code)]
     path: PathBuf,
     /// Single writer-locked connection. We could use a `ReentrantMutex`
     /// to allow recursive reads, but the public surface is flat — a
@@ -279,10 +278,18 @@ impl History {
             if let Some(text) = filter.text.as_deref()
                 && !text.is_empty()
             {
-                let needle = format!("%{}%", text.to_lowercase());
+                // The words are taken as written: `%` and `_` would be
+                // wildcards in `LIKE`, so they (and the escape itself) are
+                // escaped. `!`, not `\`, which every Windows path holds.
+                let literal = text
+                    .to_lowercase()
+                    .replace('!', "!!")
+                    .replace('%', "!%")
+                    .replace('_', "!_");
+                let needle = format!("%{literal}%");
                 let idx = clauses.len() + 1;
                 clauses.push(format!(
-                    "(LOWER(src_root) LIKE ?{idx} OR LOWER(dst_root) LIKE ?{idx})"
+                    "(LOWER(src_root) LIKE ?{idx} ESCAPE '!' OR LOWER(dst_root) LIKE ?{idx} ESCAPE '!')"
                 ));
                 args.push(rusqlite::types::Value::Text(needle));
             }
@@ -874,6 +881,52 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(miss.len(), 0);
+    }
+
+    /// The RC review, 2026-11-18: the words searched for went into `LIKE`
+    /// as they were, so `_` and `%` in them matched any letter and any
+    /// run of letters (searching `a_b` found `axb`; `%` found everything).
+    #[tokio::test]
+    async fn search_text_takes_underscore_percent_and_backslash_literally() {
+        let h = fresh().await;
+        for (src, at) in [
+            (r"C:\work\a_b", 1_000),
+            (r"C:\work\axb", 2_000),
+            (r"C:\work\100% done", 3_000),
+            (r"C:\work\100 done", 4_000),
+        ] {
+            let mut j = dummy_job();
+            j.src_root = PathBuf::from(src);
+            j.started_at_ms = at;
+            h.record_start(&j).await.unwrap();
+        }
+        let found = |text: &str| {
+            let h = h.clone();
+            let text = text.to_string();
+            async move {
+                h.search(HistoryFilter {
+                    text: Some(text),
+                    ..HistoryFilter::default()
+                })
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|s| s.src_root.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+            }
+        };
+        assert_eq!(found("a_b").await, vec![r"C:\work\a_b"]);
+        assert_eq!(found("100%").await, vec![r"C:\work\100% done"]);
+        assert_eq!(
+            found(r"work\a_").await,
+            vec![r"C:\work\a_b"],
+            "a backslash and an underscore, both as written"
+        );
+        assert_eq!(
+            found("!").await,
+            Vec::<String>::new(),
+            "the escape is no wildcard either"
+        );
     }
 
     #[tokio::test]

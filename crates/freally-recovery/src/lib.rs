@@ -1,11 +1,9 @@
 //! `freally-recovery` — Phase 39 browser-accessible recovery UI.
 //!
 //! A loopback HTTP server, served by `axum` and rendered with
-//! `askama` templates, that exposes the Phase 9 history archive +
-//! the Phase 27 content-defined chunk store through a small,
-//! authenticated browser UI. Lets the user browse recent jobs,
-//! download a file as it was when the job ran, and initiate a
-//! restore at an arbitrary timestamp.
+//! `askama` templates, that shows the Phase 9 history archive through
+//! a small, authenticated, read-only browser UI: the recent jobs and
+//! each job's files, for when the app's own window cannot open.
 //!
 //! # Threat model
 //!
@@ -33,12 +31,9 @@
 //!
 //! # async fn demo() -> Result<(), Box<dyn std::error::Error>> {
 //! let history = Arc::new(freally_history::History::open_in_memory().await?);
-//! let chunks = Arc::new(freally_chunk::ChunkStore::open(
-//!     std::path::Path::new("/tmp/cthat-chunks"),
-//! )?);
 //! let token: SecretString = generate_token().into();
 //! let addr: SocketAddr = "127.0.0.1:0".parse()?;
-//! let handle = serve(addr, history, chunks, token)?;
+//! let handle = serve(addr, history, token)?;
 //! println!("listening on http://{}", handle.local_addr());
 //! handle.shutdown().await;
 //! # Ok(()) }

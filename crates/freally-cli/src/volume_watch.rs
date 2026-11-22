@@ -170,20 +170,20 @@ where
         if cancel.is_cancelled() {
             break;
         }
-        if let Some(budget) = options.max_run_time {
-            if started_at.elapsed() >= budget {
-                break;
-            }
+        if let Some(budget) = options.max_run_time
+            && started_at.elapsed() >= budget
+        {
+            break;
         }
         let mut waited = Duration::ZERO;
         while waited < options.poll_interval {
             if cancel.is_cancelled() {
                 break 'outer;
             }
-            if let Some(budget) = options.max_run_time {
-                if started_at.elapsed() >= budget {
-                    break 'outer;
-                }
+            if let Some(budget) = options.max_run_time
+                && started_at.elapsed() >= budget
+            {
+                break 'outer;
             }
             let slice = (options.poll_interval - waited).min(CANCEL_TICK);
             std::thread::sleep(slice);

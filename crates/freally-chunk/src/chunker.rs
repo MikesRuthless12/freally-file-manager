@@ -218,11 +218,10 @@ impl Chunker {
                     on_chunk(&chunk, slice)?;
                     buf.clear();
                 }
-                if !eof {
-                    continue;
-                } else {
+                if eof {
                     break;
                 }
+                continue;
             }
             buf.drain(..consumed);
         }

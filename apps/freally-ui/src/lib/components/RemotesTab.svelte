@@ -405,7 +405,7 @@
                 {t("remote-test")}
               </button>
               <button type="button" onclick={() => openEdit(b)}>
-                {t("remote-save")}
+                {t("action-edit")}
               </button>
               <button type="button" class="danger" onclick={() => onRemove(b.name)}>
                 {t("remote-remove")}

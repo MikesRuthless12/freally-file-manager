@@ -20,8 +20,6 @@ mod unix_mount;
 mod vss;
 #[cfg(all(windows, feature = "vss-com"))]
 pub(crate) mod vss_com;
-#[cfg(windows)]
-mod win_pipe_security;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod zfs;
 
