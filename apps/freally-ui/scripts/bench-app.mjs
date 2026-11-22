@@ -179,6 +179,21 @@ async function appWindow() {
   if (flag('still', false)) {
     await page.addStyleTag({ content: '* { animation-play-state: paused !important; }' });
   }
+  // The first start's two questions, answered as the owner answers them, so
+  // the window is seen copying instead of blurred behind them (owner,
+  // 2026-11-22: "click to accept Freally File Manager as the default copier
+  // instead of blurring the background"). A portable run writes nothing to
+  // Windows for the choice: the installed app stays Explorer's copier.
+  const copier = page.getByRole('dialog', { name: 'Who copies files in Explorer?' });
+  await copier
+    .waitFor({ state: 'visible', timeout: 6000 })
+    .then(() => copier.getByRole('button', { name: /^\s*Freally File Manager/ }).click())
+    .catch(() => undefined);
+  const phone = page.getByRole('dialog').filter({ hasText: 'Get the Freally File Manager mobile companion' });
+  await phone
+    .waitFor({ state: 'visible', timeout: 4000 })
+    .then(() => phone.getByRole('button', { name: 'Maybe later' }).click())
+    .catch(() => undefined);
   // `--minimized`: the window minimized, so it draws nothing (to measure
   // what drawing the window costs a copy).
   if (flag('minimized', false)) {
@@ -253,6 +268,41 @@ async function viaApp(src, dst, expected) {
     await sleep(25);
   }
   const took = seconds(t0);
+  // How far the window trails the engine: from the job's end, as the app
+  // says it, to the window drawing that end on the job's row (the window
+  // lag, found 2026-11-19: 10 s on a 2,000-file copy).
+  const ended = process.hrtime.bigint();
+  const caughtUp = await window_
+    .waitForFunction(
+      (id) => {
+        const row = document.querySelector(`[data-job-id="${id}"]`);
+        return !!row && !['running', 'pending', 'paused'].includes(row.getAttribute('data-state') ?? '');
+      },
+      ids[0],
+      { timeout: 120_000, polling: 50 },
+    )
+    .then(() => seconds(ended))
+    .catch(() => null);
+  console.log(`  the window drew the end ${caughtUp === null ? 'never (2 min)' : `${(caughtUp * 1000).toFixed(0)} ms`} after the job ended`);
+  // ...and how long its file rows kept arriving after that: the job pane
+  // watched until it has been still for a second.
+  const settled = await window_.evaluate(async () => {
+    const pane = document.querySelector('[data-testid="job-pane"]') ?? document.body;
+    const start = performance.now();
+    let last = start;
+    let changes = 0;
+    const seen = new MutationObserver((records) => {
+      changes += records.length;
+      last = performance.now();
+    });
+    seen.observe(pane, { subtree: true, childList: true, characterData: true, attributes: true });
+    while (performance.now() - last < 1000 && performance.now() - start < 120_000) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    seen.disconnect();
+    return { ms: last - start, changes };
+  });
+  console.log(`  the file rows kept arriving ${settled.ms.toFixed(0)} ms after that (${settled.changes} changes)`);
   const after = await metrics();
   if (before && after) {
     const spent = ['TaskDuration', 'ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration']

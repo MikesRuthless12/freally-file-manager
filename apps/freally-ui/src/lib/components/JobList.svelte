@@ -11,6 +11,7 @@
   import JobRow from "./JobRow.svelte";
   import EmptyState from "./EmptyState.svelte";
   import { activityFollow, visibleJobs } from "../stores";
+  import { newestFirst } from "../rail-order";
   import type { JobDto } from "../types";
 
   interface Props {
@@ -25,16 +26,24 @@
 
   let { selectedId, onSelect, onContextMenu, onOpenDetails, embedded = false }: Props = $props();
 
+  // In the rail, the newest job first (owner, 2026-11-22: "the left side
+  // of my app at the top shows the most recent"); elsewhere, in order.
+  const rows = $derived(embedded ? newestFirst($visibleJobs) : $visibleJobs);
+
   // Auto-scroll (owner, 2026-11-17: "the history at the top should
   // scroll to the bottom when the next history item is added"): a new
-  // job brings the list to it, while Auto-scroll is on.
+  // job brings the list to it, while Auto-scroll is on. In the rail the
+  // new job is the top row, and the rail's own scroll area (this list has
+  // none there) is brought to it.
   let listEl: HTMLDivElement | null = $state(null);
   let seen = 0;
   $effect(() => {
     const count = $visibleJobs.length;
     if (count > seen && $activityFollow) {
       requestAnimationFrame(() => {
-        if (listEl) listEl.scrollTop = listEl.scrollHeight;
+        if (!listEl) return;
+        if (embedded) listEl.firstElementChild?.scrollIntoView({ block: "nearest" });
+        else listEl.scrollTop = listEl.scrollHeight;
       });
     }
     seen = count;
@@ -67,7 +76,7 @@
   {#if $visibleJobs.length === 0}
     {#if !embedded}<EmptyState />{/if}
   {:else}
-    {#each $visibleJobs as job (job.id)}
+    {#each rows as job (job.id)}
       <div class="holder">
         <JobRow
           {job}

@@ -2158,6 +2158,29 @@
         "start_copy",
         "update_settings"
       ]
+    },
+    {
+      "id": "window.rail-newest-first",
+      "name": "The left rail shows the newest job at its top, in view",
+      "specs": [
+        "71-rail-newest-first.spec.ts"
+      ],
+      "webkit": "never: it needs two real copies held running by the engine, which the WebKit leg's mocked bridge does not run; the order itself is pinned by tests/unit/rail-order.test.ts",
+      "commands": [
+        "bug_report_context",
+        "destination_free_bytes",
+        "enumerate_tree_files",
+        "file_icon",
+        "filename_doctor_scan",
+        "get_settings",
+        "history_search",
+        "list_jobs",
+        "path_metadata",
+        "path_total_bytes",
+        "queue_list",
+        "start_copy",
+        "update_settings"
+      ]
     }
   ],
   "notDriven": {

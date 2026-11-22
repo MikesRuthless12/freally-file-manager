@@ -18,7 +18,8 @@ const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
 
 /**
  * The newest job row whose own name is `name` (earlier specs leave jobs of
- * the same name). Matched on the name line, never the paths: the import
+ * the same name): the first, since the rail lists the newest job at its top
+ * (owner, 2026-11-22). Matched on the name line, never the paths: the import
  * list's jobs run through `trees/Photos/…` and would answer to "Photos".
  */
 function jobRow(page: Page, name: string) {
@@ -26,7 +27,7 @@ function jobRow(page: Page, name: string) {
   return page
     .getByRole("row")
     .filter({ has: page.locator(".pri", { hasText: new RegExp(`^${escaped}$`) }) })
-    .last();
+    .first();
 }
 
 async function menuOn(page: Page, name: string) {
