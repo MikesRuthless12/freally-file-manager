@@ -1,0 +1,298 @@
+# Benchmarks, the night of 21 to 22 November 2026
+
+The goal (owner, 2026-11-21): **the app at least as fast as Robocopy, big files
+above all, and the app as fast as its own engine.** Every benchmark of the
+night is here, in the order it was run, with what changed before it.
+
+## Summary (written 22 Nov, 02:05; kept up to date as the night goes on)
+
+**Where it stands (build 9, every fix of the night in it), against Robocopy:**
+
+| What was copied | Robocopy | the app | app vs Robocopy | Before tonight (build 7) |
+|---|---|---|---|---|
+| 1,200 files of 16 KB to 1 MB | 1.56 s | 0.82 s | **1.90× faster** | 2.20× (Robocopy was slower that run) |
+| 2 files of 512 MB (the big files) | 0.48 s | 0.38 s | **1.26× faster** | 1.02× |
+| 10,000 files of 4 KB | 5.3 to 6.0 s | 5.9 s | **0.90 to 1.00×** (level) | 0.71× |
+
+- **Big files and everyday folders: the app is faster than Robocopy.**
+- **Tiny files: from 0.71× to level.** The app's copy of 10,000 tiny files went from 7.47 s to 5.9 s, 21 % faster. Robocopy's time on that tree moves between 5.2 and 6.0 s from run to run, so on any given run the app is a little ahead or a little behind. It is not yet clearly faster there. The next step that would make it so is in section 9.
+- **The app against its own engine:** the engine alone does the tiny files in about 4 s now (5.2 s before tonight). The app adds what its window and its extra checks cost (section 9).
+
+**What was wrong, and what was fixed (7 fixes, each measured):**
+
+1. The engine asked the disk four times per file before reading its own memory of each folder's volume.
+2. The engine looked at each source file twice in a row before copying it.
+3. A hidden progress ring in the job pane spun forever, even with nothing copying.
+4. The 3D wordmark's turn kept the window drawing. While the app was open, every copy on the PC (not only the app's) ran up to 40 % slower. **It now rests, facing front, while a copy runs. That's a change to the look, so it's your call** (section 6).
+5. The Explorer paste hook did needless work on every message Explorer handled.
+6. The platform opened each source file again just to read its size, which the engine already knew.
+7. The window's file list and running head re-laid out the whole window ten times a second. Their layout is now confined to themselves (no change to the look).
+
+**Also found:** my own shell runs commands in a sandbox that slows file opens, so tonight's first three benchmarks were skewed. Everything from 23:20 on was timed outside it.
+
+---
+
+**The machine:** the same HP OMEN Transcend 16 laptop (Intel Core i9-13900HX,
+32 GB, KIOXIA XG8 NVMe), copying from C: to C:. No other build or test was
+running during a timed run unless the entry says so.
+
+**How each tool is timed:**
+- **Robocopy**: `robocopy <src> <dst> /E /NFL /NDL /NJH /NJS /NP /R:0 /W:0`,
+  its process's wall clock, start-up included.
+- **engine**: the command-line app (`freally copy --quiet`), same engine, no
+  window, its process's wall clock, start-up included.
+- **app**: the release app, the copy started from its window over CDP and
+  timed until the job has ended (the window's own list of jobs says so).
+
+In the tables, a ratio over 1.00 means faster than the other tool.
+
+---
+
+## Timeline
+
+Every test, every stop and start of coding, and every stretch of analysis,
+in the order they happened (local time, the PC's clock). **Coding** means
+changing the app or its engine; **analysis** means measuring and reading
+code to find where the time goes, with no change to the app.
+
+- **21 Nov 20:41** Test: benchmark 1 started, build 7, all three trees (ended 20:42:36).
+- **21 Nov 20:42** Test: benchmark 2 started, the small tree again (ended 20:43:19).
+- **21 Nov 20:43** Test: benchmark 3 started, the small tree again (ended 20:43:48).
+- **21 Nov 20:44** Not benchmark work: `ci:local` ran (to 21:04); three gates red, none of them about speed.
+- **21 Nov 20:45** Waiting: asked the owner what to do about the small tree; the answer was "as fast as Robocopy or faster, big files first".
+- **21 Nov 22:58** Coding (not speed): fixed the three red CI gates (a stale exemption, a crate list, five dependency advisories). The last code change before the speed work was at 23:01.
+- **21 Nov 23:01** Stopped coding. Re-ran only the three red CI gates in the background (still running; its load means no timed run starts until it ends).
+- **21 Nov 23:03** Analysis started: where the app's time goes on tiny files. The app's own log shows the engine itself took the time; event handling took only 0.11 s.
+- **21 Nov 23:04** Analysis: wrote a measuring tool (`crates/freally-platform/examples/tree_bench.rs`) that runs the engine's tree copy with each of the app's per-file passes turned on or off, one at a time. Built at 23:05. This tool doesn't change the app.
+- **21 Nov 23:05** Analysis: read the per-file passes the app adds (metadata, sparse files, progress callback). The sparse check and the progress callback already skip small dense files; the metadata pass after a native copy copies only the access list, and only when that setting is on.
+- **21 Nov 23:06** Analysis: the app's default 'source stability' check (Warn: the source looked at before and after each copy) is the engine's default too, so the CLI runs it as well. Both use 4 workers. No option difference found yet; the measuring tool decides it once the CI gate ends.
+- **21 Nov 23:19** CI re-run of the three red gates ended: 3 of 3 green. Test: the measuring tool's runs started (engine only, no window), each pass on its own, small tree.
+- **21 Nov 23:35** Test: the machine changed since 20:43. Explorer now spins one CPU core, and the CLI takes 45 s on the small tree (5 s at 20:43) while Robocopy still takes 5.2 s. Robocopy and plain Windows CopyFileW, one thread: 0.50 ms per file. Rust's own copy: 0.62 ms. The engine's single-file copy: 5.05 ms per file. So the engine itself adds about 4.4 ms to every file, more while Explorer is busy. Not the 15.6 ms timer (holding the timer at 1 ms changed nothing), not the metadata, sparse or progress passes (each measured on its own: no difference).
+- **21 Nov 23:47** Finding: the slow runs were my own tool's fault. My shell runs commands inside a sandbox that slows every file open, so every timing taken through it (benchmarks 1 to 3 included) is skewed against tools that open more files per copy, which ours does. Re-measured outside the sandbox, small tree: Robocopy one thread 5.69 s, Robocopy 8 threads 2.89 s, the engine with 4 workers 4.82 s, 8 workers 5.37 s, 1 worker 10.92 s. Per file, one thread: a plain copy 0.61 ms, the engine 1.13 ms. From now on every timed run is outside the sandbox.
+- **21 Nov 23:51** Test (outside the sandbox): the real app benchmark again on build 7: small tree Robocopy 5.28 s, engine 5.16 s, app 7.47 s (0.71x); mixed Robocopy 2.08 s, app 0.95 s (2.20x); 2 x 512 MB Robocopy 0.46 s, app 0.45 s (1.02x). Per file on one thread: plain copy 0.63 ms, the platform dispatcher 0.96 ms (+0.33), the engine's full file copy 1.13 ms (+0.17, of which the source-stability check is 0.13). The app's extra passes cost almost nothing in the engine (5.14 s with them, 4.82 s without). Analysis: reading the dispatcher's native path for its 0.33 ms.
+- **21 Nov 23:53** Analysis ended: the cause found. Before reading its memory of each folder's volume, the engine asked the disk whether the path was a folder, four times for every copied file.
+- **21 Nov 23:53** Coding started, fix 1: the volume memory is read first (the path itself, then its folder), and the disk is asked only when nothing is remembered. A test that counts trips to the disk was watched failing first (150 trips for 150 lookups), then passed with 0; the 24 volume tests pass.
+- **21 Nov 23:53** Stopped coding. Test after fix 1 (engine only, small tree, outside the sandbox): per file, the dispatcher 0.96 to 0.81 ms and the engine's file copy 1.13 to 1.00 ms; the tree with 4 workers 4.82 to 4.26 s, with the app's options 5.14 to 4.48 s, with 8 workers 5.37 to 4.56 s. Robocopy one thread: 5.3 to 5.7 s.
+- **21 Nov 23:53** Analysis started: the source-stability check (two more looks at the source for each file, 0.13 ms).
+- **21 Nov 23:56** Coding, fix 2: the source-stability check's first look at a file is handed to the copy, which used to look again right after (one look fewer per file; each look opens the file on Windows). The 12 stability tests and the engine's 107 unit tests pass.
+- **21 Nov 23:56** Stopped coding. Test after fix 2: per file 1.00 to 0.95 ms; the small tree with 4 workers 4.26 to 4.12 s, with the app's options 4.48 to 4.41 s.
+- **21 Nov 23:56** Analysis started: why the same engine takes 2.3 s longer inside the app than in the command-line tool.
+- **22 Nov 00:05** Test (build 7 app, small tree): with the app's extra settings off (security metadata, sparse files, locked-file snapshots, source stability), the app's copy went from 7.31 to 6.83 s: those settings cost 0.5 s.
+- **22 Nov 00:05** Finding: the app's own copy is about as fast as the command-line engine. The difference is that while the app is open, every copy on the PC is slower: the command-line engine took 5.0 s before the app opened and 7.0 to 7.9 s once it was open (even idle, even 25 s after its last copy). Not the Explorer paste hook (same with Explorer integration off). Analysis continues: what the open app runs in the background.
+- **22 Nov 00:09** Finding (the cause of the app's slowness): two CSS animations that never stop, even with the app idle: the 3D wordmark's turn (a stack of layers turning every 7 s) and a progress ring left spinning in its waiting state. With the app idle they keep a third of a core and the GPU busy. Test, the engine's copy of the small tree with the app open: animations running 5.59 s, the wordmark paused 4.62 s, every animation paused 4.35 s (the app closed: 4.06 s).
+- **22 Nov 00:12** Coding, fix 3 and fix 4 (in the window): the job pane draws no ring when there is nothing to show (it was hidden but spinning forever); the wordmark rests, facing front, while a copy runs, and turns again when it ends. A unit test was watched failing first, now 7 of 7; a new app-leg spec (@look.still-while-copying) checks the release window: nothing endless but the wordmark when idle, the wordmark still during a copy. Type check: 0 errors.
+- **22 Nov 00:12** Coding, fix 5: the Explorer paste hook does one atomic read per Explorer message once it is in (it read its own module path under the loader lock on every message). Shell extension tests: 52 pass. Stopped coding. Release build 8 started (the app and the command-line tool with fixes 1 to 5); the timed runs wait for it.
+- **22 Nov 00:26** Release build 8 done (the app 00:23, the command-line tool 00:25; only the updater's signature needs your key). Test: benchmark on build 8, outside the sandbox, all three trees.
+- **22 Nov 00:27** Test result, build 8: small tree Robocopy 5.99 s, engine 5.26 s, app 6.00 s (1.00x Robocopy, 88 % of the engine); mixed Robocopy 1.58 s, app 0.78 s (2.04x, 93 %); 2 x 512 MB Robocopy 0.50 s, app 0.46 s (1.10x, 93 %). The app now matches or beats Robocopy on every tree. Analysis started: why the engine gets no faster past 4 workers (Robocopy with 8 threads: 2.9 s).
+- **22 Nov 00:30** Test: the engine at 2, 4, 8, 16 workers after fixes 1 and 2: 5.55, 4.06, 4.56, 4.99 s (more workers are slower). Two engine processes at once: 5.99 s each (20,000 files at 3,340 files/s, more than one process manages), so part of the limit is per file inside the engine. Robocopy with 4 threads: 2.79 s.
+- **22 Nov 00:30** Coding, fix 6: the engine hands the platform the length it already read, so the platform no longer opens the source again to read it (a new hook method with a default, so other hooks are unchanged). Stopped coding. Test: per file 0.95 to 0.92 ms; the small tree with 4 workers 4.12 to 3.95 s, with the app's options 4.41 to 4.12 s.
+- **22 Nov 00:36** Test (build 8 app, small tree): the window's animations paused during the copy: 6.06 and 5.97 s, against 6.10 and 6.01 s moving (no cost left). The app's settings one group at a time: source stability off 6.05 s, locked files 'retry' 6.08 s, security metadata/sparse/MOTW off 6.02 s, all of them off 5.83 s (about 0.2 s in all). Robocopy tonight: 5.2 to 6.0 s (5.55 s on average).
+- **22 Nov 00:42** Analysis: what the window costs a copy. During the app's copy of the small tree the window used about 2 cores; Chromium's own counters: 4.1 s of main-thread work in 6 s, 1.24 s of it layout (about 600 layout passes). Test: the same copy with nothing drawn (the page's body hidden, scripts still running): 5.74 and 5.58 s, against about 6.0 s shown, so drawing costs about 0.35 s.
+- **22 Nov 00:42** Coding, fix 7: CSS layout containment on the file activity list, its rows and the running head, so their ten-times-a-second changes lay out only inside them, never the window around them (no change to how they look). Type check: 0 errors. Stopped coding. Release build 9 started (fixes 1 to 7).
+- **22 Nov 00:53** Release build 9 done (the app 00:51, the command-line tool 00:53). UI unit tests: 166 of 166 pass. Test: benchmark on build 9, all three trees, twice.
+- **22 Nov 00:56** Test result, build 9 (two runs): small tree Robocopy 5.41 / 5.32 s, engine 5.91 / 3.64 s, app 5.89 / 5.94 s (0.92x / 0.90x); mixed Robocopy 1.56 / 1.57 s, app 0.82 / 0.83 s (1.90x); 2 x 512 MB Robocopy 0.48 / 1.10 s, app 0.38 / 0.41 s (1.26x / 2.68x). The app's runner: engine 5.9 s, event handling 0.24 s. Test: the app's floor (extra settings off, nothing drawn) 5.27 s; with Windows' power throttling turned off for it 5.14 s (Windows wasn't throttling it).
+- **22 Nov 00:57** Test: the engine at 4, 6 and 8 workers after fix 6: 3.92 to 4.02 s, 4.04 s, 4.54 s (4 stays best). Speed work paused here: the full app leg on build 9 starts, to prove every feature still works with the night's changes.
+- **22 Nov 01:19** Test: the full app leg on build 9: 109 of 110, the one red being the new spec (it assumed an idle app, but earlier specs leave queued jobs with their rings spinning, which is right). The spec now checks what the bug was, an endless animation nobody can see. The leg again: 110 of 110 green in 561 s, the coverage check clean. Next: ci:local in full.
+- **22 Nov 01:21** Published figures corrected (still local until the push): COMPETITOR-TEST.md has a new top section for 22 November, README's Robocopy table carries tonight's figures, and the docs site's table carries build 9's run 1 (tiny files 0.92x, mixed 1.90x, big files 1.26x) with its title and note in all 18 languages, saying the 16 November figures were taken while other builds slowed Robocopy. Site tests 40 of 40. The changelog's two speed entries are written in 18 languages, applied after the legs.
+- **22 Nov 01:23** Not benchmark work: ci:local in full started (01:20) and was stopped by Claude Code because the PC ran critically low on memory. Per the standing rule it is not restarted until you say so, so ci:linux, the WebKit leg and the v1.1.0 tag wait too. Free memory afterwards: 20 GB; nothing of the stopped run was left running.
+- **22 Nov 01:23** Stopped for the night. Paperwork done: Live-To-Do (your call on the wordmark at the top; the new spec proven), roadmap step 17.5ah, two notes to memory (timings outside the sandbox; where the speed work stands).
+- **22 Nov 08:46** Not benchmark work (22 Nov): ci:local 21 of 21 green (after the url advisory fix and a best-of-three timing test); ci:linux 7 of 7 green with the WebKit leg 106 of 106 (after Docker's update made old root-owned files read-only, and Linux-only lints and tests were fixed). The owner's call: the wordmark never turns. Release build 10 started.
+
+---
+
+## 1. Build 7, before any change (21 Nov, 20:41)
+
+`node apps/freally-ui/scripts/bench-app.mjs --workload=small,mixed,large`
+
+| What was copied | Robocopy | engine | app | app vs Robocopy | app vs engine |
+|---|---|---|---|---|---|
+| 10,000 files of 4 KB (39 MB) | 5.64 s | 6.90 s | 7.12 s | 0.79× | 97 % |
+| 1,200 files of 16 KB to 1 MB (456 MB) | 1.40 s | 0.72 s | 0.94 s | 1.48× | 76 % |
+| 2 files of 512 MB (1 GB) | 0.33 s | 0.31 s | 0.29 s | 1.13× | 106 % |
+
+The window was never held more than 18 ms during a copy, and every file had
+its row in the history.
+
+## 2. The small tree again, twice more, build 7 (21 Nov, 20:44 and 20:46)
+
+The first small-tree run's engine figure (6.90 s) was out of line with what
+it usually measures, so the small tree was run twice more.
+
+| Run | Robocopy | engine | app | app vs Robocopy | app vs engine |
+|---|---|---|---|---|---|
+| 2 | 5.18 s | 5.09 s | 7.15 s | 0.72× | 71 % |
+| 3 | 5.51 s | 5.02 s | 7.20 s | 0.77× | 70 % |
+
+**Where things stood:** on many tiny files the app is about 2 s slower than
+both Robocopy and its own engine (about 0.2 ms more per file). On the mixed
+tree and on big files it is already ahead of Robocopy.
+
+**First finding:** the app's own log says the engine inside the app took
+7.12 s of the 7.12 s, and handling the copy's 30,022 events took only 0.11 s.
+So the time is lost inside the engine as the app sets it up, not in the
+window.
+
+## 3. Benchmarks 1 to 3 were skewed by my own shell (found 23:20)
+
+My shell runs commands in a sandbox that slows every file open. Every
+timing taken through it, benchmarks 1 to 3 included, was skewed against
+tools that open more files per copy, which ours does. From 23:20 on, every
+timed run is outside the sandbox.
+
+## 4. Build 7 again, outside the sandbox (21 Nov, 23:35)
+
+| What was copied | Robocopy | engine | app | app vs Robocopy | app vs engine |
+|---|---|---|---|---|---|
+| 10,000 files of 4 KB | 5.28 s | 5.16 s | 7.47 s | 0.71× | 69 % |
+| 1,200 files of 16 KB to 1 MB | 2.08 s | 0.80 s | 0.95 s | 2.20× | 85 % |
+| 2 files of 512 MB | 0.46 s | 0.45 s | 0.45 s | 1.02× | 100 % |
+
+## 5. The engine, piece by piece (10,000 files of 4 KB, one thread)
+
+| What | Per file |
+|---|---|
+| Robocopy, or Windows' own copy call | 0.50 ms |
+| Rust's own copy | 0.61 to 0.63 ms |
+| our platform dispatcher | 0.96 ms |
+| our engine's whole file copy | 1.13 ms |
+| after fix 1 (no trip to the disk before reading the volume memory) | 1.00 ms |
+| after fix 2 (the stability check's look serves the copy) | 0.95 ms |
+
+The same tree with 4 workers (the app's default): 4.82 s before the
+fixes, 4.12 s after fixes 1 and 2. Robocopy (one thread): 5.3 to 5.7 s.
+Robocopy with 8 threads: 2.89 s. Our engine with 8 workers: 4.56 s (no
+better than 4).
+
+## 6. Why the app was slower than its own engine
+
+The app's own copy is as fast as the command-line engine's. What costs is
+**the app being open**: while its window was open, every copy on the PC
+slowed. Two animations never stopped:
+
+- the wordmark's 3D turn;
+- a waiting ring, spinning behind the job pane's hidden totals.
+
+With the app idle, they kept a third of a core and the GPU busy.
+
+| The engine copying 10,000 files of 4 KB | Time |
+|---|---|
+| the app closed | 4.06 s |
+| the app open, animations running | 5.59 s |
+| the app open, the wordmark paused | 4.62 s |
+| the app open, every animation paused | 4.35 s |
+
+The fixes: no ring is drawn with nothing to show, and the wordmark rests,
+facing front, while a copy runs (it still turns when nothing is copying).
+**This is a change to the look: it's your call.** If you'd rather it keep
+turning during copies, it costs about 1 s per 10,000 small files.
+
+## 7. Build 8: fixes 1 to 5 (22 Nov, 00:28)
+
+Fixes in build 8: (1) the volume memory read before any trip to the disk;
+(2) the stability check's first look serves the copy; (3) no hidden ring
+spinning in the job pane; (4) the wordmark rests while a copy runs; (5) the
+Explorer paste hook does nothing per message once it is in.
+
+| What was copied | Robocopy | engine | app | app vs Robocopy | app vs engine |
+|---|---|---|---|---|---|
+| 10,000 files of 4 KB | 5.99 s | 5.26 s | 6.00 s | **1.00×** | 88 % |
+| 1,200 files of 16 KB to 1 MB | 1.58 s | 0.72 s | 0.78 s | **2.04×** | 93 % |
+| 2 files of 512 MB | 0.50 s | 0.43 s | 0.46 s | **1.10×** | 93 % |
+
+Against build 7 (section 4): the app's small-tree copy went from 7.47 s to
+6.00 s (20 % faster), the mixed tree from 0.95 s to 0.78 s.
+
+## 8. More workers, and fix 6
+
+The engine got slower with more workers (2: 5.55 s, 4: 4.06 s, 8: 4.56 s,
+16: 4.99 s). Robocopy with 4 threads does the small tree in 2.79 s. Two of
+our copies running at once each took 5.99 s (20,000 files at 3,340 a
+second), so part of the limit is the work each file costs inside the
+engine.
+
+Fix 6: the engine hands the platform the file's length, which it already
+has, so the platform no longer opens the file again to read it.
+
+| The engine, small tree | Before fix 6 | After fix 6 |
+|---|---|---|
+| per file, one thread | 0.95 ms | 0.92 ms |
+| 4 workers | 4.12 s | 3.95 s |
+| 4 workers, with the app's options | 4.41 s | 4.12 s |
+
+## 9. What is left between the app and its engine (build 8, small tree)
+
+| The app's copy of 10,000 files of 4 KB | Time |
+|---|---|
+| as it ships | 6.0 s |
+| the window's animations paused | 6.0 s (no cost left) |
+| the app's extra settings off (stability, locked files, security metadata, sparse, MOTW) | 5.83 s |
+| nothing drawn at all (the page hidden, its scripts running) | 5.58 to 5.74 s |
+| the command-line engine, for comparison | 5.26 s |
+
+While copying, the window used about 2 cores. Chromium's own counters
+over the 6 s: 4.1 s of work on its main thread, 1.24 s of it layout
+(about 600 layout passes), mostly from the file activity list (7,295
+changes) and the running head. **Fix 7** confines those layouts to the
+list, its rows and the running head, without changing how they look.
+
+The engine's remaining extra cost per file (0.92 ms against 0.61 ms for
+a plain copy) is in the native copy's plumbing. About 0.09 ms of it is the
+source-stability check's look after the copy. That look could be read
+without opening the file, if the platform hands it back from the native
+copy; that needs a change to the copy report's shape. It's the next step,
+worth about 10 % on tiny files.
+
+## 10. Where everything stands this morning
+
+**Proven on build 9:** the full app leg, 110 of 110 green in 561 s, with the
+new spec `@look.still-while-copying`. The engine and platform tests pass,
+clippy is clean on the changed crates, and the UI unit tests pass (166 of
+166).
+
+**Stopped, and waiting for your word:** `ci:local` was stopped at 01:2x by
+Claude Code because the PC ran critically low on memory. By the standing rule
+it isn't restarted until you say so. `ci:linux`, the WebKit leg (RC part 4),
+the changelog (night, day, then the new `changelog-1.1.0-speed.mjs`), the
+installer (your click on Windows' permission prompt), and the commit, push
+and v1.1.0 tag all wait behind it. Nothing is committed; all of it is on
+disk.
+
+**Your calls:**
+1. **The wordmark resting during copies** (section 6). Keep it, or keep it
+   turning at about 1 s per 10,000 small files?
+2. **Restart `ci:local`?** Then `ci:linux` and the WebKit leg, and the
+   release steps after them.
+
+**To be clearly faster than Robocopy on tiny files (next steps, in order):**
+1. Have the platform hand back the source's after-look from its native copy:
+   0.09 ms a file, about 10 %.
+2. Make the app's extra checks cheaper (0.2 s on the small tree).
+3. Cut what the window draws during a copy (0.35 s).
+
+## 11. Build 12, the morning after (22 Nov, 10:19 and 10:20)
+
+Build 12: every fix of the night, the wordmark that never turns, the intro
+that lets clicks through, and the rail with the newest job at its top.
+Docker Desktop and WSL closed, Antigravity closed, the installed app
+closed, timed outside the sandbox. **Not as quiet as last night:**
+Windows Update's worker (`TiWorker`) was running, Explorer was still
+spinning one core (as last night), and an hour earlier Docker's disk file
+had been compacted by 233 GB. Robocopy's own time on the tiny files rose
+from 5.3–6.0 s last night to 8.3–9.0 s this morning, so this morning's
+seconds can't be compared with last night's. Only the ratios within each
+run can.
+
+| What was copied | Run | Robocopy | engine | app | app vs Robocopy |
+|---|---|---|---|---|---|
+| 10,000 files of 4 KB | 1 | 8.99 s | 4.59 s | 7.57 s | **1.19×** |
+| | 2 | 8.27 s | 4.59 s | 7.54 s | **1.10×** |
+| 1,200 files of 16 KB to 1 MB | 1 | 1.13 s | 0.53 s | 0.71 s | **1.59×** |
+| | 2 | 1.13 s | 0.56 s | 1.08 s | 1.05× |
+| 2 files of 512 MB | 1 | 0.43 s | 0.38 s | 0.49 s | 0.88× |
+| | 2 | 0.47 s | 0.36 s | 0.41 s | **1.15×** |
+
+- **Tiny files:** the app was faster than Robocopy in both runs this morning (1.10–1.19×).
+- **The engine on its own:** twice Robocopy's speed on tiny files (4.59 s against 8.27–8.99 s).
+- **Big files:** a 0.4 s copy, where one run each way is within noise (0.88× and 1.15×).
+- **The window keeps up:** a job's end was drawn 3–20 ms after the engine finished, and file rows stopped arriving within 0–73 ms.
+- **The docs site is unchanged.** These runs aren't on the same quiet PC as last night, so they don't replace its figures (tiny files ≈ 1.0×, mixed 1.90×, big 1.26×). A rerun once Windows Update has finished would.
