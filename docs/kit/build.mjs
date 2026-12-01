@@ -142,9 +142,12 @@ const sha = (text) => createHash('sha256').update(text).digest('hex');
 
 // ── the kit itself: intact, and the same everywhere ───────────────────────
 
+// ⛔ A `.recovered-partial` file is a leftover of the 2026-11-26 recovery, kept
+// untracked beside the file it was recovered for: never part of the kit, so
+// never sealed (sealed, every pushed site lacked it and publish.py refused them).
 const KIT_FILES = () =>
   walk(KIT)
-    .filter((p) => !p.endsWith('manifest.json'))
+    .filter((p) => !p.endsWith('manifest.json') && !p.endsWith('.recovered-partial'))
     .map((p) => relative(KIT, p).split('\\').join('/'))
     .sort();
 
