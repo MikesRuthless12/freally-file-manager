@@ -80,7 +80,7 @@ export const LANGS = [
 export const FAMILY = [
   { slug: 'midi-master', name: 'Freally MIDI Master' },
   { slug: 'flipcopy', name: 'Freally Flipcopy' },
-  { slug: 'oscillate', name: 'Freally Oscillate' },
+  { slug: 'wavelyne', name: 'Freally Wavelyne' },
   { slug: 'unloop', name: 'Freally Unloop' },
   { slug: 'handscore', name: 'Freally Handscore' },
   { slug: 'takelight', name: 'Freally Takelight' },

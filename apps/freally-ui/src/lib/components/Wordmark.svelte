@@ -2,7 +2,7 @@
   The family's turning wordmark (roadmap 17.5f): in the family the turning
   name is the window's title, so the caption draws none. Freally MIDI
   Master's `src/components/layout/Wordmark.tsx`, ported number for number,
-  as Freally Oscillate and Freally Flipcopy ported it:
+  as Freally Wavelyne and Freally Flipcopy ported it:
 
   - an extrusion, not a flip: DEPTH copies of the name stacked along Z
     inside one `preserve-3d` parent, each mixed a step further toward the

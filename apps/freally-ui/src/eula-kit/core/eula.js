@@ -144,7 +144,7 @@ export function atEnd(box, slack = END_SLACK) {
   return scrollHeight <= clientHeight + 4 || scrollTop + clientHeight >= scrollHeight - slack;
 }
 
-/** A word with its `{name}`s filled: `fill(EULA_WORDS.intro, { app: 'Freally Oscillate' })`. */
+/** A word with its `{name}`s filled: `fill(EULA_WORDS.intro, { app: 'Freally Wavelyne' })`. */
 export function fill(word, values = {}) {
   return String(word).replace(/\{(\w+)\}/g, (whole, name) =>
     name in values ? String(values[name]) : whole,

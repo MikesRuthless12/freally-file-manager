@@ -16,7 +16,7 @@
  * ⛔ Synced into each app, never edited there (check-intro-kit.mjs).
  */
 
-/** The fade on the way out, ms: the window's, as Oscillate's splash has always had it. */
+/** The fade on the way out, ms: the window's, as Wavelyne's splash has always had it. */
 export const LEAVE_MS = 420;
 /** Reduced motion: the still, this long, silent. */
 export const STILL_MS = 900;

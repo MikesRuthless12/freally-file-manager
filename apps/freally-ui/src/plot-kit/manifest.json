@@ -1,14 +1,14 @@
 {
-  "version": "fabe12902c5f",
+  "version": "d462d6af2039",
   "layers": {
-    "core": "b1935af5beed",
-    "css": "6025d1789ff6",
+    "core": "1973a78afc7e",
+    "css": "71a6aea68942",
     "svelte": "073bcfbcf8df"
   },
   "files": {
     "core/plot.d.ts": "a8be97b498150d476ade2cafb88ea7df4b0a7caae9c4e31436f0c52c99680b86",
-    "core/plot.js": "53fbb2c9ead83686f68c6cf2af9de439bde6b3d54b03532aaff4803aaec0e894",
-    "css/plot.css": "2747c8e357ac87c608d7984146036545d00a41ac330b6278813d4503d31e742c",
+    "core/plot.js": "f68a5312c17a25d8c05830afc571e465058b4a3ac1932adc477d26919bab44bc",
+    "css/plot.css": "ef7d4ef3ec8e864fca5532fd3a7b75b6a7b28b842ec26da0456dd29bd4023294",
     "svelte/BarsAcross.svelte": "fabc132a45659afd6308817950c75bfd9b273c1dd270fe97e8e98eeb58335ba2",
     "svelte/BarsUp.svelte": "7ee11a87eba45bf97ff93eab33e2d8720f48cb57ad3e60c73b1b048fca390f2c",
     "svelte/Inks.svelte": "cff0024533c97dfaa07ffb734023b28767545468410601da2aed061fc830567b",

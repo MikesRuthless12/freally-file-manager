@@ -1,5 +1,5 @@
 <script lang="ts">
-  // ⛔⛔ THE COMMAND KEY (roadmap 17.5c) — Freally Sourcerer's `hardware/HardButton.svelte`, itself Freally Oscillate's `hardware/HardButton.tsx` (Freally Flipcopy's),
+  // ⛔⛔ THE COMMAND KEY (roadmap 17.5c) — Freally Sourcerer's `hardware/HardButton.svelte`, itself Freally Wavelyne's `hardware/HardButton.tsx` (Freally Flipcopy's),
   // ported to Svelte 5 (Build 5.9, TASK-027; owner, 2026-10-06: "all my apps will have the same
   // exact blender based controls").
   //

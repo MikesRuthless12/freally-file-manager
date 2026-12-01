@@ -4,7 +4,7 @@
  * playbook's rendered key and switch, synced byte for byte into
  * `public/ui/fader/` (`scripts/family-art.mjs`), never re-rendered here.
  *
- * ▶ Freally Sourcerer's `styles/controls.css` (itself Freally Oscillate's):
+ * ▶ Freally Sourcerer's `styles/controls.css` (itself Freally Wavelyne's):
  * the command key as it is there (`controls/HardButton.svelte` draws its
  * three slices), and the on/off switch drawn over a native checkbox
  * (`input.hw-switch`, with `role="switch"`), so every setting keeps its

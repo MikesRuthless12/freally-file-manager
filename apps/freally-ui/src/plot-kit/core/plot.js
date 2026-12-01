@@ -1,5 +1,5 @@
 /**
- * ⛔⛔ THE FREALLY PLOT KIT — ITS CORE (the owner, 2026-11-16, on Freally Oscillate's plugin
+ * ⛔⛔ THE FREALLY PLOT KIT — ITS CORE (the owner, 2026-11-16, on Freally Wavelyne's plugin
  * display: "can you ensure that all my apps … have this look and feel, this is PHENOMENAL!").
  *
  * One pen for every drawing an app makes from data: a curve, an envelope, a waveform, a spectrum,

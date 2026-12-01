@@ -1,8 +1,8 @@
 /**
  * THE FLEET DISPLAY (roadmap 17.5o): every surface that draws from data,
  * photographed with data in both themes, so the owner can judge each
- * against Freally Oscillate's approved pictures
- * (`Desktop\Freally Oscillate - look samples\display-AFTER-*.png`).
+ * against Freally Wavelyne's approved pictures
+ * (`Desktop\Freally Wavelyne - look samples\display-AFTER-*.png`).
  *
  * Skipped unless `DISPLAY_SHOTS=<label>` names the set (`before`, `after`):
  *

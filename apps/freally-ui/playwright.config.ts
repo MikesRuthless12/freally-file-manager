@@ -18,7 +18,7 @@ import { defineConfig, devices } from "@playwright/test";
  * The browser leg's own port. Every Freally app's dev server sits on 1420
  * (Tauri's default), so with `reuseExistingServer` a run on a machine
  * where another app's dev server is up tested THAT app (2026-11-16: the
- * look spec photographed Freally Oscillate's licence screen). The harness
+ * look spec photographed Freally Wavelyne's licence screen). The harness
  * starts its own Vite on a port no other app takes; FREALLY_E2E_PORT moves it.
  */
 const PORT = Number(process.env.FREALLY_E2E_PORT ?? 1442);

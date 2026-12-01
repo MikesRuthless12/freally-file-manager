@@ -1,7 +1,7 @@
 /**
  * The fleet's cursor in the real page (`src/cursor-kit`, synced from
  * `Freally Bugs/cursor-kit`; the owner, 2026-10-23 and 2026-11-16: *"ensure
- * that all my apps have the same mouse cursor as "Freally Oscillate" and
+ * that all my apps have the same mouse cursor as "Freally Wavelyne" and
  * "Freally MIDI Master""*): a ring with a dot at its heart stands in for the
  * arrow and the hand, grows over something to press, shrinks while pressed,
  * and steps aside wherever the cursor means something.

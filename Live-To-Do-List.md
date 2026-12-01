@@ -6,7 +6,7 @@ What has to be proven before `v1.0.0`, and who proves it. Local only
 - **§1, at the top: what needs you.** Each row says why: your hands, a
   device, a system dialog, your eyes or your ears. These are what the
   **guided pass** walks before `v1.0.0` (roadmap 17.5m, part 6, the same
-  loop as Freally Oscillate's TASK-533A). A mode of the release app, opened
+  loop as Freally Wavelyne's TASK-533A). A mode of the release app, opened
   only by a launch flag, sets up each step and performs it on the real
   window while a message box says what you should see. You watch and
   press **OK**; *Something's wrong* keeps a note and a screenshot; only a

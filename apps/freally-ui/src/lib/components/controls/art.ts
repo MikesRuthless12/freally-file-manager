@@ -6,7 +6,7 @@
  * one; `scripts/family-art.mjs` (roadmap 17.5b) copies the set into `public/ui/fader/` byte for byte
  * and its `--check` holds it there.
  *
- * ▶ Freally Sourcerer's `components/hardware/art.ts` (itself Freally Oscillate's, Build 5.9, TASK-027), the pieces
+ * ▶ Freally Sourcerer's `components/hardware/art.ts` (itself Freally Wavelyne's, Build 5.9, TASK-027), the pieces
  * File Manager draws (the key and the switch; the lamp is `StateLamp.svelte`'s). The layers'
  * addresses are `--hw-art-*` tokens (`src/styles/controls.css`, by theme), so a
  * theme switch repaints every key with no re-render. ⚠ The anchors are read from the dark

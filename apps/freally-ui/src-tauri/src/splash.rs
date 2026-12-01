@@ -1,11 +1,11 @@
 //! The Freally intro (the owner, 2026-11-17: *"i want all my apps to have the same type of intro
-//! to start the app as Oscillate does … it will be a "Freally" staple"*; for File Manager,
+//! to start the app as Wavelyne does … it will be a "Freally" staple"*; for File Manager,
 //! *"files being copied in the icon with a progressbar"*): a transparent, frameless window
 //! centred on the screen, nothing else in it, playing File Manager's own scene and trap beat from
 //! the fleet's intro engine (`src/intro-kit/`, synced from `Freally Bugs/intro-kit`). The main
 //! window starts hidden and appears when it ends.
 //!
-//! After Freally Sourcerer's (`src-tauri/src/splash.rs`) and Oscillate's: the page hands over when
+//! After Freally Sourcerer's (`src-tauri/src/splash.rs`) and Wavelyne's: the page hands over when
 //! its animation ends, and a watchdog hands over if the page never does, so the app always
 //! appears.
 //!

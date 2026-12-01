@@ -19,7 +19,7 @@ import {
 /**
  * ⛔ The fleet's cursor (`src/cursor-kit`, synced from `Freally Bugs/cursor-kit`;
  * the owner, 2026-10-23, and again 2026-11-16: *"ensure that all my apps have
- * the same mouse cursor as "Freally Oscillate" and "Freally MIDI Master""*): a
+ * the same mouse cursor as "Freally Wavelyne" and "Freally MIDI Master""*): a
  * ring with a dot at its heart, trailing the way the pointer goes, a little
  * bigger over something to press, a little smaller while pressed, and only
  * where the cursor would be the arrow or the hand. Freally Flipcopy's

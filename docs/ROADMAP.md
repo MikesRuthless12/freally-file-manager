@@ -28,7 +28,7 @@ GitHub. Tick the box only when CI is green and the smoke test exits 0.
 
 - ⛔⛔ **THE STORE IS POLAR, NOT LEMON SQUEEZY — switched the same night** (owner, 2026-10-09: *"does Polar do the taxes for me as far as sales tax if there is any, if it does, let's use polar instead"*). It does: **Polar is the merchant of record** — it charges each buyer their own location's sales tax/VAT/GST (US sales tax, EU VAT, Canadian GST) and files and remits it; the owner pays only his own income tax. **Starter plan: no monthly fee, 5% + 50¢ per sale** (+1.5% on non-US cards; paid plans from $20/month lower the rate; $15 per chargeback). It hosts the paid download (up to 10 GB per file), issues licence keys, and new files reach existing customers automatically. The owner's quotes below still say *Lemon Squeezy* because that is what was said — read the store as **Polar**.
 
-*"so can you put on all my apps that I will eventually use 'Lemon Squeezy' as long as i can keep my 'freallyproducts.com' site, and no, i will eventually be selling Oscillate as well, i told you that for all my repos, i might eventually be selling them, so they are free for now, but i have not posted downloads, and eventually i will ensure that they have a 'trial version' and a 'paid version' for all apps"*
+*"so can you put on all my apps that I will eventually use 'Lemon Squeezy' as long as i can keep my 'freallyproducts.com' site, and no, i will eventually be selling Wavelyne as well, i told you that for all my repos, i might eventually be selling them, so they are free for now, but i have not posted downloads, and eventually i will ensure that they have a 'trial version' and a 'paid version' for all apps"*
 
 - **Freally File Manager is free *for now*, and will be sold.** It gets a **trial version** and a **paid version**.
 - **Polar** is the store: checkout, sales tax/VAT (merchant of record), licence keys and the paid version's download (Starter plan: 5% + 50¢ per sale, no monthly fee, as checked 2026-10-09). **freallyproducts.com stays** (GitHub Pages, the Freally site kit) and links to Polar's checkout; it never hosts an installer (GitHub Pages: 1 GB per site, 100 MB per file).
@@ -171,7 +171,7 @@ This app takes both, **as they are**, from Freally Flipcopy, where they were mad
 | The rollout | **Render once and add a task to every roadmap** |
 
 - **The knob:** an original design in that style, never In The Mix's artwork, shape or logo: a dark matte graphite body, a fine top bevel catching a soft rim light, a deep contact shadow, and one thin pointer line in Freally green. Around it the page draws a thin value arc in the same green. The light theme shows the same dark knob.
-- **Where it comes from:** rendered once, in the shared hardware set: `Freally/blender/fader.py` → `Freally/renders/hardware/{dark,light}/` (Freally Oscillate's TASK-387D, Phase M3). The set keeps its format (`knob_atlas.webp`, `knob_pointer.webp`, `knob_shadow.webp` and `hardware.json`'s `knob` entry, with the same frame layout), so an app's code reads it unchanged. ⛔ Never re-render or retouch it in an app: a change lands in `fader.py` first, and every app syncs it.
+- **Where it comes from:** rendered once, in the shared hardware set: `Freally/blender/fader.py` → `Freally/renders/hardware/{dark,light}/` (Freally Wavelyne's TASK-387D, Phase M3). The set keeps its format (`knob_atlas.webp`, `knob_pointer.webp`, `knob_shadow.webp` and `hardware.json`'s `knob` entry, with the same frame layout), so an app's code reads it unchanged. ⛔ Never re-render or retouch it in an app: a change lands in `fader.py` first, and every app syncs it.
 - **In each app:**
   - sync the set into the app's hardware folder with its own `art:fader` (or its stack's equivalent);
   - move every value arc, knob ring and knob focus ring drawn in another colour to the pointer's green;
@@ -182,7 +182,7 @@ This app takes both, **as they are**, from Freally Flipcopy, where they were mad
 
 ## ⛔⛔ THE FLEET DISPLAY — every drawing lit, smooth and crisp, from the plot kit (owner, 2026-11-16; every Freally app)
 
-**Owner instructions, 2026-11-16, verbatim** (judging Freally Oscillate's new plugin display from pictures): *"that looks 200% better!"*; *"can you have my whole app look that good, like the envelope with decay, attack, etc., and all my lines that crisp and clean for my entire UI?"*; *"can you ensure that all my apps (including Freally MIDI Master) have this look and feel, this is PHENOMENAL!"*; *"including "Freally Sourcerer", "Freally File Manager", etc."*. And to this app's own session, the same day: *"i need you to do the "Fleet Display" task in every roadmap task in the handoff for this app"*; *"ensure it looks as crisp and clean as this: C:\Users\miken\Desktop\Freally Oscillate - look samples\display-AFTER-dark"*.
+**Owner instructions, 2026-11-16, verbatim** (judging Freally Wavelyne's new plugin display from pictures): *"that looks 200% better!"*; *"can you have my whole app look that good, like the envelope with decay, attack, etc., and all my lines that crisp and clean for my entire UI?"*; *"can you ensure that all my apps (including Freally MIDI Master) have this look and feel, this is PHENOMENAL!"*; *"including "Freally Sourcerer", "Freally File Manager", etc."*. And to this app's own session, the same day: *"i need you to do the "Fleet Display" task in every roadmap task in the handoff for this app"*; *"ensure it looks as crisp and clean as this: C:\Users\miken\Desktop\Freally Wavelyne - look samples\display-AFTER-dark"*.
 
 - **What:** every drawing the app makes from data (a curve, a waveform, a spectrum, a meter, a graph, a usage or progress chart) is drawn with one pen:
   - shapes filled with light: a gradient of the accent, strong where the value is high and gone by the foot, never a flat block;
@@ -190,8 +190,8 @@ This app takes both, **as they are**, from Freally Flipcopy, where they were mad
   - lines lit and crisp: round joins, 1 px lines on whole device pixels, a soft glow in the dark theme and none in the light;
   - a calibrated grid behind it, its figures in the mono face, the drawing sunk in a glass screen;
   - only what the data says: nothing drawn before the data arrives (the screen says it is waiting); both themes.
-- **The reference:** Freally Oscillate, `src/components/devices/look/` (`geometry.ts`: `smoothThrough`, `steadied`; `Pictures.tsx`: `PlotInks`, `BandPaths`, `TimeGrid`; `look.css`), commit `437a20c3` on `integrate/m12-14`. The pictures the owner approved: `Desktop\Freally Oscillate - look samples\display-AFTER-dark.png` and `display-AFTER-light.png`. Look at them before designing anything.
-- ⛔ **Adopt it, never rebuild it:** the pen is `Freally Bugs/plot-kit`, synced into `apps/freally-ui/src/plot-kit/` and held there byte for byte by `apps/freally-ui/scripts/check-plot-kit.mjs`, as the cursor kit is. Never rebuilt and never edited in an app. ⚠ The kit was being cut on 2026-11-16 by the `Havoc Software` session (Oscillate's TASK-679I): an app that reaches this task before the kit exists does not copy the pen by hand, it waits for the kit.
+- **The reference:** Freally Wavelyne, `src/components/devices/look/` (`geometry.ts`: `smoothThrough`, `steadied`; `Pictures.tsx`: `PlotInks`, `BandPaths`, `TimeGrid`; `look.css`), commit `437a20c3` on `integrate/m12-14`. The pictures the owner approved: `Desktop\Freally Wavelyne - look samples\display-AFTER-dark.png` and `display-AFTER-light.png`. Look at them before designing anything.
+- ⛔ **Adopt it, never rebuild it:** the pen is `Freally Bugs/plot-kit`, synced into `apps/freally-ui/src/plot-kit/` and held there byte for byte by `apps/freally-ui/scripts/check-plot-kit.mjs`, as the cursor kit is. Never rebuilt and never edited in an app. ⚠ The kit was being cut on 2026-11-16 by the `Havoc Software` session (Wavelyne's TASK-679I): an app that reaches this task before the kit exists does not copy the pen by hand, it waits for the kit.
 - **This app is Svelte, not React.** The kit is cut in layers: `core/` (framework-free TypeScript: the geometry, the axes, grids, bars, ladders and rings, the inks' gradient ids and stops as plain functions), `plot.css` (app-neutral classes and `--plot-*` custom properties), `react/` (left out here) and `svelte/`. The Svelte layer is written once, against the core, by this app's session and handed to the `Havoc Software` session to put in the kit; Freally Sourcerer syncs the same layer.
 - **File Manager's drawings** (listed 2026-11-16; list them again before changing any):
   - the round progress ring (`CircularProgress.svelte`: a job's row, a file's row in the activity list);
@@ -214,7 +214,7 @@ This app takes both, **as they are**, from Freally Flipcopy, where they were mad
 - **It extends the fleet's one Blender hardware set, it never starts a second:** `Freally/blender/fader.py` → `Freally/renders/hardware/{dark,light}/` with `hardware.json` (keys, knobs, faders, sliders and switches today), synced into each app by its `art:fader` (Flipcopy's `scripts/sync-fader-art.mjs` is the reference; here `xtask family-art`, step 17.5b).
 - **Meters first:** the LED ladder's lit and unlit layers, its bezel and its glass, green to yellow to red; then every piece an app still draws on the page that rendered art would make real (needle meters, lamps, screen glass and bezels, mixer strips).
 - **The data stays the engine's:** the art is layers the page lights or moves, never a baked reading; both themes; a reader who cannot tell tints still reads the level (its figure beside it).
-- ⛔ **Never rendered or retouched in an app:** a change lands in the set first, and every app syncs it. ⚠ **Not yet rendered (2026-11-16):** the `Havoc Software` session renders it (after the plot kit, Freally Oscillate first). An app that reaches this task before the pieces are in the set does not draw its own, it waits for the set.
+- ⛔ **Never rendered or retouched in an app:** a change lands in the set first, and every app syncs it. ⚠ **Not yet rendered (2026-11-16):** the `Havoc Software` session renders it (after the plot kit, Freally Wavelyne first). An app that reaches this task before the pieces are in the set does not draw its own, it waits for the set.
 - **File Manager:** it has no audio meter. What rendered art can make real here is decided by the inventory and the owner's pictures: the screen glass and bezel around each drawing of *THE FLEET DISPLAY*, a lamp for a job's state, and a level ladder wherever the app shows a level (throughput in the Header's diagnostics, a drive's fill in the Sanitize tab and the Library).
 - **Shown to the owner:** a before/after picture of each surface, both themes.
 - **When:** Phase 17.5, as its step 17.5p, beside *THE FLEET DISPLAY*.
@@ -223,7 +223,7 @@ This app takes both, **as they are**, from Freally Flipcopy, where they were mad
 
 ## ⛔⛔ THE APP COPIES AS FAST AS ITS BENCHMARK SAYS — and everything else works, proven over CDP (owner, 2026-11-16; this app)
 
-**Owner instruction, 2026-11-16, verbatim:** *"ensure that you fix my release version for copying files because right now the benchmarks are lying on my machine where they once said that they were copying a lot of files fast, they no longer are and i need you to fix that and fix anything else that needs fixed in my app that is not working and do a cdp over anything and everything like my other apps..."Freally Oscillate" and "Freally MIDI Master" and create a Live-To-Do for quality assurance and ensure that everything works the way it is supposed to and only things that need human touch should be my tasks..."*
+**Owner instruction, 2026-11-16, verbatim:** *"ensure that you fix my release version for copying files because right now the benchmarks are lying on my machine where they once said that they were copying a lot of files fast, they no longer are and i need you to fix that and fix anything else that needs fixed in my app that is not working and do a cdp over anything and everything like my other apps..."Freally Wavelyne" and "Freally MIDI Master" and create a Live-To-Do for quality assurance and ensure that everything works the way it is supposed to and only things that need human touch should be my tasks..."*
 
 - **Why the benchmarks lied.** `xtask bench`, `bench-ci`, `bench-vs` and `COMPETITOR-TEST.md` time the **bare engine** (`freally copy`, `CopyOptions::default()`): no history, no journal, no window. The app runs every job through `runner.rs`, which on top of the engine did, **per copied file**: one history row as its own transaction flushed to the medium (SQLite's defaults), four events to the window (`file-activity` twice, `job-progress`, `globals-tick`, the last with a snapshot of every queue), on a bounded channel the engine waits on. Measured 2026-11-16 on the owner's NVMe: 2 000 history rows, one at a time, took 9.8 s, so the app could not copy a folder of small files faster than about 200 files a second, whatever the engine did.
 - **What to build:**
@@ -237,9 +237,9 @@ This app takes both, **as they are**, from Freally Flipcopy, where they were mad
 
 ---
 
-## ⛔⛔ THE OWNER'S GUIDED PASS — the app sets each check up, he watches, OK moves on (owner, 2026-11-16; as Freally Oscillate's TASK-533A)
+## ⛔⛔ THE OWNER'S GUIDED PASS — the app sets each check up, he watches, OK moves on (owner, 2026-11-16; as Freally Wavelyne's TASK-533A)
 
-**Owner instructions, 2026-11-16, verbatim** (to this app's session): *"ensure that you mark off any tasks from the Live-To-Do that you can prove with the cdp and ensure that any that need human intervention or me watching are labeled as so and moved to the top, and that you create the same type of testing scenario as "Freally Oscillate does in its roadmap where it sets up everything for me and all i have to do is watch and only do human intervention when i absolutely have to and moves on to the next step only after i press an ok button"*. His words for Oscillate's, which this ports (2026-11-15): *"can we add a feature for the human live-to-do testing for you to do all testing and me just being at the screen and watching and listening and you doing each feature over and over until i press the OK button along with you doing all setup for every human testing feature for me, so that way we can move through the features faster?"*
+**Owner instructions, 2026-11-16, verbatim** (to this app's session): *"ensure that you mark off any tasks from the Live-To-Do that you can prove with the cdp and ensure that any that need human intervention or me watching are labeled as so and moved to the top, and that you create the same type of testing scenario as "Freally Wavelyne does in its roadmap where it sets up everything for me and all i have to do is watch and only do human intervention when i absolutely have to and moves on to the next step only after i press an ok button"*. His words for Wavelyne's, which this ports (2026-11-15): *"can we add a feature for the human live-to-do testing for you to do all testing and me just being at the screen and watching and listening and you doing each feature over and over until i press the OK button along with you doing all setup for every human testing feature for me, so that way we can move through the features faster?"*
 
 - **`Live-To-Do-List.md` first:** every row a passing app-leg spec proves is ticked, naming the spec and the run. Every row left is labeled with what it needs of him, and those rows are **at the top**:
   - ***needs you*** — his hands are needed, with why: a UAC click, an OS dialog when the dialog is the test, a drive plugged in or pulled out, a phone paired, a second computer;
@@ -284,7 +284,7 @@ This app takes both, **as they are**, from Freally Flipcopy, where they were mad
 3. when the leg ends, the second half's red tests the same way;
 4. then only what a re-run left red, again, until nothing is; every run and re-run is reported gate by gate (*Every CI run reported gate by gate*). Read a red test's trace before guessing at it: Flipcopy's freezes showed there as seconds with no frame painted.
 
-**When — twice: once for `v1.0.0` and once for `v2.0.0`** (the owner, 2026-10-24, to Freally Handscore's session, verbatim: *"don't remove it i need to test for linux and mac"* · *"the webkit test should only be at v1.0.0RC and v2.0.0RC not every closeout after that because then it could last for 2-3 hours between builds just for my closeout, and i only want to have to test for macOS and Linux twice if i have to completely"* · *"or v1.0.0BETA and v2.0.0BETA"*). The WebKit leg runs at the app's **RC mark**, `v1.0.0-rc` and then `v2.0.0-rc`, as the WebKit half of *THE RC MARK*'s part 4. Its task, in the RC phase, builds it. Every app runs it there, at `v1.0.0-rc` and at `v2.0.0-rc`, whatever it ran before. All release testing is done in the RC phase (the owner, 2026-10-24, verbatim: *"ensure that the webkit is moved to the RC phase for all apps across the board for v1.0.0RC and v2.0.0RC"* · *"i want all release testing done in the rc phase, that includes midi master's next handoff and oscillate's next handoff which are in the rc phase now"*). At every other closeout the gate prints SKIP and says why, unless `--only` names it. **Every closeout, though, runs the per-feature test of the release app over CDP** (*THE RELEASE APP, END TO END*; the owner: *"if testing every app feature can run in under 10 minutes … then let's do it in every closeout … and let's add tests for every new feature to the coverage.json for every closeout before it runs"*; *"i want every single feature from phase 0 to whatever phase its on tested and proven to work e2e"*). Its list (`e2e/app/coverage.json`) holds every feature from Phase 0 through the phase being closed, with the sweep and the guard, and the phase's new features join it before the run. The whole run takes under 15 minutes (the owner, 2026-10-25, verbatim: *"i think we can do this within 15 minutes and be safe"*), measured and reported every run. An app with no webview says so in its Done block, and the gate prints SKIPPED with why.
+**When — twice: once for `v1.0.0` and once for `v2.0.0`** (the owner, 2026-10-24, to Freally Handscore's session, verbatim: *"don't remove it i need to test for linux and mac"* · *"the webkit test should only be at v1.0.0RC and v2.0.0RC not every closeout after that because then it could last for 2-3 hours between builds just for my closeout, and i only want to have to test for macOS and Linux twice if i have to completely"* · *"or v1.0.0BETA and v2.0.0BETA"*). The WebKit leg runs at the app's **RC mark**, `v1.0.0-rc` and then `v2.0.0-rc`, as the WebKit half of *THE RC MARK*'s part 4. Its task, in the RC phase, builds it. Every app runs it there, at `v1.0.0-rc` and at `v2.0.0-rc`, whatever it ran before. All release testing is done in the RC phase (the owner, 2026-10-24, verbatim: *"ensure that the webkit is moved to the RC phase for all apps across the board for v1.0.0RC and v2.0.0RC"* · *"i want all release testing done in the rc phase, that includes midi master's next handoff and wavelyne's next handoff which are in the rc phase now"*). At every other closeout the gate prints SKIP and says why, unless `--only` names it. **Every closeout, though, runs the per-feature test of the release app over CDP** (*THE RELEASE APP, END TO END*; the owner: *"if testing every app feature can run in under 10 minutes … then let's do it in every closeout … and let's add tests for every new feature to the coverage.json for every closeout before it runs"*; *"i want every single feature from phase 0 to whatever phase its on tested and proven to work e2e"*). Its list (`e2e/app/coverage.json`) holds every feature from Phase 0 through the phase being closed, with the sweep and the guard, and the phase's new features join it before the run. The whole run takes under 15 minutes (the owner, 2026-10-25, verbatim: *"i think we can do this within 15 minutes and be safe"*), measured and reported every run. An app with no webview says so in its Done block, and the gate prints SKIPPED with why.
 
 ## ⛔⛔ THE RC MARK — every bug found and fixed: the whole tree, every wire, and the release app in full (owner, 2026-10-24; every Freally app)
 
@@ -741,7 +741,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
       a sub-phase of Phase 17.* Mike, 2026-10-01: *"i want the
       buttons/skins/etc. to be universal to my apps, just like 'Freally
       MIDI Master', 'Freally Unloop', 'Freally Flipcopy' and 'Freally
-      Oscillate' will have so that way my products are all aligned
+      Wavelyne' will have so that way my products are all aligned
       properly"*, *"so put that in all the other roadmaps please"* and
       *"before v1.0.0"*. **Goal:** File Manager looks, presses and
       sounds like the rest of the Freally family. Its command buttons,
@@ -758,16 +758,16 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
       the sounds are made **once**, in the Freally playbook
       (`C:\Users\miken\Desktop\Havoc Software\Freally\`, the Blender
       scenes and their renders in its `blender/` folder), and **all
-      eight Freally apps** — Flipcopy, MIDI Master, Oscillate, Unloop,
+      eight Freally apps** — Flipcopy, MIDI Master, Wavelyne, Unloop,
       Sourcerer, Teleprompt, File Manager and Capture — ship **the same
       files to the same specs**, each app's copy held byte for byte to
       the playbook's manifests by a gate, so the products stay aligned.
       Freally Flipcopy specified the design (its TASK-082A sounds,
       TASK-083I hardware set, TASK-083S skins and TASK-083W title bar);
-      Freally MIDI Master (Phase 6.5, TASK-222–229), Freally Oscillate
+      Freally MIDI Master (Phase 6.5, TASK-222–229), Freally Wavelyne
       (Phase 10.5, TASK-203–210) and Freally Unloop (Phase 5.5,
       TASK-089A–G) carry the same phase, and **whoever reaches it first
-      makes the shared files**. Freally Oscillate's mixer is the style
+      makes the shared files**. Freally Wavelyne's mixer is the style
       the hardware set is designed from. ⛔ Not here: the instrument
       library the audio apps share, and the mixer's meters — both
       audio-only. ⚠ Every skin and control is Freally's own design,
@@ -809,7 +809,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         `ui_sfx.py`, with the one timing table
         (`Freally/ui-kit/src/fx/motion.json`), their renders and sounds
         and a `manifest.json` per set — made by Flipcopy's
-        TASK-083I/083S/082A, MIDI Master's TASK-223 or Oscillate's
+        TASK-083I/083S/082A, MIDI Master's TASK-223 or Wavelyne's
         TASK-204 — tick this with the playbook commit named and adopt.
         ⛔ If none has when this phase starts, File Manager makes them
         first, **exactly** as MIDI Master's TASK-223 specifies, in the
@@ -938,7 +938,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         is the title. File Manager has none yet, so the Header takes
         the family's: Freally MIDI Master's
         `src/components/layout/Wordmark.tsx`, ported to Svelte number
-        for number as Oscillate and Flipcopy ported it (the depth, the
+        for number as Wavelyne and Flipcopy ported it (the depth, the
         colours, the version in every layer, the turn, its timing and
         the reduced-motion pose), held by a test. The tray Drop Stack
         follows the same rule. Linux gets what GTK honours (the dark
@@ -1198,7 +1198,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         stylesheet, a knob colour test, the app leg's knob spec in
         `apps/freally-ui/e2e/app/` and its coverage-list entry. Sync
         the knob rendered once in the shared hardware set (Freally
-        Oscillate's TASK-387D) with this app's `xtask family-art`
+        Wavelyne's TASK-387D) with this app's `xtask family-art`
         (17.5b); never re-render or retouch it here. The value arc and
         every knob ring in Freally green (`--color-primary-ink`); the
         same dark knob in both themes. Verify: when its first knob
@@ -2351,7 +2351,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
           names a spec that exists in `e2e/app/coverage.json`. Feature
           roadmap: FFM-L16.
     - [ ] **part 6 — THE OWNER'S GUIDED PASS** (owner, 2026-11-16; ⛔
-          *THE OWNER'S GUIDED PASS* above; Freally Oscillate's TASK-533A
+          *THE OWNER'S GUIDED PASS* above; Freally Wavelyne's TASK-533A
           is the reference). After part 5, on the installed release
           build. `--guided-test` on the release app; watch mode the
           default; `apps/freally-ui/e2e/guided/steps.json`, one step
