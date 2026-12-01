@@ -1,43 +1,32 @@
-// The intro never waits on a sound that cannot start (intro-kit 55afac61ccbe, 2026-11-17, from
-// Freally Oscillate: no output device, a device held exclusively, a context left suspended). A
-// splash that asked the context to resume and waited with no end never began its picture, and the
-// window stayed on its first frame. Pinned: the resume is given 400 ms (Oscillate's), then the
-// intro plays, its picture on the page's clock.
+// The intro, the icon alone (the owner, 2026-11-30), never waits on anything that may not come: no
+// sound, no WebGL, no decoding to wait for. Pinned: the icon shows at once, and the page tells Rust
+// it is done after the still and the fade, recorded as played through (Settings then offers Skip).
 
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
+import { LEAVE_MS, STILL_MS } from "../../src/intro-kit/core/intro.js";
 
-const play = vi.fn(async () => {});
-vi.mock("../../src/intro-kit/core/intro.js", () => ({
-  loadImage: vi.fn(async () => ({})),
-  createIntro: vi.fn(() => ({ draw: vi.fn(), play, still: vi.fn(), destroy: vi.fn() })),
-}));
-vi.mock("../../src/intro-kit/scene-file-manager/scene.js", () => ({ fileManagerScene: vi.fn(() => ({})) }));
-
-/** A context that never resumes, as one with no output device. */
-class StuckContext {
-  state = "suspended";
-  resume = vi.fn(() => new Promise<void>(() => {}));
-  decodeAudioData = vi.fn(async () => ({}));
-  close = vi.fn(async () => {});
-}
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(async () => null) }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 beforeEach(() => {
-  play.mockClear();
-  vi.stubGlobal("AudioContext", StuckContext);
-  vi.stubGlobal("fetch", vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) })));
+  invoke.mockClear();
+  vi.useFakeTimers();
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.useRealTimers());
 
-it("plays when the sound's context never resumes, within a moment", async () => {
+it("shows the icon at once, and hands over after the still and the fade", async () => {
   const { default: Splash } = await import("../../src/splash/Splash.svelte");
   const target = document.createElement("div");
   document.body.append(target);
   const app = mount(Splash, { target });
   flushSync();
-  await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1), { timeout: 1500, interval: 25 });
+  expect(target.querySelector("img.splash-icon")).not.toBeNull();
+  expect(target.querySelector(".splash-stage")?.getAttribute("data-playing")).toBe("true");
+  expect(invoke).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(STILL_MS + LEAVE_MS);
+  expect(invoke).toHaveBeenCalledWith("splash_finished", { playedThrough: true });
   unmount(app);
 });

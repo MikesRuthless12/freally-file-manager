@@ -6,18 +6,18 @@
  * pass's worker starts it (`fixtures.ts`, `startPlain`), so the spec is there
  * from the intro's first second.
  *
- *  - `@look.intro`: the intro's own transparent window plays (the scene on
- *    WebGL2, not the still), the main window waits hidden behind it, the
- *    intro is photographed through its play, and it hands over: its window
+ *  - `@look.intro`: the intro's own transparent window shows the app's icon
+ *    alone (the owner, 2026-11-30: no scene and no sound until a new intro is
+ *    made from the app's own sounds), the main window waits hidden behind it,
+ *    the intro is photographed, and it hands over: its window
  *    gone, the main window shown, the intro recorded as played through
  *    (`splash_finished`, `splash_seen`);
  *  - `@look.intro-skip`: Settings ▸ General then offers *Skip the splash
  *    screen*; chosen and applied, the next start shows the main window at
  *    once and no intro.
  *
- * Its length, its sound covering it, the camera standing still and the still
- * under reduced motion are pinned by the unit tests (`splash_window.test.ts`,
- * `splash_resume.test.ts`) and the kit's own.
+ * The icon alone, its size and its schedule are pinned by the unit tests
+ * (`splash_window.test.ts`, `splash_resume.test.ts`).
  */
 
 import { chromium, type Page } from "@playwright/test";
@@ -53,9 +53,12 @@ test("the Freally intro: a plain start plays File Manager's own intro in its win
   // The app's window waits behind it, out of sight, until the hand-over.
   expect(await mainShown(page), "the main window, hidden while the intro plays").toBe(false);
   const stage = splash.locator(".splash-stage");
-  await expect(stage, "the intro playing").toHaveAttribute("data-playing", "true", { timeout: 5_000 });
-  await expect(stage, "the full intro, not reduced motion's still").toHaveAttribute("data-reduced", "false");
-  await expect(splash.locator("canvas.splash-intro"), "drawn on WebGL2, not the still picture").toBeVisible();
+  await expect(stage, "the intro showing").toHaveAttribute("data-playing", "true", { timeout: 5_000 });
+  // ⛔ The icon alone (the owner, 2026-11-30): no scene, no sound, the size the scene drew it.
+  const icon = splash.locator("img.splash-icon");
+  await expect(icon, "the app's icon").toBeVisible();
+  expect(await icon.evaluate((el) => [el.clientWidth, el.clientHeight]), "470 px, as the scene drew it").toEqual([470, 470]);
+  expect(await splash.locator("canvas").count(), "no scene").toBe(0);
 
   // Photographed through its play: the start, the middle, near the end.
   for (const at of ["start", "middle", "end"]) {
