@@ -1,3 +1,14 @@
+## ▶▶▶ NEXT SESSION, FIRST — 2026-12-01 (from the Havoc Software session)
+
+Read **`Havoc Software\HANDOFF.md` › *HANDOFF 2026-12-01*** first: the fleet-wide part (the intros, free forever, what was published and pushed). This app's part:
+
+- **The intro:** the icon alone, silent, at the size the scene drew it. It holds for 0.9 s today; make it hold for **the old intro's length (8,020 ms)**, then fade, then open the app (the owner: *"stay there … as long as the intro was before … and then go to the app"*). The hold is a per-app value in Freally Bugs' intro-kit, never edited here.
+  - The music and the Blender re-render come later, with him: from this project's own sounds only.
+  - The old design is in git history (the fleet handoff, § 1).
+- **Free forever on this app's pages:** its own pages still say *free today* / *future versions may be sold* (18 lines over 18 languages). Change them to free forever, with the licence facts kept true, then rebuild (site kit `c614a57bcfa3` is already synced and published).
+
+---
+
 # Roadmap
 
 > **Project created:** April 17th, 2026 · 7:37 AM CDT — the project's birth timestamp (earliest file in the repo, `LICENSE`; `CLAUDE.md` excluded as it predates the project). Schedule this into Freally's **Settings → About**.
