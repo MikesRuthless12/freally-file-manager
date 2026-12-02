@@ -127,7 +127,7 @@ async fn enqueue(
     // snapshot so defaults hot-reload from Settings → General /
     // Transfer without a restart. `effective_buffer_size` clamps to
     // the engine's window.
-    let settings = state.settings_snapshot();
+    let settings = job_settings(&options, &state.settings_snapshot());
     let mut copy_opts = apply_options(&options, &settings)?;
     copy_opts.resume_since_ms = options.resume_since_ms;
     let verifier = resolve_verifier(&options, &settings)?;
@@ -135,8 +135,7 @@ async fn enqueue(
     let error_policy = parse_error_policy(options.on_error.as_ref(), &settings);
     // FFM-M18 — the destination decides the worker count, so a
     // per-drive override actually reaches the engine.
-    let tree_concurrency =
-        resolve_concurrency_for(&settings, Some(&state.queues), Some(dst_root.as_path()));
+    let tree_concurrency = job_concurrency(&options, &settings, &state.queues, dst_root.as_path());
     // Phase 14a: filters only make sense for Copy jobs (Move is
     // rename-with-copy-fallback; filtering the fallback copy while
     // the rename path ignored them would be a surprising split).
@@ -250,6 +249,168 @@ mod settings_job_options_tests {
             freally_core::ErrorPolicy::Skip
         ));
         assert!(options.tree_concurrency.is_some());
+    }
+}
+
+/// Settings as one job sees them: the saved ones, with the job's own
+/// choices from the Options tab laid over them. The tab showed ten choices
+/// no job received (Gemini's review, B-68). They are laid over before
+/// `apply_options` runs, since its sparse, security and snapshot hooks follow
+/// the same flags.
+pub(crate) fn job_settings(
+    dto: &CopyOptionsDto,
+    settings: &freally_settings::Settings,
+) -> freally_settings::Settings {
+    let mut s = settings.clone();
+    let t = &mut s.transfer;
+    for (choice, slot) in [
+        (dto.preserve_sparseness, &mut t.preserve_sparseness),
+        (dto.preserve_motw, &mut t.preserve_motw),
+        (dto.preserve_resource_forks, &mut t.preserve_resource_forks),
+        (dto.preserve_acls, &mut t.preserve_acls),
+        (
+            dto.preserve_security_metadata,
+            &mut t.preserve_security_metadata,
+        ),
+        (dto.preserve_posix_acls, &mut t.preserve_posix_acls),
+        (
+            dto.preserve_selinux_contexts,
+            &mut t.preserve_selinux_contexts,
+        ),
+    ] {
+        if let Some(v) = choice {
+            *slot = v;
+        }
+    }
+    if let Some(bytes) = dto.buffer_size_bytes {
+        // `effective_buffer_size` holds it to the engine's window.
+        t.buffer_size_bytes = usize::try_from(bytes).unwrap_or(usize::MAX);
+    }
+    if let Some(c) = dto.concurrency.as_deref() {
+        t.concurrency = crate::ipc::parse_concurrency(c);
+    }
+    if let Some(l) = dto.on_locked.as_deref() {
+        t.on_locked = freally_settings::LockedFilePolicyChoice::from_wire(l);
+    }
+    s
+}
+
+/// The job's worker count: a count the job names itself wins over a drive's
+/// own; "auto", or no choice, leaves it to the drive and Settings.
+pub(crate) fn job_concurrency(
+    dto: &CopyOptionsDto,
+    settings: &freally_settings::Settings,
+    queues: &freally_core::QueueRegistry,
+    dst: &Path,
+) -> Option<usize> {
+    let own = dto
+        .concurrency
+        .as_deref()
+        .is_some_and(|c| c.starts_with("manual-"));
+    if own {
+        resolve_concurrency_for(settings, None, None)
+    } else {
+        resolve_concurrency_for(settings, Some(queues), Some(dst))
+    }
+}
+
+#[cfg(test)]
+mod job_override_tests {
+    use super::*;
+
+    /// B-68 (Gemini, 2026-12-01): the Options tab showed ten choices no job
+    /// received. Each is set against its default here, so none passes by
+    /// accident.
+    #[test]
+    fn the_options_tabs_choices_reach_the_job() {
+        let settings = freally_settings::Settings::default();
+        let t = &settings.transfer;
+        let locked = if matches!(t.on_locked, freally_settings::LockedFilePolicyChoice::Skip) {
+            "retry"
+        } else {
+            "skip"
+        };
+        let buffer = if t.buffer_size_bytes == 1024 * 1024 {
+            4 * 1024 * 1024
+        } else {
+            1024 * 1024
+        };
+        let dto = CopyOptionsDto {
+            preserve_sparseness: Some(!t.preserve_sparseness),
+            preserve_motw: Some(!t.preserve_motw),
+            preserve_resource_forks: Some(!t.preserve_resource_forks),
+            preserve_acls: Some(!t.preserve_acls),
+            preserve_security_metadata: Some(!t.preserve_security_metadata),
+            preserve_posix_acls: Some(!t.preserve_posix_acls),
+            preserve_selinux_contexts: Some(!t.preserve_selinux_contexts),
+            buffer_size_bytes: Some(buffer),
+            on_locked: Some(locked.into()),
+            ..CopyOptionsDto::default()
+        };
+        let job = job_settings(&dto, &settings);
+        let opts = apply_options(&dto, &job).unwrap();
+        assert_eq!(opts.preserve_sparseness, !t.preserve_sparseness);
+        assert_eq!(
+            opts.sparse_ops.is_some(),
+            opts.preserve_sparseness,
+            "the sparse hook follows the job"
+        );
+        assert_eq!(
+            opts.preserve_security_metadata,
+            !t.preserve_security_metadata
+        );
+        assert_eq!(opts.meta_policy.preserve_motw, !t.preserve_motw);
+        assert_eq!(
+            opts.meta_policy.preserve_resource_forks,
+            !t.preserve_resource_forks
+        );
+        assert_eq!(opts.meta_policy.preserve_posix_acls, !t.preserve_posix_acls);
+        assert_eq!(
+            opts.meta_policy.preserve_selinux,
+            !t.preserve_selinux_contexts
+        );
+        assert_eq!(
+            opts.meta_policy.preserve_nt_acls,
+            cfg!(windows) && !t.preserve_acls
+        );
+        assert_eq!(opts.buffer_size as u64, buffer);
+        assert_eq!(
+            format!("{:?}", opts.on_locked).to_lowercase(),
+            locked,
+            "the job's locked-file policy"
+        );
+    }
+
+    /// A job's own thread count wins over a drive's; its "auto", or none,
+    /// leaves the drive's.
+    #[test]
+    fn a_jobs_own_thread_count_wins_over_the_drives() {
+        let settings = freally_settings::Settings::default();
+        let queues = freally_core::QueueRegistry::new();
+        queues.set_affinity_groups(vec![freally_core::AffinityGroup {
+            name: "d".into(),
+            prefixes: vec![std::path::PathBuf::from("D:/to")],
+            workers: Some(3),
+        }]);
+        let dst = Path::new("D:/to/x");
+        let manual = CopyOptionsDto {
+            concurrency: Some("manual-8".into()),
+            ..CopyOptionsDto::default()
+        };
+        assert_eq!(
+            job_concurrency(&manual, &job_settings(&manual, &settings), &queues, dst),
+            Some(8)
+        );
+        let auto = CopyOptionsDto {
+            concurrency: Some("auto".into()),
+            ..CopyOptionsDto::default()
+        };
+        assert_eq!(
+            job_concurrency(&auto, &job_settings(&auto, &settings), &queues, dst),
+            Some(3)
+        );
+        let none = CopyOptionsDto::default();
+        assert_eq!(job_concurrency(&none, &settings, &queues, dst), Some(3));
     }
 }
 

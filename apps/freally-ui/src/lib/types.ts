@@ -120,6 +120,19 @@ export interface CopyOptionsDto {
   // Phase 8
   onError?: ErrorPolicyDto;
   collision?: CollisionPolicyWire;
+  // The Options tab's other choices, for this job only (Gemini's review,
+  // B-68). Absent: Settings decide.
+  preserveSparseness?: boolean;
+  preserveMotw?: boolean;
+  preserveResourceForks?: boolean;
+  preserveAcls?: boolean;
+  preserveSecurityMetadata?: boolean;
+  preservePosixAcls?: boolean;
+  preserveSelinuxContexts?: boolean;
+  bufferSizeBytes?: number;
+  /** `"auto"` or `"manual-N"`; sent only when changed from Settings, so a drive's own count still applies. */
+  concurrency?: string;
+  onLocked?: string;
   /** Crash-resume: the interrupted job's start (ms); its own half-made
    *  files are recopied whatever the collision rule. */
   resumeSinceMs?: number | null;

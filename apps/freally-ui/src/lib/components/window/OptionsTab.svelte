@@ -34,6 +34,10 @@
   });
 
   // What one job can carry follows the draft at once.
+  // Every choice the tab shows goes to the next job started here. Only five
+  // did; the rest were shown, changeable, and ignored (Gemini's review,
+  // B-68). The thread count goes only once changed here, so until then a
+  // drive's own count still applies.
   $effect(() => {
     if (!draft) return;
     jobOptions.set({
@@ -41,6 +45,17 @@
       preserveTimes: draft.preserveTimestamps,
       preservePermissions: draft.preservePermissions,
       fsyncOnClose: draft.fsyncOnClose,
+      preserveSparseness: draft.preserveSparseness,
+      preserveMotw: draft.preserveMotw,
+      preserveResourceForks: draft.preserveResourceForks,
+      preserveAcls: draft.preserveAcls,
+      preserveSecurityMetadata: draft.preserveSecurityMetadata,
+      preservePosixAcls: draft.preservePosixAcls,
+      preserveSelinuxContexts: draft.preserveSelinuxContexts,
+      bufferSizeBytes: draft.bufferSizeBytes,
+      onLocked: draft.onLocked,
+      concurrency:
+        draft.concurrency !== saved?.transfer.concurrency ? draft.concurrency : undefined,
       collision,
     });
   });
@@ -51,7 +66,10 @@
     if (!saved || !draft) return;
     busy = true;
     try {
-      const next = await updateSettings({ ...$state.snapshot(saved), transfer: $state.snapshot(draft) });
+      // Over the settings as they are now: the copy read when the tab opened
+      // put back whatever had been changed in Settings since (B-68).
+      const current = await getSettings();
+      const next = await updateSettings({ ...current, transfer: $state.snapshot(draft) });
       saved = next;
       draft = structuredClone(next.transfer);
       pushToast("success", t("window-options-saved"));
@@ -72,9 +90,12 @@
     }
   }
 
-  const BUFFERS = [256 * 1024, 1024 * 1024, 4 * 1024 * 1024, 16 * 1024 * 1024, 64 * 1024 * 1024];
+  // Settings' own lists: the engine takes "manual-N" (a bare "4" was read as
+  // Auto, and a saved "manual-4" showed blank), and buffers up to 16 MB (64
+  // was cut to 16 on saving) (B-68).
+  const BUFFERS = [64 * 1024, 256 * 1024, 1024 * 1024, 4 * 1024 * 1024, 8 * 1024 * 1024, 16 * 1024 * 1024];
   const bufferLabel = (n: number) => (n >= 1024 * 1024 ? `${n / (1024 * 1024)} MB` : `${n / 1024} KB`);
-  const THREADS = ["auto", "1", "2", "4", "8", "16"];
+  const THREADS = ["auto", "manual-1", "manual-2", "manual-4", "manual-8", "manual-12", "manual-16"];
 </script>
 
 {#if draft}
@@ -84,7 +105,7 @@
       <label class="chk"><input type="checkbox" checked disabled /> {t("window-options-data")}</label>
       <label class="chk"><input type="checkbox" bind:checked={draft.preserveTimestamps} data-testid="opt-times" /> {t("window-options-times")}</label>
       <label class="chk"><input type="checkbox" bind:checked={draft.preservePermissions} /> {t("window-options-attributes")}</label>
-      <label class="chk"><input type="checkbox" bind:checked={draft.preserveSparseness} /> {t("window-options-sparse")}</label>
+      <label class="chk"><input type="checkbox" bind:checked={draft.preserveSparseness} data-testid="opt-sparse" /> {t("window-options-sparse")}</label>
       {#if os === "windows"}
         <label class="chk"><input type="checkbox" bind:checked={draft.preserveMotw} /> {t("window-options-motw")}</label>
       {/if}
@@ -133,19 +154,19 @@
       </label>
       <label class="field">
         <span>{t("window-options-buffer")}</span>
-        <select bind:value={draft.bufferSizeBytes}>
+        <select bind:value={draft.bufferSizeBytes} data-testid="opt-buffer">
           {#each BUFFERS as n (n)}<option value={n}>{bufferLabel(n)}</option>{/each}
         </select>
       </label>
       <label class="field">
         <span>{t("window-options-threads")}</span>
-        <select bind:value={draft.concurrency}>
-          {#each THREADS as n (n)}<option value={n}>{n === "auto" ? t("window-options-auto") : n}</option>{/each}
+        <select bind:value={draft.concurrency} data-testid="opt-threads">
+          {#each THREADS as n (n)}<option value={n}>{n === "auto" ? t("window-options-auto") : n.slice("manual-".length)}</option>{/each}
         </select>
       </label>
       <label class="field">
         <span>{t("window-options-locked")}</span>
-        <select bind:value={draft.onLocked}>
+        <select bind:value={draft.onLocked} data-testid="opt-locked">
           <option value="ask">{t("window-options-exists-ask")}</option>
           <option value="retry">{t("window-options-locked-retry")}</option>
           <option value="skip">{t("window-options-exists-skip")}</option>

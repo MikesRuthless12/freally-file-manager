@@ -584,6 +584,30 @@ pub struct CopyOptionsDto {
     /// own half-made files are recopied whatever the collision rule.
     #[serde(default)]
     pub resume_since_ms: Option<i64>,
+    /// The Options tab's other choices, for this job only (Gemini's review,
+    /// B-68). `None`: Settings decide.
+    #[serde(default)]
+    pub preserve_sparseness: Option<bool>,
+    #[serde(default)]
+    pub preserve_motw: Option<bool>,
+    #[serde(default)]
+    pub preserve_resource_forks: Option<bool>,
+    #[serde(default)]
+    pub preserve_acls: Option<bool>,
+    #[serde(default)]
+    pub preserve_security_metadata: Option<bool>,
+    #[serde(default)]
+    pub preserve_posix_acls: Option<bool>,
+    #[serde(default)]
+    pub preserve_selinux_contexts: Option<bool>,
+    #[serde(default)]
+    pub buffer_size_bytes: Option<u64>,
+    /// `"auto"` or `"manual-N"`, as Settings write it.
+    #[serde(default)]
+    pub concurrency: Option<String>,
+    /// `"ask"`, `"retry"`, `"skip"` or `"snapshot"`, as Settings write it.
+    #[serde(default)]
+    pub on_locked: Option<String>,
 }
 
 /// Phase 8 — wire form of `freally_core::ErrorPolicy`. Tagged by
@@ -2339,7 +2363,7 @@ fn concurrency_wire(c: freally_settings::ConcurrencyChoice) -> String {
     }
 }
 
-fn parse_concurrency(s: &str) -> freally_settings::ConcurrencyChoice {
+pub(crate) fn parse_concurrency(s: &str) -> freally_settings::ConcurrencyChoice {
     use freally_settings::ConcurrencyChoice;
     if let Some(rest) = s.strip_prefix("manual-")
         && let Ok(n) = rest.parse::<u8>()
