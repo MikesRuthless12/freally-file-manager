@@ -296,36 +296,18 @@ pub async fn elevate_batch_apply(
     let mut responses = tier1;
     let elevated = !needs_elevation.is_empty();
     if elevated {
-        // The consent covers exactly the paths the ledger listed and
-        // the user approved — not the post-tier-1 remainder. The
-        // per-file records written below cover every approved entry, so
-        // recording the smaller number here would leave an auditor
-        // unable to tell the tier-1 successes from unauthorised
-        // activity. Recorded *before* the prompt, so what was asked for
-        // is on the record even if the user then cancels.
-        crate::audit_commands::record_elevation_granted(
+        let batch: Vec<(PathBuf, PathBuf)> =
+            needs_elevation.iter().map(|i| pairs[*i].clone()).collect();
+        let elevated_responses = escalate(
             &state.audit,
             &format!("job-{job_id}"),
             entries.len() as u64,
-        );
-        let batch: Vec<(PathBuf, PathBuf)> =
-            needs_elevation.iter().map(|i| pairs[*i].clone()).collect();
-        match crate::elevate::elevated_retry_batch(&batch).await {
-            Ok(elevated_responses) => {
-                for (slot, resp) in needs_elevation.iter().zip(elevated_responses) {
-                    responses[*slot] = resp;
-                }
-            }
-            Err(_) => {
-                // A cancelled or unavailable consent leaves the
-                // unprivileged denials in place — each row reports the
-                // same key the single-file path uses.
-                for slot in &needs_elevation {
-                    responses[*slot] = Response::CapabilityDenied {
-                        reason: "elevation unavailable or consent declined".to_string(),
-                    };
-                }
-            }
+            batch,
+            |batch| async move { crate::elevate::elevated_retry_batch(&batch).await },
+        )
+        .await;
+        for (slot, resp) in needs_elevation.iter().zip(elevated_responses) {
+            responses[*slot] = resp;
         }
     }
 
@@ -359,7 +341,60 @@ pub async fn elevate_batch_apply(
         }
     }
 
+    // The files a retry copied are written back to the job, so it stops
+    // listing them as failed and offering them for elevation again
+    // (Gemini's review, S-69).
+    if let Some(history) = state.history.as_ref() {
+        let done: Vec<(PathBuf, PathBuf, u64)> = rows
+            .iter()
+            .filter(|row| row.status == "ok")
+            .map(|row| (PathBuf::from(&row.src), PathBuf::from(&row.dst), row.bytes))
+            .collect();
+        if let Err(e) = history.mark_retried_ok(JobRowId(job_id), done).await {
+            tracing::warn!(target: "freally::elevate", job_id, error = %e, "retried items not written back");
+        }
+    }
+
     Ok(summarize(rows, elevated))
+}
+
+/// Tier 2: one consent for every path still denied, run by `retry`.
+///
+/// The grant is recorded only once the consent is given. It was recorded
+/// before the prompt, so a cancelled consent read in the audit log as a
+/// grant (Gemini's review, S-69); a declined or unavailable one is on the
+/// record through each file's failure, written by the caller with this
+/// reason. The grant covers exactly the paths the ledger listed and the
+/// user approved (`approved`), not the post-tier-1 remainder: the
+/// per-file records cover every approved entry, so the smaller number
+/// would leave an auditor unable to tell the tier-1 successes from
+/// unauthorised activity.
+async fn escalate<F, Fut, E>(
+    audit: &crate::audit_commands::AuditRegistry,
+    job_tag: &str,
+    approved: u64,
+    batch: Vec<(PathBuf, PathBuf)>,
+    retry: F,
+) -> Vec<Response>
+where
+    F: FnOnce(Vec<(PathBuf, PathBuf)>) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<Response>, E>>,
+{
+    let count = batch.len();
+    match retry(batch).await {
+        Ok(responses) => {
+            crate::audit_commands::record_elevation_granted(audit, job_tag, approved);
+            responses
+        }
+        // A cancelled or unavailable consent leaves the unprivileged
+        // denials in place: each row reports the key the single-file
+        // path uses.
+        Err(_) => (0..count)
+            .map(|_| Response::CapabilityDenied {
+                reason: "elevation unavailable or consent declined".to_string(),
+            })
+            .collect(),
+    }
 }
 
 #[cfg(test)]
@@ -484,5 +519,57 @@ mod tests {
         assert_eq!(report.bytes, 100);
         assert!(report.elevated);
         assert_eq!(report.rows.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod escalate_tests {
+    use super::*;
+    use crate::audit_commands::{AuditRegistry, build_sink};
+
+    fn audited() -> (tempfile::TempDir, std::path::PathBuf, AuditRegistry) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("audit.log");
+        let cfg = freally_settings::AuditSettings {
+            enabled: true,
+            file_path: path.to_string_lossy().into_owned(),
+            format: "json-lines".into(),
+            ..freally_settings::AuditSettings::default()
+        };
+        let registry = AuditRegistry::new();
+        registry.set(Some(build_sink(&cfg).unwrap().unwrap()));
+        (dir, path, registry)
+    }
+
+    fn one_pair() -> Vec<(PathBuf, PathBuf)> {
+        vec![(PathBuf::from("/a"), PathBuf::from("/b"))]
+    }
+
+    /// S-69 (Gemini, 2026-12-01): the grant was recorded before the
+    /// prompt, so a cancelled consent read as a grant.
+    #[tokio::test]
+    async fn a_declined_consent_records_no_grant() {
+        let (_dir, path, audit) = audited();
+        let rows = escalate(&audit, "job-1", 1, one_pair(), |_| async {
+            Err::<Vec<Response>, &str>("declined")
+        })
+        .await;
+        audit.flush();
+        assert!(matches!(rows[..], [Response::CapabilityDenied { .. }]));
+        let log = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(!log.contains("elevation-granted"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn a_given_consent_records_the_grant() {
+        let (_dir, path, audit) = audited();
+        let rows = escalate(&audit, "job-1", 3, one_pair(), |_| async {
+            Ok::<_, &str>(vec![Response::ElevatedRetryOk { bytes: 1 }])
+        })
+        .await;
+        audit.flush();
+        assert!(matches!(rows[..], [Response::ElevatedRetryOk { bytes: 1 }]));
+        let log = std::fs::read_to_string(&path).unwrap();
+        assert!(log.contains("elevation-granted"), "{log}");
     }
 }

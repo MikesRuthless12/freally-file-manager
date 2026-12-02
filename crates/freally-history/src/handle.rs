@@ -343,6 +343,55 @@ impl History {
         .map_err(|_| HistoryError::WorkerPanicked)?
     }
 
+    /// Mark items of `job_id` that a retry has since copied: each failed
+    /// row for a `(src, dst)` in `done` becomes `ok` with its size, and the
+    /// job's counts move with them, in one transaction. Returns how many
+    /// rows changed. An elevated retry's successes were never written
+    /// back, so the job kept listing them as failed, and offered them for
+    /// elevation again (Gemini's review, S-69).
+    pub async fn mark_retried_ok(
+        &self,
+        job_id: JobRowId,
+        done: Vec<(PathBuf, PathBuf, u64)>,
+    ) -> Result<u64, HistoryError> {
+        if done.is_empty() {
+            return Ok(0);
+        }
+        let inner = self.inner.clone();
+        task::spawn_blocking(move || -> Result<u64, HistoryError> {
+            let mut conn = inner.conn.lock().expect("history conn poisoned");
+            let tx = conn.transaction()?;
+            let now = now_ms_sync();
+            let mut changed = 0u64;
+            for (src, dst, bytes) in &done {
+                changed += tx.execute(
+                    "UPDATE items
+                        SET status = 'ok', size = ?1, error_code = NULL,
+                            error_msg = NULL, timestamp_ms = ?2
+                      WHERE job_id = ?3 AND src = ?4 AND dst = ?5 AND status = 'failed'",
+                    params![
+                        *bytes as i64,
+                        now,
+                        job_id.0,
+                        path_to_str(src),
+                        path_to_str(dst)
+                    ],
+                )? as u64;
+            }
+            tx.execute(
+                "UPDATE jobs
+                    SET files_ok = files_ok + ?1,
+                        files_failed = MAX(files_failed - ?1, 0)
+                  WHERE id = ?2",
+                params![changed as i64, job_id.0],
+            )?;
+            tx.commit()?;
+            Ok(changed)
+        })
+        .await
+        .map_err(|_| HistoryError::WorkerPanicked)?
+    }
+
     /// Every `items` row for the given `job_id`, oldest-first.
     pub async fn items_for(&self, job_id: JobRowId) -> Result<Vec<ItemRow>, HistoryError> {
         let inner = self.inner.clone();
@@ -1065,6 +1114,49 @@ mod tests {
     }
 
     // ---------- many-file jobs: the writes must keep up ----------
+
+    /// S-69 (Gemini, 2026-12-01): a retry's successes were never written
+    /// back, so the job kept listing them as failed.
+    #[tokio::test]
+    async fn a_retried_item_is_marked_ok_and_the_counts_move() {
+        let h = fresh().await;
+        let id = h.record_start(&dummy_job()).await.unwrap();
+        let failed = |i: u64| ItemRow {
+            status: "failed".into(),
+            size: 0,
+            error_code: Some("permission-denied".into()),
+            error_msg: Some("denied".into()),
+            ..item(id, i)
+        };
+        h.record_items(vec![item(id, 1), failed(2), failed(3)])
+            .await
+            .unwrap();
+        h.record_finish(id, "partial", 4096, 1, 2).await.unwrap();
+
+        let two = item(id, 2);
+        let changed = h
+            .mark_retried_ok(id, vec![(two.src.clone(), two.dst.clone(), 777)])
+            .await
+            .unwrap();
+        assert_eq!(changed, 1);
+        let rows = h.items_for(id).await.unwrap();
+        let row = rows.iter().find(|r| r.src == two.src).unwrap();
+        assert_eq!((row.status.as_str(), row.size), ("ok", 777));
+        assert!(row.error_code.is_none() && row.error_msg.is_none());
+        let job = h.get(id).await.unwrap().unwrap();
+        assert_eq!((job.files_ok, job.files_failed), (2, 1));
+
+        // A path that was not failed changes nothing.
+        let one = item(id, 1);
+        assert_eq!(
+            h.mark_retried_ok(id, vec![(one.src.clone(), one.dst.clone(), 1)])
+                .await
+                .unwrap(),
+            0
+        );
+        let job = h.get(id).await.unwrap().unwrap();
+        assert_eq!((job.files_ok, job.files_failed), (2, 1));
+    }
 
     fn item(job: JobRowId, i: u64) -> ItemRow {
         ItemRow {
