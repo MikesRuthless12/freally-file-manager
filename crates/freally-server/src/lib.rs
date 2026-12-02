@@ -222,6 +222,20 @@ pub enum ServerError {
     Webhook(String),
 }
 
+/// Whether two secrets are equal, in a time that tells nothing about either.
+///
+/// Their SHA-256 digests are compared, all 32 bytes every time. `subtle`'s
+/// slice compare returns at once when the lengths differ, which told a
+/// prober the secret's length (Gemini's review, S-57).
+pub(crate) fn secret_eq(a: &str, b: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    use subtle::ConstantTimeEq;
+    Sha256::digest(a.as_bytes())
+        .as_slice()
+        .ct_eq(Sha256::digest(b.as_bytes()).as_slice())
+        .into()
+}
+
 impl ServerError {
     /// Stable Fluent key, matching the engine's `localized_key` convention.
     pub fn localized_key(&self) -> &'static str {
@@ -531,6 +545,16 @@ impl Metrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-57 (Gemini, 2026-12-01): secrets of another length are compared
+    /// like any other wrong one, by digest.
+    #[test]
+    fn secrets_of_other_lengths_do_not_match() {
+        assert!(secret_eq("hunter2", "hunter2"));
+        for other in ["hunter", "hunter22", "", "Hunter2"] {
+            assert!(!secret_eq("hunter2", other), "{other}");
+        }
+    }
 
     /// S-20 (Gemini, 2026-12-01): a sign-in whose token or password is
     /// blank matches nothing. A blank secret was matched by a blank

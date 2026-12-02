@@ -25,7 +25,6 @@ use russh::{Channel, ChannelId};
 use russh_sftp::protocol::{
     Attrs, Data, File as SftpFile, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode,
 };
-use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -180,8 +179,24 @@ impl SshHandler for SshConn {
         reply: russh::server::ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
+        // A few at a time: opened channels waiting for their subsystem
+        // request were kept without limit, and a closed one was never let
+        // go (Gemini's review, S-57). Past the cap the reply is dropped
+        // unanswered, which refuses the channel.
+        if self.channels.len() >= MAX_WAITING_CHANNELS {
+            return Ok(());
+        }
         self.channels.insert(channel.id(), channel);
         reply.accept().await;
+        Ok(())
+    }
+
+    async fn channel_close(
+        &mut self,
+        channel: ChannelId,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.channels.remove(&channel);
         Ok(())
     }
 
@@ -224,12 +239,19 @@ const READDIR_BATCH: usize = 100;
 
 enum OpenHandle {
     File(std::fs::File),
-    /// `cursor` is how far through `entries` the client has read.
-    Dir {
-        entries: Vec<SftpFile>,
-        cursor: usize,
-    },
+    /// Read a batch at a time: the whole listing was read into memory at
+    /// opendir, however large the directory (Gemini's review, S-57).
+    Dir(Box<std::fs::ReadDir>),
 }
+
+/// The most channels one connection may have open and waiting for their
+/// subsystem request.
+const MAX_WAITING_CHANNELS: usize = 8;
+/// The most handles (files and directories) one SFTP session holds open.
+const MAX_OPEN_HANDLES: usize = 1024;
+/// How far past a file's end a write may start: room for a client's
+/// parallel writes landing out of order, not for a hole of any size.
+const MAX_WRITE_GAP: u64 = 64 * 1024 * 1024;
 
 /// The SFTP subsystem handler for one channel — the path jail lives here.
 struct SftpHandler {
@@ -318,6 +340,27 @@ impl SftpHandler {
         }
     }
 
+    /// Refuse a new handle once `MAX_OPEN_HANDLES` are open: they were
+    /// unbounded, so a client could hold file descriptors without limit
+    /// (Gemini's review, S-57).
+    fn room_for_a_handle(&self) -> Result<(), StatusCode> {
+        if self.handles.len() >= MAX_OPEN_HANDLES {
+            Err(StatusCode::Failure)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Refuse to remove or rename the served root itself: `rmdir("/")` and
+    /// `rename("/", …)` acted on it (S-57).
+    fn not_the_root(&self, resolved: &Path) -> Result<(), StatusCode> {
+        if resolved == self.root.as_path() {
+            Err(StatusCode::PermissionDenied)
+        } else {
+            Ok(())
+        }
+    }
+
     fn fresh_handle(&mut self) -> String {
         let key = self.next_handle.to_string();
         self.next_handle += 1;
@@ -337,7 +380,7 @@ impl SftpHandler {
 /// Constant-time string compare via the workspace's shared `subtle`
 /// primitive — same construction as the HTTP path's `ct_eq`.
 fn ct_eq(a: &str, b: &str) -> bool {
-    a.as_bytes().ct_eq(b.as_bytes()).into()
+    crate::secret_eq(a, b)
 }
 
 /// A successful `SSH_FXP_STATUS` for `id`.
@@ -375,35 +418,33 @@ impl russh_sftp::server::Handler for SftpHandler {
     }
 
     async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+        self.room_for_a_handle()?;
         let dir = self.resolve(&path).await?;
         let read_dir = std::fs::read_dir(&dir).map_err(|e| io_status(&e))?;
-        let mut entries = Vec::new();
-        for entry in read_dir {
-            let entry = entry.map_err(|e| io_status(&e))?;
-            let name = entry.file_name().to_string_lossy().to_string();
-            let attrs = match entry.metadata() {
-                Ok(meta) => FileAttributes::from(&meta),
-                Err(_) => FileAttributes::default(),
-            };
-            entries.push(SftpFile::new(name, attrs));
-        }
         let handle = self.fresh_handle();
         self.handles
-            .insert(handle.clone(), OpenHandle::Dir { entries, cursor: 0 });
+            .insert(handle.clone(), OpenHandle::Dir(Box::new(read_dir)));
         Ok(Handle { id, handle })
     }
 
     async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
         match self.handles.get_mut(&handle) {
-            Some(OpenHandle::Dir { entries, cursor }) => {
-                if *cursor >= entries.len() {
+            Some(OpenHandle::Dir(read_dir)) => {
+                let mut files = Vec::new();
+                for entry in read_dir.by_ref().take(READDIR_BATCH) {
+                    let entry = entry.map_err(|e| io_status(&e))?;
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    let attrs = match entry.metadata() {
+                        Ok(meta) => FileAttributes::from(&meta),
+                        Err(_) => FileAttributes::default(),
+                    };
+                    files.push(SftpFile::new(name, attrs));
+                }
+                if files.is_empty() {
                     // Everything delivered - signal end-of-dir.
                     Err(StatusCode::Eof)
                 } else {
-                    let end = (*cursor + READDIR_BATCH).min(entries.len());
-                    let batch = entries[*cursor..end].to_vec();
-                    *cursor = end;
-                    Ok(Name { id, files: batch })
+                    Ok(Name { id, files })
                 }
             }
             _ => Err(StatusCode::Failure),
@@ -425,6 +466,7 @@ impl russh_sftp::server::Handler for SftpHandler {
         if pflags.intersects(write_flags) {
             self.deny_if_readonly()?;
         }
+        self.room_for_a_handle()?;
         let path = self.resolve(&filename).await?;
         let options: std::fs::OpenOptions = pflags.into();
         let file = options.open(&path).map_err(|e| io_status(&e))?;
@@ -474,6 +516,13 @@ impl russh_sftp::server::Handler for SftpHandler {
         self.deny_if_readonly()?;
         match self.handles.get_mut(&handle) {
             Some(OpenHandle::File(file)) => {
+                // Not far past the end: a tiny write at any offset grew the
+                // file by that much at once (S-57). Parallel writes landing
+                // out of order stay well within the gap.
+                let len = file.metadata().map_err(|e| io_status(&e))?.len();
+                if offset > len.saturating_add(MAX_WRITE_GAP) {
+                    return Err(StatusCode::Failure);
+                }
                 file.seek(SeekFrom::Start(offset))
                     .map_err(|e| io_status(&e))?;
                 file.write_all(&data).map_err(|e| io_status(&e))?;
@@ -534,6 +583,7 @@ impl russh_sftp::server::Handler for SftpHandler {
     async fn rmdir(&mut self, id: u32, path: String) -> Result<Status, Self::Error> {
         self.deny_if_readonly()?;
         let resolved = self.resolve(&path).await?;
+        self.not_the_root(&resolved)?;
         std::fs::remove_dir(&resolved).map_err(|e| io_status(&e))?;
         Ok(ok_status(id))
     }
@@ -554,6 +604,8 @@ impl russh_sftp::server::Handler for SftpHandler {
         self.deny_if_readonly()?;
         let from = self.resolve(&oldpath).await?;
         let to = self.resolve(&newpath).await?;
+        self.not_the_root(&from)?;
+        self.not_the_root(&to)?;
         std::fs::rename(&from, &to).map_err(|e| io_status(&e))?;
         Ok(ok_status(id))
     }
@@ -596,6 +648,90 @@ mod tests {
     fn handler_for(root: &Path) -> SftpHandler {
         let canonical = std::fs::canonicalize(root).unwrap();
         SftpHandler::new(Arc::new(canonical), false)
+    }
+
+    use russh_sftp::server::Handler as _;
+
+    /// S-57 (Gemini, 2026-12-01): `rmdir("/")` and `rename("/", …)` acted
+    /// on the served root itself.
+    #[tokio::test]
+    async fn the_served_root_itself_cannot_be_removed_or_renamed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut handler = handler_for(dir.path());
+        assert!(handler.rmdir(1, "/".into()).await.is_err(), "rmdir /");
+        assert!(
+            handler
+                .rename(2, "/".into(), "/moved".into())
+                .await
+                .is_err(),
+            "rename / away"
+        );
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        assert!(
+            handler.rename(3, "/sub".into(), "/".into()).await.is_err(),
+            "rename onto /"
+        );
+        assert!(dir.path().is_dir(), "the root is still there");
+    }
+
+    /// S-57: open handles were unbounded, so a client could hold file
+    /// descriptors without limit.
+    #[tokio::test]
+    async fn open_handles_are_capped() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut handler = handler_for(dir.path());
+        for n in 0..MAX_OPEN_HANDLES {
+            handler
+                .opendir(n as u32, "/".into())
+                .await
+                .expect("under the cap");
+        }
+        assert!(
+            handler.opendir(0, "/".into()).await.is_err(),
+            "over the cap"
+        );
+    }
+
+    /// S-57: a write could land at any offset, so a tiny write far past the
+    /// end grew the file by that much at once.
+    #[tokio::test]
+    async fn a_write_far_past_the_end_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut handler = handler_for(dir.path());
+        let flags = OpenFlags::WRITE | OpenFlags::CREATE;
+        let h = handler
+            .open(1, "/f.bin".into(), flags, FileAttributes::default())
+            .await
+            .unwrap()
+            .handle;
+        assert!(handler.write(2, h.clone(), 0, vec![1; 8]).await.is_ok());
+        assert!(
+            handler.write(3, h.clone(), 4096, vec![2; 8]).await.is_ok(),
+            "a small gap"
+        );
+        let far = 4104 + MAX_WRITE_GAP + 1;
+        assert!(
+            handler.write(4, h, far, vec![3; 8]).await.is_err(),
+            "too far past the end"
+        );
+        assert!(std::fs::metadata(dir.path().join("f.bin")).unwrap().len() < 1 << 20);
+    }
+
+    /// S-57: a directory's whole listing was read into memory at opendir.
+    #[tokio::test]
+    async fn a_directory_is_listed_in_batches() {
+        let dir = tempfile::tempdir().unwrap();
+        for n in 0..(READDIR_BATCH + 3) {
+            std::fs::write(dir.path().join(format!("f{n}")), b"").unwrap();
+        }
+        let mut handler = handler_for(dir.path());
+        let h = handler.opendir(1, "/".into()).await.unwrap().handle;
+        let mut seen = 0;
+        while let Ok(name) = handler.readdir(2, h.clone()).await {
+            assert!(name.files.len() <= READDIR_BATCH);
+            seen += name.files.len();
+        }
+        assert_eq!(seen, READDIR_BATCH + 3);
     }
 
     // `resolve` runs its containment check on the blocking pool, so

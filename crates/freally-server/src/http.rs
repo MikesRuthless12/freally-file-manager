@@ -28,7 +28,6 @@ use dav_server::fakels::FakeLs;
 use dav_server::localfs::LocalFs;
 use dav_server::{DavHandler, DavMethodSet};
 use http_body::{Body as HttpBody, Frame};
-use subtle::ConstantTimeEq;
 
 use crate::{AuthMode, MetricsRegistry, Protocol, ServerConfig};
 
@@ -261,5 +260,5 @@ fn unauthorized(scheme: &str) -> Response {
 /// not secret; the contents are — `ct_eq` doesn't early-exit on the first
 /// differing byte.
 fn ct_eq(a: &str, b: &str) -> bool {
-    a.as_bytes().ct_eq(b.as_bytes()).into()
+    crate::secret_eq(a, b)
 }
