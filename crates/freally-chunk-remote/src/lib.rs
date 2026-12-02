@@ -256,22 +256,27 @@ impl<B: BlobBackend> CachingBackend<B> {
     }
 
     /// Write via a temp file + rename so an interrupted write can never
-    /// leave a truncated body that later reads would trust.
-    fn write_cached(&self, name: &str, bytes: &[u8]) {
+    /// leave a truncated body that later reads would trust. Each write has
+    /// a temp file of its own: two fetches of one pack shared `.partial`,
+    /// and the cache kept their bytes mixed (Gemini's review, B-47). Says
+    /// whether the cache now holds `bytes`.
+    fn write_cached(&self, name: &str, bytes: &[u8]) -> bool {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         if std::fs::create_dir_all(&self.dir).is_err() {
-            return;
+            return false;
         }
         let final_path = self.path_for(name);
-        let tmp = final_path.with_extension("partial");
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = final_path.with_extension(format!("partial-{}-{n}", std::process::id()));
         let ok = std::fs::File::create(&tmp)
             .and_then(|mut f| f.write_all(bytes).map(|_| f))
             .and_then(|f| f.sync_all())
+            .and_then(|()| std::fs::rename(&tmp, &final_path))
             .is_ok();
-        if ok {
-            let _ = std::fs::rename(&tmp, &final_path);
-        } else {
+        if !ok {
             let _ = std::fs::remove_file(&tmp);
         }
+        ok
     }
 
     fn evict(&self, name: &str) {
@@ -291,7 +296,8 @@ impl<B: BlobBackend> BlobBackend for CachingBackend<B> {
         }
         let fetched = self.inner.get(name)?;
         if let Some(bytes) = &fetched {
-            self.write_cached(name, bytes);
+            // A failed write leaves a miss, never other bytes.
+            let _ = self.write_cached(name, bytes);
         }
         Ok(fetched)
     }
@@ -305,7 +311,11 @@ impl<B: BlobBackend> BlobBackend for CachingBackend<B> {
 
     fn put(&self, name: &str, bytes: &[u8]) -> Result<()> {
         self.inner.put(name, bytes)?;
-        self.write_cached(name, bytes);
+        // The cache cannot take the new body: drop the old one, so reads go
+        // to the backend instead of serving what was replaced (B-47).
+        if !self.write_cached(name, bytes) {
+            self.evict(name);
+        }
         Ok(())
     }
 
@@ -388,6 +398,69 @@ mod tests {
 
         assert_eq!(b.delete("pack-1").unwrap(), 11);
         assert!(!b.exists("pack-1").unwrap());
+    }
+
+    /// B-47 (Gemini, 2026-12-01): the chunk store lists its packs with the
+    /// name prefix "pack-", which OpenDAL took for a folder.
+    #[test]
+    fn opendal_lists_by_name_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = backend(dir.path());
+        b.put("pack-1", b"a").unwrap();
+        b.put("pack-2", b"b").unwrap();
+        b.put("index-1", b"c").unwrap();
+        let mut packs = b.list("pack-").unwrap();
+        packs.sort();
+        assert_eq!(packs, vec!["pack-1".to_string(), "pack-2".to_string()]);
+    }
+
+    /// B-47: two fetches of one pack wrote the same `.partial` file at
+    /// once, and the cache kept their mixed bytes. Each write has its own
+    /// temporary file: the cached pack is always one whole body.
+    #[test]
+    fn concurrent_cache_writes_never_mix_their_bytes() {
+        struct Nothing;
+        impl BlobBackend for Nothing {
+            fn get(&self, _: &str) -> Result<Option<Vec<u8>>> {
+                Ok(None)
+            }
+            fn put(&self, _: &str, _: &[u8]) -> Result<()> {
+                Ok(())
+            }
+            fn delete(&self, _: &str) -> Result<u64> {
+                Ok(0)
+            }
+            fn list(&self, _: &str) -> Result<Vec<String>> {
+                Ok(Vec::new())
+            }
+            fn exists(&self, _: &str) -> Result<bool> {
+                Ok(false)
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let cache = std::sync::Arc::new(CachingBackend::new(Nothing, dir.path()));
+        let threads: Vec<_> = (0u8..8)
+            .map(|n| {
+                let cache = cache.clone();
+                std::thread::spawn(move || {
+                    let body = vec![n; 512 * 1024 + usize::from(n) * 4096];
+                    for _ in 0..12 {
+                        cache.write_cached("pack-x", &body);
+                    }
+                })
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
+        let cached = std::fs::read(cache.path_for("pack-x")).unwrap();
+        let first = cached[0];
+        assert_eq!(
+            cached.len(),
+            512 * 1024 + usize::from(first) * 4096,
+            "one whole body"
+        );
+        assert!(cached.iter().all(|&b| b == first), "one body's bytes only");
     }
 
     #[test]
