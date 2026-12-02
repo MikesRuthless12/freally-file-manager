@@ -47,6 +47,9 @@ mod handlers;
 mod server;
 mod templates;
 
+/// The most item rows a job's detail page shows.
+pub const MAX_DETAIL_ITEMS: usize = 2000;
+
 pub use auth::generate_token;
 pub use error::ServeError;
 pub use server::{JoinHandle, serve};

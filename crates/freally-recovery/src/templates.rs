@@ -49,6 +49,10 @@ pub(crate) struct JobsTemplate {
 pub(crate) struct JobDetailTemplate {
     pub job: JobView,
     pub items: Vec<ItemView>,
+    /// More items exist than are shown.
+    pub truncated: bool,
+    /// How many are shown when cut.
+    pub shown: usize,
 }
 
 #[derive(Template)]

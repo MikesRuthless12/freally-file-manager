@@ -37,6 +37,9 @@ pub(crate) async fn landing(State(state): State<ServerState>) -> Result<Html<Str
     Ok(render(&LandingTemplate { recent })?)
 }
 
+/// The most jobs the list shows, newest first.
+const MAX_LISTED_JOBS: u32 = 500;
+
 /// `GET /jobs` — paginated job list with kind/status/text filters.
 pub(crate) async fn jobs_list(
     State(state): State<ServerState>,
@@ -52,6 +55,8 @@ pub(crate) async fn jobs_list(
             kind: kind.clone(),
             status: status.clone(),
             text: text.clone(),
+            // The newest jobs, not every job ever run (S-58).
+            limit: Some(MAX_LISTED_JOBS),
             ..HistoryFilter::default()
         })
         .await?;
@@ -71,12 +76,22 @@ pub(crate) async fn job_detail(
 ) -> Result<Html<String>, RouteError> {
     let row_id = JobRowId(id);
     let job = state.db.get(row_id).await?.ok_or(RouteError::NotFound)?;
-    let items = state.db.items_for(row_id).await?;
+    // The first items, one more than shown so a cut list can say so: every
+    // row the job ever recorded was read, however many (Gemini's review,
+    // S-58).
+    let mut items = state
+        .db
+        .items_for_page(row_id, crate::MAX_DETAIL_ITEMS as u32 + 1)
+        .await?;
+    let truncated = items.len() > crate::MAX_DETAIL_ITEMS;
+    items.truncate(crate::MAX_DETAIL_ITEMS);
     let job_view = job_view(job);
     let item_views = items.into_iter().map(item_view).collect();
     Ok(render(&JobDetailTemplate {
         job: job_view,
         items: item_views,
+        truncated,
+        shown: crate::MAX_DETAIL_ITEMS,
     })?)
 }
 

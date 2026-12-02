@@ -20,6 +20,10 @@ pub enum ServeError {
     /// `serve()` was called outside a tokio runtime context.
     #[error("serve() must be called inside a tokio runtime")]
     NoRuntime,
+    /// The access token was empty: an empty presented token would match
+    /// it (Gemini's review, S-58).
+    #[error("the recovery server needs a non-empty access token")]
+    EmptyToken,
     /// A bind succeeded but switching the socket to non-blocking mode
     /// or wrapping it in tokio failed.
     #[error("prepare listener for {addr}: {source}")]

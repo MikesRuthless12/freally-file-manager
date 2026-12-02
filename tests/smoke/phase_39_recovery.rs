@@ -262,3 +262,108 @@ fn locate_locales_dir() -> Option<PathBuf> {
     }
     None
 }
+
+/// S-58 (Gemini, 2026-12-01): the recovery pages carried no security
+/// headers: no CSP, framing allowed, sniffing allowed, cacheable, and the
+/// address (which can hold the token) sent on as a Referer.
+#[tokio::test]
+async fn case08_every_response_carries_the_security_headers() {
+    let h = boot().await;
+    let url = format!("http://{}/", h.handle.local_addr());
+    for authorised in [true, false] {
+        let mut req = client().get(&url);
+        if authorised {
+            req = req.header("Authorization", format!("Bearer {}", h.token));
+        }
+        let resp = req.send().await.expect("send");
+        let header = |name: &str| {
+            resp.headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_string()
+        };
+        let csp = header("content-security-policy");
+        for part in [
+            "default-src 'none'",
+            "frame-ancestors 'none'",
+            "base-uri 'none'",
+        ] {
+            assert!(csp.contains(part), "CSP {csp:?} (authorised: {authorised})");
+        }
+        assert_eq!(header("x-frame-options"), "DENY");
+        assert_eq!(header("x-content-type-options"), "nosniff");
+        assert_eq!(header("referrer-policy"), "no-referrer");
+        assert_eq!(header("cache-control"), "no-store");
+    }
+    h.handle.shutdown().await;
+}
+
+/// S-58: an empty token was accepted, and an empty presented token then
+/// matched it.
+#[tokio::test]
+async fn case09_an_empty_token_is_refused_at_start() {
+    let history = History::open_in_memory().await.expect("history");
+    let addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let empty: SecretString = String::new().into();
+    assert!(serve(addr, Arc::new(history), empty).is_err());
+}
+
+/// S-58: a job's detail page read every item row the job ever recorded,
+/// however many. It now shows the first ones and says so.
+#[tokio::test]
+async fn case10_a_long_job_lists_its_first_items_and_says_so() {
+    let h = boot().await;
+    let history = History::open_in_memory().await.expect("history");
+    let id = history
+        .record_start(&JobSummary {
+            row_id: 0,
+            kind: "copy".into(),
+            status: "succeeded".into(),
+            started_at_ms: 1_777_473_000_000,
+            finished_at_ms: Some(1_777_473_010_000),
+            src_root: PathBuf::from("/src"),
+            dst_root: PathBuf::from("/dst"),
+            total_bytes: 0,
+            files_ok: 0,
+            files_failed: 0,
+            verify_algo: None,
+            options_json: None,
+        })
+        .await
+        .expect("job");
+    let rows: Vec<freally_history::ItemRow> = (0..freally_recovery::MAX_DETAIL_ITEMS + 5)
+        .map(|n| freally_history::ItemRow {
+            job_row_id: id.0,
+            src: PathBuf::from(format!("/src/f{n}")),
+            dst: PathBuf::from(format!("/dst/f{n}")),
+            size: 1,
+            status: "succeeded".into(),
+            hash_hex: None,
+            error_code: None,
+            error_msg: None,
+            timestamp_ms: 1_777_473_000_000 + n as i64,
+        })
+        .collect();
+    history.record_items(rows).await.expect("items");
+    h.handle.shutdown().await;
+
+    let token = generate_token();
+    let secret: SecretString = token.clone().into();
+    let addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let handle = serve(addr, Arc::new(history), secret).expect("serve");
+    let url = format!("http://{}/jobs/{}", handle.local_addr(), id.0);
+    let body = client()
+        .get(&url)
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .expect("send")
+        .text()
+        .await
+        .unwrap();
+    let shown = body.matches("<td>/src/f").count();
+    assert_eq!(shown, freally_recovery::MAX_DETAIL_ITEMS, "rows shown");
+    assert!(body.contains("first"), "says the list is cut: {body}");
+    handle.shutdown().await;
+}

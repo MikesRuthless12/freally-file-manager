@@ -16,6 +16,9 @@
 </p>
 
 <h3>Items</h3>
+{% if truncated %}
+  <p class="muted">Showing the first {{ shown }} items.</p>
+{% endif %}
 {% if items.is_empty() %}
   <p class="muted">No item rows recorded for this job.</p>
 {% else %}

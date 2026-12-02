@@ -112,6 +112,9 @@ pub fn serve(
     // `Handle::try_current` so we surface a clean error rather than
     // panicking when the caller forgot to start a runtime.
     let handle = tokio::runtime::Handle::try_current().map_err(|_| ServeError::NoRuntime)?;
+    if secrecy::ExposeSecret::expose_secret(&token).is_empty() {
+        return Err(ServeError::EmptyToken);
+    }
 
     // Synchronous bind keeps port-in-use errors at the call site.
     let std_listener =
@@ -160,7 +163,19 @@ pub fn serve(
     })
 }
 
+/// The recovery pages' policy: their own inline style, no scripts, nothing
+/// loaded from anywhere, forms to themselves, never framed.
+const RECOVERY_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
 fn build_router(state: ServerState) -> Router {
+    use axum::http::{HeaderName, HeaderValue, header};
+    use tower_http::set_header::SetResponseHeaderLayer;
+    // Every response, the 401 included (these wrap the token check): no
+    // CSP, framing, sniffing, caching or Referer had been set, and the
+    // address can hold the token (Gemini's review, S-58).
+    let set = |name: HeaderName, value: &'static str| {
+        SetResponseHeaderLayer::overriding(name, HeaderValue::from_static(value))
+    };
     Router::new()
         .route("/", get(handlers::landing))
         .route("/jobs", get(handlers::jobs_list))
@@ -168,5 +183,10 @@ fn build_router(state: ServerState) -> Router {
         .route("/sessions", get(handlers::sessions_stub))
         .route("/metrics", get(handlers::metrics_stub))
         .layer(from_fn_with_state(state.clone(), require_token))
+        .layer(set(header::CONTENT_SECURITY_POLICY, RECOVERY_CSP))
+        .layer(set(header::X_FRAME_OPTIONS, "DENY"))
+        .layer(set(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
+        .layer(set(header::REFERRER_POLICY, "no-referrer"))
+        .layer(set(header::CACHE_CONTROL, "no-store"))
         .with_state(state)
 }

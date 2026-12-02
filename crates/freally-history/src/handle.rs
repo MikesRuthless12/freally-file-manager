@@ -313,6 +313,36 @@ impl History {
         .map_err(|_| HistoryError::WorkerPanicked)?
     }
 
+    /// The first `limit` `items` rows for the given `job_id`, oldest-first:
+    /// for a page that shows a job, which `items_for` would read whole
+    /// however many rows it has.
+    pub async fn items_for_page(
+        &self,
+        job_id: JobRowId,
+        limit: u32,
+    ) -> Result<Vec<ItemRow>, HistoryError> {
+        let inner = self.inner.clone();
+        task::spawn_blocking(move || -> Result<Vec<ItemRow>, HistoryError> {
+            let conn = inner.conn.lock().expect("history conn poisoned");
+            let mut stmt = conn.prepare(
+                "SELECT job_id, src, dst, size, status, hash_hex,
+                        error_code, error_msg, timestamp_ms
+                   FROM items
+                  WHERE job_id = ?1
+               ORDER BY timestamp_ms ASC, id ASC
+                  LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![job_id.0, limit], row_to_item)?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row?);
+            }
+            Ok(out)
+        })
+        .await
+        .map_err(|_| HistoryError::WorkerPanicked)?
+    }
+
     /// Every `items` row for the given `job_id`, oldest-first.
     pub async fn items_for(&self, job_id: JobRowId) -> Result<Vec<ItemRow>, HistoryError> {
         let inner = self.inner.clone();
