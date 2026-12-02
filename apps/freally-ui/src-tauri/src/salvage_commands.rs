@@ -141,23 +141,20 @@ fn salvage_range(
     buf: &mut [u8],
     opts: &SalvageOptions,
     recovered: &mut u64,
-) -> Vec<Gap> {
+) -> std::io::Result<Vec<Gap>> {
     let len = buf.len();
     let mut attempts = 0;
     loop {
         match reader.read_exact_at(offset, buf) {
             Ok(()) => {
-                if writer.write_all_at(offset, buf).is_err() {
-                    // A destination that cannot be written is not a
-                    // source defect; report the range as a gap so the
-                    // manifest still describes what is missing.
-                    return vec![Gap {
-                        offset,
-                        len: len as u64,
-                    }];
-                }
+                // A destination that cannot be written (a full disk) is no
+                // source defect: the salvage stops and says so. It was
+                // mapped as a source gap, and the run went on reporting
+                // the whole rest of the file unreadable (Gemini's review,
+                // B-64).
+                writer.write_all_at(offset, buf)?;
                 *recovered += len as u64;
-                return Vec::new();
+                return Ok(Vec::new());
             }
             Err(_) if attempts < opts.retries => attempts += 1,
             Err(_) => break,
@@ -169,16 +166,16 @@ fn salvage_range(
     // byte keeps its true offset, and map it.
     if len <= opts.min_block {
         buf.fill(0);
-        let _ = writer.write_all_at(offset, buf);
-        return vec![Gap {
+        writer.write_all_at(offset, buf)?;
+        return Ok(vec![Gap {
             offset,
             len: len as u64,
-        }];
+        }]);
     }
 
     let half = len / 2;
     let (head, tail) = buf.split_at_mut(half);
-    let mut gaps = salvage_range(reader, writer, offset, head, opts, recovered);
+    let mut gaps = salvage_range(reader, writer, offset, head, opts, recovered)?;
     gaps.extend(salvage_range(
         reader,
         writer,
@@ -186,10 +183,10 @@ fn salvage_range(
         tail,
         opts,
         recovered,
-    ));
+    )?);
     // The two halves come back in ascending order and every caller
     // merges the concatenated result, so no merge is needed here.
-    gaps
+    Ok(gaps)
 }
 
 /// Collapse touching gaps so the manifest stays readable — a bad
@@ -211,7 +208,7 @@ pub fn salvage_whole(
     writer: &mut dyn BlockWriter,
     size: u64,
     opts: &SalvageOptions,
-) -> (Vec<Gap>, u64) {
+) -> std::io::Result<(Vec<Gap>, u64)> {
     let mut recovered = 0u64;
     let mut gaps = Vec::new();
     let mut offset = 0u64;
@@ -226,10 +223,10 @@ pub fn salvage_whole(
             &mut buf[..len],
             opts,
             &mut recovered,
-        ));
+        )?);
         offset += len as u64;
     }
-    (merge_adjacent(gaps), recovered)
+    Ok((merge_adjacent(gaps), recovered))
 }
 
 /// Re-attempt only the ranges a previous run mapped. Returns the gaps
@@ -238,15 +235,19 @@ pub fn salvage_gaps(
     reader: &mut dyn BlockReader,
     writer: &mut dyn BlockWriter,
     gaps: &[Gap],
+    size: u64,
     opts: &SalvageOptions,
-) -> (Vec<Gap>, u64) {
+) -> std::io::Result<(Vec<Gap>, u64)> {
     let mut recovered = 0u64;
     let mut remaining = Vec::new();
     let mut buf = vec![0u8; opts.block];
     for gap in gaps {
-        // A gap can be larger than one block (merged), so walk it.
+        // A gap can be larger than one block (merged), so walk it. The
+        // gaps come from a manifest file on disk: each is held to the file,
+        // since one past u64's end overflowed and one past the file's end
+        // was zero-filled there, growing the destination (B-64).
         let mut offset = gap.offset;
-        let end = gap.offset + gap.len;
+        let end = gap.offset.saturating_add(gap.len).min(size);
         while offset < end {
             let len = std::cmp::min(opts.block as u64, end - offset) as usize;
             remaining.extend(salvage_range(
@@ -256,11 +257,11 @@ pub fn salvage_gaps(
                 &mut buf[..len],
                 opts,
                 &mut recovered,
-            ));
+            )?);
             offset += len as u64;
         }
     }
-    (merge_adjacent(remaining), recovered)
+    Ok((merge_adjacent(remaining), recovered))
 }
 
 /// Where the gap manifest for `dst` lives.
@@ -348,10 +349,14 @@ fn run_salvage(src: &Path, dst: &Path, opts: &SalvageOptions) -> Result<SalvageR
     }
 
     let mut reader = std::fs::File::open(src).map_err(|e| format!("{}: {e}", src.display()))?;
-    let size = reader
+    let meta = reader
         .metadata()
-        .map_err(|e| format!("{}: {e}", src.display()))?
-        .len();
+        .map_err(|e| format!("{}: {e}", src.display()))?;
+    // A folder opens as a file on Linux; only a file is salvaged (B-64).
+    if !meta.is_file() {
+        return Err(format!("{} is not a file", src.display()));
+    }
+    let size = meta.len();
 
     let manifest_path = manifest_path_for(dst);
     // Resume only when the manifest describes THIS source→destination
@@ -387,9 +392,10 @@ fn run_salvage(src: &Path, dst: &Path, opts: &SalvageOptions) -> Result<SalvageR
 
     let resumed = prior.is_some();
     let (gaps, recovered_now) = match &prior {
-        Some(m) => salvage_gaps(&mut reader, &mut writer, &m.gaps, opts),
+        Some(m) => salvage_gaps(&mut reader, &mut writer, &m.gaps, size, opts),
         None => salvage_whole(&mut reader, &mut writer, size, opts),
-    };
+    }
+    .map_err(|e| format!("writing {}: {e}", dst.display()))?;
     writer
         .flush()
         .map_err(|e| format!("{}: {e}", dst.display()))?;
@@ -554,7 +560,8 @@ mod tests {
         let data: Vec<u8> = (0..256u32).map(|i| i as u8).collect();
         let mut disk = FaultyDisk::new(data.clone(), Vec::new());
         let mut sink = MemSink(vec![0; data.len()]);
-        let (gaps, recovered) = salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts());
+        let (gaps, recovered) =
+            salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts()).unwrap();
         assert!(gaps.is_empty());
         assert_eq!(recovered, data.len() as u64);
         assert_eq!(sink.0, data);
@@ -567,7 +574,8 @@ mod tests {
         // block; the ladder must isolate it to one 16-byte gap.
         let mut disk = FaultyDisk::new(data.clone(), vec![(70, 1)]);
         let mut sink = MemSink(vec![0; data.len()]);
-        let (gaps, recovered) = salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts());
+        let (gaps, recovered) =
+            salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts()).unwrap();
         assert_eq!(
             gaps,
             vec![Gap {
@@ -591,7 +599,8 @@ mod tests {
         // four floor-sized holes must collapse into one entry.
         let mut disk = FaultyDisk::new(data.clone(), vec![(0, 64)]);
         let mut sink = MemSink(vec![0; data.len()]);
-        let (gaps, recovered) = salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts());
+        let (gaps, recovered) =
+            salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts()).unwrap();
         assert_eq!(gaps, vec![Gap { offset: 0, len: 64 }]);
         assert_eq!(recovered, 64);
     }
@@ -619,9 +628,62 @@ mod tests {
             failed_yet: false,
         };
         let mut sink = MemSink(vec![0; data.len()]);
-        let (gaps, recovered) = salvage_whole(&mut disk, &mut sink, 64, &opts());
+        let (gaps, recovered) = salvage_whole(&mut disk, &mut sink, 64, &opts()).unwrap();
         assert!(gaps.is_empty(), "one retry should have absorbed it");
         assert_eq!(recovered, 64);
+    }
+
+    /// B-64 (Gemini, 2026-12-01): on Linux a folder opens like a file, and
+    /// was "salvaged" into a file of failed reads. Only a file is.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_is_not_salvaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("folder");
+        std::fs::create_dir(&src).unwrap();
+        let made = run_salvage(&src, &dir.path().join("out.bin"), &opts());
+        assert!(made.is_err());
+    }
+
+    /// B-64 (Gemini, 2026-12-01): a destination that could not be written
+    /// was mapped as a source gap, and the run went on calling the rest of
+    /// the file unreadable. It stops, with the write's error.
+    #[test]
+    fn a_destination_that_cannot_be_written_stops_the_salvage() {
+        struct Full;
+        impl BlockWriter for Full {
+            fn write_all_at(&mut self, _: u64, _: &[u8]) -> std::io::Result<()> {
+                Err(std::io::Error::other("disk full"))
+            }
+        }
+        let mut disk = FaultyDisk::new(vec![1u8; 64], vec![]);
+        let stopped = salvage_whole(&mut disk, &mut Full, 64, &opts());
+        assert!(stopped.is_err());
+    }
+
+    /// B-64 (Gemini, 2026-12-01): the gaps come from a manifest file on
+    /// disk; one reaching past the end of u64 overflowed, and one past the
+    /// file's end was zero-filled there, growing the destination.
+    #[test]
+    fn a_manifest_gap_past_the_file_is_held_to_the_file() {
+        let data = vec![5u8; 64];
+        let mut disk = FaultyDisk::new(data.clone(), vec![]);
+        let mut sink = MemSink(vec![0u8; 64]);
+        let wild = [
+            Gap {
+                offset: u64::MAX - 1,
+                len: 10,
+            },
+            Gap {
+                offset: 60,
+                len: 100,
+            },
+        ];
+        let (remaining, recovered) =
+            salvage_gaps(&mut disk, &mut sink, &wild, 64, &opts()).unwrap();
+        assert!(remaining.is_empty());
+        assert_eq!(recovered, 4, "only the 4 bytes inside the file");
+        assert_eq!(sink.0.len(), 64, "nothing written past the end");
     }
 
     #[test]
@@ -629,12 +691,13 @@ mod tests {
         let data: Vec<u8> = (0..256u32).map(|i| i as u8).collect();
         let mut disk = FaultyDisk::new(data.clone(), vec![(70, 1)]);
         let mut sink = MemSink(vec![0; data.len()]);
-        let (gaps, _) = salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts());
+        let (gaps, _) = salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts()).unwrap();
         assert_eq!(gaps.len(), 1);
 
         // Second pass against media that has since healed.
         let mut healed = FaultyDisk::new(data.clone(), Vec::new());
-        let (remaining, recovered) = salvage_gaps(&mut healed, &mut sink, &gaps, &opts());
+        let (remaining, recovered) =
+            salvage_gaps(&mut healed, &mut sink, &gaps, data.len() as u64, &opts()).unwrap();
         assert!(remaining.is_empty());
         assert_eq!(recovered, 16, "only the gap was re-read");
         assert_eq!(healed.reads, 1, "exactly one read, not a whole-file pass");
@@ -646,9 +709,11 @@ mod tests {
         let data: Vec<u8> = vec![9; 128];
         let mut disk = FaultyDisk::new(data.clone(), vec![(0, 16)]);
         let mut sink = MemSink(vec![0; data.len()]);
-        let (gaps, _) = salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts());
+        let (gaps, _) = salvage_whole(&mut disk, &mut sink, data.len() as u64, &opts()).unwrap();
+        let size = data.len() as u64;
         let mut still_bad = FaultyDisk::new(data, vec![(0, 16)]);
-        let (remaining, recovered) = salvage_gaps(&mut still_bad, &mut sink, &gaps, &opts());
+        let (remaining, recovered) =
+            salvage_gaps(&mut still_bad, &mut sink, &gaps, size, &opts()).unwrap();
         assert_eq!(remaining, gaps);
         assert_eq!(recovered, 0);
     }
