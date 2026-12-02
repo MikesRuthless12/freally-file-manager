@@ -129,6 +129,7 @@ pub(crate) async fn run_job(job: RunJob) {
         )
         .await
     else {
+        forget_job(&state, id);
         emit_globals(&app, &state);
         return;
     };
@@ -141,6 +142,29 @@ pub(crate) async fn run_job(job: RunJob) {
         let _ = app.emit(EVENT_JOB_PAUSED, JobIdDto { id: id.as_u64() });
     }
     emit_globals(&app, &state);
+
+    // A job that cannot start at all fails here, before the history, journal
+    // and audit rows below: a copy or move with no destination failed only
+    // after them and left them "running" for good, a phantom resume at every
+    // launch (Gemini's review, B-26).
+    if let Err(message) = preflight(kind, dst.as_deref()) {
+        finish_fail(
+            &app,
+            &state,
+            &queue,
+            id,
+            CopyError {
+                kind: CopyErrorKind::IoOther,
+                src: src.clone(),
+                dst: PathBuf::new(),
+                raw_os_error: None,
+                message,
+            },
+        )
+        .await;
+        forget_job(&state, id);
+        return;
+    }
 
     // FFM-M05 — inhibit sleep for the lifetime of this job when the
     // setting is on. The guard disarms on every exit path (success,
@@ -189,6 +213,7 @@ pub(crate) async fn run_job(job: RunJob) {
                     },
                 )
                 .await;
+                forget_job(&state, id);
                 return;
             }
         }
@@ -688,8 +713,7 @@ pub(crate) async fn run_job(job: RunJob) {
     // Phase 22 — drop per-job collision state (apply-all cache +
     // accumulated rules) so a later job with the same id (not
     // possible today but defensive) doesn't inherit stale choices.
-    state.collisions.clear_job(id.as_u64());
-    state.errors.clear_job(id.as_u64());
+    forget_job(&state, id);
 
     // Phase 9 — stamp the terminal status + final totals into the
     // history row.
@@ -794,6 +818,22 @@ pub(crate) async fn run_job(job: RunJob) {
 
 /// Re-emit a terminal failure with a synthesised error. Keeps the
 /// "no destination" edge case one line at the call site.
+/// Why a job cannot start at all: asked before anything is written for it.
+fn preflight(kind: JobKind, dst: Option<&std::path::Path>) -> Result<(), String> {
+    match (kind, dst) {
+        (JobKind::Copy, None) => Err("copy job has no destination".to_string()),
+        (JobKind::Move, None) => Err("move job has no destination".to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// Drop the job's collision and error state (its rules, its cached
+/// answers). The finish tail did; the early returns did not, and kept it.
+fn forget_job(state: &AppState, id: JobId) {
+    state.collisions.clear_job(id.as_u64());
+    state.errors.clear_job(id.as_u64());
+}
+
 async fn finish_fail(app: &AppHandle, state: &AppState, queue: &Queue, id: JobId, err: CopyError) {
     queue.mark_failed(id, err.clone());
     let _ = app.emit(
@@ -1878,5 +1918,25 @@ fn kind_to_wire(kind: freally_core::JobKind) -> &'static str {
         JobKind::Delete => "delete",
         JobKind::SecureDelete => "secure-delete",
         JobKind::Verify => "verify",
+    }
+}
+
+#[cfg(test)]
+mod preflight_tests {
+    use super::*;
+
+    /// B-26 (Gemini, 2026-12-01): a copy or a move with no destination
+    /// failed only after its history, journal and audit rows were written,
+    /// leaving them "running" for good (a phantom resume at every launch).
+    #[test]
+    fn a_copy_or_move_without_a_destination_fails_before_it_starts() {
+        assert!(preflight(JobKind::Copy, None).is_err());
+        assert!(preflight(JobKind::Move, None).is_err());
+        assert!(preflight(JobKind::Copy, Some(std::path::Path::new("D:/to"))).is_ok());
+        assert!(
+            preflight(JobKind::Delete, None).is_ok(),
+            "a delete needs no destination"
+        );
+        assert!(preflight(JobKind::Verify, None).is_ok());
     }
 }
