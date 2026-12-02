@@ -51,6 +51,10 @@ pub enum AutostartError {
     /// Reading or writing the entry failed.
     #[error("autostart I/O failed: {0}")]
     Io(#[from] std::io::Error),
+    /// The program path or the app's name holds a control character,
+    /// which would break the entry's lines.
+    #[error("the program path or app name holds a control character")]
+    ControlCharacter,
 }
 
 /// The command line to register: this executable plus
@@ -68,11 +72,39 @@ fn program() -> Result<PathBuf, AutostartError> {
 /// `Exec=` takes a quoted program path: a space in the install
 /// directory would otherwise split into two arguments and the entry
 /// would launch nothing.
-pub fn render_desktop_entry(program: &Path, app_name: &str) -> String {
-    let quoted = format!("\"{}\"", program.to_string_lossy().replace('"', "\\\""));
-    format!(
-        "[Desktop Entry]\nType=Application\nName={app_name}\nExec={quoted} {START_MINIMIZED_FLAG}\nTerminal=false\nX-GNOME-Autostart-enabled=true\nComment=Start {app_name} minimized to the tray at login\n"
-    )
+///
+/// The program is escaped by the Desktop Entry rules: inside the quotes
+/// `"`, `` ` ``, `$` and `\` take a backslash, the string rule then
+/// doubles every backslash, and a literal `%` is `%%`. Only `"` was
+/// escaped, and a newline in the path or the name wrote extra keys
+/// (Gemini's review, S-63): a control character is refused.
+pub fn render_desktop_entry(program: &Path, app_name: &str) -> Result<String, AutostartError> {
+    let program = program.to_string_lossy();
+    if program
+        .chars()
+        .chain(app_name.chars())
+        .any(char::is_control)
+    {
+        return Err(AutostartError::ControlCharacter);
+    }
+    let mut quoted = String::from("\"");
+    for c in program.chars() {
+        match c {
+            '"' | '`' | '$' => {
+                quoted.push_str(r"\\");
+                quoted.push(c);
+            }
+            '\\' => quoted.push_str(r"\\\\"),
+            '%' => quoted.push_str("%%"),
+            _ => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    // Name and Comment are string values: a backslash is doubled there too.
+    let name = app_name.replace('\\', r"\\");
+    Ok(format!(
+        "[Desktop Entry]\nType=Application\nName={name}\nExec={quoted} {START_MINIMIZED_FLAG}\nTerminal=false\nX-GNOME-Autostart-enabled=true\nComment=Start {name} minimized to the tray at login\n"
+    ))
 }
 
 /// Render the macOS LaunchAgent plist for launch-at-login.
@@ -168,7 +200,7 @@ pub fn set_enabled(enabled: bool, app_name: &str) -> Result<(), AutostartError> 
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            std::fs::write(&path, render_desktop_entry(&program()?, app_name))?;
+            std::fs::write(&path, render_desktop_entry(&program()?, app_name)?)?;
         } else if path.exists() {
             std::fs::remove_file(&path)?;
         }
@@ -269,7 +301,8 @@ mod tests {
         let entry = render_desktop_entry(
             Path::new("/opt/Freally File Manager/freally-file-manager"),
             "Freally File Manager",
-        );
+        )
+        .unwrap();
         assert!(
             entry.contains(
                 "Exec=\"/opt/Freally File Manager/freally-file-manager\" --start-minimized"
@@ -279,6 +312,30 @@ mod tests {
         assert!(entry.contains("Type=Application"));
         assert!(entry.contains("Name=Freally File Manager"));
         assert!(entry.contains("Terminal=false"));
+    }
+
+    /// S-63 (Gemini, 2026-12-01): only `"` was escaped, and with the
+    /// string rule's backslash left single. The Exec quoting rule escapes
+    /// `"`, `` ` ``, `$` and `\` with a backslash, the string rule then
+    /// doubles every backslash, and a literal `%` is `%%`.
+    #[test]
+    fn the_desktop_entry_escapes_the_program_by_the_xdg_rules() {
+        let entry =
+            render_desktop_entry(Path::new(r#"/opt/a$b`c\d"e%f/app"#), r"Free\ally").unwrap();
+        assert!(
+            entry.contains(r#"Exec="/opt/a\\$b\\`c\\\\d\\"e%%f/app" --start-minimized"#),
+            "{entry}"
+        );
+        assert!(entry.contains(r"Name=Free\\ally"), "{entry}");
+    }
+
+    /// S-63: a newline in the path or the name wrote extra keys.
+    #[test]
+    fn a_control_character_is_refused() {
+        let ok = Path::new("/opt/app");
+        assert!(render_desktop_entry(Path::new("/opt/a\nExec=evil"), "Freally").is_err());
+        assert!(render_desktop_entry(ok, "Freally\nExec=evil").is_err());
+        assert!(render_desktop_entry(ok, "Freally\r").is_err());
     }
 
     #[test]
@@ -306,7 +363,11 @@ mod tests {
     #[test]
     fn every_rendered_form_carries_the_minimized_flag() {
         let p = Path::new("/x/freally");
-        assert!(render_desktop_entry(p, "Freally").contains(START_MINIMIZED_FLAG));
+        assert!(
+            render_desktop_entry(p, "Freally")
+                .unwrap()
+                .contains(START_MINIMIZED_FLAG)
+        );
         assert!(render_launch_agent(p).contains(START_MINIMIZED_FLAG));
         assert!(render_run_key_value(p).contains(START_MINIMIZED_FLAG));
     }
