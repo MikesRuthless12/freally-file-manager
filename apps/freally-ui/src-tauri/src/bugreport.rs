@@ -27,7 +27,7 @@
 //!    portable install they live beside the binary, not in the host's
 //!    data dir, so a crash report never outlives the stick.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -72,22 +72,54 @@ fn crash_dir() -> Option<PathBuf> {
 /// The report is always shown to the user before it can be sent, so
 /// over-redaction is safe and under-redaction is visible.
 pub fn scrub(text: &str) -> String {
-    let mut out = text.to_string();
-    if let Some(dirs) = directories::UserDirs::new() {
-        let home = dirs.home_dir().to_string_lossy().to_string();
-        if !home.is_empty() {
-            out = out.replace(&home, "<home>");
-            // The bare username too, unless it is a trivially short
-            // substring that would corrupt unrelated words.
-            if let Some(name) = std::path::Path::new(&home)
-                .file_name()
-                .and_then(|n| n.to_str())
-                && name.len() >= 3
-            {
-                out = out.replace(name, "<user>");
-            }
-        }
+    match directories::UserDirs::new() {
+        Some(dirs) => scrub_with(text, &dirs.home_dir().to_string_lossy()),
+        None => text.to_string(),
     }
+}
+
+/// `text` with `home` and its last part (the username) redacted in every
+/// spelling: either separator, any ASCII case. Only the exact spelling
+/// given was replaced, and a Windows backtrace or log spells the same path
+/// `c:/users/name` or `C:\USERS\NAME` (Gemini's review, S-55).
+fn scrub_with(text: &str, home: &str) -> String {
+    if home.is_empty() {
+        return text.to_string();
+    }
+    let mut out = text.to_string();
+    let forward = home.replace('\\', "/");
+    let back = home.replace('/', "\\");
+    for spelling in [home, forward.as_str(), back.as_str()] {
+        out = replace_ignoring_ascii_case(&out, spelling, "<home>");
+    }
+    // The bare username too, unless it is a trivially short substring that
+    // would corrupt unrelated words. After the last separator of either
+    // kind, so a Windows path reads the same on every OS.
+    if let Some(name) = home.rsplit(['\\', '/']).find(|part| !part.is_empty())
+        && name.len() >= 3
+    {
+        out = replace_ignoring_ascii_case(&out, name, "<user>");
+    }
+    out
+}
+
+/// Every match of `from` in `text`, ASCII case ignored, replaced by `to`.
+/// The lowercased copies keep every byte where it was, so their match
+/// offsets are the original's.
+fn replace_ignoring_ascii_case(text: &str, from: &str, to: &str) -> String {
+    if from.is_empty() {
+        return text.to_string();
+    }
+    let haystack = text.to_ascii_lowercase();
+    let needle = from.to_ascii_lowercase();
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for (at, _) in haystack.match_indices(&needle) {
+        out.push_str(&text[last..at]);
+        out.push_str(to);
+        last = at + needle.len();
+    }
+    out.push_str(&text[last..]);
     out
 }
 
@@ -144,15 +176,45 @@ fn crash_time_line() -> String {
 
 fn write_crash(scrubbed: &str) {
     let Some(dir) = crash_dir() else { return };
-    if std::fs::create_dir_all(&dir).is_err() {
+    write_crash_in(&dir, scrubbed, MAX_PENDING_CRASHES);
+}
+
+/// The most unsent crash reports kept.
+const MAX_PENDING_CRASHES: usize = 20;
+
+/// One crash report into `dir`, unless `cap` unsent ones are already there,
+/// owner-only (0600) on Unix. Crash files had no cap and the default
+/// permissions (Gemini's review, S-55). Past the cap a new one is simply
+/// not written: none is deleted to make room, and the user clears them by
+/// sending or dismissing.
+fn write_crash_in(dir: &Path, scrubbed: &str, cap: usize) {
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let pending = std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("txt"))
+                .count()
+        })
+        .unwrap_or(0);
+    if pending >= cap {
         return;
     }
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
+        .map(|d| d.as_nanos())
         .unwrap_or(0);
     let stamped = format!("{}\n{scrubbed}", crash_time_line());
-    let _ = std::fs::write(dir.join(format!("crash-{ts}.txt")), stamped);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    if let Ok(mut file) = options.open(dir.join(format!("crash-{ts}.txt"))) {
+        use std::io::Write;
+        let _ = file.write_all(stamped.as_bytes());
+    }
 }
 
 /// The newest pending crash report (already scrubbed), if any.
@@ -470,6 +532,40 @@ mod tests {
         let out = scrub(&text);
         assert!(!out.contains(&home), "home path survived scrubbing: {out}");
         assert!(out.contains("<home>"), "expected a <home> marker: {out}");
+    }
+
+    /// S-55 (Gemini, 2026-12-01): the home path was replaced only in the
+    /// exact spelling given, and a Windows backtrace spells it with `/` or
+    /// another case; the username went the same way.
+    #[test]
+    fn every_spelling_of_the_home_path_and_name_is_scrubbed() {
+        let home = r"C:\Users\Alice";
+        let text =
+            r"at c:/users/alice/src/x.rs; at C:\USERS\ALICE\y.rs; at C:/Users/Alice/z; by ALICE";
+        let out = scrub_with(text, home);
+        assert!(!out.to_ascii_lowercase().contains("alice"), "{out}");
+        assert_eq!(out.matches("<home>").count(), 3, "{out}");
+
+        let unix = scrub_with("at /home/bob/src/a.rs by bob", "/home/bob");
+        assert_eq!(unix, "at <home>/src/a.rs by <user>");
+    }
+
+    /// S-55: crash files had no cap and the default permissions. Past the
+    /// cap a new one is not written (none is ever deleted for room).
+    #[test]
+    fn unsent_crash_reports_are_capped() {
+        let dir = std::env::temp_dir().join(format!("fm-s55-crashes-{}", std::process::id()));
+        for n in 0..3 {
+            write_crash_in(&dir, &format!("crash {n}"), 2);
+        }
+        let count = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(count, 2, "two kept, the third not written");
+        #[cfg(unix)]
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = entry.metadata().unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "mode {mode:o}");
+        }
     }
 
     #[test]
