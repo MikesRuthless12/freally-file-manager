@@ -53,9 +53,32 @@ pub fn export_csv(rows: &[JobSummary]) -> String {
     out
 }
 
+/// A CSV cell a spreadsheet would run as a formula (`=`, `+`, `-`, `@`, a
+/// tab or a CR first) gets a leading `'`, which makes it text; a plain
+/// number is left as it is. Paths and error messages come from outside,
+/// and every export went out with them as they were (Gemini's review,
+/// S-64).
+pub fn csv_formula_safe(s: &str) -> std::borrow::Cow<'_, str> {
+    if s.starts_with(['=', '+', '-', '@', '\t', '\r']) && s.parse::<f64>().is_err() {
+        std::borrow::Cow::Owned(format!("'{s}"))
+    } else {
+        std::borrow::Cow::Borrowed(s)
+    }
+}
+
+/// The inverse of [`csv_formula_safe`], for reading one of these exports
+/// back (a failed list re-run as a file list): the `'` it adds comes off,
+/// and only that one.
+pub fn csv_formula_restore(s: &str) -> &str {
+    match s.strip_prefix('\'') {
+        Some(rest) if csv_formula_safe(rest).len() != rest.len() => rest,
+        _ => s,
+    }
+}
+
 fn push_field(out: &mut String, s: &str) {
     out.push('"');
-    for c in s.chars() {
+    for c in csv_formula_safe(s).chars() {
         if c == '"' {
             out.push_str("\"\"");
         } else {
@@ -87,6 +110,17 @@ mod tests {
             // the CSV exporter should then double those.
             options_json: Some("{\"buffer\":\"1mb\",\"note\":\"ok\"}".into()),
         }
+    }
+
+    /// S-64 (Gemini, 2026-12-01): a source path a spreadsheet would run as
+    /// a formula went out as it was.
+    #[test]
+    fn a_cell_that_reads_as_a_formula_is_made_text() {
+        let mut row = sample();
+        row.src_root = PathBuf::from("=HYPERLINK(1)");
+        let csv = export_csv(&[row]);
+        assert!(csv.contains("\"'=HYPERLINK(1)\""), "{csv}");
+        assert!(csv.contains("\"7\""), "a plain number is left alone: {csv}");
     }
 
     #[test]

@@ -83,6 +83,8 @@ fn render_failed(items: &[FailedItemDto], format: &str) -> Result<String, String
 /// `pub(crate)` so the FFM-M10 certificate and FFM-M14 preflight
 /// exporters share this one rule instead of restating it.
 pub(crate) fn csv_field(s: &str) -> String {
+    // A cell that reads as a formula is made text first (S-64).
+    let s = freally_history::csv_formula_safe(s);
     if s.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
@@ -131,6 +133,21 @@ mod tests {
     fn txt_is_one_source_per_line() {
         let out = render_failed(&sample(), "txt").unwrap();
         assert_eq!(out, "C:\\a\\file, one.txt\n/plain/two.bin");
+    }
+
+    /// S-64 (Gemini, 2026-12-01): a file name or message a spreadsheet
+    /// would run as a formula went out as it was.
+    #[test]
+    fn a_cell_that_reads_as_a_formula_is_made_text() {
+        assert_eq!(csv_field("=1+1"), "'=1+1");
+        assert_eq!(csv_field("@SUM(A1)"), "'@SUM(A1)");
+        assert_eq!(csv_field("-2+3"), "'-2+3");
+        assert_eq!(csv_field("+cmd"), "'+cmd");
+        assert_eq!(csv_field("\tx"), "'\tx");
+        assert_eq!(csv_field("\rx"), "\"'\rx\"");
+        // A plain number, and an ordinary name, stay as they are.
+        assert_eq!(csv_field("-2"), "-2");
+        assert_eq!(csv_field("a=b"), "a=b");
     }
 
     #[test]

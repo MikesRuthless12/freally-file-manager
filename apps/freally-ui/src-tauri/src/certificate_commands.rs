@@ -18,7 +18,7 @@
 //! `<report>.sig` next to the report, carrying the public key so a
 //! recipient can verify without any Freally-specific tooling.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tauri::State;
@@ -241,20 +241,88 @@ struct DetachedSignature {
     signature_hex: String,
 }
 
-/// Sign `body` with the PKCS#8 PEM key at `key_path` and return the
-/// detached-signature document.
-fn sign_body(key_path: &Path, file_name: &str, body: &[u8]) -> Result<String, String> {
-    let pem =
-        std::fs::read_to_string(key_path).map_err(|e| format!("{}: {e}", key_path.display()))?;
-    let key = freally_provenance::signing_key_from_pem(&pem).map_err(|e| e.to_string())?;
+/// The largest signing key file read: a PEM ed25519 key is a few hundred
+/// bytes.
+const MAX_SIGNING_KEY_BYTES: u64 = 16 * 1024;
+
+/// Read and parse the PKCS#8 PEM key at `key_path`, refused unread past
+/// [`MAX_SIGNING_KEY_BYTES`]: it was read whole, whatever its size
+/// (Gemini's review, S-64).
+fn read_signing_key(key_path: &Path) -> Result<freally_provenance::SigningKey, String> {
+    use std::io::Read;
+    let at = |e: std::io::Error| format!("{}: {e}", key_path.display());
+    let too_big = || {
+        format!(
+            "{}: a signing key is at most {MAX_SIGNING_KEY_BYTES} bytes",
+            key_path.display()
+        )
+    };
+    if std::fs::metadata(key_path).map_err(at)?.len() > MAX_SIGNING_KEY_BYTES {
+        return Err(too_big());
+    }
+    let mut pem = String::new();
+    std::fs::File::open(key_path)
+        .map_err(at)?
+        .take(MAX_SIGNING_KEY_BYTES + 1)
+        .read_to_string(&mut pem)
+        .map_err(at)?;
+    if pem.len() as u64 > MAX_SIGNING_KEY_BYTES {
+        return Err(too_big());
+    }
+    freally_provenance::signing_key_from_pem(&pem).map_err(|e| e.to_string())
+}
+
+/// Sign `body` with `key` and return the detached-signature document.
+fn sign_body(
+    key: &freally_provenance::SigningKey,
+    file_name: &str,
+    body: &[u8],
+) -> Result<String, String> {
     let doc = DetachedSignature {
         algorithm: "ed25519",
         file: file_name.to_string(),
         public_key_pem: freally_provenance::verifying_key_to_pem(&key.verifying_key())
             .map_err(|e| e.to_string())?,
-        signature_hex: hex::encode(freally_provenance::sign_detached(&key, body)),
+        signature_hex: hex::encode(freally_provenance::sign_detached(key, body)),
     };
     serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())
+}
+
+/// Write the certificate to `dest` and, with a key, its `.sig` beside it.
+/// The key is read and checked first, off the async thread: the
+/// certificate was written before, so a bad key left one with no
+/// signature behind (Gemini's review, S-64).
+async fn write_export(
+    dest: &Path,
+    body: &str,
+    key_path: Option<PathBuf>,
+) -> Result<Option<String>, String> {
+    let key = match key_path {
+        Some(key_path) => Some(
+            tokio::task::spawn_blocking(move || read_signing_key(&key_path))
+                .await
+                .map_err(|e| e.to_string())??,
+        ),
+        None => None,
+    };
+    tokio::fs::write(dest, body)
+        .await
+        .map_err(|e| format!("{}: {e}", dest.display()))?;
+    match key {
+        Some(key) => {
+            let name = dest
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let doc = sign_body(&key, &name, body.as_bytes())?;
+            let sig_path = with_suffix(dest, ".sig");
+            tokio::fs::write(&sig_path, doc)
+                .await
+                .map_err(|e| format!("{}: {e}", sig_path.display()))?;
+            Ok(Some(sig_path.to_string_lossy().into_owned()))
+        }
+        None => Ok(None),
+    }
 }
 
 /// What the export wrote, for the completion toast.
@@ -297,25 +365,7 @@ pub async fn export_job_certificate(
 
     let cert = build_certificate(&job, items, now_ms());
     let body = render_certificate(&cert, &format)?;
-    tokio::fs::write(&dest, &body)
-        .await
-        .map_err(|e| format!("{}: {e}", dest.display()))?;
-
-    let signature_path = match key_path {
-        Some(key) => {
-            let name = dest
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let doc = sign_body(&key, &name, body.as_bytes())?;
-            let sig_path = with_suffix(&dest, ".sig");
-            tokio::fs::write(&sig_path, doc)
-                .await
-                .map_err(|e| format!("{}: {e}", sig_path.display()))?;
-            Some(sig_path.to_string_lossy().into_owned())
-        }
-        None => None,
-    };
+    let signature_path = write_export(&dest, &body, key_path).await?;
 
     Ok(CertificateExportReport {
         path: dest.to_string_lossy().into_owned(),
@@ -453,7 +503,7 @@ mod tests {
         .unwrap();
 
         let body = b"certificate bytes";
-        let doc = sign_body(&key_path, "report.html", body).unwrap();
+        let doc = sign_body(&read_signing_key(&key_path).unwrap(), "report.html", body).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&doc).unwrap();
         assert_eq!(parsed["algorithm"], "ed25519");
         assert_eq!(parsed["file"], "report.html");
@@ -465,5 +515,28 @@ mod tests {
         freally_provenance::verify_detached(&verifying, body, &raw).unwrap();
         // A tampered report must not verify against the same signature.
         assert!(freally_provenance::verify_detached(&verifying, b"tampered bytes", &raw).is_err());
+    }
+
+    /// S-64 (Gemini, 2026-12-01): the key file was read whole, whatever
+    /// its size.
+    #[test]
+    fn a_signing_key_file_over_16_kib_is_refused_unparsed() {
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("huge.pem");
+        std::fs::write(&key_path, vec![b'A'; 16 * 1024 + 1]).unwrap();
+        let err = read_signing_key(&key_path).unwrap_err();
+        assert!(err.contains("16384"), "{err}");
+    }
+
+    /// S-64: the certificate was written before the key was read, so a bad
+    /// key left a certificate with no signature behind.
+    #[tokio::test]
+    async fn a_bad_signing_key_leaves_no_certificate_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let key_path = dir.path().join("bad.pem");
+        std::fs::write(&key_path, b"not a key").unwrap();
+        let dest = dir.path().join("report.html");
+        assert!(write_export(&dest, "body", Some(key_path)).await.is_err());
+        assert!(!dest.exists());
     }
 }

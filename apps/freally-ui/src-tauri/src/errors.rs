@@ -353,8 +353,9 @@ pub fn export_txt(entries: &[LoggedError]) -> String {
 }
 
 fn csv_field(s: &str) -> String {
-    // RFC-4180: double any quotes, wrap the whole field in quotes.
-    let escaped = s.replace('"', "\"\"");
+    // RFC-4180: double any quotes, wrap the whole field in quotes; a cell
+    // that reads as a formula is made text first (S-64).
+    let escaped = freally_history::csv_formula_safe(s).replace('"', "\"\"");
     format!("\"{escaped}\"")
 }
 
@@ -371,6 +372,14 @@ mod tests {
             raw_os_error: None,
             message: msg.to_string(),
         }
+    }
+
+    /// S-64 (Gemini, 2026-12-01): an error message a spreadsheet would run
+    /// as a formula went out as it was.
+    #[test]
+    fn a_csv_cell_that_reads_as_a_formula_is_made_text() {
+        assert_eq!(csv_field("=1+1"), "\"'=1+1\"");
+        assert_eq!(csv_field("-1"), "\"-1\"");
     }
 
     #[test]

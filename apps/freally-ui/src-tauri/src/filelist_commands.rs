@@ -123,7 +123,9 @@ pub fn parse_list(text: &str, format: ListFormat) -> Result<Vec<String>, String>
             let mut out = Vec::new();
             for (i, record) in csv_records(text).into_iter().enumerate() {
                 let first = record.into_iter().next().unwrap_or_default();
-                let first = first.trim().to_string();
+                // Our exports make a cell that reads as a formula text with
+                // a leading `'` (S-64); it comes off here.
+                let first = freally_history::csv_formula_restore(first.trim()).to_string();
                 if first.is_empty() {
                     continue;
                 }
@@ -387,6 +389,18 @@ mod tests {
                     /plain/two.bin,/dst/two.bin,,\n";
         let out = parse_list(text, ListFormat::Csv).unwrap();
         assert_eq!(out, vec![r"C:\a\file, one.txt", "/plain/two.bin"]);
+    }
+
+    /// S-64 (Gemini, 2026-12-01): the exports now make a cell that reads as
+    /// a formula text with a leading `'`; a failed list read back as a
+    /// file list must give the path as it was.
+    #[test]
+    fn a_failed_list_round_trips_a_path_the_export_guarded() {
+        use crate::failed_commands::csv_field;
+        for path in ["-draft.txt", "@eaDir/x.bin", "=odd.txt", "/plain/a.txt"] {
+            let text = format!("src,dst\n{},/dst/x\n", csv_field(path));
+            assert_eq!(parse_list(&text, ListFormat::Csv).unwrap(), vec![path]);
+        }
     }
 
     #[test]

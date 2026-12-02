@@ -67,7 +67,7 @@ mod migrations;
 mod types;
 
 pub use error::HistoryError;
-pub use export::export_csv;
+pub use export::{csv_formula_restore, csv_formula_safe, export_csv};
 pub use handle::History;
 pub use types::{
     DEFAULT_SEARCH_LIMIT, DayTotal, HistoryFilter, ItemRow, JobRowId, JobSummary, KindBreakdown,
