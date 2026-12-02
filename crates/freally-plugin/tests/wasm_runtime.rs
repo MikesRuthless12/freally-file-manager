@@ -553,3 +553,30 @@ async fn a_plugin_has_one_memory() {
     };
     assert!(refused, "a second memory is refused");
 }
+
+/// S-33 (Gemini, 2026-12-01): the clock behind the wall-time budget lived in
+/// the host and stopped when it was dropped, so a handle that outlived its
+/// host never timed out. Fuel enough for many seconds here: only the wall
+/// budget can stop the loop quickly.
+#[tokio::test]
+async fn a_handle_keeps_its_wall_budget_after_its_host_is_gone() {
+    let (_dir, wasm) = write_plugin(INFINITE_LOOP_WAT, DEFAULT_MANIFEST);
+    let handle = {
+        let host = PluginHost::with_config(PluginConfig {
+            fuel_per_call: 50_000_000_000,
+            wall_time_budget: std::time::Duration::from_millis(50),
+            ..PluginConfig::default()
+        });
+        host.load_plugin(&wasm).expect("load_plugin")
+    };
+    let started = std::time::Instant::now();
+    let err = handle
+        .call_hook(HookKind::BeforeFile, HookCtx::default())
+        .await
+        .expect_err("an endless loop is stopped");
+    assert!(
+        matches!(err, PluginError::WallTimeExceeded),
+        "{err:?} after {:?}",
+        started.elapsed()
+    );
+}

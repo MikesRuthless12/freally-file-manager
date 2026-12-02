@@ -141,6 +141,9 @@ pub struct PluginHandle {
     config: PluginConfig,
     manifest: PluginManifest,
     grant: CapabilityGrant,
+    // Held for its `Drop`: the clock behind the wall-time budget keeps
+    // running while any handle lives, the host gone or not (S-33).
+    _ticker: std::sync::Arc<crate::host::EpochTicker>,
 }
 
 impl std::fmt::Debug for PluginHandle {
@@ -163,6 +166,7 @@ impl PluginHandle {
         config: PluginConfig,
         manifest: PluginManifest,
         grant: CapabilityGrant,
+        ticker: std::sync::Arc<crate::host::EpochTicker>,
     ) -> Self {
         Self {
             engine,
@@ -170,6 +174,7 @@ impl PluginHandle {
             config,
             manifest,
             grant,
+            _ticker: ticker,
         }
     }
 
@@ -308,7 +313,13 @@ impl PluginHandle {
         // the host or starved the system. Plugin memory is itself
         // capped at `max_memory_bytes`, so a legitimate `(out_ptr,
         // out_len)` pair always satisfies this bound.
-        if (out_len as usize) > self.config.max_memory_bytes {
+        // and the reply must lie inside the plugin's memory before the host
+        // allocates for it: a reply claiming most of the cap beyond the
+        // memory's end cost the host that much first (Gemini's review, S-33)
+        let inside = (out_ptr as usize)
+            .checked_add(out_len as usize)
+            .is_some_and(|end| end <= memory.data_size(&store));
+        if (out_len as usize) > self.config.max_memory_bytes || !inside {
             return Err(PluginError::OutOfBounds {
                 ptr: out_ptr,
                 len: out_len,

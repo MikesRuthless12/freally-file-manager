@@ -24,10 +24,10 @@ use crate::{CapabilityGrant, PluginConfig, PluginError, PluginHandle, PluginMani
 pub struct PluginHost {
     engine: wasmtime::Engine,
     config: PluginConfig,
-    // `_ticker` is held only for its `Drop` side-effect (signal the
-    // ticker thread to stop and join it). Prefixed with `_` to
-    // suppress the dead-code lint without disabling it crate-wide.
-    _ticker: EpochTicker,
+    // The clock behind every wall-time budget, shared with each handle
+    // this host loads: it stops only when the last of them is dropped. A
+    // handle that outlived its host never timed out (Gemini's review, S-33).
+    ticker: Arc<EpochTicker>,
 }
 
 impl std::fmt::Debug for PluginHost {
@@ -41,7 +41,7 @@ impl std::fmt::Debug for PluginHost {
 /// Background thread that drives `Engine::increment_epoch()` on a
 /// 1ms cadence so per-call `Store::set_epoch_deadline(N)` deadlines
 /// fire after N milliseconds.
-struct EpochTicker {
+pub(crate) struct EpochTicker {
     stop: Arc<AtomicBool>,
     handle: Option<thread::JoinHandle<()>>,
 }
@@ -104,11 +104,11 @@ impl PluginHost {
         wt_config.epoch_interruption(true);
         let engine = wasmtime::Engine::new(&wt_config)
             .expect("default wasmtime config + consume_fuel + epoch_interruption must construct");
-        let _ticker = EpochTicker::spawn(engine.clone());
+        let ticker = Arc::new(EpochTicker::spawn(engine.clone()));
         Self {
             engine,
             config,
-            _ticker,
+            ticker,
         }
     }
 
@@ -171,6 +171,7 @@ impl PluginHost {
             self.config.clone(),
             manifest,
             grant,
+            Arc::clone(&self.ticker),
         ))
     }
 }
