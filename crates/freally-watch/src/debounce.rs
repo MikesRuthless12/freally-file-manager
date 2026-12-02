@@ -107,7 +107,18 @@ impl DebounceQueue {
         match self.pending.get_mut(&key) {
             Some(existing) => {
                 let existing_pri = EventPriority::of(&existing.event);
-                if new_pri > existing_pri {
+                if matches!(existing.event, FsEvent::Removed(_))
+                    && !matches!(event, FsEvent::Removed(_))
+                {
+                    // Removed, then back (a `git checkout`, a build): the
+                    // file is there, so it is reported changed, never gone.
+                    // Removed outranked the create and the write and a live
+                    // file was reported deleted (Gemini's review, B-51).
+                    existing.event = match event {
+                        FsEvent::Renamed(..) => event,
+                        _ => FsEvent::Modified(key),
+                    };
+                } else if new_pri > existing_pri {
                     existing.event = event;
                 }
                 // `start` stays pinned — see the docstring on
@@ -268,6 +279,20 @@ mod tests {
         assert!(EventPriority::Modified > EventPriority::Created);
     }
 
+    /// B-51 (Gemini, 2026-12-01): Removed outranked everything, so a file
+    /// deleted and written again inside one window (a `git checkout`, a
+    /// build) was reported deleted though it was there.
+    #[test]
+    fn a_file_removed_and_written_again_is_reported_changed() {
+        let mut q = DebounceQueue::new(Duration::from_millis(100));
+        let base = Instant::now();
+        q.push(FsEvent::Removed("/a".into()), base);
+        q.push(FsEvent::Created("/a".into()), base);
+        q.push(FsEvent::Modified("/a".into()), base);
+        let flushed = q.flush(base + Duration::from_millis(150));
+        assert_eq!(flushed, vec![FsEvent::Modified("/a".into())]);
+    }
+
     #[test]
     fn push_then_flush_empty_before_window() {
         let mut q = DebounceQueue::new(Duration::from_millis(500));
@@ -335,12 +360,16 @@ mod tests {
 
     #[test]
     fn lower_priority_doesnt_replace_higher() {
+        // A rename then a write stays the rename. (This used Removed then
+        // Modified, which pinned the bug B-51 fixed: a file written after
+        // its removal is there, and is reported changed; see
+        // `a_file_removed_and_written_again_is_reported_changed`.)
         let mut q = DebounceQueue::new(Duration::from_millis(100));
         let base = Instant::now();
-        q.push(FsEvent::Removed("/a".into()), base);
+        q.push(FsEvent::Renamed("/x".into(), "/a".into()), base);
         q.push(FsEvent::Modified("/a".into()), base);
         let flushed = q.flush(base + Duration::from_millis(150));
-        assert_eq!(flushed, vec![FsEvent::Removed("/a".into())]);
+        assert_eq!(flushed, vec![FsEvent::Renamed("/x".into(), "/a".into())]);
     }
 
     #[test]
