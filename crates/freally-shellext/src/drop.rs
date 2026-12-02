@@ -12,7 +12,10 @@ use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 
 use windows::Win32::Foundation::{E_INVALIDARG, E_NOTIMPL, E_POINTER, HGLOBAL};
-use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
+use windows::Win32::System::Com::{
+    DVASPECT_CONTENT, FORMATETC, IDataObject, STGMEDIUM, TYMED_HGLOBAL,
+};
+use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::{CF_HDROP, ReleaseStgMedium};
 use windows::Win32::System::Registry::HKEY;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
@@ -183,6 +186,38 @@ pub fn drop_verb(raw: usize, as_text: impl FnOnce() -> String) -> Option<Verb> {
     }
 }
 
+/// The HGLOBAL `medium` carries, if it carries one. A drag source answers a
+/// request for an HGLOBAL with whatever medium it likes (or a null one), and
+/// the union was read as an HGLOBAL whatever it held, inside explorer.exe
+/// (Gemini's review, B-16).
+pub(crate) fn medium_hglobal(medium: &STGMEDIUM) -> Option<HGLOBAL> {
+    if medium.tymed != TYMED_HGLOBAL.0 as u32 {
+        return None;
+    }
+    // SAFETY: `tymed` says the union holds its HGLOBAL member.
+    let global = unsafe { medium.u.hGlobal };
+    (!global.is_invalid()).then_some(global)
+}
+
+/// The DWORD at the start of `global`, if the block holds four bytes: it was
+/// read whatever the block's size (B-16). Unlocked only if it was locked.
+pub(crate) fn read_dword(global: HGLOBAL) -> Option<u32> {
+    // SAFETY: `global` is a live block; the read stays inside its size, and
+    // the lock is released exactly when it was taken.
+    unsafe {
+        if GlobalSize(global) < std::mem::size_of::<u32>() {
+            return None;
+        }
+        let p = GlobalLock(global) as *const u32;
+        if p.is_null() {
+            return None;
+        }
+        let value = p.read_unaligned();
+        let _ = GlobalUnlock(global);
+        Some(value)
+    }
+}
+
 /// The file paths a drag carries (`CF_HDROP`).
 pub(crate) fn dropped_paths(data: &IDataObject) -> WinResult<Vec<OsString>> {
     let format = FORMATETC {
@@ -194,8 +229,12 @@ pub(crate) fn dropped_paths(data: &IDataObject) -> WinResult<Vec<OsString>> {
     };
     // SAFETY: a standard HDROP request; the medium is released below.
     let mut medium = unsafe { data.GetData(&format) }?;
-    // SAFETY: TYMED_HGLOBAL was asked for, so the union holds an HGLOBAL.
-    let hglobal: HGLOBAL = unsafe { medium.u.hGlobal };
+    // Asking for an HGLOBAL does not make the source send one (B-16).
+    let Some(hglobal) = medium_hglobal(&medium) else {
+        // SAFETY: the medium came from GetData and is released once.
+        unsafe { ReleaseStgMedium(&mut medium) };
+        return Ok(Vec::new());
+    };
     let hdrop = HDROP(hglobal.0);
     let mut out = Vec::new();
     // SAFETY: `hdrop` stays valid until ReleaseStgMedium below; each
@@ -218,6 +257,51 @@ pub(crate) fn dropped_paths(data: &IDataObject) -> WinResult<Vec<OsString>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::mem::ManuallyDrop;
+    use windows::Win32::Foundation::GlobalFree;
+    use windows::Win32::System::Com::{STGMEDIUM_0, TYMED_ISTREAM};
+    use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc};
+
+    fn medium(tymed: u32, global: HGLOBAL) -> STGMEDIUM {
+        STGMEDIUM {
+            tymed,
+            u: STGMEDIUM_0 { hGlobal: global },
+            pUnkForRelease: ManuallyDrop::new(None),
+        }
+    }
+
+    /// B-16 (Gemini, 2026-12-01): a drag source may answer a request for an
+    /// HGLOBAL with another kind of medium (or a null one); the union was
+    /// read as an HGLOBAL whatever it held, inside explorer.exe.
+    #[test]
+    fn only_an_hglobal_medium_is_read_as_one() {
+        let bogus = HGLOBAL(0x1000 as *mut core::ffi::c_void);
+        assert!(medium_hglobal(&medium(TYMED_ISTREAM.0 as u32, bogus)).is_none());
+        assert!(medium_hglobal(&medium(TYMED_HGLOBAL.0 as u32, HGLOBAL::default())).is_none());
+        assert_eq!(
+            medium_hglobal(&medium(TYMED_HGLOBAL.0 as u32, bogus)),
+            Some(bogus)
+        );
+    }
+
+    /// B-16: the drop effect was read as 4 bytes from a block that may hold
+    /// fewer.
+    #[test]
+    fn a_dword_is_read_only_from_a_block_that_holds_one() {
+        // SAFETY: blocks this test allocates, fills and frees.
+        unsafe {
+            let short = GlobalAlloc(GMEM_MOVEABLE, 2).unwrap();
+            assert_eq!(read_dword(short), None, "a 2-byte block");
+            let _ = GlobalFree(Some(short));
+
+            let whole = GlobalAlloc(GMEM_MOVEABLE, 4).unwrap();
+            let p = GlobalLock(whole) as *mut u32;
+            p.write_unaligned(5);
+            let _ = GlobalUnlock(whole);
+            assert_eq!(read_dword(whole), Some(5));
+            let _ = GlobalFree(Some(whole));
+        }
+    }
 
     #[test]
     fn an_offset_or_a_verb_string_names_the_item() {

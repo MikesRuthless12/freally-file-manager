@@ -39,7 +39,6 @@ use windows::Win32::System::Com::{
     CoTaskMemFree, DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL,
 };
 use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
-use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows::Win32::System::Memory::{PAGE_PROTECTION_FLAGS, PAGE_READWRITE, VirtualProtect};
 use windows::Win32::System::Ole::{
     DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE, IDropTarget, IDropTarget_Vtbl,
@@ -367,10 +366,8 @@ fn preferred_effect(data: &IDataObject) -> Option<u32> {
             tymed: TYMED_HGLOBAL.0 as u32,
         };
         let mut medium = data.GetData(&request).ok()?;
-        let global = medium.u.hGlobal;
-        let p = GlobalLock(global) as *const u32;
-        let value = (!p.is_null()).then(|| p.read_unaligned());
-        let _ = GlobalUnlock(global);
+        // Only an HGLOBAL of at least four bytes is read (B-16).
+        let value = crate::drop::medium_hglobal(&medium).and_then(crate::drop::read_dword);
         ReleaseStgMedium(&mut medium);
         value
     }
