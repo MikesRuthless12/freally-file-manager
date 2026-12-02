@@ -359,6 +359,20 @@ pub fn make_operator(
                     "azure-blob backend requires container + account_name".into(),
                 ));
             }
+            // An Azure storage account name is 3 to 24 lowercase letters
+            // and digits. It went into the endpoint's host as typed, so
+            // `evil.example/x?` or `a@b` aimed the requests, and the
+            // account key, somewhere else (Gemini's review, S-60).
+            let name = &cfg.account_name;
+            if !(3..=24).contains(&name.len())
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            {
+                return Err(BackendError::InvalidConfig(format!(
+                    "`{name}` is not an Azure storage account name (3 to 24 lowercase letters and digits)"
+                )));
+            }
             // Azure Storage's builder refuses to build without an
             // endpoint. Synthesize the canonical public URL from
             // account_name when the user didn't supply one
@@ -713,6 +727,39 @@ mod tests {
         match make_operator(&backend, None) {
             Err(BackendError::BackendNotEnabled { kind }) => assert_eq!(kind, "sftp"),
             other => panic!("expected BackendNotEnabled, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn make_operator_azure_blob_refuses_an_account_name_that_is_not_one() {
+        // S-60 (Gemini, 2026-12-01): the account name went into the
+        // endpoint's host as typed, so `evil.example/x?` or `a@b` aimed the
+        // requests, and the account key, somewhere else.
+        for bad in [
+            "evil.example/x?",
+            "a@b",
+            "UPPER",
+            "ab",
+            "a".repeat(25).as_str(),
+            "x.y",
+        ] {
+            let backend = Backend {
+                name: "azure".into(),
+                kind: BackendKind::AzureBlob,
+                config: BackendConfig::AzureBlob(AzureBlobConfig {
+                    container: "c".into(),
+                    account_name: bad.into(),
+                    endpoint: String::new(),
+                    root: String::new(),
+                }),
+            };
+            assert!(
+                matches!(
+                    make_operator(&backend, None),
+                    Err(BackendError::InvalidConfig(_))
+                ),
+                "{bad}"
+            );
         }
     }
 

@@ -58,7 +58,7 @@ use crate::oauth::{OAuthError, OAuthTokenResponse};
 
 /// PKCE state returned by [`begin_pkce_flow`]. Passed back into
 /// [`run_pkce_redirect_listener`] + [`exchange_pkce_code`].
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct PkceFlow {
     pub code_verifier: String,
     pub code_challenge: String,
@@ -68,6 +68,21 @@ pub struct PkceFlow {
     /// Port the local loopback HTTP receiver will listen on. Pass
     /// to `run_pkce_redirect_listener`.
     pub listen_port: u16,
+}
+
+// The verifier proves this app asked for the code, and the state ties the
+// redirect to this flow: Debug printed both whole (Gemini's review, S-60).
+impl std::fmt::Debug for PkceFlow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PkceFlow")
+            .field("code_verifier", &"[redacted]")
+            .field("code_challenge", &self.code_challenge)
+            .field("state", &"[redacted]")
+            .field("redirect_uri", &self.redirect_uri)
+            .field("authorize_url", &"[redacted: carries the state]")
+            .field("listen_port", &self.listen_port)
+            .finish()
+    }
 }
 
 /// Authorize-endpoint parameters per provider. Dropbox is the
@@ -466,6 +481,23 @@ mod tests {
     /// carries the auth code — was never read. Both connection styles
     /// are covered: one that closes immediately, and one that is opened
     /// and simply held.
+    /// S-60 (Gemini, 2026-12-01): Debug printed the PKCE verifier and the
+    /// state whole.
+    #[test]
+    fn a_pkce_flow_debug_hides_its_verifier_and_state() {
+        let flow = PkceFlow {
+            code_verifier: "VERIFIER-SECRET".into(),
+            code_challenge: "challenge".into(),
+            state: "STATE-SECRET".into(),
+            redirect_uri: "http://127.0.0.1:1/cb".into(),
+            authorize_url: "https://example.com/auth".into(),
+            listen_port: 1,
+        };
+        let printed = format!("{flow:?}");
+        assert!(!printed.contains("VERIFIER-SECRET"), "{printed}");
+        assert!(!printed.contains("STATE-SECRET"), "{printed}");
+    }
+
     #[test]
     fn preconnect_does_not_consume_the_redirect() {
         use std::io::{Read, Write};

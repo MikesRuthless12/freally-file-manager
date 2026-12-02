@@ -509,13 +509,23 @@ impl SftpTarget {
     /// Resolve a per-target key into the full remote path, honoring
     /// `SftpConfig::root` as a prefix. Returned paths always start
     /// with `/` — SFTP is a chroot-like protocol in practice.
-    fn resolve(&self, key: &str) -> String {
+    ///
+    /// A key with a `..` segment, or a NUL, is refused: it resolved above
+    /// the root (Gemini's review, S-60). `..` inside a name (`a..b`) is a
+    /// name.
+    fn resolve(&self, key: &str) -> Result<String, BackendError> {
+        if key.contains('\0') || key.split(['/', '\\']).any(|segment| segment == "..") {
+            return Err(BackendError::InvalidConfig(format!(
+                "path `{}` climbs out of the target's root",
+                key.escape_debug()
+            )));
+        }
         let trimmed = key.trim_start_matches('/');
         if self.config.root.is_empty() {
-            format!("/{trimmed}")
+            Ok(format!("/{trimmed}"))
         } else {
             let root = self.config.root.trim_end_matches('/');
-            format!("{root}/{trimmed}")
+            Ok(format!("{root}/{trimmed}"))
         }
     }
 }
@@ -533,7 +543,7 @@ impl CopyTarget for SftpTarget {
 
     async fn put(&self, path: &str, data: Bytes) -> Result<(), BackendError> {
         use tokio::io::AsyncWriteExt;
-        let remote = self.resolve(path);
+        let remote = self.resolve(path)?;
         self.with_session(|sftp| async move {
             if let Some(parent) = remote.rsplit_once('/').map(|(p, _)| p)
                 && !parent.is_empty()
@@ -560,7 +570,7 @@ impl CopyTarget for SftpTarget {
 
     async fn get(&self, path: &str) -> Result<Bytes, BackendError> {
         use tokio::io::AsyncReadExt;
-        let remote = self.resolve(path);
+        let remote = self.resolve(path)?;
         self.with_session(|sftp| async move {
             let mut file = sftp
                 .open(&remote)
@@ -576,7 +586,7 @@ impl CopyTarget for SftpTarget {
     }
 
     async fn list(&self, prefix: &str) -> Result<Vec<EntryMeta>, BackendError> {
-        let remote = self.resolve(prefix);
+        let remote = self.resolve(prefix)?;
         let remote_owned = remote.clone();
         self.with_session(|sftp| async move {
             let entries = sftp
@@ -608,7 +618,7 @@ impl CopyTarget for SftpTarget {
     }
 
     async fn stat(&self, path: &str) -> Result<Option<EntryMeta>, BackendError> {
-        let remote = self.resolve(path);
+        let remote = self.resolve(path)?;
         let remote_for_meta = remote.clone();
         self.with_session(|sftp| async move {
             let result = match sftp.metadata(&remote_for_meta).await {
@@ -635,7 +645,7 @@ impl CopyTarget for SftpTarget {
     }
 
     async fn delete(&self, path: &str) -> Result<(), BackendError> {
-        let remote = self.resolve(path);
+        let remote = self.resolve(path)?;
         self.with_session(|sftp| async move {
             // Idempotent delete — a missing file is success, anything
             // else is not. The discarded result meant a delete refused
@@ -787,6 +797,28 @@ mod tests {
     }
 
     #[test]
+    fn resolve_refuses_climbing_out_of_the_root() {
+        // S-60 (Gemini, 2026-12-01): a key with `..` resolved above the
+        // configured root.
+        let target = SftpTarget::new(
+            "x",
+            SftpConfig {
+                host: "h".into(),
+                port: 22,
+                username: "u".into(),
+                root: "/srv/files".into(),
+                known_hosts_path: String::new(),
+            },
+            "pw".into(),
+        );
+        for bad in ["../etc/passwd", "a/../../b", "..", "a\u{0}b"] {
+            assert!(target.resolve(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(target.resolve("a/b.txt").unwrap(), "/srv/files/a/b.txt");
+        assert_eq!(target.resolve("a..b").unwrap(), "/srv/files/a..b");
+    }
+
+    #[test]
     fn resolve_handles_empty_root_and_leading_slash() {
         let target = SftpTarget::new(
             "x",
@@ -799,8 +831,8 @@ mod tests {
             },
             "pw".into(),
         );
-        assert_eq!(target.resolve("a/b.txt"), "/a/b.txt");
-        assert_eq!(target.resolve("/a/b.txt"), "/a/b.txt");
+        assert_eq!(target.resolve("a/b.txt").unwrap(), "/a/b.txt");
+        assert_eq!(target.resolve("/a/b.txt").unwrap(), "/a/b.txt");
     }
 
     #[test]
@@ -816,8 +848,8 @@ mod tests {
             },
             "pw".into(),
         );
-        assert_eq!(target.resolve("a/b.txt"), "/home/freally/a/b.txt");
-        assert_eq!(target.resolve("/a/b.txt"), "/home/freally/a/b.txt");
+        assert_eq!(target.resolve("a/b.txt").unwrap(), "/home/freally/a/b.txt");
+        assert_eq!(target.resolve("/a/b.txt").unwrap(), "/home/freally/a/b.txt");
     }
 
     #[test]

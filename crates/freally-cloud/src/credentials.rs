@@ -234,7 +234,7 @@ fn read_map(path: &Path, pw: &SecretString) -> Result<BTreeMap<String, String>, 
     let identity = Identity::new().with_passphrase(pw.clone());
     let mut reader =
         decrypted_reader(file, &identity).map_err(|_| CredentialsError::Undecryptable)?;
-    let mut plain = String::new();
+    let mut plain = zeroize::Zeroizing::new(String::new());
     reader
         .read_to_string(&mut plain)
         .map_err(|_| CredentialsError::Undecryptable)?;
@@ -256,7 +256,11 @@ fn write_map(
     let mut policy = EncryptionPolicy::passphrase(pw.clone());
     policy.allow_compression_before_encrypt = false;
 
-    let plain = serde_json::to_vec(map).map_err(|e| CredentialsError::Malformed(e.to_string()))?;
+    // Wiped when dropped: the plaintext buffer was left in freed memory
+    // (Gemini's review, S-60).
+    let plain = zeroize::Zeroizing::new(
+        serde_json::to_vec(map).map_err(|e| CredentialsError::Malformed(e.to_string()))?,
+    );
     let mut sink = encrypted_writer(Vec::new(), &policy)
         .map_err(|e| CredentialsError::Crypt(e.to_string()))?;
     sink.write_all(&plain)
@@ -272,10 +276,29 @@ fn write_map(
     }
     // Write beside the target then rename, so an interrupted write
     // cannot leave a half-encrypted file where the secrets used to be.
-    let tmp = path.with_extension("age.tmp");
-    std::fs::write(&tmp, &ciphertext)?;
-    restrict_to_owner(&tmp)?;
-    std::fs::rename(&tmp, path)?;
+    // Owner-only from the moment it exists, with a name of its own: it was
+    // written with the default permissions and narrowed afterwards, under a
+    // fixed name (Gemini's review, S-60).
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = path.with_extension(format!("age.{}.{nanos}.tmp", std::process::id()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let written = options.open(&tmp).and_then(|mut file| {
+        file.write_all(&ciphertext)?;
+        file.sync_all()
+    });
+    if let Err(e) = written.map_err(CredentialsError::from).and_then(|()| {
+        restrict_to_owner(&tmp)?;
+        std::fs::rename(&tmp, path).map_err(CredentialsError::from)
+    }) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
     Ok(())
 }
 
@@ -456,5 +479,26 @@ mod tests {
                 "expected `{bad}` to be rejected"
             );
         }
+    }
+
+    /// S-60 (Gemini, 2026-12-01): the encrypted file was written under a
+    /// fixed temp name with default permissions, through whatever already
+    /// sat at that name.
+    #[test]
+    fn a_file_at_the_old_temp_name_is_never_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let planted = dir.path().join("credentials.age.tmp");
+        std::fs::write(&planted, b"planted").unwrap();
+        let store = file_store(&dir, "pw");
+        store.store("my-bucket", "secret").unwrap();
+        assert_eq!(std::fs::read(&planted).unwrap(), b"planted");
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".tmp") && n != "credentials.age.tmp")
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+        assert_eq!(store.load("my-bucket").unwrap().as_deref(), Some("secret"));
     }
 }

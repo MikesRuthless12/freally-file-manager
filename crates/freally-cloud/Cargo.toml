@@ -72,6 +72,9 @@ freally-crypt = { path = "../freally-crypt", version = "1.0" }
 # `SecretString` for the passphrase — same major as freally-crypt so
 # the two unify on one type.
 secrecy = "0.10"
+# Wipes the decrypted credentials buffer on drop (S-60); already in the
+# tree through secrecy.
+zeroize = "1"
 
 # Phase 32f — SFTP via russh + russh-sftp. Pure-Rust MIT-licensed
 # replacement for OpenDAL's `services-sftp` (which pulls the

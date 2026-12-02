@@ -118,7 +118,7 @@ impl From<reqwest::Error> for OAuthError {
 /// Live device-code flow state. Created by
 /// [`begin_device_code_flow`], consumed by
 /// [`poll_device_code_flow`].
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct OAuthDeviceCodeFlow {
     pub provider: OAuthProvider,
     pub client_id: String,
@@ -403,7 +403,7 @@ pub async fn run_device_code_flow(
     // OR whose `password()` is set OR whose `host_str()` is
     // missing (relative URLs would slip through with scheme=https
     // but no authority).
-    if is_safe_https_for_browser(&flow.verification_uri) {
+    if is_provider_page(flow.provider, &flow.verification_uri) {
         let _ = webbrowser::open(&flow.verification_uri);
     }
 
@@ -446,6 +446,54 @@ pub async fn run_device_code_flow(
 /// `https://login.microsoftonline.com@attacker.com/...`; without
 /// the userinfo guard `webbrowser::open` would dispatch the user
 /// to attacker.com.
+// The device code is a bearer secret until the flow ends: Debug printed it
+// whole (Gemini's review, S-60).
+impl std::fmt::Debug for OAuthDeviceCodeFlow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OAuthDeviceCodeFlow")
+            .field("provider", &self.provider)
+            .field("client_id", &self.client_id)
+            .field("device_code", &"[redacted]")
+            .field("user_code", &self.user_code)
+            .field("verification_uri", &self.verification_uri)
+            .field("expires_in", &self.expires_in)
+            .field("interval", &self.interval)
+            .finish()
+    }
+}
+
+impl OAuthProvider {
+    /// The domains this provider's own pages live on, for the device flow's
+    /// verification page.
+    fn page_domains(self) -> &'static [&'static str] {
+        match self {
+            Self::MicrosoftGraph => &["microsoft.com", "microsoftonline.com", "live.com"],
+            Self::Google => &["google.com"],
+            Self::Dropbox => &["dropbox.com"],
+        }
+    }
+}
+
+/// Whether `raw` is a safe HTTPS page on the provider's own domain. The
+/// device flow opened any HTTPS page the response named (Gemini's review,
+/// S-60); the domain must match whole or as a parent (`www.google.com` is
+/// `google.com`'s, `evilgoogle.com` is not).
+pub(crate) fn is_provider_page(provider: OAuthProvider, raw: &str) -> bool {
+    if !is_safe_https_for_browser(raw) {
+        return false;
+    }
+    let Some(host) = url::Url::parse(raw)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+    else {
+        return false;
+    };
+    provider
+        .page_domains()
+        .iter()
+        .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")))
+}
+
 pub(crate) fn is_safe_https_for_browser(raw: &str) -> bool {
     let Ok(parsed) = url::Url::parse(raw) else {
         return false;
@@ -465,6 +513,45 @@ pub(crate) fn is_safe_https_for_browser(raw: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-60 (Gemini, 2026-12-01): Debug printed the device code whole.
+    #[test]
+    fn a_device_flow_debug_hides_its_device_code() {
+        let flow = OAuthDeviceCodeFlow {
+            provider: OAuthProvider::Google,
+            client_id: "client".into(),
+            device_code: "DEVICE-SECRET-123".into(),
+            user_code: "ABCD-EFGH".into(),
+            verification_uri: "https://www.google.com/device".into(),
+            expires_in: 600,
+            interval: 5,
+        };
+        let printed = format!("{flow:?}");
+        assert!(!printed.contains("DEVICE-SECRET-123"), "{printed}");
+    }
+
+    /// S-60: the device flow opened any HTTPS page the response named;
+    /// now only one on the provider's own domain.
+    #[test]
+    fn only_the_providers_own_page_is_opened() {
+        let g = OAuthProvider::Google;
+        assert!(is_provider_page(g, "https://www.google.com/device"));
+        for bad in [
+            "https://evil.example/device",
+            "https://google.com.evil.example/device",
+            "https://evilgoogle.com/device",
+            "http://www.google.com/device",
+        ] {
+            assert!(!is_provider_page(g, bad), "{bad}");
+        }
+        let m = OAuthProvider::MicrosoftGraph;
+        assert!(is_provider_page(m, "https://microsoft.com/devicelogin"));
+        assert!(is_provider_page(
+            m,
+            "https://login.microsoftonline.com/common/oauth2/deviceauth"
+        ));
+        assert!(!is_provider_page(m, "https://www.google.com/device"));
+    }
 
     #[test]
     fn safe_https_accepts_clean_https_url() {
