@@ -24,6 +24,7 @@
   import type { PendingResumeDto } from "../types";
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
+  import { askConfirm } from "../ask";
 
   let { rows, autoResume = false, onClose }: {
     rows: PendingResumeDto[];
@@ -98,6 +99,13 @@
     }
   }
 
+  // The button's way in: Don't resume asks first. `discard` itself stays
+  // quiet, for the automatic path that drops a job with nothing to resume.
+  async function confirmDiscard(row: PendingResumeDto) {
+    if (!(await askConfirm(t("resume-discard-one-confirm")))) return;
+    await discard(row);
+  }
+
   async function discard(row: PendingResumeDto) {
     await invoke("discard_resume", { rowId: row.rowId });
     rows = rows.filter((r) => r.rowId !== row.rowId);
@@ -118,6 +126,7 @@
   }
 
   async function discardAll() {
+    if (!(await askConfirm(t("resume-discard-all-confirm")))) return;
     await invoke<string[]>("discard_all_resumes");
     rows = [];
     onClose();
@@ -173,7 +182,7 @@
               <button type="button" onclick={() => void resume(row)}>
                 {t("resume-prompt-resume")}
               </button>
-              <button type="button" class="danger" onclick={() => void discard(row)}>
+              <button type="button" class="danger" onclick={() => void confirmDiscard(row)}>
                 {t("resume-discard-one")}
               </button>
             </div>

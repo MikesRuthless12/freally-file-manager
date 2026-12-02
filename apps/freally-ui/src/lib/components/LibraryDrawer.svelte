@@ -160,6 +160,7 @@
   }
 
   async function forget(id: number) {
+    if (!(await askConfirm(t("snapshot-forget-confirm")))) return;
     try {
       await repositoryForget(id);
       pushToast("info", t("snapshot-forget-toast"));
@@ -384,6 +385,7 @@
   }
 
   async function doPrune() {
+    if (!(await askConfirm(t("repo-prune-confirm", { n: pruneKeepLast })))) return;
     try {
       const removed = await repositoryPrunePolicy(pruneKeepLast, null);
       if (removed.length === 0) {

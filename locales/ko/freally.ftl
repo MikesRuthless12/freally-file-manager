@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Finder 자체 복사
 paste-chooser-system-linux = 파일 관리자
 paste-chooser-system-linux-hint = 파일 관리자 자체 복사
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = 이 스냅샷을 잊을까요? 더 이상 복원할 수 없습니다.
+repo-prune-confirm = 최신 스냅샷 { $n }개만 남기고 나머지를 잊을까요? 고정된 스냅샷은 유지됩니다.
+repo-key-remove-confirm = 액세스 키 “{ $name }”을(를) 취소할까요? 더 이상 이 저장소를 열 수 없습니다.
+remote-remove-confirm = 백엔드 “{ $name }”과(와) 저장된 자격 증명을 제거할까요? 그곳에 저장된 파일은 그대로 유지됩니다.
+backup-source-remove-confirm = 이 백업 소스를 제거할까요? 이미 만든 스냅샷은 저장소에 남습니다.
+schedule-remove-confirm = 이 일정을 제거할까요? 시스템 작업 스케줄러에서도 제거됩니다.
+settings-profile-delete-confirm = 프로필 “{ $name }”을(를) 삭제할까요?
+resume-discard-one-confirm = 이 전송을 재개하지 않고 버릴까요? 진행 상황이 삭제되며 나중에 재개할 수 없습니다.
+resume-discard-all-confirm = 중단된 전송을 모두 버릴까요? 나중에 어느 것도 재개할 수 없습니다.

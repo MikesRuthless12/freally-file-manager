@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = A cópia do próprio Finder
 paste-chooser-system-linux = Seu gerenciador de arquivos
 paste-chooser-system-linux-hint = A cópia do próprio gerenciador de arquivos
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Esquecer este instantâneo? Ele não poderá mais ser restaurado.
+repo-prune-confirm = Manter os { $n } instantâneo(s) mais recentes e esquecer o restante? Os instantâneos fixados são mantidos.
+repo-key-remove-confirm = Revogar a chave de acesso “{ $name }”? Ela não poderá mais abrir este repositório.
+remote-remove-confirm = Remover o back-end “{ $name }” e suas credenciais salvas? Os arquivos armazenados lá não são tocados.
+backup-source-remove-confirm = Remover esta origem de backup? Os instantâneos que ela já criou permanecem no repositório.
+schedule-remove-confirm = Remover este agendamento? Ele também é removido do agendador de tarefas do sistema.
+settings-profile-delete-confirm = Excluir o perfil “{ $name }”?
+resume-discard-one-confirm = Não retomar esta transferência? O progresso dela é descartado, e ela não poderá ser retomada depois.
+resume-discard-all-confirm = Descartar todas as transferências interrompidas? Nenhuma poderá ser retomada depois.

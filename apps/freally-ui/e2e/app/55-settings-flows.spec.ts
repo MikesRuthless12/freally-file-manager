@@ -124,7 +124,10 @@ test("settings: a profile saved, exported, loaded, imported and deleted @setting
     const names = (await invoke<{ name: string }[]>(page, "list_profiles")).map((p) => p.name);
     expect(names).toEqual(expect.arrayContaining(["leg-profile", "leg-imported"]));
 
+    // Deleting a profile asks first (S-68): yes to both.
+    await pickers.answer(true);
     await imported.getByRole("button", { name: "Delete" }).click();
+    await pickers.answer(true);
     await row.getByRole("button", { name: "Delete" }).click();
     await expect(modal).toContainText("No profiles saved yet.");
     expect(await invoke<unknown[]>(page, "list_profiles")).toEqual([]);

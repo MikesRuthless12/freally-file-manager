@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Sao chép của chính Finder
 paste-chooser-system-linux = Trình quản lý tệp của bạn
 paste-chooser-system-linux-hint = Sao chép của chính trình quản lý tệp
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Quên ảnh chụp này? Sẽ không thể khôi phục từ nó nữa.
+repo-prune-confirm = Giữ { $n } ảnh chụp mới nhất và quên phần còn lại? Các ảnh chụp đã ghim được giữ lại.
+repo-key-remove-confirm = Thu hồi khóa truy cập “{ $name }”? Khóa này sẽ không mở được kho lưu trữ này nữa.
+remote-remove-confirm = Gỡ backend “{ $name }” và thông tin đăng nhập đã lưu của nó? Các tệp lưu ở đó không bị động đến.
+backup-source-remove-confirm = Gỡ nguồn sao lưu này? Các ảnh chụp nó đã tạo vẫn ở trong kho lưu trữ.
+schedule-remove-confirm = Gỡ lịch này? Lịch cũng bị gỡ khỏi trình lập lịch tác vụ của hệ thống.
+settings-profile-delete-confirm = Xóa hồ sơ “{ $name }”?
+resume-discard-one-confirm = Không tiếp tục lần truyền này? Tiến độ của nó bị bỏ và không thể tiếp tục sau này.
+resume-discard-all-confirm = Bỏ mọi lần truyền bị gián đoạn? Không lần nào có thể tiếp tục sau này.

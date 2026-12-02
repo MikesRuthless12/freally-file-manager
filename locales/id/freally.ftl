@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Salinan Finder sendiri
 paste-chooser-system-linux = Pengelola berkas Anda
 paste-chooser-system-linux-hint = Salinan pengelola berkas sendiri
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Lupakan snapshot ini? Snapshot ini tidak dapat dipulihkan lagi.
+repo-prune-confirm = Simpan { $n } snapshot terbaru dan lupakan sisanya? Snapshot yang disematkan tetap disimpan.
+repo-key-remove-confirm = Cabut kunci akses “{ $name }”? Kunci itu tidak dapat membuka repositori ini lagi.
+remote-remove-confirm = Hapus backend “{ $name }” beserta kredensial tersimpannya? Berkas yang disimpan di sana tidak tersentuh.
+backup-source-remove-confirm = Hapus sumber cadangan ini? Snapshot yang sudah dibuatnya tetap ada di repositori.
+schedule-remove-confirm = Hapus jadwal ini? Jadwal ini juga dihapus dari penjadwal tugas sistem.
+settings-profile-delete-confirm = Hapus profil “{ $name }”?
+resume-discard-one-confirm = Jangan lanjutkan transfer ini? Kemajuannya dibuang dan tidak dapat dilanjutkan nanti.
+resume-discard-all-confirm = Buang semua transfer yang terputus? Tidak ada yang dapat dilanjutkan nanti.

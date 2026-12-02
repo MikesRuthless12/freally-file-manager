@@ -8,6 +8,7 @@
 
   import { escapeToClose } from "../a11y";
   import { i18nVersion, t } from "../i18n";
+  import { askConfirm } from "../ask";
   import {
     repositoryChangePassword,
     repositoryListKeys,
@@ -129,6 +130,7 @@
   }
 
   async function removeKey(label: string) {
+    if (!(await askConfirm(t("repo-key-remove-confirm", { name: label })))) return;
     try {
       await repositoryRemoveKey(label);
       await refreshKeys();

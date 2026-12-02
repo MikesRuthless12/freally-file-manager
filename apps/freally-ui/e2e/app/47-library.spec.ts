@@ -218,13 +218,17 @@ test("library: a repository made, backed up twice, verified, compared, restored,
   // Pruned to the newest, the last forgotten, the source removed.
   await tab(drawer, "Snapshots");
   await drawer.getByLabel("Keep newest").fill("1");
+  // Each of these asks first now (S-68): yes, each time.
+  await pickers.answer(true);
   await drawer.getByRole("button", { name: "Prune", exact: true }).click();
   await expect(toast(page, "Pruned 1 snapshots")).toBeVisible();
   await expect(snaps).toHaveCount(1);
+  await pickers.answer(true);
   await snaps.first().getByRole("button", { name: "Forget" }).click();
   await expect(toast(page, "Snapshot forgotten — run Reclaim space to free it")).toBeVisible();
   await expect(drawer.getByText("No snapshots yet", { exact: true })).toBeVisible();
   await tab(drawer, "Sources");
+  await pickers.answer(true);
   await drawer.getByRole("listitem").filter({ hasText: "Documents" }).first().getByRole("button", { name: "Remove" }).click();
   await expect(drawer.getByText("No backup sources yet")).toBeVisible();
 
@@ -327,6 +331,7 @@ test("library: a source's retention prunes its oldest snapshot, and the pack sto
     await expect(toast(page, /Removed 1 snapshots/)).toBeVisible();
     expect(await snapshots()).toBe(5);
 
+    await pickers.answer(true); // removing a source asks first (S-68)
     await drawer.getByRole("listitem").filter({ hasText: "Pictures" }).first().getByRole("button", { name: "Remove" }).click();
     await drawer.getByRole("button", { name: "Repository" }).click();
     const again = page.getByRole("dialog", { name: "Connect repository" });
@@ -376,6 +381,7 @@ test("library: a repository's access keys added, a recovery key made, the passph
   await expect(toast(page, "Passphrase updated")).toBeVisible();
 
   const recovery = slots.find((s) => s.label !== "leg")!.label;
+  await pickers.answer(true); // revoking a key asks first (S-68)
   await wizard.locator(".key-slots li").filter({ hasText: recovery }).getByRole("button", { name: "Revoke" }).click();
   await expect(wizard.locator(".key-slots li").filter({ hasText: recovery })).toBeHidden();
   expect((await invoke<{ label: string }[]>(page, "repository_list_keys")).map((s) => s.label)).toEqual(["leg"]);

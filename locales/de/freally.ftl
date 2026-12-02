@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Die eigene Kopie des Finders
 paste-chooser-system-linux = Ihr Dateimanager
 paste-chooser-system-linux-hint = Die eigene Kopie des Dateimanagers
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Diesen Snapshot vergessen? Er kann danach nicht mehr wiederhergestellt werden.
+repo-prune-confirm = Die neuesten { $n } Snapshot(s) behalten und den Rest vergessen? Angeheftete Snapshots bleiben erhalten.
+repo-key-remove-confirm = Den Zugangsschlüssel „{ $name }“ widerrufen? Er kann dieses Repository danach nicht mehr öffnen.
+remote-remove-confirm = Das Backend „{ $name }“ und seine gespeicherten Zugangsdaten entfernen? Die dort gespeicherten Dateien bleiben unberührt.
+backup-source-remove-confirm = Diese Sicherungsquelle entfernen? Die bereits erstellten Snapshots bleiben im Repository.
+schedule-remove-confirm = Diesen Zeitplan entfernen? Er wird auch aus der Aufgabenplanung des Systems entfernt.
+settings-profile-delete-confirm = Das Profil „{ $name }“ löschen?
+resume-discard-one-confirm = Diese Übertragung nicht fortsetzen? Ihr Fortschritt wird verworfen, und sie lässt sich später nicht mehr fortsetzen.
+resume-discard-all-confirm = Alle unterbrochenen Übertragungen verwerfen? Keine davon lässt sich später fortsetzen.

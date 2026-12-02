@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = 访达
 paste-chooser-system-mac-hint = 访达自己的复制
 paste-chooser-system-linux = 你的文件管理器
 paste-chooser-system-linux-hint = 文件管理器自己的复制
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = 忘记此快照？之后将无法从它还原。
+repo-prune-confirm = 保留最新的 { $n } 个快照并忘记其余快照？已固定的快照会保留。
+repo-key-remove-confirm = 撤销访问密钥“{ $name }”？它将无法再打开此仓库。
+remote-remove-confirm = 移除后端“{ $name }”及其保存的凭据？存储在那里的文件不受影响。
+backup-source-remove-confirm = 移除此备份来源？它已创建的快照仍保留在仓库中。
+schedule-remove-confirm = 移除此计划？它也会从系统的任务计划程序中移除。
+settings-profile-delete-confirm = 删除配置“{ $name }”？
+resume-discard-one-confirm = 不恢复此传输？其进度将被丢弃，之后无法再恢复。
+resume-discard-all-confirm = 丢弃所有中断的传输？之后都无法再恢复。

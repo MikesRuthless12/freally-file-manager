@@ -11,6 +11,7 @@
 
   import { errorText } from "../errors";
   import { t } from "../i18n";
+  import { askConfirm } from "../ask";
   import {
     scheduleList,
     scheduleRemove,
@@ -77,6 +78,7 @@
   }
 
   async function remove(id: string) {
+    if (!(await askConfirm(t("schedule-remove-confirm")))) return;
     busy = true;
     error = "";
     try {

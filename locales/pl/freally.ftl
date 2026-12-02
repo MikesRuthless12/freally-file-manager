@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Własne kopiowanie Findera
 paste-chooser-system-linux = Twój menedżer plików
 paste-chooser-system-linux-hint = Własne kopiowanie menedżera plików
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Zapomnieć tę migawkę? Nie będzie można jej już przywrócić.
+repo-prune-confirm = Zachować { $n } najnowszych migawek i zapomnieć resztę? Przypięte migawki zostaną zachowane.
+repo-key-remove-confirm = Unieważnić klucz dostępu „{ $name }”? Nie otworzy już tego repozytorium.
+remote-remove-confirm = Usunąć backend „{ $name }” i jego zapisane dane logowania? Przechowywane tam pliki pozostaną nietknięte.
+backup-source-remove-confirm = Usunąć to źródło kopii zapasowej? Utworzone już migawki pozostaną w repozytorium.
+schedule-remove-confirm = Usunąć ten harmonogram? Zostanie też usunięty z harmonogramu zadań systemu.
+settings-profile-delete-confirm = Usunąć profil „{ $name }”?
+resume-discard-one-confirm = Nie wznawiać tego transferu? Jego postęp zostanie odrzucony i nie będzie można go później wznowić.
+resume-discard-all-confirm = Odrzucić wszystkie przerwane transfery? Żadnego nie będzie można później wznowić.

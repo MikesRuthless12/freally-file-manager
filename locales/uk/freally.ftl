@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Власне копіювання Finder
 paste-chooser-system-linux = Ваш файловий менеджер
 paste-chooser-system-linux-hint = Власне копіювання файлового менеджера
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Забути цей знімок? З нього більше не можна буде відновити файли.
+repo-prune-confirm = Залишити { $n } найновіших знімків і забути решту? Закріплені знімки зберігаються.
+repo-key-remove-confirm = Відкликати ключ доступу «{ $name }»? Ним більше не можна буде відкрити цей репозиторій.
+remote-remove-confirm = Вилучити бекенд «{ $name }» і його збережені облікові дані? Файли, що там зберігаються, не зачіпаються.
+backup-source-remove-confirm = Вилучити це джерело резервного копіювання? Уже створені ним знімки залишаються в репозиторії.
+schedule-remove-confirm = Вилучити цей розклад? Його також буде вилучено з планувальника завдань системи.
+settings-profile-delete-confirm = Видалити профіль «{ $name }»?
+resume-discard-one-confirm = Не відновлювати цю передачу? Її поступ буде відкинуто, і відновити її пізніше не вдасться.
+resume-discard-all-confirm = Відкинути всі перервані передачі? Жодну з них не вдасться відновити пізніше.

@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Finder की अपनी कॉपी
 paste-chooser-system-linux = आपका फ़ाइल मैनेजर
 paste-chooser-system-linux-hint = फ़ाइल मैनेजर की अपनी कॉपी
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = यह स्नैपशॉट भूल जाएँ? इसे फिर पुनर्स्थापित नहीं किया जा सकेगा।
+repo-prune-confirm = सबसे नए { $n } स्नैपशॉट रखें और बाकी भूल जाएँ? पिन किए गए स्नैपशॉट रखे जाते हैं।
+repo-key-remove-confirm = एक्सेस कुंजी “{ $name }” रद्द करें? वह इस रिपॉज़िटरी को फिर नहीं खोल सकेगी।
+remote-remove-confirm = बैकएंड “{ $name }” और उसके सहेजे गए क्रेडेंशियल हटाएँ? वहाँ रखी फ़ाइलें अछूती रहती हैं।
+backup-source-remove-confirm = यह बैकअप स्रोत हटाएँ? इसके बनाए स्नैपशॉट रिपॉज़िटरी में बने रहते हैं।
+schedule-remove-confirm = यह शेड्यूल हटाएँ? इसे सिस्टम के टास्क शेड्यूलर से भी हटा दिया जाता है।
+settings-profile-delete-confirm = प्रोफ़ाइल “{ $name }” हटाएँ?
+resume-discard-one-confirm = यह स्थानांतरण फिर से शुरू न करें? इसकी प्रगति छोड़ दी जाएगी और इसे बाद में फिर शुरू नहीं किया जा सकेगा।
+resume-discard-all-confirm = सभी रुके हुए स्थानांतरण छोड़ दें? इनमें से कोई भी बाद में फिर शुरू नहीं किया जा सकेगा।

@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = نسخ Finder نفسه
 paste-chooser-system-linux = مدير ملفاتك
 paste-chooser-system-linux-hint = نسخ مدير الملفات نفسه
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = نسيان هذه اللقطة؟ لن يعود بالإمكان الاستعادة منها.
+repo-prune-confirm = الإبقاء على أحدث { $n } لقطة ونسيان الباقي؟ تُحفظ اللقطات المثبّتة.
+repo-key-remove-confirm = إلغاء مفتاح الوصول «{ $name }»؟ لن يتمكن بعد الآن من فتح هذا المستودع.
+remote-remove-confirm = إزالة الواجهة الخلفية «{ $name }» وبيانات الاعتماد المحفوظة لها؟ لا تُمس الملفات المخزنة هناك.
+backup-source-remove-confirm = إزالة مصدر النسخ الاحتياطي هذا؟ تبقى اللقطات التي أنشأها في المستودع.
+schedule-remove-confirm = إزالة هذا الجدول؟ يُزال أيضًا من مجدول المهام في النظام.
+settings-profile-delete-confirm = حذف الملف الشخصي «{ $name }»؟
+resume-discard-one-confirm = عدم استئناف هذا النقل؟ يُتجاهل تقدّمه ولا يمكن استئنافه لاحقًا.
+resume-discard-all-confirm = تجاهل كل عمليات النقل المتوقفة؟ لا يمكن استئناف أيٍّ منها لاحقًا.

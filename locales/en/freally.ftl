@@ -2003,3 +2003,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Finder’s own copy
 paste-chooser-system-linux = Your file manager
 paste-chooser-system-linux-hint = The file manager’s own copy
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Forget this snapshot? It can no longer be restored.
+repo-prune-confirm = Keep the newest { $n } snapshot(s) and forget the rest? Pinned snapshots are kept.
+repo-key-remove-confirm = Revoke the access key “{ $name }”? It can no longer open this repository.
+remote-remove-confirm = Remove the backend “{ $name }” and its saved credentials? The files stored there are not touched.
+backup-source-remove-confirm = Remove this backup source? The snapshots it already made stay in the repository.
+schedule-remove-confirm = Remove this schedule? It is taken off the system's task scheduler too.
+settings-profile-delete-confirm = Delete the profile “{ $name }”?
+resume-discard-one-confirm = Don't resume this transfer? Its progress is discarded, and it cannot be resumed later.
+resume-discard-all-confirm = Discard every interrupted transfer? None of them can be resumed later.

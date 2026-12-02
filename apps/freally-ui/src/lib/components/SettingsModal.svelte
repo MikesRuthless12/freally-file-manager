@@ -650,6 +650,7 @@
   }
 
   async function onDeleteProfile(name: string) {
+    if (!(await askConfirm(t("settings-profile-delete-confirm", { name })))) return;
     try {
       await deleteProfile(name);
       profiles = await listProfiles();

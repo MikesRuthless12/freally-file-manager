@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Finder 自身のコピー
 paste-chooser-system-linux = ファイル マネージャー
 paste-chooser-system-linux-hint = ファイル マネージャー自身のコピー
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = このスナップショットを削除しますか？ このスナップショットからは復元できなくなります。
+repo-prune-confirm = 新しい { $n } 個のスナップショットを残し、残りを削除しますか？ ピン留めしたスナップショットは保持されます。
+repo-key-remove-confirm = アクセスキー「{ $name }」を取り消しますか？ このリポジトリを開けなくなります。
+remote-remove-confirm = バックエンド「{ $name }」と保存された認証情報を削除しますか？ そこに保存されたファイルには影響しません。
+backup-source-remove-confirm = このバックアップ ソースを削除しますか？ 作成済みのスナップショットはリポジトリに残ります。
+schedule-remove-confirm = このスケジュールを削除しますか？ システムのタスク スケジューラーからも削除されます。
+settings-profile-delete-confirm = プロファイル「{ $name }」を削除しますか？
+resume-discard-one-confirm = この転送を再開せずに破棄しますか？ 進行状況は失われ、後から再開できなくなります。
+resume-discard-all-confirm = 中断されたすべての転送を破棄しますか？ どれも後から再開できなくなります。

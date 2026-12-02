@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = De eigen kopie van Finder
 paste-chooser-system-linux = Je bestandsbeheer
 paste-chooser-system-linux-hint = De eigen kopie van het bestandsbeheer
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Deze momentopname vergeten? Deze kan daarna niet meer worden hersteld.
+repo-prune-confirm = De nieuwste { $n } momentopname(n) bewaren en de rest vergeten? Vastgezette momentopnamen blijven behouden.
+repo-key-remove-confirm = De toegangssleutel “{ $name }” intrekken? Deze kan deze repository dan niet meer openen.
+remote-remove-confirm = De backend “{ $name }” en de opgeslagen inloggegevens verwijderen? De bestanden die daar staan, blijven ongemoeid.
+backup-source-remove-confirm = Deze back-upbron verwijderen? De momentopnamen die al gemaakt zijn, blijven in de repository.
+schedule-remove-confirm = Deze planning verwijderen? Deze wordt ook uit de taakplanner van het systeem verwijderd.
+settings-profile-delete-confirm = Het profiel “{ $name }” verwijderen?
+resume-discard-one-confirm = Deze overdracht niet hervatten? De voortgang wordt weggegooid en kan later niet meer worden hervat.
+resume-discard-all-confirm = Alle onderbroken overdrachten weggooien? Geen ervan kan later worden hervat.

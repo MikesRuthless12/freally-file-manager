@@ -2011,3 +2011,14 @@ paste-chooser-system-mac = Finder
 paste-chooser-system-mac-hint = Finder’ın kendi kopyalaması
 paste-chooser-system-linux = Dosya yöneticiniz
 paste-chooser-system-linux-hint = Dosya yöneticisinin kendi kopyalaması
+
+# Asked before an action that cannot be undone (S-68)
+snapshot-forget-confirm = Bu anlık görüntü unutulsun mu? Artık geri yüklenemez.
+repo-prune-confirm = En yeni { $n } anlık görüntü tutulup gerisi unutulsun mu? Sabitlenmiş anlık görüntüler korunur.
+repo-key-remove-confirm = “{ $name }” erişim anahtarı iptal edilsin mi? Bu depoyu artık açamaz.
+remote-remove-confirm = “{ $name }” arka ucu ve kayıtlı kimlik bilgileri kaldırılsın mı? Orada depolanan dosyalara dokunulmaz.
+backup-source-remove-confirm = Bu yedekleme kaynağı kaldırılsın mı? Daha önce oluşturduğu anlık görüntüler depoda kalır.
+schedule-remove-confirm = Bu zamanlama kaldırılsın mı? Sistemin görev zamanlayıcısından da kaldırılır.
+settings-profile-delete-confirm = “{ $name }” profili silinsin mi?
+resume-discard-one-confirm = Bu aktarım sürdürülmesin mi? İlerlemesi atılır ve daha sonra sürdürülemez.
+resume-discard-all-confirm = Kesintiye uğrayan tüm aktarımlar atılsın mı? Hiçbiri daha sonra sürdürülemez.

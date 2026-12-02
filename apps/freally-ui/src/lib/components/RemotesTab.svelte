@@ -12,6 +12,7 @@
   import { formatBytes } from "../format";
   import { pushToast } from "../stores";
   import { t } from "../i18n";
+  import { askConfirm } from "../ask";
   import {
     activeCloudTransferCount,
     addBackend,
@@ -241,6 +242,7 @@
   }
 
   async function onRemove(name: string) {
+    if (!(await askConfirm(t("remote-remove-confirm", { name })))) return;
     try {
       await removeBackend(name);
       delete testResults[name];

@@ -180,6 +180,7 @@
   }
 
   async function removeSource(id: string) {
+    if (!(await askConfirm(t("backup-source-remove-confirm")))) return;
     try {
       await sourcesRemove(id);
       await reload();
