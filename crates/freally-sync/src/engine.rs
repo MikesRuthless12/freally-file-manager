@@ -138,26 +138,16 @@ pub async fn sync(
     // reporting different ones. Collapse them before the union or the
     // engine sees two files that are each "missing" from the other
     // side — see `unify_case_variants` for what that costs.
-    let (left, right) = if is_case_insensitive(&pair.left) || is_case_insensitive(&pair.right) {
-        unify_case_variants(left, right, &db_keys)
+    let left_folds = is_case_insensitive(&pair.left);
+    let right_folds = is_case_insensitive(&pair.right);
+    let case_insensitive = left_folds || right_folds;
+    let (left, right) = if case_insensitive {
+        unify_case_variants(left, right, &db_keys, !left_folds, !right_folds)
     } else {
         (left, right)
     };
 
-    let mut relpaths: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    relpaths.extend(left.keys().cloned());
-    relpaths.extend(right.keys().cloned());
-    // A baseline row spelled differently from the live sides must not
-    // enter the union as a third, phantom relpath — it would be planned
-    // as a deletion of a file that is present under its other spelling.
-    let seen_folds: std::collections::HashSet<String> =
-        relpaths.iter().map(|r| fold_relpath(r)).collect();
-    for k in db_keys {
-        if seen_folds.contains(&fold_relpath(&k)) {
-            continue;
-        }
-        relpaths.insert(k);
-    }
+    let relpaths = plan_relpaths(&left, &right, db_keys, case_insensitive);
 
     // Decide every action up-front, then execute. The two-pass split
     // makes dry-run trivial (return after decide) and lets the UI
@@ -773,11 +763,15 @@ pub fn decide_action(
 /// The surviving spelling is the baseline's if it has one, else the
 /// left side's, else the right's. Preferring what the database already
 /// records keeps the baseline key from churning between runs, which
-/// would otherwise re-seed the row every pass.
+/// would otherwise re-seed the row every pass. On a mixed pair, a
+/// case-sensitive side's own spelling outranks them all, since actions
+/// open the key on both sides.
 fn unify_case_variants(
     left: std::collections::BTreeMap<String, SideState>,
     right: std::collections::BTreeMap<String, SideState>,
     db_keys: &[String],
+    left_sensitive: bool,
+    right_sensitive: bool,
 ) -> (
     std::collections::BTreeMap<String, SideState>,
     std::collections::BTreeMap<String, SideState>,
@@ -792,6 +786,18 @@ fn unify_case_variants(
     }
     for k in db_keys {
         canonical.insert(fold_relpath(k), k.clone());
+    }
+    // On a mixed pair the key is the spelling every action opens on both
+    // sides, so a case-sensitive side's own spelling outranks all: the
+    // other side finds the file under any spelling, this one only under
+    // its own (Gemini's review, B-12).
+    let sensitive_keys = [(right_sensitive, &right), (left_sensitive, &left)];
+    for (sensitive, side) in sensitive_keys {
+        if sensitive {
+            for k in side.keys() {
+                canonical.insert(fold_relpath(k), k.clone());
+            }
+        }
     }
 
     let rekey = |side: BTreeMap<String, SideState>| -> BTreeMap<String, SideState> {
@@ -812,6 +818,37 @@ fn unify_case_variants(
     };
 
     (rekey(left), rekey(right))
+}
+
+/// Every relpath to plan: both sides' keys, and each baseline row's.
+fn plan_relpaths(
+    left: &std::collections::BTreeMap<String, SideState>,
+    right: &std::collections::BTreeMap<String, SideState>,
+    db_keys: Vec<String>,
+    case_insensitive: bool,
+) -> std::collections::BTreeSet<String> {
+    let mut relpaths: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    relpaths.extend(left.keys().cloned());
+    relpaths.extend(right.keys().cloned());
+    if !case_insensitive {
+        // Two spellings are two files: every baseline row is its own,
+        // and one for a file gone from both sides must be planned so it
+        // is pruned (Gemini's review, B-12).
+        relpaths.extend(db_keys);
+        return relpaths;
+    }
+    // A baseline row spelled differently from the live sides must not
+    // enter the union as a third, phantom relpath — it would be planned
+    // as a deletion of a file that is present under its other spelling.
+    let seen_folds: std::collections::HashSet<String> =
+        relpaths.iter().map(|r| fold_relpath(r)).collect();
+    for k in db_keys {
+        if seen_folds.contains(&fold_relpath(&k)) {
+            continue;
+        }
+        relpaths.insert(k);
+    }
+    relpaths
 }
 
 fn matches_baseline(current: Option<&FileMeta>, baseline: Option<&FileRecord>) -> bool {
@@ -1350,7 +1387,7 @@ mod tests {
         let left = side_map(&[("Photos/Foo.txt", Some(meta(1, 100)))]);
         let right = side_map(&[("photos/foo.txt", Some(meta(1, 100)))]);
 
-        let (l, r) = unify_case_variants(left, right, &[]);
+        let (l, r) = unify_case_variants(left, right, &[], false, false);
 
         assert_eq!(l.len(), 1);
         assert_eq!(r.len(), 1);
@@ -1373,7 +1410,7 @@ mod tests {
         let right = side_map(&[("report.pdf", Some(meta(1, 100)))]);
         let db_keys = vec!["RePoRt.pdf".to_string()];
 
-        let (l, r) = unify_case_variants(left, right, &db_keys);
+        let (l, r) = unify_case_variants(left, right, &db_keys, false, false);
 
         assert_eq!(l.keys().next().unwrap(), "RePoRt.pdf");
         assert_eq!(r.keys().next().unwrap(), "RePoRt.pdf");
@@ -1381,6 +1418,41 @@ mod tests {
 
     /// Distinct names must not be merged just because they share a
     /// prefix or differ by more than case.
+    /// B-12 (Gemini, 2026-12-01): when both sides are case-sensitive,
+    /// `readme.md` and `README.md` are two files. A baseline row for one
+    /// gone from both sides was folded away into the other's and never
+    /// pruned; recreated later, the file met that stale row, was taken
+    /// for deleted on the other side, and was deleted.
+    #[test]
+    fn a_case_sensitive_pair_keeps_every_baseline_row() {
+        let left = side_map(&[("README.md", Some(meta(1, 100)))]);
+        let right = side_map(&[("README.md", Some(meta(1, 100)))]);
+        let db_keys = vec!["README.md".to_string(), "readme.md".to_string()];
+
+        let planned = plan_relpaths(&left, &right, db_keys, false);
+
+        assert!(
+            planned.contains("readme.md"),
+            "the stale row must be planned, so it is pruned: {planned:?}"
+        );
+    }
+
+    /// B-12: on a mixed pair the key is the spelling every action opens
+    /// on both sides, so it must be the case-sensitive side's own; the
+    /// other side finds the file under any spelling. The baseline's
+    /// spelling won, and the case-sensitive side had no such file.
+    #[test]
+    fn on_a_mixed_pair_the_case_sensitive_spelling_wins() {
+        let left = side_map(&[("Notes/Plan.txt", Some(meta(1, 100)))]);
+        let right = side_map(&[("notes/plan.txt", Some(meta(1, 100)))]);
+        let db_keys = vec!["notes/plan.txt".to_string()];
+
+        let (l, r) = unify_case_variants(left, right, &db_keys, true, false);
+
+        assert_eq!(l.keys().next().unwrap(), "Notes/Plan.txt");
+        assert_eq!(r.keys().next().unwrap(), "Notes/Plan.txt");
+    }
+
     #[test]
     fn genuinely_different_names_stay_separate() {
         let left = side_map(&[
@@ -1388,7 +1460,7 @@ mod tests {
             ("a2.txt", Some(meta(2, 100))),
             ("dir/a.txt", Some(meta(3, 100))),
         ]);
-        let (l, _r) = unify_case_variants(left, side_map(&[]), &[]);
+        let (l, _r) = unify_case_variants(left, side_map(&[]), &[], false, false);
         assert_eq!(
             l.len(),
             3,
@@ -1407,7 +1479,7 @@ mod tests {
             ("Foo.txt", Some(meta(1, 100))),
             ("foo.txt", Some(meta(2, 200))),
         ]);
-        let (l, _r) = unify_case_variants(left, side_map(&[]), &[]);
+        let (l, _r) = unify_case_variants(left, side_map(&[]), &[], false, false);
         assert_eq!(l.len(), 1, "they fold onto one key by construction");
         // Whichever survives must carry a real spelling.
         let kept = l.values().next().unwrap();
