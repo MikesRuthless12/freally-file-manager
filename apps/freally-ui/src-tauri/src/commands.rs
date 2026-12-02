@@ -1301,6 +1301,29 @@ pub fn update_settings(
     state: State<'_, AppState>,
 ) -> Result<crate::ipc::SettingsDto, String> {
     let mut next = dto.into_settings();
+    // The DTO models only the groups the Settings modal renders, and
+    // `into_settings` rebuilds everything else from `Default`. Carry
+    // the backend-owned groups across so a wholesale replace can't
+    // clear a recorded EULA acceptance — or silently discard the
+    // user's pinned destinations, repositories, remotes, sync pairs,
+    // conflict profiles, schedules, and favorites, none of which the
+    // modal can see. See `Settings::carry_backend_owned_from`.
+    next.carry_backend_owned_from(&state.settings_snapshot());
+    apply_settings(&app, &state, next)
+}
+
+/// Make `next` the settings: check it, save it, publish it, and apply what
+/// each change does at once (the paste hotkey, the clipboard watcher, the
+/// shell integration, the bandwidth shape, the audit sink, the tray's
+/// language), then audit the change. Settings, Reset and Load Profile all
+/// come here: Reset and Load Profile only saved and published, so none of
+/// that happened, and a profile's broker went unchecked (Gemini's review,
+/// B-32).
+fn apply_settings(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    next: freally_settings::Settings,
+) -> Result<crate::ipc::SettingsDto, String> {
     // Reject a broker address that cannot be dialled, before anything is
     // written. `validate_peerjs_broker` existed, was exported, and was
     // called by nothing — so Settings → Mobile accepted `99999` and
@@ -1319,14 +1342,6 @@ pub fn update_settings(
     let prev_snapshot = state.settings_snapshot();
     // The tray speaks the chosen language: rebuilt when it changes.
     let language_changed = prev_snapshot.general.language != next.general.language;
-    // The DTO models only the groups the Settings modal renders, and
-    // `into_settings` rebuilds everything else from `Default`. Carry
-    // the backend-owned groups across so a wholesale replace can't
-    // clear a recorded EULA acceptance — or silently discard the
-    // user's pinned destinations, repositories, remotes, sync pairs,
-    // conflict profiles, schedules, and favorites, none of which the
-    // modal can see. See `Settings::carry_backend_owned_from`.
-    next.carry_backend_owned_from(&prev_snapshot);
     let before_hash = crate::audit_commands::settings_fingerprint(&prev_snapshot);
     let after_hash = crate::audit_commands::settings_fingerprint(&next);
     // Persist first — we'd rather keep the old in-memory value if
@@ -1365,7 +1380,7 @@ pub fn update_settings(
     let next_combo = next.general.paste_shortcut.clone();
     if (prev_enabled != next_enabled || prev_combo != next_combo)
         && let Err(e) =
-            crate::global_paste::rebind_paste_shortcut(&app, &prev_combo, &next_combo, next_enabled)
+            crate::global_paste::rebind_paste_shortcut(app, &prev_combo, &next_combo, next_enabled)
     {
         // Don't fail `update_settings` — the new combo is on disk;
         // the user just can't use it until they fix the conflict.
@@ -1421,7 +1436,7 @@ pub fn update_settings(
     crate::state::apply_network_settings_to_shape(&state.shape, &next.network);
     let _ = app.emit(
         crate::ipc::EVENT_SHAPE_RATE_CHANGED,
-        build_shape_rate_dto(state.inner()),
+        build_shape_rate_dto(state),
     );
 
     // Phase 34 — hot-swap the audit sink when the audit block
@@ -1467,7 +1482,7 @@ pub fn update_settings(
         );
     }
 
-    if language_changed && let Err(e) = crate::rebuild_tray_menu(&app) {
+    if language_changed && let Err(e) = crate::rebuild_tray_menu(app) {
         tracing::warn!(error = %e, "the tray menu kept its old language");
     }
     Ok((&next).into())
@@ -1593,7 +1608,10 @@ fn diff_setting_groups(
 
 /// Replace the live settings with `Settings::default()` and persist.
 #[tauri::command]
-pub fn reset_settings(state: State<'_, AppState>) -> Result<crate::ipc::SettingsDto, String> {
+pub fn reset_settings(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<crate::ipc::SettingsDto, String> {
     // "Reset to defaults" resets *preferences*. It must not clear the
     // recorded EULA acceptance (a legal record owned by `eula_accept`)
     // and it must not unregister the user's repositories, remotes, or
@@ -1609,18 +1627,7 @@ pub fn reset_settings(state: State<'_, AppState>) -> Result<crate::ipc::Settings
     // broken got nothing.
     let mut next = freally_settings::Settings::default();
     next.carry_install_records_from(&state.settings_snapshot());
-    let path = state.settings_path.as_ref();
-    if !path.as_os_str().is_empty() {
-        next.save_to(path).map_err(|e| e.to_string())?;
-    }
-    {
-        let mut live = state
-            .settings
-            .write()
-            .map_err(|_| "settings-lock-poisoned".to_string())?;
-        *live = next.clone();
-    }
-    Ok((&next).into())
+    apply_settings(&app, &state, next)
 }
 
 /// Phase 15 — hit the configured updater endpoint for the current
@@ -2230,12 +2237,43 @@ pub fn save_profile(
     Ok((&info).into())
 }
 
+/// A stored profile made ready to apply on this install.
+fn prepare_profile(
+    mut profile: freally_settings::Settings,
+    current: &freally_settings::Settings,
+) -> Result<freally_settings::Settings, String> {
+    profile.carry_install_records_from(current);
+    // An exported profile carries no secret: keep this machine's (S-12).
+    profile.keep_secrets_from(current);
+    freally_mobile::validate_peerjs_broker(&profile.mobile.peerjs_broker)?;
+    Ok(profile)
+}
+
+#[cfg(test)]
+mod apply_settings_tests {
+    use super::*;
+
+    /// B-32 (Gemini, 2026-12-01): loading a profile skipped the checks
+    /// saving settings makes; a profile naming a broker the app refuses
+    /// (not https, say) was applied as it was.
+    #[test]
+    fn a_profile_with_a_refused_broker_is_not_applied() {
+        let current = freally_settings::Settings::default();
+        let mut profile = freally_settings::Settings::default();
+        profile.mobile.peerjs_broker = "http://broker.invalid".to_string();
+        assert!(freally_mobile::validate_peerjs_broker(&profile.mobile.peerjs_broker).is_err());
+        assert!(prepare_profile(profile, &current).is_err());
+        assert!(prepare_profile(freally_settings::Settings::default(), &current).is_ok());
+    }
+}
+
 #[tauri::command]
 pub fn load_profile(
     name: String,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<crate::ipc::SettingsDto, String> {
-    let mut profile = state.profiles.load(&name).map_err(|e| e.to_string())?;
+    let profile = state.profiles.load(&name).map_err(|e| e.to_string())?;
     // Symmetric with `save_profile`: a profile carries preferences
     // only. The EULA acceptance is a per-install legal record owned by
     // `eula_accept` — a profile (possibly saved pre-acceptance or on
@@ -2247,23 +2285,9 @@ pub fn load_profile(
     // conflict profiles, chunk-store, notification, drop-stack and sync
     // defaults over the profile's, so loading a shared profile silently
     // discarded exactly the settings it was shared to convey.
-    profile.carry_install_records_from(&state.settings_snapshot());
-    // An exported profile carries no secret: keep this machine's (S-12).
-    profile.keep_secrets_from(&state.settings_snapshot());
-    // Loading a profile also activates it — persist + publish on the
-    // live settings. Saves the caller a follow-up `update_settings`.
-    let path = state.settings_path.as_ref();
-    if !path.as_os_str().is_empty() {
-        profile.save_to(path).map_err(|e| e.to_string())?;
-    }
-    {
-        let mut live = state
-            .settings
-            .write()
-            .map_err(|_| "settings-lock-poisoned".to_string())?;
-        *live = profile.clone();
-    }
-    Ok((&profile).into())
+    let profile = prepare_profile(profile, &state.settings_snapshot())?;
+    // Loading a profile also activates it, as Settings' own Apply does.
+    apply_settings(&app, &state, profile)
 }
 
 #[tauri::command]
