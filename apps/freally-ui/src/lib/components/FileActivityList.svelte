@@ -82,8 +82,23 @@
   const MARGIN = 12;
   let scrollTop = $state(0);
   let viewHeight = $state(0);
-  const firstRow = $derived(Math.max(0, Math.floor(scrollTop / ROW) - MARGIN));
-  const lastRow = $derived(Math.min(shown.length, Math.ceil((scrollTop + (viewHeight || 600)) / ROW) + MARGIN));
+  // The window is drawn from the scroll position as the browser holds it:
+  // never past the end of the list as it is now. A filter that shortened
+  // the list left the last reported position past its end, the browser
+  // clamping without a scroll event, and nothing was drawn until the list
+  // was scrolled back up (Gemini's review, B-70).
+  const top = $derived(Math.min(scrollTop, Math.max(0, shown.length * ROW - (viewHeight || 600))));
+  const firstRow = $derived(Math.max(0, Math.floor(top / ROW) - MARGIN));
+  const lastRow = $derived(Math.min(shown.length, Math.ceil((top + (viewHeight || 600)) / ROW) + MARGIN));
+
+  // Another filter is another list: it starts at its top.
+  let lastShow: Show = "all";
+  $effect(() => {
+    if (show === lastShow) return;
+    lastShow = show;
+    scrollTop = 0;
+    if (listEl) listEl.scrollTop = 0;
+  });
   const drawn = $derived(shown.slice(firstRow, lastRow));
 
   // On the next frame, so the scroll lands after the rows have rendered;
