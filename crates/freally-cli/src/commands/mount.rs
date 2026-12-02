@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use freally_chunk::Repository;
 use freally_mount::MountLayout;
-use freally_mount::backends::{ArchiveRefs, MountBackend, NoopBackend};
+use freally_mount::backends::ArchiveRefs;
 
 use crate::ExitCode;
 use crate::cli::{GlobalArgs, MountArgs};
@@ -91,8 +91,11 @@ pub(crate) async fn run(
         chunk_store: Some(repo.store_arc()),
         ..Default::default()
     };
-    let handle = match NoopBackend::default().mount(&args.mountpoint, MountLayout::all(), &archive)
-    {
+    // The backend this build has, the one the message below names: a
+    // hard-wired no-op ran even in a FUSE or WinFsp build (Gemini's review,
+    // B-30).
+    let backend = freally_mount::platform::default_backend();
+    let handle = match backend.mount(&args.mountpoint, MountLayout::all(), &archive) {
         Ok(h) => h,
         Err(e) => {
             writer.error(&format!("mount: {e}"), ExitCode::GenericError.as_u8());

@@ -18,9 +18,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use freally_history::HistoryFilter;
-use freally_mount::{
-    MountBackend, MountError, MountHandle, MountLayout, NoopBackend, default_backend_name,
-};
+use freally_mount::{MountError, MountHandle, MountLayout, default_backend_name};
 use serde::Serialize;
 
 use crate::ipc_safety::{err_string, validate_ipc_path};
@@ -188,7 +186,10 @@ pub async fn mount_snapshot(
         }
     }
 
-    let backend = NoopBackend::default();
+    // The backend this build has, the one default_backend_name() reports:
+    // a hard-wired no-op ran even in a FUSE or WinFsp build while the UI said
+    // FUSE or WinFsp (Gemini's review, B-30).
+    let backend = freally_mount::default_backend();
     // Through the IPC guard (no `..`, no control characters) (Gemini's review, S-49).
     let mountpoint_path = validate_ipc_path(&mountpoint).map_err(err_string)?;
     let mountpoint = mountpoint_path.to_string_lossy().into_owned();
@@ -196,7 +197,10 @@ pub async fn mount_snapshot(
         .mount(
             &mountpoint_path,
             MountLayout::all(),
-            &freally_mount::backends::ArchiveRefs::default(),
+            &freally_mount::backends::ArchiveRefs {
+                chunk_store: state.chunk_store.clone(),
+                ..Default::default()
+            },
         )
         .map_err(|e: MountError| e.to_string())?;
 
@@ -253,7 +257,10 @@ pub async fn mount_repo_snapshot(
         return Err(format!("snapshot {snapshot_id} not found"));
     }
 
-    let backend = NoopBackend::default();
+    // The backend this build has, the one default_backend_name() reports:
+    // a hard-wired no-op ran even in a FUSE or WinFsp build while the UI said
+    // FUSE or WinFsp (Gemini's review, B-30).
+    let backend = freally_mount::default_backend();
     // Through the IPC guard (no `..`, no control characters) (Gemini's review, S-49).
     let mountpoint_path = validate_ipc_path(&mountpoint).map_err(err_string)?;
     let mountpoint = mountpoint_path.to_string_lossy().into_owned();
@@ -321,12 +328,18 @@ pub async fn mount_latest_on_launch(state: &AppState) {
         return;
     };
 
-    let backend = NoopBackend::default();
+    // The backend this build has, the one default_backend_name() reports:
+    // a hard-wired no-op ran even in a FUSE or WinFsp build while the UI said
+    // FUSE or WinFsp (Gemini's review, B-30).
+    let backend = freally_mount::default_backend();
     let path = PathBuf::from(&mountpoint);
     match backend.mount(
         &path,
         MountLayout::all(),
-        &freally_mount::backends::ArchiveRefs::default(),
+        &freally_mount::backends::ArchiveRefs {
+            chunk_store: state.chunk_store.clone(),
+            ..Default::default()
+        },
     ) {
         Ok(handle) => {
             state.mounts.insert(MountKey::Job(latest.row_id), handle);
@@ -343,6 +356,7 @@ pub async fn mount_latest_on_launch(state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use freally_mount::{MountBackend, NoopBackend};
 
     #[test]
     fn insert_then_snapshot_lists_mountpoint() {
