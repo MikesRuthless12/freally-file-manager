@@ -20,6 +20,7 @@
   import HistoryRail from "./lib/components/window/HistoryRail.svelte";
   import JobPane from "./lib/components/window/JobPane.svelte";
   import CompactView from "./lib/components/window/CompactView.svelte";
+  import WhenDoneWatcher from "./lib/components/WhenDoneWatcher.svelte";
   import { compactView, railOpen } from "./lib/window-selection";
   import ContextMenu from "./lib/components/ContextMenu.svelte";
   import DetailsDrawer from "./lib/components/DetailsDrawer.svelte";
@@ -476,10 +477,11 @@
   <!-- First-run EULA gate: the main UI below stays unmounted until
        the current version is accepted (or the app quits). -->
   <EulaGate status={eula} onAccepted={onEulaAccepted} />
-  {:else if eula && $compactView}
+  {:else if eula}
+  {#if $compactView}
   <!-- The compact view: the job in progress, at most four files in flight. -->
   <CompactView />
-  {:else if eula}
+  {:else}
   <Header />
   <!-- The main window, TeraCopy's way and Freally's look (owner,
        2026-11-17): the history on the left (the new job, the queue's
@@ -532,6 +534,13 @@
       onClose={closeContextMenu}
     />
   {/if}
+  {/if}
+
+  <!-- Everything below is mounted in both views. The compact view used to
+       replace it all, so a collision or error raised there had no prompt to
+       answer it (the paused copy waited for good) and When done never
+       fired (Gemini's review, B-67). -->
+  <WhenDoneWatcher />
 
   {#if $dropped.length > 0}
     <DropStagingDialog paths={$dropped} />

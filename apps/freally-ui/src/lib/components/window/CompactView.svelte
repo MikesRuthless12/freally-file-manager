@@ -13,7 +13,8 @@
   import { formatBytes, formatEta, formatRate, progressRatio, formatCount } from "../../format";
   import { t } from "../../i18n";
   import { cancelAll, pauseAll, resumeAll } from "../../ipc";
-  import { fileActivity, globals, jobs } from "../../stores";
+  import { conflictBatch, dropped, errorQueue, fileActivity, globals, jobs, pasteChooser } from "../../stores";
+  import { unattended } from "../../job-extras";
   import { compactView, inFlight, middlePath } from "../../window-selection";
   import { jobRatio } from "../../job-progress";
 
@@ -28,6 +29,20 @@
     compactView.set(false);
     await leaveCompact();
   }
+
+  // A question a copy waits on (an error, collisions, the paste chooser, a
+  // drop to place) brings the full window back: its prompt cannot fit in
+  // 680 x 220 (Gemini's review, B-67). An unattended job's questions are
+  // answered without being shown, so they do not count.
+  const asking = $derived(
+    $errorQueue.some((p) => !$unattended.has(p.jobId)) ||
+      $conflictBatch.some((r) => !$unattended.has(r.jobId)) ||
+      $pasteChooser !== null ||
+      $dropped.length > 0,
+  );
+  $effect(() => {
+    if (asking) void expand();
+  });
 </script>
 
 <script lang="ts" module>

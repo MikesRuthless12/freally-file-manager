@@ -3,9 +3,8 @@
   button wired to the Phase 9 drawer.
 -->
 <script lang="ts">
-  import { untrack } from "svelte";
   import Icon from "../icons/Icon.svelte";
-  import { whenDone, type WhenDoneState } from "../when-done";
+  import { afterDone, chooseAfterDone } from "../when-done";
   import { i18nVersion, t } from "../i18n";
   import {
     activeTrayTarget,
@@ -33,7 +32,6 @@
   // switch or initial hydration.
   import { formatBytes } from "../format";
   import {
-    postCompletionAction,
     reauditRun,
     salvageCopy,
     type PostCompletionAction,
@@ -43,33 +41,8 @@
   let g = $derived($globals);
   let total = $derived(formatBytes(g.bytesTotal));
 
-  // When-done action. Persisted to localStorage so it survives a
-  // full app restart. Phase 42 follow-up: default flipped from
-  // "keep-open" to "exit" per user directive — fresh installs close
-  // the app once all queued copies finish. Anything more invasive
-  // (shutdown / log-off / sleep) still requires explicit opt-in.
-  const ACTION_KEY = "freally-after-done";
-  let afterDone: PostCompletionAction = $state(
-    (typeof localStorage !== "undefined"
-      ? (localStorage.getItem(ACTION_KEY) as PostCompletionAction | null)
-      : null) ?? "exit",
-  );
-  // Fire once per run, only when running work has all finished
-  // (`when-done.ts`). Not $state: the effect tracks the job counts alone, so
-  // picking an action never re-runs it (B-1: a pick after a run had ended
-  // fired at once).
-  let doneState: WhenDoneState = { sawWork: false, fired: false };
-
-  $effect(() => {
-    const active = g.activeJobs + g.queuedJobs + g.pausedJobs;
-    const next = whenDone(doneState, active);
-    doneState = next.state;
-    const action = untrack(() => afterDone);
-    if (!next.fire || action === "keep-open") return;
-    postCompletionAction(action).catch((e) => {
-      pushToast("error", e instanceof Error ? e.message : String(e));
-    });
-  });
+  // When done: the pick lives in `when-done.ts`, and WhenDoneWatcher (in
+  // App, for every view) fires it.
 
   // FFM-M11 — standalone re-audit over any source/destination pair:
   // pick both roots, re-hash them, report drift. Writes nothing.
@@ -127,13 +100,8 @@
 
   function onAfterDoneChange(e: Event) {
     const target = e.target as HTMLSelectElement;
-    afterDone = target.value as PostCompletionAction;
-    try {
-      localStorage.setItem(ACTION_KEY, afterDone);
-    } catch {
-      // Best-effort — a private-mode browser can reject setItem.
-    }
     // A pick applies from the next run that finishes; it never fires now.
+    chooseAfterDone(target.value as PostCompletionAction);
   }
 </script>
 
@@ -185,7 +153,7 @@
     {/if}
     <label class="after-done" title={t("activity-after-done")}>
       <span>{t("activity-after-done")}</span>
-      <select value={afterDone} onchange={onAfterDoneChange}>
+      <select value={$afterDone} onchange={onAfterDoneChange}>
         <option value="keep-open">{t("activity-keep-open")}</option>
         <option value="exit">{t("activity-close-app")}</option>
         <option value="shutdown">{t("activity-shutdown")}</option>
