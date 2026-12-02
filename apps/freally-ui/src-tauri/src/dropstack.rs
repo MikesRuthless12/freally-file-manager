@@ -597,18 +597,14 @@ async fn dispatch_all(
     // bypass that bare `validate_path_no_traversal` misses.
     let dst_root = validate_ipc_path(&destination).map_err(err_string)?;
 
-    // Defaults inherited from live Settings so behaviour matches
-    // a drag-drop from the main window. No per-enqueue overrides
-    // — the user already gathered the files deliberately.
+    // Options from live Settings, exactly as a drop on the main window
+    // gets them. No per-enqueue overrides: the user already gathered the
+    // files deliberately. They were built by hand here, so the Drop Stack
+    // verified nothing, kept no timestamps, used no fast-copy hook and
+    // ignored the error policy and concurrency (Gemini's review, B-34).
     let settings = state.settings_snapshot();
-    let copy_opts = freally_core::CopyOptions {
-        buffer_size: settings.transfer.effective_buffer_size(),
-        verify: None,
-        ..Default::default()
-    };
-    let verifier = None;
+    let options = crate::commands::settings_job_options(&settings, &state.queues, &dst_root, kind)?;
     let collision_policy = freally_core::CollisionPolicy::Prompt;
-    let error_policy = freally_core::ErrorPolicy::default();
 
     let srcs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     for src in &srcs {
@@ -623,12 +619,12 @@ async fn dispatch_all(
         kind,
         srcs,
         &dst_root,
-        copy_opts,
-        verifier,
+        options.copy_opts,
+        options.verifier,
         collision_policy,
-        error_policy,
-        None,
-        None,
+        options.error_policy,
+        options.tree_concurrency,
+        options.filters,
     );
     // Remove exactly what we dispatched, not whatever the registry
     // holds *now*. `clear()` wiped the current contents, so anything

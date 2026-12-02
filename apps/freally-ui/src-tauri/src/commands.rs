@@ -192,6 +192,67 @@ async fn enqueue(
 /// storage-class-aware recommendation (SSD → up to 8; spinning → 1
 /// to avoid seek thrash). `Manual(n)` clamps to `[1, 16]` via the
 /// settings crate's own `resolved()`.
+/// A job's options as Settings make them, with no per-job override: what a
+/// drop on the main window gets.
+pub(crate) struct SettingsJobOptions {
+    pub copy_opts: CopyOptions,
+    pub verifier: Option<freally_core::Verifier>,
+    pub error_policy: freally_core::ErrorPolicy,
+    pub tree_concurrency: Option<usize>,
+    pub filters: Option<freally_core::FilterSet>,
+}
+
+/// [`SettingsJobOptions`] for a `kind` job into `dst_root`.
+pub(crate) fn settings_job_options(
+    settings: &freally_settings::Settings,
+    queues: &freally_core::QueueRegistry,
+    dst_root: &Path,
+    kind: JobKind,
+) -> Result<SettingsJobOptions, String> {
+    let none = CopyOptionsDto::default();
+    Ok(SettingsJobOptions {
+        copy_opts: apply_options(&none, settings)?,
+        verifier: resolve_verifier(&none, settings)?,
+        error_policy: parse_error_policy(None, settings),
+        tree_concurrency: resolve_concurrency_for(settings, Some(queues), Some(dst_root)),
+        filters: if matches!(kind, JobKind::Copy) {
+            resolve_filters(settings)
+        } else {
+            None
+        },
+    })
+}
+
+#[cfg(test)]
+mod settings_job_options_tests {
+    use super::*;
+
+    /// B-34 (Gemini, 2026-12-01): the Drop Stack built its jobs' options by
+    /// hand, so it verified nothing, kept no timestamps, used no fast-copy
+    /// hook and ignored the error policy and concurrency Settings name.
+    #[test]
+    fn a_drop_stack_job_takes_the_settings() {
+        let mut settings = freally_settings::Settings::default();
+        settings.transfer.verify = freally_settings::VerifyChoice::Blake3;
+        settings.transfer.preserve_timestamps = true;
+        settings.advanced.error_policy = freally_settings::ErrorPolicyChoice::Skip;
+        let queues = freally_core::QueueRegistry::new();
+        let options =
+            settings_job_options(&settings, &queues, Path::new("D:/to"), JobKind::Copy).unwrap();
+        assert!(options.verifier.is_some(), "verify as Settings say");
+        assert!(options.copy_opts.preserve_times, "timestamps kept");
+        assert!(
+            options.copy_opts.fast_copy_hook.is_some(),
+            "the OS fast copy"
+        );
+        assert!(matches!(
+            options.error_policy,
+            freally_core::ErrorPolicy::Skip
+        ));
+        assert!(options.tree_concurrency.is_some());
+    }
+}
+
 fn resolve_concurrency(settings: &freally_settings::Settings) -> Option<usize> {
     resolve_concurrency_for(settings, None, None)
 }
