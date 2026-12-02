@@ -478,6 +478,7 @@ pub async fn mobile_handle_remote_command(
             globals: state.globals.clone(),
             wake_lock: state.wake_lock.clone(),
             queue: state.queue.clone(),
+            queues: state.queues.clone(),
             settings: state.settings.clone(),
         },
     };
@@ -715,6 +716,9 @@ struct AppStateProxy {
     globals: Arc<std::sync::atomic::AtomicU64>,
     wake_lock: Arc<std::sync::Mutex<Option<freally_platform::WakeLock>>>,
     queue: freally_core::Queue,
+    /// The queues the router made: every copy and move lives in one of
+    /// them, and the phone looked only at `queue` (Gemini's review, B-27).
+    queues: freally_core::QueueRegistry,
     /// Phase 38 — needed for `get_locale` so the PWA can apply the
     /// desktop's selected BCP-47 tag instead of always falling back
     /// to `navigator.language`.
@@ -725,37 +729,65 @@ struct AppStateRemoteControl {
     state: AppStateProxy,
 }
 
+impl AppStateProxy {
+    fn every_queue(&self) -> Vec<freally_core::Queue> {
+        every_queue(&self.queue, &self.queues)
+    }
+}
+
 #[async_trait::async_trait]
 impl freally_mobile::server::RemoteControl for AppStateRemoteControl {
     async fn list_jobs(&self) -> Result<Vec<JobSummary>, String> {
-        let snapshot = self.state.queue.snapshot();
-        Ok(snapshot.into_iter().map(job_to_summary).collect())
+        Ok(self
+            .state
+            .every_queue()
+            .iter()
+            .flat_map(|queue| queue.snapshot())
+            .map(job_to_summary)
+            .collect())
     }
 
     async fn pause_job(&self, job_id: &str) -> Result<(), String> {
-        let id = lookup_job_id(&self.state.queue, job_id)?;
-        self.state.queue.pause_job(id);
+        let (queue, id) = find_job(&self.state.every_queue(), job_id)?;
+        queue.pause_job(id);
         Ok(())
     }
 
     async fn resume_job(&self, job_id: &str) -> Result<(), String> {
-        let id = lookup_job_id(&self.state.queue, job_id)?;
-        self.state.queue.resume_job(id);
+        let (queue, id) = find_job(&self.state.every_queue(), job_id)?;
+        queue.resume_job(id);
         Ok(())
     }
 
     async fn cancel_job(&self, job_id: &str) -> Result<(), String> {
-        let id = lookup_job_id(&self.state.queue, job_id)?;
-        self.state.queue.cancel_job(id);
+        let (queue, id) = find_job(&self.state.every_queue(), job_id)?;
+        queue.cancel_job(id);
         Ok(())
     }
 
+    /// The phone's answer goes through the desktop's own command, as the
+    /// desktop prompt's would (its audit, its events). It was dropped with
+    /// an Ok (B-27).
     async fn resolve_collision(
         &self,
-        _prompt_id: &str,
-        _action: CollisionAction,
+        prompt_id: &str,
+        action: CollisionAction,
     ) -> Result<(), String> {
-        Ok(())
+        use tauri::Manager;
+        let id: u64 = prompt_id
+            .parse()
+            .map_err(|_| format!("invalid prompt id `{prompt_id}`"))?;
+        let Some((resolution, all)) = prompt_answer(action) else {
+            return Err("err-mobile-unsupported-resolution".to_string());
+        };
+        crate::commands::resolve_collision(
+            id,
+            resolution.to_string(),
+            None,
+            Some(all),
+            self.state.app.clone(),
+            self.state.app.state(),
+        )
     }
 
     async fn globals(&self) -> Result<RemoteResponse, String> {
@@ -763,7 +795,12 @@ impl freally_mobile::server::RemoteControl for AppStateRemoteControl {
             .state
             .globals
             .load(std::sync::atomic::Ordering::Relaxed);
-        let snapshot = self.state.queue.snapshot();
+        let snapshot: Vec<_> = self
+            .state
+            .every_queue()
+            .iter()
+            .flat_map(|queue| queue.snapshot())
+            .collect();
         let mut bytes_done = 0u64;
         let mut bytes_total = 0u64;
         let mut files_done = 0u64;
@@ -951,16 +988,106 @@ fn job_to_summary(job: freally_core::Job) -> JobSummary {
 /// PWA sends the id as a u64 stringified (`"123"`); we look it up
 /// against `JobId::as_u64()` rather than constructing a `JobId` from
 /// a raw u64 since the public constructor lives on `Queue::add`.
-fn lookup_job_id(queue: &freally_core::Queue, target: &str) -> Result<freally_core::JobId, String> {
+/// Every queue a job can be in.
+fn every_queue(
+    legacy: &freally_core::Queue,
+    routed: &freally_core::QueueRegistry,
+) -> Vec<freally_core::Queue> {
+    std::iter::once(legacy.clone())
+        .chain(routed.queues())
+        .collect()
+}
+
+/// The queue holding job `target`, and the job's id.
+fn find_job(
+    queues: &[freally_core::Queue],
+    target: &str,
+) -> Result<(freally_core::Queue, freally_core::JobId), String> {
     let want: u64 = target
         .parse()
         .map_err(|_| format!("invalid job id `{target}`"))?;
-    queue
-        .snapshot()
-        .into_iter()
-        .find(|j| j.id.as_u64() == want)
-        .map(|j| j.id)
+    queues
+        .iter()
+        .find_map(|queue| {
+            queue
+                .snapshot()
+                .into_iter()
+                .find(|job| job.id.as_u64() == want)
+                .map(|job| (queue.clone(), job.id))
+        })
         .ok_or_else(|| format!("no active job with id {want}"))
+}
+
+/// The desktop prompt answer a phone action stands for.
+/// Overwrite and Skip, plain or for all, are the desktop prompt's own
+/// answers. Rename (the phone sends no name) and Keep both (a policy, not a
+/// prompt answer) have none: `None`.
+fn prompt_answer(action: CollisionAction) -> Option<(&'static str, bool)> {
+    match action {
+        CollisionAction::Overwrite => Some(("overwrite", false)),
+        CollisionAction::OverwriteAll => Some(("overwrite", true)),
+        CollisionAction::Skip => Some(("skip", false)),
+        CollisionAction::SkipAll => Some(("skip", true)),
+        CollisionAction::Rename | CollisionAction::KeepBoth => None,
+    }
+}
+
+#[cfg(test)]
+mod remote_queue_tests {
+    use super::*;
+    use freally_core::{JobKind, Queue, QueueId, QueueRegistry};
+
+    fn desktop() -> (Queue, QueueRegistry) {
+        let routed = QueueRegistry::new();
+        let legacy = Queue::with_shared_counter(
+            QueueId::DEFAULT,
+            "default",
+            64,
+            routed.shared_job_id_counter(),
+        );
+        (legacy, routed)
+    }
+
+    /// B-27 (Gemini, 2026-12-01): the phone looked only at the legacy
+    /// default queue, and every copy or move the router places lives in
+    /// another: the phone saw no jobs and could steer none.
+    #[test]
+    fn the_phone_finds_a_routed_job() {
+        let (legacy, routed) = desktop();
+        let (_, routed_job, _) = routed.route(JobKind::Copy, "C:/a".into(), Some("D:/b".into()));
+        let (legacy_job, _) = legacy.add(JobKind::Delete, "C:/c".into(), None);
+        let queues = every_queue(&legacy, &routed);
+        let jobs: usize = queues.iter().map(|q| q.snapshot().len()).sum();
+        assert_eq!(jobs, 2, "both jobs listed");
+        let (_, found) = find_job(&queues, &routed_job.as_u64().to_string()).expect("routed job");
+        assert_eq!(found, routed_job);
+        let (_, found) = find_job(&queues, &legacy_job.as_u64().to_string()).expect("legacy job");
+        assert_eq!(found, legacy_job);
+        assert!(find_job(&queues, "999999").is_err());
+    }
+
+    /// B-27: the phone's collision answer was dropped with an Ok. Overwrite
+    /// and Skip (plain or for all) are the desktop prompt's own answers;
+    /// Rename (the phone sends no name) and Keep both (a policy, not an
+    /// answer) are refused, not swallowed.
+    #[test]
+    fn a_phone_answer_maps_to_the_desktop_prompt_or_is_refused() {
+        assert_eq!(
+            prompt_answer(CollisionAction::Overwrite),
+            Some(("overwrite", false))
+        );
+        assert_eq!(
+            prompt_answer(CollisionAction::OverwriteAll),
+            Some(("overwrite", true))
+        );
+        assert_eq!(prompt_answer(CollisionAction::Skip), Some(("skip", false)));
+        assert_eq!(
+            prompt_answer(CollisionAction::SkipAll),
+            Some(("skip", true))
+        );
+        assert_eq!(prompt_answer(CollisionAction::Rename), None);
+        assert_eq!(prompt_answer(CollisionAction::KeepBoth), None);
+    }
 }
 
 #[cfg(test)]
