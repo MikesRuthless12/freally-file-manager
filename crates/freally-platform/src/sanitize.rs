@@ -154,11 +154,15 @@ fn win_query(device_path: &Path) -> Option<WindowsDeviceInfo> {
         // SAFETY: ok + returned confirm the descriptor is filled in;
         // the strings live at the byte offsets the descriptor
         // points to (inside the same buf).
-        let desc: &STORAGE_DEVICE_DESCRIPTOR =
-            unsafe { &*(buf.as_ptr() as *const STORAGE_DEVICE_DESCRIPTOR) };
-        info.vendor = read_offset_string(&buf, desc.VendorIdOffset as usize);
-        info.model = read_offset_string(&buf, desc.ProductIdOffset as usize);
-        info.serial = read_offset_string(&buf, desc.SerialNumberOffset as usize);
+        // A byte array is not aligned for the descriptor: it is copied out
+        // unaligned, and its strings are read only from the bytes returned
+        // (it was cast in place, and read to the end of the buffer: B-20).
+        let desc: STORAGE_DEVICE_DESCRIPTOR =
+            unsafe { ptr::read_unaligned(buf.as_ptr().cast::<STORAGE_DEVICE_DESCRIPTOR>()) };
+        let filled = &buf[..(returned as usize).min(buf.len())];
+        info.vendor = read_offset_string(filled, desc.VendorIdOffset as usize);
+        info.model = read_offset_string(filled, desc.ProductIdOffset as usize);
+        info.serial = read_offset_string(filled, desc.SerialNumberOffset as usize);
     }
 
     // --- StorageDeviceTrimProperty: trim_supported ---
@@ -198,9 +202,9 @@ fn win_query(device_path: &Path) -> Option<WindowsDeviceInfo> {
 /// Phase 44.4a — query NVMe SANICAP via
 /// `IOCTL_STORAGE_QUERY_PROPERTY` with
 /// `StorageAdapterProtocolSpecificProperty` and an NVMe Identify
-/// Controller request. SANICAP is at byte offset 331-334 of the
-/// 4096-byte identify-controller response (NVM Express §5.15.2.2,
-/// little-endian u32).
+/// Controller request. SANICAP is at byte offset 328-331 of the
+/// 4096-byte identify-controller response (NVM Express, Identify
+/// Controller, little-endian u32).
 ///
 /// Returns `None` for:
 /// - non-NVMe devices (`ProtocolDataLength` returns 0 or IOCTL fails)
@@ -234,7 +238,6 @@ fn win_query_nvme_sanicap(h: *mut core::ffi::c_void) -> Option<u32> {
     const NVME_DATA_TYPE_IDENTIFY: u32 = 1;
     const NVME_IDENTIFY_CNS_CONTROLLER: u32 = 1;
     const NVME_IDENTIFY_RESPONSE_LEN: usize = 4096;
-    const SANICAP_OFFSET_IN_IDENTIFY: usize = 331;
 
     // Build the request buffer:
     //   STORAGE_PROPERTY_QUERY (8 bytes header)
@@ -251,7 +254,8 @@ fn win_query_nvme_sanicap(h: *mut core::ffi::c_void) -> Option<u32> {
     request[16..20].copy_from_slice(&NVME_IDENTIFY_CNS_CONTROLLER.to_le_bytes());
     // ProtocolDataRequestSubValue = 0 (controller identify, namespace 0)
     // bytes 20..24 already 0
-    // ProtocolDataOffset = sizeof(STORAGE_PROTOCOL_DATA_DESCRIPTOR) = 40
+    // ProtocolDataOffset = sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA) = 40, counted
+    // from the start of that structure (so the data lands at byte 48)
     request[24..28].copy_from_slice(&40_u32.to_le_bytes());
     // ProtocolDataLength = 4096 (NVMe identify response size)
     request[28..32].copy_from_slice(&4096_u32.to_le_bytes());
@@ -260,9 +264,10 @@ fn win_query_nvme_sanicap(h: *mut core::ffi::c_void) -> Option<u32> {
     // ProtocolDataRequestSubValue 2/3/4 = 0
     // bytes 36..48 already 0
 
-    // Output buffer: STORAGE_PROTOCOL_DATA_DESCRIPTOR (40 bytes) +
-    // identify-controller response (4096 bytes).
-    const STORAGE_PROTOCOL_DATA_DESCRIPTOR_LEN: usize = 40;
+    // Output buffer: STORAGE_PROTOCOL_DATA_DESCRIPTOR (Version, Size and the
+    // 40-byte protocol data: 48 bytes) + identify-controller response
+    // (4096 bytes).
+    const STORAGE_PROTOCOL_DATA_DESCRIPTOR_LEN: usize = 48;
     let mut response = vec![0u8; STORAGE_PROTOCOL_DATA_DESCRIPTOR_LEN + NVME_IDENTIFY_RESPONSE_LEN];
     let mut returned: u32 = 0;
     // SAFETY: request is a 48-byte buffer matching the kernel's
@@ -281,19 +286,39 @@ fn win_query_nvme_sanicap(h: *mut core::ffi::c_void) -> Option<u32> {
             ptr::null_mut(),
         )
     };
-    if ok == 0 || (returned as usize) < STORAGE_PROTOCOL_DATA_DESCRIPTOR_LEN + 332 {
+    if ok == 0 {
         return None;
     }
-    // Skip the descriptor; the identify response starts at byte 40.
-    let identify_start = STORAGE_PROTOCOL_DATA_DESCRIPTOR_LEN;
-    if identify_start + SANICAP_OFFSET_IN_IDENTIFY + 4 > response.len() {
+    sanicap_from_response(response.get(..returned as usize)?)
+}
+
+/// SANICAP from an NVMe Identify Controller answer to
+/// `IOCTL_STORAGE_QUERY_PROPERTY` (its `STORAGE_PROTOCOL_DATA_DESCRIPTOR`,
+/// then the identify data), cut to the bytes the call returned.
+///
+/// The data starts where the descriptor says: 8 bytes (Version, Size) plus
+/// its ProtocolDataOffset, 48 for the request built above. SANICAP is the
+/// identify data's bytes 328..332 (NVM Express, Identify Controller). Both
+/// were off (40, and 331), so the thermal-management fields were read as the
+/// drive's sanitize capabilities (Gemini's review, B-20).
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn sanicap_from_response(response: &[u8]) -> Option<u32> {
+    const SANICAP_OFFSET_IN_IDENTIFY: usize = 328;
+    let u32_at = |at: usize| -> Option<u32> {
+        Some(u32::from_le_bytes(
+            response.get(at..at + 4)?.try_into().ok()?,
+        ))
+    };
+    let data_offset = usize::try_from(u32_at(8 + 16)?).ok()?;
+    let data_len = usize::try_from(u32_at(8 + 20)?).ok()?;
+    if data_len < SANICAP_OFFSET_IN_IDENTIFY + 4 {
         return None;
     }
-    let bytes = &response[identify_start + SANICAP_OFFSET_IN_IDENTIFY
-        ..identify_start + SANICAP_OFFSET_IN_IDENTIFY + 4];
-    let mut sanicap_bytes = [0u8; 4];
-    sanicap_bytes.copy_from_slice(bytes);
-    Some(u32::from_le_bytes(sanicap_bytes))
+    u32_at(
+        8usize
+            .checked_add(data_offset)?
+            .checked_add(SANICAP_OFFSET_IN_IDENTIFY)?,
+    )
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -371,6 +396,43 @@ fn enum_windows() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An Identify Controller answer as Windows returns it: the 48-byte
+    /// STORAGE_PROTOCOL_DATA_DESCRIPTOR (Version, Size, then the 40-byte
+    /// protocol data whose offset field says the data starts 40 bytes into
+    /// it), then the 4096 identify bytes.
+    fn identify_answer(sanicap: u32) -> Vec<u8> {
+        let mut out = vec![0u8; 48 + 4096];
+        out[8 + 16..8 + 20].copy_from_slice(&40u32.to_le_bytes()); // ProtocolDataOffset
+        out[8 + 20..8 + 24].copy_from_slice(&4096u32.to_le_bytes()); // ProtocolDataLength
+        let identify = &mut out[48..];
+        identify[322..328].copy_from_slice(&[0xAA; 6]); // HCTMA, MNTMT, MXTMT
+        identify[328..332].copy_from_slice(&sanicap.to_le_bytes());
+        out
+    }
+
+    /// B-20 (Gemini, 2026-12-01): the identify data was taken to start at
+    /// byte 40 (it starts at 48) and SANICAP at its byte 331 (it is 328), so
+    /// the thermal-management fields were read as the drive's sanitize
+    /// capabilities.
+    #[test]
+    fn sanicap_is_read_from_its_own_bytes() {
+        assert_eq!(
+            sanicap_from_response(&identify_answer(0x0000_0007)),
+            Some(7)
+        );
+        assert_eq!(
+            sanicap_from_response(&identify_answer(0xA000_0002)),
+            Some(0xA000_0002)
+        );
+    }
+
+    /// B-20: an answer too short to hold SANICAP gives nothing.
+    #[test]
+    fn a_short_answer_has_no_sanicap() {
+        let answer = identify_answer(7);
+        assert_eq!(sanicap_from_response(&answer[..48 + 330]), None);
+    }
 
     #[test]
     fn nvme_sanicap_modes_decodes_crypto_only() {
