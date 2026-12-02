@@ -169,12 +169,16 @@ impl FreallyProvenanceSink {
         Ok((manifest, stamp_error))
     }
 
-    /// The manifest of every file recorded (drained), its Merkle root
-    /// taken, signed when a key is configured; not yet stamped or written.
+    /// The manifest of every file recorded, its Merkle root taken, signed
+    /// when a key is configured; not yet stamped or written. The records
+    /// are copied, not drained: drained, a finalize that failed (a TSA or a
+    /// write error) and was retried wrote a manifest of no files, and the
+    /// "same root on a second call" promised above did not hold (Gemini's
+    /// review, B-43).
     fn signed_manifest(self: &Arc<Self>) -> Result<ProvenanceManifest, ProvenanceError> {
         let (files, started_at) = {
-            let mut state = self.state.lock().expect("provenance sink state poisoned");
-            (std::mem::take(&mut state.files), state.started_at)
+            let state = self.state.lock().expect("provenance sink state poisoned");
+            (state.files.clone(), state.started_at)
         };
 
         let mut manifest = ProvenanceManifest::new(
@@ -375,6 +379,29 @@ mod tests {
         assert_eq!(sink.file_count(), 1);
         let state = sink.state.lock().unwrap();
         assert_eq!(state.files[0].rel_path, "a/b.txt");
+    }
+
+    /// B-43 (Gemini, 2026-12-01): building the manifest drained the
+    /// recorded files, so a finalize that failed (a TSA or a write error)
+    /// and was retried wrote a manifest of no files at all.
+    #[test]
+    fn a_retried_finalize_still_has_every_file() {
+        let (sink, tmp) = fixture_sink();
+        let src_root = tmp.path().join("src");
+        sink.record_file(
+            &src_root.join("kept.txt"),
+            &tmp.path().join("dst").join("kept.txt"),
+            8,
+            [0xCD; 32],
+            Vec::new(),
+        );
+        // A folder where the manifest should go: the write fails.
+        let blocked = tmp.path().join("blocked");
+        std::fs::create_dir_all(&blocked).unwrap();
+        assert!(sink.finalize_to_path(&blocked).is_err());
+        let manifest_path = tmp.path().join("dst").join(DEFAULT_MANIFEST_FILENAME);
+        let manifest = sink.finalize_to_path(&manifest_path).unwrap();
+        assert_eq!(manifest.files.len(), 1, "the retry lost the recorded file");
     }
 
     #[test]
