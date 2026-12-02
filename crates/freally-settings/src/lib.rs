@@ -279,6 +279,53 @@ impl Settings {
             .clone_from(&prev.mobile.desktop_peer_id);
         self.mobile.pairings.clone_from(&prev.mobile.pairings);
     }
+
+    /// Blank every secret: the push keys, the recovery and server tokens, the
+    /// server password, and each webhook's URL and Pushover keys. A profile
+    /// export carries none of them, since a profile is made to be shared
+    /// (Gemini's review, S-12).
+    pub fn strip_secrets(&mut self) {
+        for secret in [
+            &mut self.mobile.apns_p8_pem,
+            &mut self.mobile.fcm_service_account_json,
+            &mut self.recovery.token,
+            &mut self.server.auth.token,
+            &mut self.server.auth.password,
+        ] {
+            secret.clear();
+        }
+        for hook in &mut self.server.webhooks {
+            hook.url.clear();
+            hook.pushover_token.clear();
+            hook.pushover_user.clear();
+        }
+    }
+
+    /// On loading a profile: wherever its secret is blank (an exported one's
+    /// all are), keep `prev`'s, this machine's own. A webhook takes back only
+    /// its own: the one in the same place with the same target.
+    pub fn keep_secrets_from(&mut self, prev: &Settings) {
+        fn keep(mine: &mut String, theirs: &str) {
+            if mine.is_empty() {
+                theirs.clone_into(mine);
+            }
+        }
+        keep(&mut self.mobile.apns_p8_pem, &prev.mobile.apns_p8_pem);
+        keep(
+            &mut self.mobile.fcm_service_account_json,
+            &prev.mobile.fcm_service_account_json,
+        );
+        keep(&mut self.recovery.token, &prev.recovery.token);
+        keep(&mut self.server.auth.token, &prev.server.auth.token);
+        keep(&mut self.server.auth.password, &prev.server.auth.password);
+        for (mine, theirs) in self.server.webhooks.iter_mut().zip(&prev.server.webhooks) {
+            if mine.target == theirs.target {
+                keep(&mut mine.url, &theirs.url);
+                keep(&mut mine.pushover_token, &theirs.pushover_token);
+                keep(&mut mine.pushover_user, &theirs.pushover_user);
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------

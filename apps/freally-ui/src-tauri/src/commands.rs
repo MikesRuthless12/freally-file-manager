@@ -2241,6 +2241,8 @@ pub fn load_profile(
     // defaults over the profile's, so loading a shared profile silently
     // discarded exactly the settings it was shared to convey.
     profile.carry_install_records_from(&state.settings_snapshot());
+    // An exported profile carries no secret: keep this machine's (S-12).
+    profile.keep_secrets_from(&state.settings_snapshot());
     // Loading a profile also activates it — persist + publish on the
     // live settings. Saves the caller a follow-up `update_settings`.
     let path = state.settings_path.as_ref();

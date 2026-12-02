@@ -162,7 +162,9 @@ impl ProfileStore {
     /// user's Desktop, a shared drive, etc.). Overwrites the target
     /// if it exists — mirrors `fs::copy` / `fs::write` semantics.
     pub fn export(&self, name: &str, dest: &Path) -> Result<()> {
-        let settings = self.load(name)?;
+        // Made to be shared: no key, token, password or webhook secret.
+        let mut settings = self.load(name)?;
+        settings.strip_secrets();
         if let Some(parent) = dest.parent()
             && !parent.as_os_str().is_empty()
         {
@@ -324,6 +326,61 @@ mod tests {
                 "name `{bad}` should have been rejected"
             );
         }
+    }
+
+    /// S-12 (Gemini, 2026-12-01): an exported profile is made to be shared,
+    /// so it carries no key, token, password or webhook secret. Loading one
+    /// keeps this machine's own wherever the profile's is blank, and a
+    /// webhook takes back only its own (same place, same target).
+    #[test]
+    fn an_exported_profile_carries_no_secret() {
+        let (store, tmp) = fresh_store();
+        let mut s = Settings::default();
+        s.general.language = "ja".into();
+        s.mobile.apns_p8_pem = "APNS-PEM".into();
+        s.mobile.fcm_service_account_json = "FCM-JSON".into();
+        s.recovery.token = "RECOVERY-TOKEN".into();
+        s.server.auth.token = "SERVER-TOKEN".into();
+        s.server.auth.password = "SERVER-PASSWORD".into();
+        s.server.webhooks = vec![crate::WebhookSettings {
+            target: "pushover".into(),
+            url: "https://hooks.example/SECRET-URL".into(),
+            pushover_token: "PUSHOVER-TOKEN".into(),
+            pushover_user: "PUSHOVER-USER".into(),
+        }];
+        store.save("src", &s).unwrap();
+
+        let dest = tmp.path().join("exported.json");
+        store.export("src", &dest).unwrap();
+        let text = std::fs::read_to_string(&dest).unwrap();
+        for secret in [
+            "APNS-PEM",
+            "FCM-JSON",
+            "RECOVERY-TOKEN",
+            "SERVER-TOKEN",
+            "SERVER-PASSWORD",
+            "SECRET-URL",
+            "PUSHOVER-TOKEN",
+            "PUSHOVER-USER",
+        ] {
+            assert!(!text.contains(secret), "leaked {secret}");
+        }
+        assert!(text.contains("ja"), "preferences travel");
+
+        store.import("dst", &dest).unwrap();
+        let mut loaded = store.load("dst").unwrap();
+        loaded.keep_secrets_from(&s);
+        assert_eq!(loaded, s, "this machine's secrets are kept on load");
+
+        let mut other = s.clone();
+        other.server.webhooks[0].target = "slack".into();
+        let mut loaded = store.load("dst").unwrap();
+        loaded.server.webhooks[0].target = "discord".into();
+        loaded.keep_secrets_from(&other);
+        assert_eq!(
+            loaded.server.webhooks[0].url, "",
+            "never another hook's URL"
+        );
     }
 
     #[test]
