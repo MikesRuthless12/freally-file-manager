@@ -396,8 +396,7 @@ mod windows_impl {
         if rc.is_err() || byte_len == 0 {
             return None;
         }
-        let mut buf = vec![0u16; byte_len as usize / 2];
-        let mut have = byte_len;
+        let (mut buf, mut have) = super::sz_buffer(byte_len);
         // SAFETY: buf is sized to the length the probe reported and
         // outlives the call; `have` is updated in place.
         let rc = unsafe {
@@ -543,9 +542,39 @@ pub use windows_impl::{
     remove_copy_interceptor, write_value,
 };
 
+/// A buffer for a `REG_SZ` of `byte_len` bytes, and the byte count to hand
+/// the read: never more than the buffer holds. An odd length rounded the
+/// buffer down while the read was told the full length, so Windows could
+/// write past it, inside explorer.exe (Gemini's review, B-15).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn sz_buffer(byte_len: u32) -> (Vec<u16>, u32) {
+    let buf = vec![0u16; (byte_len as usize).div_ceil(2)];
+    let have = u32::try_from(buf.len() * 2).unwrap_or(u32::MAX - 1);
+    (buf, have)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-15 (Gemini, 2026-12-01): an odd byte length rounded the buffer down
+    /// while the read was told the full length, so Windows could write a
+    /// byte past the buffer, inside explorer.exe.
+    #[test]
+    fn a_string_buffer_is_never_smaller_than_the_read() {
+        for byte_len in [1u32, 2, 5, 6, 513] {
+            let (buf, have) = sz_buffer(byte_len);
+            assert!(
+                have as usize <= buf.len() * 2,
+                "{byte_len}: told {have}, holds {}",
+                buf.len() * 2
+            );
+            assert!(
+                buf.len() * 2 >= byte_len as usize,
+                "{byte_len}: too small for the value"
+            );
+        }
+    }
 
     #[test]
     fn hive_maps_to_expected_prefix() {
