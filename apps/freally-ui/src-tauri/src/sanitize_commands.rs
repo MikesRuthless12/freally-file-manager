@@ -240,6 +240,31 @@ fn mode_from_wire(s: &str) -> Result<SsdSanitizeMode, String> {
 /// `model_typed` must equal the helper-reported model exactly. On
 /// mismatch, the command returns an error WITHOUT invoking the
 /// helper's destructive path.
+/// The third confirmation: the model typed must be the drive's own.
+fn confirm_model(model_typed: &str, drive_model: &str) -> Result<(), String> {
+    let typed = model_typed.trim();
+    let model = drive_model.trim();
+    // A drive that reports no model gives the user nothing to confirm:
+    // typing nothing matched nothing (Gemini's review, S-50).
+    if model.is_empty() || model.eq_ignore_ascii_case("unknown") {
+        return Err(
+            "this drive reports no model name, so its wipe cannot be confirmed".to_string(),
+        );
+    }
+    if !typed.is_ascii() || !model.is_ascii() {
+        return Err(
+            "model-name confirmation requires ASCII-only inputs (defeats Unicode-confusable bypass)"
+                .to_string(),
+        );
+    }
+    if typed != model {
+        return Err(format!(
+            "model-name confirmation mismatch — typed {typed:?}, drive reports {model:?}"
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn sanitize_run(
     app: AppHandle,
@@ -263,19 +288,7 @@ pub async fn sanitize_run(
     // is acceptable for a destructive op.
     let caps = sanitize_capabilities(&*helper, &path)
         .map_err(|e| format!("sanitize_capabilities (pre-run): {e}"))?;
-    let typed = model_typed.trim();
-    let model = caps.model.trim();
-    if !typed.is_ascii() || !model.is_ascii() {
-        return Err(
-            "model-name confirmation requires ASCII-only inputs (defeats Unicode-confusable bypass)"
-                .to_string(),
-        );
-    }
-    if typed != model {
-        return Err(format!(
-            "model-name confirmation mismatch — typed {typed:?}, drive reports {model:?}"
-        ));
-    }
+    confirm_model(&model_typed, &caps.model)?;
     if !caps.modes.contains(&mode) {
         return Err(format!(
             "device {device} does not support {} (reported modes: {:?})",
@@ -362,4 +375,21 @@ pub async fn sanitize_free_space_trim(device: String) -> Result<SanitizeReportDt
         mode: "free-space-trim",
         duration_ms: report.duration.as_millis() as u64,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// S-50 (Gemini, 2026-12-01): a drive that reported no model was
+    /// "confirmed" by typing nothing, so the third confirmation of an
+    /// irreversible wipe confirmed nothing.
+    #[test]
+    fn a_drive_with_no_model_cannot_be_confirmed() {
+        assert!(confirm_model("", "").is_err());
+        assert!(confirm_model("  ", " ").is_err());
+        assert!(confirm_model("unknown", "Unknown").is_err());
+        assert!(confirm_model("Disk A", "Disk A").is_ok());
+        assert!(confirm_model("Disk A", "Disk B").is_err());
+    }
 }

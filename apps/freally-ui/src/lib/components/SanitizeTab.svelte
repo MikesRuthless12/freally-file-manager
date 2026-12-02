@@ -22,7 +22,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { t } from "../i18n";
   import ProgressRun from "./ProgressRun.svelte";
   import { pushToast } from "../stores";
@@ -74,11 +74,30 @@
   let deviceLabel = $derived(
     devicePath.trim().length > 0 ? devicePath : "(no device chosen)",
   );
+  // A drive that reports no model can't be confirmed by typing the
+  // placeholder (Gemini's review, S-50).
   let modelMatches = $derived(
     modelTyped.trim().length > 0
       && driveModel !== "(probe to populate)"
+      && driveModel !== "(unknown)"
       && modelTyped.trim() === driveModel
   );
+
+  // A new target drive starts unconfirmed and unprobed: the checks, the
+  // typed model and the probe belonged to the drive chosen before, and
+  // kept, they left an irreversible wipe ready against a drive nobody had
+  // confirmed (two identical SSDs, say; Gemini's review, S-50).
+  $effect(() => {
+    void devicePath;
+    untrack(() => {
+      confirm1 = false;
+      confirm2 = false;
+      modelTyped = "";
+      driveModel = "(probe to populate)";
+      availableModes = [];
+      busLabel = "";
+    });
+  });
   let runReady = $derived(
     confirm1
       && confirm2
@@ -143,11 +162,15 @@
   });
 
   async function onProbeCapabilities() {
-    if (!devicePath.trim()) return;
+    const probed = devicePath.trim();
+    if (!probed) return;
     try {
       const caps = await invoke<CapabilitiesDto>("sanitize_capabilities_cmd", {
-        device: devicePath.trim(),
+        device: probed,
       });
+      // The answer is for the drive asked about: if another was chosen
+      // meanwhile, it is not this one's (S-50).
+      if (devicePath.trim() !== probed) return;
       driveModel = caps.model || "(unknown)";
       availableModes = caps.modes;
       busLabel = caps.bus;
