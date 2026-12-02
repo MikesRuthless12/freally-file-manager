@@ -2728,31 +2728,10 @@ pub fn current_shape_rate(state: State<'_, AppState>) -> crate::ipc::ShapeRateDt
 /// emit path. Takes `&AppState` so it doesn't need the `State<'_>`
 /// wrapper from Tauri's command surface.
 pub(crate) fn build_shape_rate_dto(state: &AppState) -> crate::ipc::ShapeRateDto {
-    use freally_settings::{AutoThrottleRule, BandwidthMode};
     let snap = state.settings_snapshot();
     let live_rate = state.shape.current_rate().map(|r| r.bytes_per_second());
-    let source: &'static str = if matches!(
-        snap.network.auto_on_cellular,
-        AutoThrottleRule::Cap { .. } | AutoThrottleRule::Pause
-    ) {
-        "auto-cellular"
-    } else if matches!(
-        snap.network.auto_on_metered,
-        AutoThrottleRule::Cap { .. } | AutoThrottleRule::Pause
-    ) {
-        "auto-metered"
-    } else if matches!(
-        snap.network.auto_on_battery,
-        AutoThrottleRule::Cap { .. } | AutoThrottleRule::Pause
-    ) {
-        "auto-battery"
-    } else {
-        match snap.network.mode {
-            BandwidthMode::Off => "off",
-            BandwidthMode::Fixed => "settings",
-            BandwidthMode::Schedule => "schedule",
-        }
-    };
+    // A rule is named only while its condition holds (Gemini's review, B-75).
+    let (_, source) = crate::state::shape_rate_and_source(&snap.network);
     crate::ipc::ShapeRateDto {
         bytes_per_second: live_rate,
         source,

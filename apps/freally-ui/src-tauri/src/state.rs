@@ -502,51 +502,82 @@ impl Default for AppState {
 pub fn effective_shape_rate(
     settings: &freally_settings::NetworkSettings,
 ) -> Option<freally_shape::ByteRate> {
-    use freally_settings::{AutoThrottleRule, BandwidthMode};
-    use freally_shape::{ByteRate, NetworkClass, PowerState};
+    shape_rate_and_source(settings).0
+}
 
+/// [`effective_shape_rate`] with what set it: `auto-cellular`,
+/// `auto-metered` or `auto-battery` while that rule's condition holds,
+/// else the mode's `off`, `settings` or `schedule`.
+pub fn shape_rate_and_source(
+    settings: &freally_settings::NetworkSettings,
+) -> (Option<freally_shape::ByteRate>, &'static str) {
     // Auto rules — Phase 21 stubs always return Unmetered /
     // PluggedIn so these branches don't fire in practice. Wire is
     // ready for the per-OS bridges that Phase 31 lands.
-    let net = freally_shape::current_network_class();
-    let power = freally_shape::current_power_state();
+    shape_rate_for(
+        settings,
+        freally_shape::current_network_class(),
+        freally_shape::current_power_state(),
+    )
+}
+
+/// The rate and its source on network `net` and power `power`. A rule
+/// is the source only while its condition holds (Gemini's review, B-75).
+fn shape_rate_for(
+    settings: &freally_settings::NetworkSettings,
+    net: freally_shape::NetworkClass,
+    power: freally_shape::PowerState,
+) -> (Option<freally_shape::ByteRate>, &'static str) {
+    use freally_settings::{AutoThrottleRule, BandwidthMode};
+    use freally_shape::{ByteRate, NetworkClass, PowerState};
 
     let candidate_overrides = [
-        (net == NetworkClass::Cellular, settings.auto_on_cellular),
-        (net == NetworkClass::Metered, settings.auto_on_metered),
-        (power == PowerState::OnBattery, settings.auto_on_battery),
+        (
+            net == NetworkClass::Cellular,
+            settings.auto_on_cellular,
+            "auto-cellular",
+        ),
+        (
+            net == NetworkClass::Metered,
+            settings.auto_on_metered,
+            "auto-metered",
+        ),
+        (
+            power == PowerState::OnBattery,
+            settings.auto_on_battery,
+            "auto-battery",
+        ),
     ];
-    for (active, rule) in candidate_overrides {
+    for (active, rule, source) in candidate_overrides {
         if !active {
             continue;
         }
         match rule {
             AutoThrottleRule::Unchanged => {}
-            AutoThrottleRule::Pause => return Some(ByteRate::new(0)),
+            AutoThrottleRule::Pause => return (Some(ByteRate::new(0)), source),
             AutoThrottleRule::Cap { bytes_per_second } => {
-                return Some(ByteRate::new(bytes_per_second));
+                return (Some(ByteRate::new(bytes_per_second)), source);
             }
         }
     }
 
     // Fall through to the configured mode.
     match settings.mode {
-        BandwidthMode::Off => None,
+        BandwidthMode::Off => (None, "off"),
         BandwidthMode::Fixed => {
-            if settings.fixed_bytes_per_second == 0 {
-                None
-            } else {
-                Some(ByteRate::new(settings.fixed_bytes_per_second))
-            }
+            let rate = (settings.fixed_bytes_per_second != 0)
+                .then(|| ByteRate::new(settings.fixed_bytes_per_second));
+            (rate, "settings")
         }
         BandwidthMode::Schedule => {
             // Empty / unparseable schedules degrade to "no rule
             // applies" which is unlimited. Surfacing a parse error
             // is the Settings UI's job; the runner just runs.
             let parsed = freally_shape::Schedule::parse(&settings.schedule_spec).ok();
-            parsed
+            let rate = parsed
                 .as_ref()
-                .and_then(|s| s.current_limit(chrono::Local::now()))
+                .and_then(|s| s.current_limit(chrono::Local::now()));
+            (rate, "schedule")
         }
     }
 }
@@ -559,6 +590,47 @@ pub fn apply_network_settings_to_shape(
     settings: &freally_settings::NetworkSettings,
 ) {
     shape.set_rate(effective_shape_rate(settings));
+}
+
+#[cfg(test)]
+mod shape_source_tests {
+    use super::*;
+    use freally_settings::{AutoThrottleRule, BandwidthMode};
+    use freally_shape::{ByteRate, NetworkClass, PowerState};
+
+    /// B-75 (Gemini, 2026-12-01): the rate's source said "auto-cellular"
+    /// whenever a cellular rule was set, on any network; it names a rule
+    /// only while that rule's condition holds.
+    #[test]
+    fn a_rule_is_the_source_only_while_its_condition_holds() {
+        let mut net = freally_settings::NetworkSettings {
+            mode: BandwidthMode::Fixed,
+            fixed_bytes_per_second: 1_000,
+            auto_on_cellular: AutoThrottleRule::Pause,
+            auto_on_battery: AutoThrottleRule::Cap {
+                bytes_per_second: 500,
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            shape_rate_for(&net, NetworkClass::Unmetered, PowerState::PluggedIn),
+            (Some(ByteRate::new(1_000)), "settings")
+        );
+        assert_eq!(
+            shape_rate_for(&net, NetworkClass::Cellular, PowerState::PluggedIn),
+            (Some(ByteRate::new(0)), "auto-cellular")
+        );
+        assert_eq!(
+            shape_rate_for(&net, NetworkClass::Unmetered, PowerState::OnBattery),
+            (Some(ByteRate::new(500)), "auto-battery")
+        );
+        net.mode = BandwidthMode::Off;
+        assert_eq!(
+            shape_rate_for(&net, NetworkClass::Metered, PowerState::PluggedIn),
+            (None, "off"),
+            "no metered rule: the mode stands"
+        );
+    }
 }
 
 #[cfg(test)]
