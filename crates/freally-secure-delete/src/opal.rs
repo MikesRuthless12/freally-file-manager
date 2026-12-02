@@ -193,15 +193,26 @@ pub mod tokens {
 
     /// Encode an unsigned tiny atom (0..=63). Returns the single
     /// tag byte.
+    ///
+    /// # Panics
+    ///
+    /// Past 63, in every build. These bounds were `debug_assert!` only,
+    /// so a release build folded an out-of-range value or length into the
+    /// tag's bits and sent the surplus as tokens of its own (Gemini's
+    /// review, S-72); the same holds for the two encoders below.
     pub fn tiny_uint(value: u8) -> u8 {
-        debug_assert!(value <= 0x3F, "tiny atom out of range");
+        assert!(value <= 0x3F, "tiny atom out of range");
         value & 0x3F
     }
 
     /// Encode a byte-string short atom (length 1..=15). Pushes the
     /// tag + bytes onto `out`.
+    ///
+    /// # Panics
+    ///
+    /// Outside 1..=15 bytes, in every build.
     pub fn short_bytes(bytes: &[u8], out: &mut Vec<u8>) {
-        debug_assert!(
+        assert!(
             (1..=15).contains(&bytes.len()),
             "short atom length out of range — use medium_bytes for longer payloads"
         );
@@ -216,8 +227,12 @@ pub mod tokens {
 
     /// Encode a byte-string medium atom (length 16..=2047). Pushes
     /// the 2-byte tag + bytes onto `out`.
+    ///
+    /// # Panics
+    ///
+    /// Outside 16..=2047 bytes, in every build.
     pub fn medium_bytes(bytes: &[u8], out: &mut Vec<u8>) {
-        debug_assert!(
+        assert!(
             (16..=2047).contains(&bytes.len()),
             "medium atom length out of range"
         );
@@ -295,6 +310,28 @@ pub fn encode_revert_sp_call(keep_global_range_key: bool) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // S-72 (Gemini, 2026-12-01): the encoders' bounds were debug_assert!
+    // only, so a release build wrapped an oversized length into the tag's
+    // bits and sent the surplus bytes as tokens of their own. These are
+    // run with --release too.
+    #[test]
+    #[should_panic(expected = "tiny atom")]
+    fn a_tiny_atom_past_63_is_refused() {
+        tokens::tiny_uint(64);
+    }
+
+    #[test]
+    #[should_panic(expected = "short atom")]
+    fn a_short_atom_past_15_bytes_is_refused() {
+        tokens::short_bytes(&[0; 16], &mut Vec::new());
+    }
+
+    #[test]
+    #[should_panic(expected = "medium atom")]
+    fn a_medium_atom_past_2047_bytes_is_refused() {
+        tokens::medium_bytes(&[0; 2048], &mut Vec::new());
+    }
 
     #[test]
     fn compacket_header_length_is_20() {
