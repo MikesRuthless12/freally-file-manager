@@ -111,12 +111,15 @@ impl SyncControl {
     /// and the engine bubbles up a typed abort.
     pub async fn wait_while_paused(&self) -> Result<()> {
         loop {
+            // Listening before looking: a `Notified` gets `notify_waiters`
+            // from the moment it exists. Made after the state was read, a
+            // resume or cancel landing in between woke nobody, and the pass
+            // stayed parked for good (Gemini's review, B-50).
+            let unpause = self.inner.unpause.notified();
             match self.state() {
                 SyncState::Running => return Ok(()),
                 SyncState::Cancelled => return Err(SyncError::Cancelled),
-                SyncState::Paused => {
-                    self.inner.unpause.notified().await;
-                }
+                SyncState::Paused => unpause.await,
             }
         }
     }
