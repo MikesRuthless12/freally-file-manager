@@ -36,8 +36,13 @@
   // prompt. The caller (`+page.svelte`) checks the setting before
   // showing the modal at all, but we double-check here so a future
   // direct-mount case can't bypass the preference.
+  // Auto-resume runs once. Each resume shrinks `rows`, which re-ran this
+  // effect over what was left, so the same jobs were started again and
+  // again, concurrently (Gemini's review, B-65).
+  let autoStarted = false;
   $effect(() => {
-    if (autoResume && rows.length > 0) {
+    if (autoResume && rows.length > 0 && !autoStarted) {
+      autoStarted = true;
       void resumeAll();
     }
   });
@@ -99,8 +104,17 @@
     if (rows.length === 0) onClose();
   }
 
+  // One pass at a time: Resume all pressed during the automatic one is not
+  // a second pass over the same rows.
+  let resuming = false;
   async function resumeAll() {
-    for (const r of [...rows]) await resume(r);
+    if (resuming) return;
+    resuming = true;
+    try {
+      for (const r of [...rows]) await resume(r);
+    } finally {
+      resuming = false;
+    }
   }
 
   async function discardAll() {
