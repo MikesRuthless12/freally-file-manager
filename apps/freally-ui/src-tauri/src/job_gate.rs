@@ -38,6 +38,35 @@ impl Drop for Slot {
     }
 }
 
+/// A job's place in the line while it waits. Dropped without being taken
+/// (its wait cancelled, its task aborted, a panic), it leaves the line and
+/// wakes the next: left there, at the head, it blocked every job after it
+/// for good (Gemini's review, B-25).
+struct InLine<'a> {
+    gate: &'a JobGate,
+    id: u64,
+    left: bool,
+}
+
+impl InLine<'_> {
+    /// The job is out of the line (it started, or left on its own).
+    fn leave(mut self) {
+        self.left = true;
+    }
+}
+
+impl Drop for InLine<'_> {
+    fn drop(&mut self) {
+        if self.left {
+            return;
+        }
+        let mut line = self.gate.line.lock().unwrap_or_else(|p| p.into_inner());
+        line.waiting.retain(|w| *w != self.id);
+        drop(line);
+        self.gate.turn.notify_waiters();
+    }
+}
+
 /// Whether the job at the head of the line may start. Pure.
 pub fn may_start(running: usize, limit: usize, first_in_line: bool) -> bool {
     first_in_line && (limit == 0 || running < limit)
@@ -58,15 +87,20 @@ impl JobGate {
             .unwrap_or_else(|p| p.into_inner())
             .waiting
             .push_back(id);
+        let place = InLine {
+            gate: self,
+            id,
+            left: false,
+        };
         loop {
             // Registered before the check, so a release in between is not missed.
             let turn = self.turn.notified();
             {
                 let mut line = self.line.lock().unwrap_or_else(|p| p.into_inner());
                 if cancelled() {
-                    line.waiting.retain(|w| *w != id);
+                    // Leaving through the guard: out of the line, the next woken.
                     drop(line);
-                    self.turn.notify_waiters();
+                    drop(place);
                     return None;
                 }
                 let first = line.waiting.front() == Some(&id);
@@ -74,6 +108,7 @@ impl JobGate {
                     line.waiting.pop_front();
                     line.running += 1;
                     drop(line);
+                    place.leave();
                     // The next in line may start too (a limit above 1).
                     self.turn.notify_waiters();
                     return Some(Slot {
@@ -100,6 +135,28 @@ impl JobGate {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// B-25 (Gemini, 2026-12-01): a job whose wait was dropped (its task
+    /// aborted) stayed at the head of the line, and every job after it
+    /// waited for good.
+    #[tokio::test]
+    async fn a_dropped_wait_leaves_the_line() {
+        let gate = Arc::new(JobGate::default());
+        let first = gate.wait(1, || 1, || false).await.unwrap();
+        let g = Arc::clone(&gate);
+        let second = tokio::spawn(async move { g.wait(2, || 1, || false).await.is_some() });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        second.abort();
+        let _ = second.await;
+        drop(first);
+        let third =
+            tokio::time::timeout(Duration::from_secs(2), gate.wait(3, || 1, || false)).await;
+        assert!(
+            matches!(third, Ok(Some(_))),
+            "the line was stuck behind a dropped wait"
+        );
+        assert_eq!(gate.waiting(), 0);
+    }
 
     #[test]
     fn only_the_first_in_line_starts_and_only_under_the_limit() {
