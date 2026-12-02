@@ -23,7 +23,7 @@ use freally_core::{CopyError, TransformOutcome, TransformSink};
 use crate::compress::{CompressionMetrics, CompressionSink, compressed_writer, should_compress};
 use crate::encrypt::{EncryptionSink, encrypted_writer, is_age_path};
 use crate::error::CryptError;
-use crate::policy::{CompressionPolicy, EncryptionPolicy};
+use crate::policy::{CompressionLevel, CompressionPolicy, EncryptionPolicy};
 
 /// Configuration the Tauri runner hands the engine via
 /// `CopyOptions::transform`. Clone-cheap — the inner `Arc<Inner>`
@@ -67,13 +67,40 @@ impl FreallyCryptHook {
     /// decide whether to append `.zst` / `.age` to the destination
     /// path ahead of the engine call.
     pub fn will_transform(&self, file_ext: &str) -> TransformPlan {
-        let compression_level = should_compress(&self.inner.compression, file_ext);
+        let compression_level =
+            compression_for(&self.inner.compression, &self.inner.encryption, file_ext);
         let encrypted = self.inner.encryption.is_some();
         TransformPlan {
             compression_level_i32: compression_level.map(|l| l.as_i32()),
             encrypted,
         }
     }
+}
+
+/// The compression level a file with extension `ext` gets, if any. The
+/// plan (`will_transform`, which names the file `.zst`) and the transform
+/// (which writes the zstd stream) both ask this, so they cannot disagree:
+/// the plan ignored the guard below and named files `.zst.age` that held
+/// no zstd stream (Gemini's review, B-39).
+///
+/// CRIME side-channel guard: when encryption is active and the policy
+/// explicitly disallows compression-before-encryption, the compression
+/// stage is stripped even if the CompressionPolicy wanted to run. Default
+/// policy keeps compression enabled for backward compat; the
+/// security-sensitive opt-out lives on
+/// EncryptionPolicy::allow_compression_before_encrypt.
+fn compression_for(
+    compression: &CompressionPolicy,
+    encryption: &Option<EncryptionPolicy>,
+    ext: &str,
+) -> Option<CompressionLevel> {
+    if encryption
+        .as_ref()
+        .is_some_and(|enc| !enc.allow_compression_before_encrypt)
+    {
+        return None;
+    }
+    should_compress(compression, ext)
 }
 
 /// Up-front plan the runner consults to decide whether to rename
@@ -205,18 +232,7 @@ fn transform_into(
     encryption: &Option<EncryptionPolicy>,
 ) -> Result<TransformOutcome, TransformError> {
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let mut comp_level = should_compress(compression, ext);
-    // CRIME side-channel guard: when encryption is active and the
-    // policy explicitly disallows compression-before-encryption,
-    // strip the compression stage even if the CompressionPolicy
-    // wanted to run. Default policy keeps compression enabled for
-    // backward compat; the security-sensitive opt-out lives on
-    // EncryptionPolicy::allow_compression_before_encrypt.
-    if let Some(enc) = encryption.as_ref()
-        && !enc.allow_compression_before_encrypt
-    {
-        comp_level = None;
-    }
+    let comp_level = compression_for(compression, encryption, ext);
 
     // Track the post-encrypt (= on-disk) byte count separately from
     // the compression-stage output so metrics reported in
@@ -393,6 +409,25 @@ mod tests {
         };
         assert_eq!(noop.destination_suffix(), "");
         assert!(noop.is_noop());
+    }
+
+    /// B-39 (Gemini, 2026-12-01): with compression before encryption
+    /// refused, the transform writes no zstd stream, but the plan still
+    /// promised one, so the file was named `.zst.age` and a restore tried to
+    /// decompress plain ciphertext.
+    #[test]
+    fn the_plan_promises_no_zstd_when_compression_before_encryption_is_refused() {
+        let mut policy = EncryptionPolicy::passphrase(SecretString::from("crime".to_string()));
+        policy.allow_compression_before_encrypt = false;
+        let hook = FreallyCryptHook::new(
+            CompressionPolicy::Always {
+                level: CompressionLevel(3),
+            },
+            Some(policy),
+        );
+        let plan = hook.will_transform("log");
+        assert_eq!(plan.compression_level_i32, None);
+        assert_eq!(plan.destination_suffix(), ".age");
     }
 
     #[test]
