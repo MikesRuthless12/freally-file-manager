@@ -240,6 +240,86 @@ fn mode_from_wire(s: &str) -> Result<SsdSanitizeMode, String> {
 /// `model_typed` must equal the helper-reported model exactly. On
 /// mismatch, the command returns an error WITHOUT invoking the
 /// helper's destructive path.
+/// The number of the physical disk a device or volume path sits on
+/// (`\\.\PhysicalDrive2` → 2, `\\.\C:` → the disk holding C:), or `None`
+/// if it can't be asked.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn disk_number(path: &str) -> Option<u32> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    use windows_sys::Win32::System::Ioctl::{
+        IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER,
+    };
+    let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: a NUL-terminated path opened for no access (a query only),
+    // asked one fixed-size question, and closed.
+    unsafe {
+        let handle = CreateFileW(
+            wide.as_ptr(),
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        );
+        if handle == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let mut number: STORAGE_DEVICE_NUMBER = std::mem::zeroed();
+        let mut returned = 0u32;
+        let ok = DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_GET_DEVICE_NUMBER,
+            std::ptr::null(),
+            0,
+            (&mut number as *mut STORAGE_DEVICE_NUMBER).cast(),
+            std::mem::size_of::<STORAGE_DEVICE_NUMBER>() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        );
+        CloseHandle(handle);
+        (ok != 0).then_some(number.DeviceNumber)
+    }
+}
+
+/// Refuse the disk the system runs from: nothing stopped a wipe of it
+/// (Gemini's review, S-50). A device whose disk can't be asked is refused
+/// too; an irreversible wipe fails closed. On Windows only for now: the
+/// check is a disk number, and Linux and macOS need their own.
+fn refuse_system_disk(device: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let system = std::env::var("SystemDrive")
+            .ok()
+            .filter(|d| !d.is_empty())
+            .unwrap_or_else(|| "C:".to_string());
+        let Some(system_disk) = disk_number(&format!(r"\\.\{system}")) else {
+            return Err(
+                "could not tell which disk Windows runs from, so no disk is wiped".to_string(),
+            );
+        };
+        match disk_number(device) {
+            Some(n) if n == system_disk => Err(format!(
+                "{device} is the disk Windows runs from; it is never wiped"
+            )),
+            Some(_) => Ok(()),
+            None => Err(format!(
+                "could not tell whether {device} is the disk Windows runs from, so it is not wiped"
+            )),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = device;
+        Ok(())
+    }
+}
+
 /// The third confirmation: the model typed must be the drive's own.
 fn confirm_model(model_typed: &str, drive_model: &str) -> Result<(), String> {
     let typed = model_typed.trim();
@@ -289,6 +369,7 @@ pub async fn sanitize_run(
     let caps = sanitize_capabilities(&*helper, &path)
         .map_err(|e| format!("sanitize_capabilities (pre-run): {e}"))?;
     confirm_model(&model_typed, &caps.model)?;
+    refuse_system_disk(&device)?;
     if !caps.modes.contains(&mode) {
         return Err(format!(
             "device {device} does not support {} (reported modes: {:?})",
@@ -380,6 +461,19 @@ pub async fn sanitize_free_space_trim(device: String) -> Result<SanitizeReportDt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-50 (Gemini, 2026-12-01): nothing stopped a wipe of the disk the
+    /// system runs from.
+    #[cfg(windows)]
+    #[test]
+    fn the_system_disk_is_never_wiped() {
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let n = disk_number(&format!(r"\\.\{system}")).expect("the system volume's disk");
+        assert!(refuse_system_disk(&format!(r"\\.\PhysicalDrive{n}")).is_err());
+        // A device that can't be asked is refused too: an irreversible
+        // wipe fails closed.
+        assert!(refuse_system_disk(r"\\.\PhysicalDrive97").is_err());
+    }
 
     /// S-50 (Gemini, 2026-12-01): a drive that reported no model was
     /// "confirmed" by typing nothing, so the third confirmation of an
