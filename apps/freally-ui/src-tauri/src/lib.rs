@@ -549,11 +549,22 @@ pub fn run() {
     // normal first-instance boot — the existing
     // tauri-plugin-single-instance still kicks in inside
     // builder.run() as a safety net.
+    //
+    // The mutex is claimed by every launch that gets this far, a plain one
+    // included: only the shell-extension launches used to ask, so after a
+    // normal start no instance owned it, every later shell launch took
+    // itself for the first and paid the whole boot (Gemini's review, B-23).
     #[cfg(windows)]
-    if matches!(
-        &action,
-        CliAction::Enqueue(_) | CliAction::Hash(_) | CliAction::Paste(_) | CliAction::Handoff(_)
-    ) && instance_broker::is_second_instance()
+    let second_instance = instance_broker::is_second_instance();
+    #[cfg(windows)]
+    if second_instance
+        && matches!(
+            &action,
+            CliAction::Enqueue(_)
+                | CliAction::Hash(_)
+                | CliAction::Paste(_)
+                | CliAction::Handoff(_)
+        )
     {
         let argv: Vec<String> = std::env::args().collect();
         match instance_broker::try_forward_argv(&argv) {
