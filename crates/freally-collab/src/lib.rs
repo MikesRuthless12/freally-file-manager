@@ -47,7 +47,7 @@ use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::str::FromStr;
 
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use freally_crypt::{EncryptionPolicy, Identity, Recipient, decrypted_reader, encrypted_writer};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -87,6 +87,14 @@ pub enum CollabError {
 
     #[error("revocation token for `{label}` failed signature verification")]
     BadRevocation { label: String },
+
+    /// Gemini's review, S-32.
+    #[error("that admin key is not this roster's")]
+    WrongAdmin,
+
+    /// Gemini's review, S-32.
+    #[error("that recipient is already on the roster as `{0}`")]
+    DuplicateRecipient(String),
 
     #[error("the roster carries no members to encrypt to")]
     EmptyRoster,
@@ -186,7 +194,8 @@ impl RevocationToken {
             return false;
         };
         let sig = Signature::from_bytes(&bytes);
-        vk.verify(&Self::signing_input(&self.label, self.epoch), &sig)
+        // Strict: no weak or mixed-order key or signature passes (S-32).
+        vk.verify_strict(&Self::signing_input(&self.label, self.epoch), &sig)
             .is_ok()
     }
 }
@@ -223,6 +232,15 @@ impl Roster {
         if self.members.iter().any(|m| m.label == label) {
             return Err(CollabError::DuplicateMember(label.to_string()));
         }
+        // One person, one entry: the same key under a second label kept
+        // that person reading after the first was removed (S-32).
+        if let Some(existing) = self
+            .members
+            .iter()
+            .find(|m| m.recipient == recipient.trim())
+        {
+            return Err(CollabError::DuplicateRecipient(existing.label.clone()));
+        }
         age::x25519::Recipient::from_str(recipient.trim())
             .map_err(|_| CollabError::InvalidRecipient(recipient.to_string()))?;
         self.members.push(Member {
@@ -238,6 +256,11 @@ impl Roster {
     /// Forward-only: see the crate docs. This changes who can read
     /// files encrypted *after* it, and nothing about files already out.
     pub fn remove_member(&mut self, label: &str, admin: &AdminKey) -> Result<RevocationToken> {
+        // Only this roster's admin: any key was taken, leaving a revocation
+        // the roster's own admin never signed (Gemini's review, S-32).
+        if bytes_to_hex(&admin.public()) != self.admin_public {
+            return Err(CollabError::WrongAdmin);
+        }
         let idx = self
             .members
             .iter()
@@ -434,6 +457,24 @@ use age::secrecy::ExposeSecret;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-32 (Gemini, 2026-12-01): any admin key could remove a member,
+    /// leaving a revocation the roster's own admin never signed.
+    #[test]
+    fn only_the_rosters_admin_removes_a_member() {
+        let (mut roster, _admin, _members) = roster_with(3);
+        let stranger = AdminKey::generate().unwrap();
+        assert!(roster.remove_member("member0", &stranger).is_err());
+        assert_eq!(roster.members.len(), 3, "nobody removed");
+    }
+
+    /// S-32: one recipient key could join twice under two labels, so
+    /// removing one label left that person able to read on.
+    #[test]
+    fn a_recipient_joins_once() {
+        let (mut roster, _admin, members) = roster_with(2);
+        assert!(roster.add_member("alias", &members[0].1).is_err());
+    }
 
     fn roster_with(n: usize) -> (Roster, AdminKey, Vec<(String, String)>) {
         let admin = AdminKey::generate().unwrap();
