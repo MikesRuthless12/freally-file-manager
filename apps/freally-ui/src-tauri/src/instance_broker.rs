@@ -50,20 +50,184 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_BUSY, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_ALREADY_EXISTS,
+    ERROR_OPERATION_ABORTED, ERROR_PIPE_BUSY, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    LocalFree,
+};
+use windows_sys::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
+    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
 };
+use windows_sys::Win32::System::IO::CancelSynchronousIo;
 use windows_sys::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE,
-    PIPE_WAIT, WaitNamedPipeW,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, WaitNamedPipeW,
 };
-use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Threading::{
+    CreateMutexW, GetCurrentProcess, GetCurrentThread, OpenProcessToken,
+};
 
 const MUTEX_NAME: &str = "Local\\freally-file-manager-instance-mutex-v1";
-const PIPE_NAME: &str = "\\\\.\\pipe\\freally-file-manager-enqueue-v1";
+const PIPE_BASE: &str = "\\\\.\\pipe\\freally-file-manager-enqueue-v1";
+
+/// The broker pipe's name: this account's own (`…-v1-<SID>`). A
+/// machine-wide name let another account's broker, or a squatter,
+/// answer this one's second instances (Gemini's review, S-16).
+fn pipe_name() -> String {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| match current_user_sid() {
+        Some(sid) => format!("{PIPE_BASE}-{sid}"),
+        None => PIPE_BASE.to_string(),
+    })
+    .clone()
+}
+
+/// This account's SID as text (`S-1-5-21-…`), or `None` if it can't be
+/// read.
+fn current_user_sid() -> Option<String> {
+    // SAFETY: the process's own token, queried and closed; the buffer is
+    // `u64`s so the TOKEN_USER at its start is aligned; the string
+    // ConvertSidToStringSidW allocates is read to its NUL and freed.
+    unsafe {
+        let mut token: HANDLE = ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return None;
+        }
+        let mut needed = 0u32;
+        GetTokenInformation(token, TokenUser, ptr::null_mut(), 0, &mut needed);
+        let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
+        let ok = GetTokenInformation(
+            token,
+            TokenUser,
+            buf.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        );
+        CloseHandle(token);
+        if ok == 0 {
+            return None;
+        }
+        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut text: *mut u16 = ptr::null_mut();
+        if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
+            return None;
+        }
+        let len = (0..).take_while(|&i| *text.add(i) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
+        LocalFree(text.cast());
+        Some(sid)
+    }
+}
+
+/// A security descriptor granting this account alone (a protected DACL),
+/// freed on drop.
+struct OwnerOnly(PSECURITY_DESCRIPTOR);
+
+impl OwnerOnly {
+    fn new(sid: &str) -> Option<Self> {
+        let sddl: Vec<u16> = format!("D:P(A;;GA;;;{sid})")
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let mut sd: PSECURITY_DESCRIPTOR = ptr::null_mut();
+        // SAFETY: a NUL-terminated SDDL string; the descriptor it
+        // allocates is freed by Drop.
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut sd,
+                ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(Self(sd))
+    }
+}
+
+impl Drop for OwnerOnly {
+    fn drop(&mut self) {
+        // SAFETY: allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW.
+        unsafe { LocalFree(self.0) };
+    }
+}
+
+/// Cancels this thread's blocked synchronous I/O (a pipe `ReadFile`) if
+/// it is still blocked when `limit` runs out; dropping it stands the
+/// watch down. A read on a named pipe has no timeout of its own
+/// (Gemini's review, S-16).
+struct IoDeadline {
+    stop: Option<std::sync::mpsc::Sender<()>>,
+    watch: Option<std::thread::JoinHandle<()>>,
+}
+
+impl IoDeadline {
+    fn new(limit: Duration) -> Self {
+        let mut thread: HANDLE = ptr::null_mut();
+        // SAFETY: turns this thread's pseudo-handle into a real one, which
+        // the watch closes.
+        let ok = unsafe {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                GetCurrentThread(),
+                GetCurrentProcess(),
+                &mut thread,
+                0,
+                0,
+                DUPLICATE_SAME_ACCESS,
+            )
+        };
+        if ok == 0 {
+            return Self {
+                stop: None,
+                watch: None,
+            };
+        }
+        let thread_bits = thread as usize;
+        let (stop, wait) = std::sync::mpsc::channel::<()>();
+        let watch = std::thread::Builder::new()
+            .name("freally-broker-deadline".into())
+            .spawn(move || {
+                let thread = thread_bits as HANDLE;
+                if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(limit) {
+                    // SAFETY: a real handle to the waiting thread, open
+                    // until closed just below.
+                    unsafe { CancelSynchronousIo(thread) };
+                }
+                // SAFETY: duplicated above, closed once, here.
+                unsafe { CloseHandle(thread) };
+            });
+        match watch {
+            Ok(watch) => Self {
+                stop: Some(stop),
+                watch: Some(watch),
+            },
+            Err(_) => {
+                // SAFETY: the watch never ran, so the handle is still ours.
+                unsafe { CloseHandle(thread) };
+                Self {
+                    stop: None,
+                    watch: None,
+                }
+            }
+        }
+    }
+}
+
+impl Drop for IoDeadline {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(watch) = self.watch.take() {
+            let _ = watch.join();
+        }
+    }
+}
 
 /// Hard cap on the wire payload (newline-terminated JSON).
 ///
@@ -143,7 +307,10 @@ pub fn try_forward_argv(argv: &[String]) -> Result<(), String> {
     let secret = crate::broker_auth::load_secret_for_client()
         .map_err(|e| format!("session token unavailable: {e}"))?;
 
-    let pipe_name: Vec<u16> = OsStr::new(PIPE_NAME).encode_wide().chain(Some(0)).collect();
+    let pipe_name: Vec<u16> = OsStr::new(&pipe_name())
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
 
     // Wait briefly for the pipe to be available — the first
     // instance's setup hook may still be installing it. 500 ms is
@@ -245,59 +412,26 @@ pub fn try_forward_argv(argv: &[String]) -> Result<(), String> {
         }));
     }
 
-    // Wait for the server's ack byte with a hard 5-second timeout.
-    // Synchronous `ReadFile` on a named pipe doesn't honour
-    // SetCommTimeouts (those are for serial / COM ports), so we
-    // run the read on a worker thread and use `recv_timeout` on
-    // a one-shot mpsc channel as the actual timeout primitive.
-    // If the timeout fires, we close the pipe handle (via Drop)
-    // which forces the parked ReadFile to fail — the worker
-    // thread exits and is no longer holding any borrowed state.
-    let pipe_handle = pipe.0;
-    // The handle bit-pattern is `Send` because the kernel object
-    // is shared; closing in the parent thread while the worker
-    // is mid-ReadFile is the documented Windows pattern for
-    // cancelling a synchronous I/O.
-    let pipe_handle_for_thread = pipe_handle as usize;
-    let (tx, rx) = std::sync::mpsc::channel::<Result<u8, String>>();
-    let _join = std::thread::Builder::new()
-        .name("freally-broker-ack".into())
-        .spawn(move || {
-            let h = pipe_handle_for_thread as HANDLE;
-            let mut ack = [0u8; 1];
-            let mut nread: u32 = 0;
-            // SAFETY: ack is a stack array of length 1; h is a
-            // valid pipe handle owned by the caller's `OwnedH`
-            // (which outlives this thread because we join on rx
-            // before letting `pipe` drop, OR we let `pipe` drop
-            // on timeout which cancels the read).
-            let ok = unsafe { ReadFile(h, ack.as_mut_ptr(), 1, &mut nread, ptr::null_mut()) };
-            let result = if ok == 0 || nread != 1 {
-                Err(format!("ReadFile pipe ack failed: os error {}", unsafe {
-                    GetLastError()
-                }))
+    // Wait for the server's ack byte, at most 5 seconds. The read runs
+    // here, under a deadline that cancels it: closing the handle from
+    // another thread while a worker sat in ReadFile on it, as this did,
+    // could leave that read on a handle already closed and reused
+    // (Gemini's review, S-16).
+    let ack_byte = {
+        let _deadline = IoDeadline::new(Duration::from_secs(5));
+        let mut ack = [0u8; 1];
+        let mut nread: u32 = 0;
+        // SAFETY: ack is a stack array of length 1; the pipe is open.
+        let ok = unsafe { ReadFile(pipe.0, ack.as_mut_ptr(), 1, &mut nread, ptr::null_mut()) };
+        if ok == 0 || nread != 1 {
+            let err = unsafe { GetLastError() };
+            return Err(if err == ERROR_OPERATION_ABORTED {
+                "ack timeout after 5s".to_string()
             } else {
-                Ok(ack[0])
-            };
-            let _ = tx.send(result);
-        })
-        .map_err(|e| format!("spawn ack thread: {e}"))?;
-
-    let ack_byte = match rx.recv_timeout(Duration::from_secs(5)) {
-        Ok(Ok(b)) => b,
-        Ok(Err(e)) => return Err(e),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            // Drop `pipe` so the kernel cancels the parked
-            // ReadFile in the worker thread; the worker will exit
-            // on the next wake. We deliberately don't `join` here
-            // — the worker is non-blocking once the handle is
-            // closed and we want to surface the timeout to the
-            // caller immediately.
-            return Err("ack timeout after 5s".to_string());
+                format!("ReadFile pipe ack failed: os error {err}")
+            });
         }
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-            return Err("ack worker disconnected".to_string());
-        }
+        ack[0]
     };
 
     // Single-byte ack: 0x06 (ACK) = success, anything else = failure.
@@ -336,7 +470,21 @@ pub fn start_pipe_server(app: tauri::AppHandle) {
 }
 
 fn pipe_server_loop(app: tauri::AppHandle) {
-    let pipe_name: Vec<u16> = OsStr::new(PIPE_NAME).encode_wide().chain(Some(0)).collect();
+    let pipe_name: Vec<u16> = OsStr::new(&pipe_name())
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
+    // This account only, local clients only, and the first instance or
+    // nothing, so no squatter shares the name (Gemini's review, S-16).
+    let owner_only = current_user_sid().and_then(|sid| OwnerOnly::new(&sid));
+    let security = owner_only.as_ref().map(|sd| SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: sd.0,
+        bInheritHandle: 0,
+    });
+    let security_ptr = security
+        .as_ref()
+        .map_or(ptr::null(), |sa| sa as *const SECURITY_ATTRIBUTES);
     loop {
         // Create a fresh server-end of the pipe for each connection.
         // PIPE_ACCESS_DUPLEX so we can write the ack back; byte-mode
@@ -346,13 +494,13 @@ fn pipe_server_loop(app: tauri::AppHandle) {
         let pipe = unsafe {
             CreateNamedPipeW(
                 pipe_name.as_ptr(),
-                PIPE_ACCESS_DUPLEX,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
-                255, // max instances — we're single-threaded; cap is plenty
+                PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                1, // one at a time: each is closed before the next is made
                 64 * 1024,
                 64 * 1024,
                 0, // default 50 ms timeout for WaitNamedPipe
-                ptr::null_mut(),
+                security_ptr,
             )
         };
         if pipe == INVALID_HANDLE_VALUE {
@@ -394,17 +542,14 @@ fn pipe_server_loop(app: tauri::AppHandle) {
     }
 }
 
-fn handle_connection(pipe: HANDLE, app: &tauri::AppHandle) -> Result<(), String> {
-    // Read until newline or hard cap. We use a heap `Vec<u8>` that
-    // grows in 4 KiB chunks instead of a fixed 65 536-byte stack
-    // buffer — that earlier shape had two bugs:
-    //   1. an exact 65 536-byte payload with the newline at byte
-    //      65 537 silently truncated;
-    //   2. the bounds check `total < buf.len()` on a full buffer
-    //      raced with `nread == 0`.
-    // The heap-Vec approach is both safer and clearer: we read
-    // until a newline or until we hit `MAX_WIRE_BYTES`, at which
-    // point we reject explicitly.
+/// How long a connected client gets to send its request.
+const REQUEST_READ_LIMIT: Duration = Duration::from_secs(5);
+
+/// Read one request: up to a newline, or the hard cap.
+fn read_wire(pipe: HANDLE, limit: Duration) -> Result<Vec<u8>, String> {
+    // A client that connected and said nothing held this read, and so
+    // the whole broker, for good (Gemini's review, S-16).
+    let _deadline = IoDeadline::new(limit);
     let mut buf: Vec<u8> = Vec::with_capacity(4 * 1024);
     loop {
         if buf.len() >= MAX_WIRE_BYTES {
@@ -430,6 +575,9 @@ fn handle_connection(pipe: HANDLE, app: &tauri::AppHandle) -> Result<(), String>
                 ptr::null_mut(),
             )
         };
+        if ok == 0 && unsafe { GetLastError() } == ERROR_OPERATION_ABORTED {
+            return Err("the client sent no request in time".to_string());
+        }
         if ok == 0 || nread == 0 {
             // Truncate back to what we actually filled before this
             // failed read so the newline scan below doesn't see
@@ -443,6 +591,21 @@ fn handle_connection(pipe: HANDLE, app: &tauri::AppHandle) -> Result<(), String>
             break;
         }
     }
+    Ok(buf)
+}
+
+fn handle_connection(pipe: HANDLE, app: &tauri::AppHandle) -> Result<(), String> {
+    // Read until newline or hard cap. We use a heap `Vec<u8>` that
+    // grows in 4 KiB chunks instead of a fixed 65 536-byte stack
+    // buffer — that earlier shape had two bugs:
+    //   1. an exact 65 536-byte payload with the newline at byte
+    //      65 537 silently truncated;
+    //   2. the bounds check `total < buf.len()` on a full buffer
+    //      raced with `nread == 0`.
+    // The heap-Vec approach is both safer and clearer: we read
+    // until a newline or until we hit `MAX_WIRE_BYTES`, at which
+    // point we reject explicitly.
+    let buf = read_wire(pipe, REQUEST_READ_LIMIT)?;
     let line: &[u8] = match buf.iter().position(|b| *b == b'\n') {
         Some(idx) => &buf[..idx],
         None => &buf,
@@ -545,6 +708,71 @@ mod tests {
     /// `MAX_WIRE_BYTES` must equal the pipe's buffer size — keeping
     /// them in sync is the contract that lets `WriteFile` issue a
     /// single atomic write of an in-bound payload.
+    /// S-16 (Gemini, 2026-12-01): a client that connected and said
+    /// nothing held the broker's read for good, so no second instance
+    /// could hand its files over again.
+    #[test]
+    fn a_silent_client_cannot_hold_the_read() {
+        let name = format!(r"\\.\pipe\freally-broker-test-{}", std::process::id());
+        let wide: Vec<u16> = OsStr::new(&name).encode_wide().chain(Some(0)).collect();
+        // SAFETY: a NUL-terminated name; default security for the test.
+        let server = unsafe {
+            CreateNamedPipeW(
+                wide.as_ptr(),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                4096,
+                4096,
+                0,
+                ptr::null_mut(),
+            )
+        };
+        assert_ne!(server, INVALID_HANDLE_VALUE);
+        let client_name = wide.clone();
+        let silent = std::thread::spawn(move || {
+            // SAFETY: as above; the client connects and says nothing.
+            let h = unsafe {
+                CreateFileW(
+                    client_name.as_ptr(),
+                    FILE_GENERIC_READ | FILE_GENERIC_WRITE,
+                    0,
+                    ptr::null_mut(),
+                    OPEN_EXISTING,
+                    0,
+                    ptr::null_mut(),
+                )
+            };
+            std::thread::sleep(Duration::from_secs(4));
+            unsafe { CloseHandle(h) };
+        });
+        // SAFETY: the server end created above.
+        unsafe { ConnectNamedPipe(server, ptr::null_mut()) };
+        let started = std::time::Instant::now();
+        let read = read_wire(server, Duration::from_secs(1));
+        let waited = started.elapsed();
+        silent.join().unwrap();
+        unsafe { CloseHandle(server) };
+        assert!(
+            read.is_err() || read.as_ref().is_ok_and(|b| b.is_empty()),
+            "{read:?}"
+        );
+        assert!(
+            waited < Duration::from_secs(3),
+            "the read waited {waited:?}"
+        );
+    }
+
+    /// S-16: the name was machine-wide, so another account's broker (or
+    /// a squatter) could answer this one's second instances. It is this
+    /// account's own.
+    #[test]
+    fn the_pipe_is_this_accounts_own() {
+        let name = pipe_name();
+        assert!(name.starts_with(PIPE_BASE), "{name}");
+        assert!(name.contains("-S-1-"), "the user's SID: {name}");
+    }
+
     #[test]
     fn wire_cap_matches_pipe_buffer_size() {
         assert_eq!(MAX_WIRE_BYTES, 64 * 1024);
