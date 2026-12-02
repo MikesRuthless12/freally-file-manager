@@ -632,6 +632,12 @@ async fn delete_object(State(st): State<S3State>, req: Request) -> Response {
 fn authorize(st: &S3State, req: &Request) -> Option<Response> {
     match &*st.auth {
         AuthMode::None => None,
+        // a blank secret key lets anyone compute the signature (S-20)
+        AuthMode::Basic { .. } if st.auth.secret_missing() => Some(s3_error(
+            StatusCode::FORBIDDEN,
+            "AccessDenied",
+            "the server has no secret key set",
+        )),
         AuthMode::Basic { user, password } => verify_sigv4(req, user, password),
         // `serve()` rejects an S3 + Bearer config up-front, so this arm is
         // unreachable in practice; deny defensively (rather than panic, or

@@ -92,6 +92,19 @@ pub enum AuthMode {
     Basic { user: String, password: String },
 }
 
+impl AuthMode {
+    /// A sign-in chosen with its secret left blank (a bearer token, or a basic
+    /// password). It matches nothing: a blank secret was matched by a blank
+    /// credential, so it let anyone in (Gemini's review, S-20).
+    pub fn secret_missing(&self) -> bool {
+        match self {
+            Self::None => false,
+            Self::Bearer { token } => token.is_empty(),
+            Self::Basic { password, .. } => password.is_empty(),
+        }
+    }
+}
+
 // Manual `Debug` that redacts the secret material, so it never leaks
 // through `ServerConfig` / `ServerHandle`'s derived `Debug` (a stray
 // `tracing::debug!(?config)` or a panic backtrace). The username is not a
@@ -518,6 +531,41 @@ impl Metrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-20 (Gemini, 2026-12-01): a sign-in whose token or password is
+    /// blank matches nothing. A blank secret was matched by a blank
+    /// credential, so choosing a sign-in and leaving its secret empty let
+    /// anyone in (over HTTP, SFTP, and S3, whose signature a blank key lets
+    /// anyone compute).
+    #[test]
+    fn a_blank_secret_matches_nothing() {
+        use axum::http::{HeaderMap, HeaderValue, header};
+        let blank_bearer = AuthMode::Bearer {
+            token: String::new(),
+        };
+        let blank_basic = AuthMode::Basic {
+            user: "user".into(),
+            password: String::new(),
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer "));
+        assert!(
+            http::check_auth(&blank_bearer, &headers).is_some(),
+            "refused"
+        );
+        // base64("user:")
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Basic dXNlcjo="),
+        );
+        assert!(
+            http::check_auth(&blank_basic, &headers).is_some(),
+            "refused"
+        );
+        assert!(blank_bearer.secret_missing() && blank_basic.secret_missing());
+        assert!(!AuthMode::None.secret_missing());
+        assert!(!AuthMode::Bearer { token: "t".into() }.secret_missing());
+    }
 
     #[test]
     fn unauthenticated_exposure_needs_nonloopback_and_no_auth() {

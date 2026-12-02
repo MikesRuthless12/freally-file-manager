@@ -88,7 +88,13 @@ fn build_config(s: &freally_settings::ServerSettings) -> ServerConfig {
             user: s.auth.user.clone(),
             password: s.auth.password.clone(),
         },
-        _ => AuthMode::None,
+        "none" | "" => AuthMode::None,
+        // A mode this app does not know fails closed: a sign-in with no
+        // secret, which admits no one (Gemini's review, S-20). It fell back
+        // to no sign-in at all.
+        _ => AuthMode::Bearer {
+            token: String::new(),
+        },
     };
 
     // Empty root → the process working directory, matching
@@ -225,8 +231,11 @@ mod tests {
         assert!(matches!(cfg.auth, AuthMode::Bearer { token } if token == "tok"));
     }
 
+    /// S-20 (Gemini, 2026-12-01): an auth mode the app does not know fails
+    /// closed, a sign-in with no secret that admits no one; it fell back to no
+    /// sign-in at all.
     #[test]
-    fn build_config_unknown_auth_falls_back_to_none() {
+    fn build_config_unknown_auth_fails_closed() {
         let s = freally_settings::ServerSettings {
             auth: freally_settings::ServerAuthSettings {
                 mode: "garbage".to_string(),
@@ -236,7 +245,8 @@ mod tests {
             ..Default::default()
         };
         let cfg = build_config(&s);
-        assert!(matches!(cfg.auth, AuthMode::None));
+        assert!(!matches!(cfg.auth, AuthMode::None));
+        assert!(cfg.auth.secret_missing(), "admits no one");
         assert!(cfg.protocols.is_empty());
         assert_eq!(cfg.root, PathBuf::from("/srv"));
     }

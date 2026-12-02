@@ -213,28 +213,29 @@ fn is_write_method(method: &Method) -> bool {
 
 /// Enforce the configured auth mode against a request's headers. Returns
 /// `Some(401)` when the request should be rejected, `None` when it passes.
-fn check_auth(auth: &AuthMode, headers: &HeaderMap) -> Option<Response> {
-    let authorized = match auth {
-        AuthMode::None => true,
-        AuthMode::Bearer { token } => headers
-            .get(header::AUTHORIZATION)
-            .and_then(|h| h.to_str().ok())
-            .and_then(|h| h.strip_prefix("Bearer "))
-            .map(|t| ct_eq(t, token))
-            .unwrap_or(false),
-        AuthMode::Basic { user, password } => headers
-            .get(header::AUTHORIZATION)
-            .and_then(|h| h.to_str().ok())
-            .and_then(|h| h.strip_prefix("Basic "))
-            .and_then(|b64| BASE64.decode(b64.trim()).ok())
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .and_then(|creds| {
-                creds
-                    .split_once(':')
-                    .map(|(u, p)| ct_eq(u, user) & ct_eq(p, password))
-            })
-            .unwrap_or(false),
-    };
+pub(crate) fn check_auth(auth: &AuthMode, headers: &HeaderMap) -> Option<Response> {
+    let authorized = !auth.secret_missing()
+        && match auth {
+            AuthMode::None => true,
+            AuthMode::Bearer { token } => headers
+                .get(header::AUTHORIZATION)
+                .and_then(|h| h.to_str().ok())
+                .and_then(|h| h.strip_prefix("Bearer "))
+                .map(|t| ct_eq(t, token))
+                .unwrap_or(false),
+            AuthMode::Basic { user, password } => headers
+                .get(header::AUTHORIZATION)
+                .and_then(|h| h.to_str().ok())
+                .and_then(|h| h.strip_prefix("Basic "))
+                .and_then(|b64| BASE64.decode(b64.trim()).ok())
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .and_then(|creds| {
+                    creds
+                        .split_once(':')
+                        .map(|(u, p)| ct_eq(u, user) & ct_eq(p, password))
+                })
+                .unwrap_or(false),
+        };
     let scheme = match auth {
         AuthMode::Basic { .. } => "Basic",
         _ => "Bearer",

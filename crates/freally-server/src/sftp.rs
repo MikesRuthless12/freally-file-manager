@@ -157,17 +157,18 @@ impl SshHandler for SshConn {
     }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        let ok = match &*self.auth {
-            AuthMode::None => true,
-            // Bearer: the token travels as the SSH password, any username.
-            AuthMode::Bearer { token } => ct_eq(password, token),
-            // Basic: both username and password must match (constant-time,
-            // non-short-circuiting `&`, mirroring the HTTP path).
-            AuthMode::Basic {
-                user: want_user,
-                password: want_pw,
-            } => ct_eq(user, want_user) & ct_eq(password, want_pw),
-        };
+        let ok = !self.auth.secret_missing()
+            && match &*self.auth {
+                AuthMode::None => true,
+                // Bearer: the token travels as the SSH password, any username.
+                AuthMode::Bearer { token } => ct_eq(password, token),
+                // Basic: both username and password must match (constant-time,
+                // non-short-circuiting `&`, mirroring the HTTP path).
+                AuthMode::Basic {
+                    user: want_user,
+                    password: want_pw,
+                } => ct_eq(user, want_user) & ct_eq(password, want_pw),
+            };
         Ok(if ok { Auth::Accept } else { Auth::reject() })
     }
 
