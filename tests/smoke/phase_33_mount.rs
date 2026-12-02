@@ -18,7 +18,6 @@
 
 use std::path::PathBuf;
 
-use freally_chunk::ChunkStore;
 use freally_history::JobSummary;
 use freally_mount::{
     ArchiveRefs, MountBackend, MountError, MountFileKind, MountHandle, MountLayout, MountTree,
@@ -62,14 +61,12 @@ fn sample_job(row_id: i64, src: &str, dst: &str, started_at_ms: i64) -> JobSumma
 /// from a hand-seeded job set.
 #[test]
 fn case1_build_emits_three_views() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let chunk_store = ChunkStore::open(tmp.path()).expect("chunk store");
     let jobs = vec![
         sample_job(1, r"C:\src\project", r"C:\dst\archive", 1_776_781_935_000),
         sample_job(2, r"D:\photos", r"C:\backup\photos", 1_776_781_936_000),
     ];
 
-    let tree = MountTree::build(&jobs, &chunk_store, MountLayout::all()).expect("build");
+    let tree = MountTree::build(&jobs, MountLayout::all()).expect("build");
     assert_eq!(tree.job_count, 2);
 
     // by-date: 2026-04-21/14-32-15/archive-copy for job 1.
@@ -96,9 +93,7 @@ fn case1_build_emits_three_views() {
 /// Case 2 — empty history builds an empty tree without panicking.
 #[test]
 fn case2_empty_history_empty_tree() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let chunk_store = ChunkStore::open(tmp.path()).expect("chunk store");
-    let tree = MountTree::build(&[], &chunk_store, MountLayout::all()).expect("build");
+    let tree = MountTree::build(&[], MountLayout::all()).expect("build");
     assert_eq!(tree.job_count, 0);
     assert_eq!(tree.root.children.len(), 0);
 }
@@ -163,8 +158,6 @@ fn case5_mountpoint_validation() {
 /// Case 6 — MountLayout toggles suppress the non-selected branches.
 #[test]
 fn case6_partial_layout_suppresses_branches() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let chunk_store = ChunkStore::open(tmp.path()).expect("chunk store");
     let jobs = vec![sample_job(1, "/a", "/dst/x", 1_776_781_935_000)];
 
     let only_by_id = MountLayout {
@@ -172,7 +165,7 @@ fn case6_partial_layout_suppresses_branches() {
         by_source: false,
         by_job_id: true,
     };
-    let tree = MountTree::build(&jobs, &chunk_store, only_by_id).expect("build");
+    let tree = MountTree::build(&jobs, only_by_id).expect("build");
     assert!(tree.lookup("by-date").is_none());
     assert!(tree.lookup("by-source").is_none());
     assert!(tree.lookup("by-job-id/1").is_some());
@@ -236,10 +229,8 @@ fn case9_default_backend_name_is_stable() {
 /// `getattr` callback will translate to its native shape.
 #[test]
 fn case11_synthesize_attr_projection() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let chunk_store = ChunkStore::open(tmp.path()).expect("chunk store");
     let jobs = vec![sample_job(1, "/src", "/dst/archive", 1_776_781_935_000)];
-    let tree = MountTree::build(&jobs, &chunk_store, MountLayout::all()).expect("build");
+    let tree = MountTree::build(&jobs, MountLayout::all()).expect("build");
     let map = TreeInodeMap::from_tree(&tree);
 
     // Root: directory, 0o555, nlink = 2 + 3 subdirs.
@@ -268,10 +259,8 @@ fn case11_synthesize_attr_projection() {
 /// stable-sorted readdir.
 #[test]
 fn case10_tree_inode_map_exposes_readdir_and_lookup() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let chunk_store = ChunkStore::open(tmp.path()).expect("chunk store");
     let jobs = vec![sample_job(1, "/src", "/dst/archive", 1_776_781_935_000)];
-    let tree = MountTree::build(&jobs, &chunk_store, MountLayout::all()).expect("build");
+    let tree = MountTree::build(&jobs, MountLayout::all()).expect("build");
     let map = TreeInodeMap::from_tree(&tree);
 
     let root = map.get(ROOT_INODE).expect("root present");

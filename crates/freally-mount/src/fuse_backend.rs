@@ -133,25 +133,20 @@ mod fuse_body {
             Vec::new()
         };
 
-        // ChunkStore access for the read callback happens on the
-        // kernel side — we stash the Arc here so TreeFilesystem
-        // holds it for the session lifetime.
-        let chunk_store_for_tree = archive
-            .chunk_store
-            .clone()
-            .unwrap_or_else(|| Arc::new(chunk_placeholder()));
-        let tree =
-            MountTree::build(&jobs, chunk_store_for_tree.as_ref(), layout).unwrap_or_else(|_| {
-                MountTree {
-                    root: crate::MountNode {
-                        name: String::new(),
-                        kind: crate::NodeKind::Directory,
-                        children: BTreeMap::new(),
-                    },
-                    layout,
-                    job_count: 0,
-                }
-            });
+        // The tree is built from the job list alone. A placeholder chunk
+        // store opened at a fixed temp path used to be made here for it,
+        // which panicked on a second mount and could be pre-created by
+        // another user (Gemini's review, S-61); the read callback takes the
+        // real store, or none.
+        let tree = MountTree::build(&jobs, layout).unwrap_or_else(|_| MountTree {
+            root: crate::MountNode {
+                name: String::new(),
+                kind: crate::NodeKind::Directory,
+                children: BTreeMap::new(),
+            },
+            layout,
+            job_count: 0,
+        });
         let map = Arc::new(TreeInodeMap::from_tree(&tree));
         let fs = TreeFilesystem::new(map, archive.history.clone(), archive.chunk_store.clone());
         // fuser 0.17 takes a `Config` (Phase 42's bump from 0.15 left this
@@ -168,22 +163,6 @@ mod fuse_body {
             session: Some(session),
         });
         Ok(MountHandle::new(mountpoint.to_path_buf(), tracked))
-    }
-
-    /// Build an empty placeholder `ChunkStore` when none was supplied.
-    /// The placeholder's `get()` / `get_manifest()` both return
-    /// `Ok(None)` for every key, so the tree builder doesn't crash
-    /// on a missing store and read callbacks gracefully surface
-    /// ENODATA.
-    fn chunk_placeholder() -> freally_chunk::ChunkStore {
-        // Use a fresh temp-dir under the FUSE session's working
-        // directory so the placeholder's redb files don't collide
-        // with a real chunk store on disk. Phase 33h can swap this
-        // for a pure in-memory ChunkStore trait object if we grow
-        // one.
-        let dir = std::env::temp_dir().join(format!("freally-mount-empty-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        freally_chunk::ChunkStore::open(&dir).expect("empty placeholder chunk store open")
     }
 
     /// Block on a `History::search()` call on a scratch runtime
@@ -573,7 +552,7 @@ mod fuse_body {
                 )
                 .expect("manifest");
 
-            let tree = MountTree::build(&jobs, &store, MountLayout::all()).expect("tree");
+            let tree = MountTree::build(&jobs, MountLayout::all()).expect("tree");
             let map = Arc::new(TreeInodeMap::from_tree(&tree));
             let fs = TreeFilesystem::new(map.clone(), Some(history), Some(store));
 

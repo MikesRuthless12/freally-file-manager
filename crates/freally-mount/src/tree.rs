@@ -1,7 +1,7 @@
 //! Phase 33 — virtual-filesystem tree builder.
 //!
-//! Given a [`freally_history::History`] handle + a
-//! [`freally_chunk::ChunkStore`] handle, [`MountTree::build`] emits
+//! Given the jobs a [`freally_history::History`] handle lists,
+//! [`MountTree::build`] emits
 //! the canonical layout the FUSE / WinFsp backends expose at
 //! mount time:
 //!
@@ -35,7 +35,6 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 use std::path::PathBuf;
 
-use freally_chunk::ChunkStore;
 use freally_history::JobSummary;
 
 use crate::error::MountError;
@@ -157,18 +156,9 @@ impl MountTree {
     /// means the FUSE / WinFsp backends' blocking callbacks don't
     /// need to thread a runtime through the tree layer.
     ///
-    /// The chunk store is referenced for future on-demand
-    /// materialisation — 33a doesn't read it, just confirms the
-    /// caller holds a handle.
-    pub fn build(
-        jobs: &[JobSummary],
-        chunk_store: &ChunkStore,
-        layout: MountLayout,
-    ) -> Result<Self, MountError> {
-        // Keep the reference alive across the build so the returned
-        // handle can later borrow it for per-file reads.
-        let _chunk_store = chunk_store;
-
+    /// No chunk store: the tree is the job list's shape, and the
+    /// backends' read callbacks take the store (Gemini's review, S-61).
+    pub fn build(jobs: &[JobSummary], layout: MountLayout) -> Result<Self, MountError> {
         let mut root = MountNode::directory("");
 
         for job in jobs {

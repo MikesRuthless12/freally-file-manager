@@ -437,22 +437,17 @@ mod winfsp_body {
             Vec::new()
         };
 
-        let chunk_placeholder = archive
-            .chunk_store
-            .clone()
-            .unwrap_or_else(|| Arc::new(chunk_placeholder_fs()));
-        let tree =
-            MountTree::build(&jobs, chunk_placeholder.as_ref(), layout).unwrap_or_else(|_| {
-                MountTree {
-                    root: crate::MountNode {
-                        name: String::new(),
-                        kind: crate::NodeKind::Directory,
-                        children: Default::default(),
-                    },
-                    layout,
-                    job_count: 0,
-                }
-            });
+        // Built from the job list alone: no placeholder chunk store at a
+        // fixed temp path (Gemini's review, S-61).
+        let tree = MountTree::build(&jobs, layout).unwrap_or_else(|_| MountTree {
+            root: crate::MountNode {
+                name: String::new(),
+                kind: crate::NodeKind::Directory,
+                children: Default::default(),
+            },
+            layout,
+            job_count: 0,
+        });
         let map = Arc::new(TreeInodeMap::from_tree(&tree));
         let fs = FreallyWinFspFs::new(map, archive.history, archive.chunk_store)?;
 
@@ -499,15 +494,6 @@ mod winfsp_body {
             }
             Ok(())
         }
-    }
-
-    /// An empty ChunkStore placeholder keeps the tree builder +
-    /// winfsp initializer off the hot-path `Option<Arc<_>>` hunts
-    /// at every callback.
-    fn chunk_placeholder_fs() -> freally_chunk::ChunkStore {
-        let dir = std::env::temp_dir().join(format!("freally-winfsp-empty-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        freally_chunk::ChunkStore::open(&dir).expect("empty winfsp chunk store open")
     }
 }
 
