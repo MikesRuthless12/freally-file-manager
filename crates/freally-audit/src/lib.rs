@@ -603,21 +603,13 @@ impl AuditSink {
         if guard.bytes_written < max_size {
             return Ok(false);
         }
-        // Drop the current file handle first so the rename succeeds
-        // on Windows where an open append handle would block the
-        // source rename.
-        drop(std::mem::replace(
-            &mut guard.file,
-            File::create(&self.path).map_err(|source| AuditError::Io {
-                path: self.path.clone(),
-                source,
-            })?,
-        ));
-
-        // Drop the placeholder file we just created so the rename
-        // target is the original path, intact. We need this dance
-        // only on Windows; on Unix the open-handle rename works
-        // but we keep the flow identical so behaviour is portable.
+        // The open log is renamed as it is: Rust opens files on Windows with
+        // FILE_SHARE_DELETE, so the rename succeeds with the append handle
+        // still open, and on Unix it always did. The handle then follows the
+        // file to `.1` and is replaced below. It used to be swapped for
+        // `File::create(&self.path)` first, which truncated the live log, so
+        // every rotation moved an empty file and threw the log away
+        // (Gemini's review, B-6).
         let rotated = rotated_path(&self.path);
         // Clear any previous rollover — the brief keeps a single
         // `.1` rolling backup.
@@ -893,6 +885,29 @@ mod tests {
         assert_eq!(h1, h2);
         let h3 = next_chain_hash(&h1, "line-b\n");
         assert_ne!(h3, h1);
+    }
+
+    /// B-6 (Gemini, 2026-12-01): rotation truncated the live log
+    /// (`File::create`) before moving it to `.1`, so every rotation threw the
+    /// whole log away. The rotated file keeps what was written.
+    #[test]
+    fn a_rotated_log_keeps_its_records() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("audit.log");
+        let sink = AuditSink::open_with_rotation(
+            &path,
+            AuditFormat::JsonLines,
+            WormMode::Off,
+            RotationPolicy { max_size: 1 },
+        )
+        .expect("open audit sink");
+        sink.record(&sample_job_started()).expect("record");
+        drop(sink);
+        let rotated = std::fs::read_to_string(rotated_path(&path)).expect("rotated file");
+        assert!(
+            !rotated.trim().is_empty(),
+            "the rotated log kept its record"
+        );
     }
 
     #[test]
