@@ -732,7 +732,9 @@ pub fn run() {
         .manage(app_state)
         .on_window_event(|window, event| {
             match event {
-                WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. })
+                    if drop_is_the_main_windows(window.label()) =>
+                {
                     eprintln!(
                         "[drop-received] paths={}",
                         paths
@@ -1646,5 +1648,25 @@ mod tray_words_tests {
             "Show",
             "an unknown language falls back to English"
         );
+    }
+}
+
+/// Whether a drop on the window labelled `label` is the main window's to
+/// handle (`drop-received`). The Drop Stack takes its own drops; broadcasting
+/// them too made the main window stage or start a copy of the same files
+/// (Gemini's review, B-24).
+fn drop_is_the_main_windows(label: &str) -> bool {
+    label == "main"
+}
+
+#[cfg(test)]
+mod drop_route_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_main_windows_drops_reach_the_main_window() {
+        assert!(drop_is_the_main_windows("main"));
+        assert!(!drop_is_the_main_windows(dropstack::DROPSTACK_WINDOW_LABEL));
+        assert!(!drop_is_the_main_windows("paste-chooser"));
     }
 }
