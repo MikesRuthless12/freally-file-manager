@@ -133,7 +133,7 @@ type PooledSession = Option<(Handle<HostKeyVerifier>, SftpSession)>;
 /// `|1|<base64-salt>|<base64-HMAC-SHA1(salt, hostname)>`. Matching
 /// requires recomputing the HMAC for each candidate form and
 /// base64-comparing the result.
-fn hashed_hostfield_matches(hosts_field: &str, search_plain: &str, search_bracketed: &str) -> bool {
+fn hashed_hostfield_matches(hosts_field: &str, candidates: &[&str]) -> bool {
     use base64::Engine;
     use hmac::{Hmac, Mac};
     use sha1::Sha1;
@@ -151,7 +151,7 @@ fn hashed_hostfield_matches(hosts_field: &str, search_plain: &str, search_bracke
         return false;
     };
 
-    for candidate in [search_plain, search_bracketed] {
+    for &candidate in candidates {
         let Ok(mut mac) = <Hmac<Sha1> as Mac>::new_from_slice(&salt) else {
             continue;
         };
@@ -200,15 +200,32 @@ pub(crate) fn expected_host_key_fingerprints(
     use std::io::{BufRead, BufReader};
     let file = std::fs::File::open(known_hosts_path)?;
     let reader = BufReader::new(file);
-    let search_plain = host.to_ascii_lowercase();
+    // OpenSSH writes a plain `host` for port 22 and `[host]:port` for any
+    // other; the plain form pinned the host on every port (Gemini's
+    // review, S-28).
     let search_bracketed = format!("[{}]:{port}", host.to_ascii_lowercase());
+    let candidates: Vec<String> = if port == 22 {
+        vec![host.to_ascii_lowercase(), search_bracketed]
+    } else {
+        vec![search_bracketed]
+    };
+    let candidates: Vec<&str> = candidates.iter().map(String::as_str).collect();
     let mut found: Vec<String> = Vec::new();
+    // Keys an `@revoked` line names are never trusted, whatever else
+    // pins them; the line was skipped as an unknown host (S-28).
+    let mut revoked: Vec<String> = Vec::new();
     for line in reader.lines() {
         let line = line?;
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
+        let (line, is_revoked) = match line.strip_prefix("@revoked") {
+            Some(rest) => (rest.trim_start(), true),
+            // `@cert-authority` and any other marker: not supported here.
+            None if line.starts_with('@') => continue,
+            None => (line, false),
+        };
         let mut parts = line.split_whitespace();
         let Some(hosts_field) = parts.next() else {
             continue;
@@ -224,11 +241,11 @@ pub(crate) fn expected_host_key_fingerprints(
         // Match by recomputing the hmac for each candidate form
         // of the target host (plain + bracketed-port).
         let matches = if hosts_field.starts_with("|1|") {
-            hashed_hostfield_matches(hosts_field, &search_plain, &search_bracketed)
+            hashed_hostfield_matches(hosts_field, &candidates)
         } else {
             hosts_field.split(',').any(|h| {
                 let h = h.to_ascii_lowercase();
-                h == search_plain || h == search_bracketed
+                candidates.contains(&h.as_str())
             })
         };
         if !matches {
@@ -242,9 +259,65 @@ pub(crate) fn expected_host_key_fingerprints(
         use sha2::Digest;
         let mut hasher = sha2::Sha256::new();
         hasher.update(&bytes);
-        found.push(hex::encode(hasher.finalize()));
+        let fingerprint = hex::encode(hasher.finalize());
+        if is_revoked {
+            revoked.push(fingerprint);
+        } else {
+            found.push(fingerprint);
+        }
     }
+    found.retain(|fp| !revoked.contains(fp));
     Ok(found)
+}
+
+/// How an SFTP secret authenticates.
+#[derive(Debug)]
+pub(crate) enum SftpSecret {
+    /// `KEY_ENC\n<passphrase>\n<OpenSSH key>`.
+    KeyEnc { passphrase: String, key: String },
+    /// `KEY\n<OpenSSH key>`.
+    Key(String),
+    /// `PASS\n<password>`, or a bare password.
+    Password(String),
+}
+
+/// Read a stored SFTP secret. Line endings are normalised before the
+/// frame is read: matched first, a secret saved with CRLF fell through to
+/// the password branch and the private key went to the server as a
+/// password. A key with no frame is refused for the same reason (Gemini's
+/// review, S-28).
+pub(crate) fn parse_secret(secret: &str) -> Result<SftpSecret, BackendError> {
+    let secret = secret.replace("\r\n", "\n").replace('\r', "\n");
+    if let Some(body) = secret.strip_prefix("KEY_ENC\n") {
+        let mut lines = body.splitn(2, '\n');
+        let passphrase = lines
+            .next()
+            .ok_or_else(|| BackendError::InvalidConfig("sftp KEY_ENC missing passphrase".into()))?;
+        let key = lines
+            .next()
+            .ok_or_else(|| BackendError::InvalidConfig("sftp KEY_ENC missing key body".into()))?;
+        return Ok(SftpSecret::KeyEnc {
+            passphrase: passphrase.to_string(),
+            key: key.to_string(),
+        });
+    }
+    if let Some(body) = secret.strip_prefix("KEY\n") {
+        return Ok(SftpSecret::Key(body.to_string()));
+    }
+    if secret.starts_with("KEY") || secret.contains("PRIVATE KEY-----") {
+        return Err(BackendError::InvalidConfig(
+            "sftp secret holds a private key without its KEY / KEY_ENC line".into(),
+        ));
+    }
+    let pw_owned = secret
+        .strip_prefix("PASS\n")
+        .map(|s| s.to_string())
+        .unwrap_or(secret);
+    Ok(SftpSecret::Password(
+        pw_owned
+            .trim_end_matches(['\n', '\r', ' ', '\t'])
+            .to_string(),
+    ))
 }
 
 /// SFTP backend. Construct with [`SftpTarget::new`]; call through
@@ -361,8 +434,12 @@ impl SftpTarget {
             Vec::new()
         };
         if self.config.known_hosts_path.is_empty() {
-            // Explicit no-pin mode — an empty set, which the verifier
-            // rejects. Fail closed rather than trust on first use.
+            // No pin: refused before connecting, rather than connecting to
+            // a host the verifier will reject anyway (Gemini's review,
+            // S-28). Fail closed; never trust on first use.
+            return Err(BackendError::InvalidConfig(
+                "sftp needs a known_hosts file to pin the host key".into(),
+            ));
         } else if expected_fp.is_empty() {
             return Err(BackendError::InvalidConfig(format!(
                 "sftp known_hosts has no entry for {}:{}",
@@ -378,56 +455,34 @@ impl SftpTarget {
             .await
             .map_err(|e| BackendError::InvalidConfig(format!("sftp connect: {e}")))?;
 
-        let auth_ok = if let Some(body) = self.secret.strip_prefix("KEY_ENC\n") {
-            // Phase 32g — encrypted private key. First line after
-            // the prefix is the passphrase; rest is the
-            // OpenSSH-format key body.
-            let mut lines = body.splitn(2, '\n');
-            let passphrase = lines.next().ok_or_else(|| {
-                BackendError::InvalidConfig("sftp KEY_ENC missing passphrase".into())
-            })?;
-            let key_body = lines.next().ok_or_else(|| {
-                BackendError::InvalidConfig("sftp KEY_ENC missing key body".into())
-            })?;
-            let key = russh::keys::decode_secret_key(key_body, Some(passphrase))
-                .map_err(|e| BackendError::InvalidConfig(format!("sftp key decrypt: {e}")))?;
-            let key_with_hash = PrivateKeyWithHashAlg::new(Arc::new(key), None);
-            session
-                .authenticate_publickey(&self.config.username, key_with_hash)
-                .await
-                .map_err(|e| BackendError::InvalidConfig(format!("sftp auth: {e}")))?
-                .success()
-        } else if let Some(body) = self.secret.strip_prefix("KEY\n") {
-            // Unencrypted private-key auth.
-            let key = russh::keys::decode_secret_key(body, None)
-                .map_err(|e| BackendError::InvalidConfig(format!("sftp key parse: {e}")))?;
-            let key_with_hash = PrivateKeyWithHashAlg::new(Arc::new(key), None);
-            session
-                .authenticate_publickey(&self.config.username, key_with_hash)
-                .await
-                .map_err(|e| BackendError::InvalidConfig(format!("sftp auth: {e}")))?
-                .success()
-        } else {
-            // Password auth (default — no KEY_ENC/KEY prefix, or
-            // explicit PASS prefix). Normalise CRLF → LF before
-            // strip_prefix so a Windows wizard producing
-            // `PASS\r\nhunter2` doesn't slip the literal `PASS\r`
-            // prefix and a trailing `\n` into the password (the
-            // strip would miss `PASS\n` and the server would fail
-            // auth with a misleading error). Also trim trailing
-            // CR/LF/whitespace so a copy-paste artefact doesn't
-            // turn into part of the credential.
-            let normalized = self.secret.replace("\r\n", "\n").replace('\r', "\n");
-            let pw_owned = normalized
-                .strip_prefix("PASS\n")
-                .map(|s| s.to_string())
-                .unwrap_or(normalized);
-            let pw = pw_owned.trim_end_matches(['\n', '\r', ' ', '\t']);
-            session
+        let auth_ok = match parse_secret(&self.secret)? {
+            SftpSecret::KeyEnc { passphrase, key } => {
+                // Phase 32g — encrypted private key.
+                let key = russh::keys::decode_secret_key(&key, Some(&passphrase))
+                    .map_err(|e| BackendError::InvalidConfig(format!("sftp key decrypt: {e}")))?;
+                let key_with_hash = PrivateKeyWithHashAlg::new(Arc::new(key), None);
+                session
+                    .authenticate_publickey(&self.config.username, key_with_hash)
+                    .await
+                    .map_err(|e| BackendError::InvalidConfig(format!("sftp auth: {e}")))?
+                    .success()
+            }
+            SftpSecret::Key(body) => {
+                // Unencrypted private-key auth.
+                let key = russh::keys::decode_secret_key(&body, None)
+                    .map_err(|e| BackendError::InvalidConfig(format!("sftp key parse: {e}")))?;
+                let key_with_hash = PrivateKeyWithHashAlg::new(Arc::new(key), None);
+                session
+                    .authenticate_publickey(&self.config.username, key_with_hash)
+                    .await
+                    .map_err(|e| BackendError::InvalidConfig(format!("sftp auth: {e}")))?
+                    .success()
+            }
+            SftpSecret::Password(pw) => session
                 .authenticate_password(&self.config.username, pw)
                 .await
                 .map_err(|e| BackendError::InvalidConfig(format!("sftp auth: {e}")))?
-                .success()
+                .success(),
         };
         if !auth_ok {
             return Err(BackendError::InvalidConfig(
@@ -673,6 +728,64 @@ mod tests {
         );
     }
 
+    /// S-28 (Gemini, 2026-12-01): a plain `host` line is OpenSSH's form
+    /// for port 22 only; it pinned the host on every port.
+    #[test]
+    fn a_port_22_pin_does_not_cover_another_port() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("known_hosts");
+        std::fs::write(&path, "example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5\n").unwrap();
+        assert!(
+            expected_host_key_fingerprints(&path, "example.com", 2222)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            expected_host_key_fingerprints(&path, "example.com", 22)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    /// S-28: an `@revoked` line was skipped as an unknown host, so a key
+    /// revoked there and still pinned on another line was trusted.
+    #[test]
+    fn a_revoked_key_is_never_trusted() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("known_hosts");
+        std::fs::write(
+            &path,
+            "example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5\n\
+             example.com ssh-rsa AAAAB3NzaC1yc2EAAAA=\n\
+             @revoked example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5\n",
+        )
+        .unwrap();
+        let fps = expected_host_key_fingerprints(&path, "example.com", 22).unwrap();
+        assert_eq!(fps.len(), 1, "only the RSA key is still trusted: {fps:?}");
+    }
+
+    /// S-28: the `KEY`/`KEY_ENC` frames were matched before line endings
+    /// were normalised, so a secret saved with CRLF fell through to the
+    /// password branch and the private key was sent to the server as a
+    /// password.
+    #[test]
+    fn a_crlf_key_secret_is_a_key_never_a_password() {
+        let key = "KEY\r\n-----BEGIN OPENSSH PRIVATE KEY-----\r\nAAAA\r\n-----END OPENSSH PRIVATE KEY-----\r\n";
+        assert!(matches!(parse_secret(key), Ok(SftpSecret::Key(_))));
+        let enc = "KEY_ENC\r\nhunter2\r\n-----BEGIN OPENSSH PRIVATE KEY-----\r\nAAAA\r\n";
+        assert!(matches!(
+            parse_secret(enc),
+            Ok(SftpSecret::KeyEnc { passphrase, .. }) if passphrase == "hunter2"
+        ));
+        // A bare key with no frame is refused, not sent as a password.
+        assert!(parse_secret("-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n").is_err());
+        assert!(matches!(
+            parse_secret("PASS\r\nhunter2\r\n"),
+            Ok(SftpSecret::Password(p)) if p == "hunter2"
+        ));
+    }
+
     #[test]
     fn resolve_handles_empty_root_and_leading_slash() {
         let target = SftpTarget::new(
@@ -727,13 +840,11 @@ mod tests {
 
         assert!(hashed_hostfield_matches(
             &hosts_field,
-            hostname,
-            "[example.com]:22"
+            &[hostname, "[example.com]:22"]
         ));
         assert!(!hashed_hostfield_matches(
             &hosts_field,
-            "other.com",
-            "[other.com]:22"
+            &["other.com", "[other.com]:22"]
         ));
     }
 
