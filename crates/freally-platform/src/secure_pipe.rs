@@ -11,17 +11,16 @@
 //!
 //! This module wraps the raw `CreateNamedPipeW` Win32 call with a
 //! hand-built `SECURITY_DESCRIPTOR` whose DACL grants access to exactly
-//! two principals:
+//! one principal: `BUILTIN\Administrators`, so the elevated helper
+//! (running under the user's elevated token for the duration of the
+//! consent) can read + write the other end. The unprivileged parent
+//! needs no ACE: its end is the handle `CreateNamedPipeW` returns.
 //!
-//! - The current process's logon user SID — so the unprivileged parent
-//!   can read + write its own end.
-//! - `BUILTIN\Administrators` — so the elevated helper (running under the
-//!   user's elevated token for the duration of the consent) can read +
-//!   write the other end.
-//!
-//! Everyone else is implicitly denied, so a non-admin attacker in the
-//! same desktop session cannot race to connect to the helper-side end
-//! before the legitimate helper does. This is the load-bearing security
+//! Everyone else is implicitly denied, unelevated processes of the same
+//! user included (they hold Administrators deny-only), so nothing in the
+//! desktop session can race to connect to the helper-side end before the
+//! legitimate helper does. Granting the user's own SID, as this once did,
+//! let exactly that happen (Gemini's review, S-17). This is the load-bearing security
 //! property of the elevated-retry path — see `freally-helper::spawn`.
 //!
 //! All FFI is confined to this module; callers see a single safe
@@ -41,12 +40,12 @@ use std::os::windows::io::RawHandle;
 use std::ptr;
 
 use tokio::net::windows::named_pipe::NamedPipeServer;
-use windows_sys::Win32::Foundation::{BOOL, CloseHandle, FALSE, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{BOOL, FALSE, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACL, ACL_REVISION, AddAccessAllowedAce, AllocateAndInitializeSid, FreeSid,
-    GetTokenInformation, InitializeAcl, InitializeSecurityDescriptor, PSECURITY_DESCRIPTOR, PSID,
-    SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SECURITY_NT_AUTHORITY, SID_IDENTIFIER_AUTHORITY,
-    SetSecurityDescriptorDacl, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    InitializeAcl, InitializeSecurityDescriptor, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
+    SECURITY_DESCRIPTOR, SECURITY_NT_AUTHORITY, SID_IDENTIFIER_AUTHORITY,
+    SetSecurityDescriptorDacl,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX,
@@ -55,7 +54,6 @@ use windows_sys::Win32::System::Pipes::{
     CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows_sys::Win32::System::SystemServices::SECURITY_DESCRIPTOR_REVISION;
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 const SECURITY_BUILTIN_DOMAIN_RID: u32 = 0x20;
 const DOMAIN_ALIAS_RID_ADMINS: u32 = 0x220;
@@ -150,30 +148,31 @@ pub fn create_secure_named_pipe_server(name: &str) -> io::Result<NamedPipeServer
 struct SecurityDescriptor {
     sd: Box<SECURITY_DESCRIPTOR>,
     /// Backing storage for the ACL; lives as long as the SD refers to it.
-    _dacl: Vec<u8>,
-    /// Token-info buffer holding the current user's SID; the SD's DACL
-    /// points into this allocation.
-    _token_user_buf: Vec<u8>,
+    /// `u32`s, so the ACL and its ACEs are DWORD-aligned as Windows
+    /// requires (a `Vec<u8>` promises only byte alignment).
+    _dacl: Vec<u32>,
     admins_sid: PSID,
 }
 
 impl SecurityDescriptor {
+    /// One ACE: `BUILTIN\Administrators`, read + write. Only an elevated
+    /// process has that group enabled; an unelevated one holds it
+    /// deny-only. The user's own SID is not granted: the server's handle
+    /// comes from creating the pipe, and granting it let any unelevated
+    /// process of the same user connect first and play the elevated
+    /// helper (Gemini's review, S-17).
     fn new() -> io::Result<Self> {
-        let token_user_buf = current_user_token_user()?;
-        // SAFETY: the buffer was sized + filled by GetTokenInformation;
-        // its prefix is a `TOKEN_USER` whose `User.Sid` points into it.
-        let user_sid: PSID = unsafe { (*(token_user_buf.as_ptr() as *const TOKEN_USER)).User.Sid };
-
         let admins_sid = allocate_admins_sid()?;
 
-        // DACL big enough for two ACEs plus generous slack; the size set
+        // DACL big enough for one ACE plus generous slack; the size set
         // by InitializeAcl is what the kernel honours.
-        let dacl_size: u32 = (std::mem::size_of::<ACL>()
-            + 2 * (std::mem::size_of::<ACCESS_ALLOWED_ACE>())) as u32
-            + 256;
-        let mut dacl: Vec<u8> = vec![0u8; dacl_size as usize];
+        let dacl_bytes =
+            std::mem::size_of::<ACL>() + std::mem::size_of::<ACCESS_ALLOWED_ACE>() + 256;
+        let mut dacl: Vec<u32> = vec![0u32; dacl_bytes.div_ceil(4)];
+        let dacl_size = (dacl.len() * 4) as u32;
 
-        // SAFETY: `dacl` is a freshly-zeroed buffer of `dacl_size` bytes.
+        // SAFETY: `dacl` is a freshly-zeroed, DWORD-aligned buffer of
+        // `dacl_size` bytes.
         let init_ok: BOOL =
             unsafe { InitializeAcl(dacl.as_mut_ptr() as *mut ACL, dacl_size, ACL_REVISION) };
         if init_ok == FALSE {
@@ -181,22 +180,6 @@ impl SecurityDescriptor {
             return Err(io::Error::last_os_error());
         }
 
-        // ACE 1 — current user, GENERIC_READ | GENERIC_WRITE.
-        // SAFETY: `dacl` is initialised; `user_sid` points to a valid SID.
-        let add_ok: BOOL = unsafe {
-            AddAccessAllowedAce(
-                dacl.as_mut_ptr() as *mut ACL,
-                ACL_REVISION,
-                GENERIC_READ | GENERIC_WRITE,
-                user_sid,
-            )
-        };
-        if add_ok == FALSE {
-            unsafe { FreeSid(admins_sid) };
-            return Err(io::Error::last_os_error());
-        }
-
-        // ACE 2 — Administrators, GENERIC_READ | GENERIC_WRITE.
         // SAFETY: `dacl` is initialised; `admins_sid` is a valid SID.
         let add_ok: BOOL = unsafe {
             AddAccessAllowedAce(
@@ -224,7 +207,7 @@ impl SecurityDescriptor {
             unsafe { FreeSid(admins_sid) };
             return Err(io::Error::last_os_error());
         }
-        // SAFETY: `dacl` is initialised + has 2 ACEs; the SD holds a
+        // SAFETY: `dacl` is initialised and holds the ACE; the SD holds a
         // non-owning pointer into it for the lifetime of this wrapper.
         let set_ok: BOOL = unsafe {
             SetSecurityDescriptorDacl(
@@ -242,7 +225,6 @@ impl SecurityDescriptor {
         Ok(Self {
             sd,
             _dacl: dacl,
-            _token_user_buf: token_user_buf,
             admins_sid,
         })
     }
@@ -260,7 +242,7 @@ impl Drop for SecurityDescriptor {
             unsafe { FreeSid(self.admins_sid) };
             self.admins_sid = ptr::null_mut();
         }
-        // _dacl + _token_user_buf drop via Vec; sd drops via Box.
+        // _dacl drops via Vec; sd drops via Box.
     }
 }
 
@@ -292,51 +274,6 @@ fn allocate_admins_sid() -> io::Result<PSID> {
     Ok(admins)
 }
 
-/// Read the current process's logon user SID into a heap buffer whose
-/// prefix is a valid `TOKEN_USER` followed by the SID body.
-fn current_user_token_user() -> io::Result<Vec<u8>> {
-    let mut token_handle: HANDLE = INVALID_HANDLE_VALUE;
-    // SAFETY: GetCurrentProcess returns a pseudo-handle; OpenProcessToken
-    // with TOKEN_QUERY is the documented way to fetch the user SID.
-    let ok: BOOL = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token_handle) };
-    if ok == FALSE {
-        return Err(io::Error::last_os_error());
-    }
-    let mut needed: u32 = 0;
-    // SAFETY: documented to return FALSE + write the required size into
-    // `needed` when the buffer is too small; we pass a 0-byte probe.
-    let _ =
-        unsafe { GetTokenInformation(token_handle, TokenUser, ptr::null_mut(), 0, &mut needed) };
-    if needed == 0 {
-        unsafe { CloseHandle(token_handle) };
-        return Err(io::Error::other(
-            "GetTokenInformation probe returned 0 bytes",
-        ));
-    }
-    let mut buf = vec![0u8; needed as usize];
-    // SAFETY: `buf` is `needed` bytes; the call writes a TOKEN_USER + SID.
-    let ok: BOOL = unsafe {
-        GetTokenInformation(
-            token_handle,
-            TokenUser,
-            buf.as_mut_ptr() as *mut std::ffi::c_void,
-            needed,
-            &mut needed,
-        )
-    };
-    let close_err = if ok == FALSE {
-        Some(io::Error::last_os_error())
-    } else {
-        None
-    };
-    // SAFETY: token_handle was opened above.
-    unsafe { CloseHandle(token_handle) };
-    if let Some(e) = close_err {
-        return Err(e);
-    }
-    Ok(buf)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,6 +292,51 @@ mod tests {
             "create_secure_named_pipe_server: {server:?}"
         );
         // Drop closes the handle.
+    }
+
+    /// Whether this test process runs elevated.
+    fn elevated() -> bool {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::Security::{
+            GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
+        };
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        let mut token: HANDLE = ptr::null_mut();
+        // SAFETY: the current process's own token, queried and closed.
+        unsafe {
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                return false;
+            }
+            let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+            let mut len = 0u32;
+            let ok = GetTokenInformation(
+                token,
+                TokenElevation,
+                (&mut elevation as *mut TOKEN_ELEVATION).cast(),
+                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+                &mut len,
+            );
+            CloseHandle(token);
+            ok != 0 && elevation.TokenIsElevated != 0
+        }
+    }
+
+    /// S-17 (Gemini, 2026-12-01): the DACL granted the user's own SID, so
+    /// any unelevated process of the same user (malware in the session)
+    /// could connect first and play the elevated helper. Only an elevated
+    /// process may connect.
+    #[tokio::test]
+    async fn an_unelevated_process_cannot_connect() {
+        if elevated() {
+            eprintln!("skipped: this test process runs elevated");
+            return;
+        }
+        let name = format!(r"\\.\pipe\freally-secure-pipe-test-{}", std::process::id());
+        let _server = create_secure_named_pipe_server(&name).expect("server");
+        let err = tokio::net::windows::named_pipe::ClientOptions::new()
+            .open(&name)
+            .expect_err("an unelevated client must be refused");
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied, "{err}");
     }
 
     #[tokio::test]
