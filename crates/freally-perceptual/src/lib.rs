@@ -110,12 +110,21 @@ pub fn perceptual_hash(path: &Path, kind: PerceptualKind) -> Result<u64, Percept
     }
 }
 
+/// The bits an image hash carries: the default 8x8 DoubleGradient makes
+/// 5 bytes. [`similarity`] measures distance over these, and a test holds
+/// this figure to what [`hasher`] really produces.
+pub const HASH_BITS: u32 = 40;
+
+/// The image hasher every fingerprint is made with.
+fn hasher() -> image_hasher::Hasher {
+    image_hasher::HasherConfig::new()
+        .hash_alg(image_hasher::HashAlg::DoubleGradient)
+        .to_hasher()
+}
+
 fn image_hash(path: &Path) -> Result<u64, PerceptualError> {
     let img = image::open(path).map_err(|e| PerceptualError::DecodeFailed(e.to_string()))?;
-    let hasher = image_hasher::HasherConfig::new()
-        .hash_alg(image_hasher::HashAlg::DoubleGradient)
-        .to_hasher();
-    let hash = hasher.hash_image(&img);
+    let hash = hasher().hash_image(&img);
     let bytes = hash.as_bytes();
     // Phase 42 post-review (M1) — defend the discrimination floor.
     // `fold_to_u64` gives each byte its own lane in the `u64`, so the
@@ -152,23 +161,46 @@ fn fold_to_u64(bytes: &[u8]) -> u64 {
     acc
 }
 
-/// Normalised Hamming distance between two perceptual hashes. Returns
-/// a `f32` in `[0.0, 1.0]`:
+/// Normalised Hamming distance between two perceptual hashes, over the
+/// [`HASH_BITS`] a hash carries. Returns a `f32` in `[0.0, 1.0]`:
 ///
-/// - `0.0` — bit-identical (all 64 bits match)
-/// - `0.5` — random (32 bits flipped on average)
+/// - `0.0` — bit-identical
+/// - `0.5` — random (half the bits flipped on average)
 /// - `1.0` — every bit inverted (extremely rare in practice)
+///
+/// Divided by 64, a hash's 40 bits could only reach 0.625, a random pair
+/// scored about 0.31, and the 0.10 threshold let 15% of the bits differ
+/// (Gemini's review, B-63).
 ///
 /// The UI compares this against [`SIMILARITY_DEFAULT_THRESHOLD`] when
 /// rendering the "looks visually identical" warning.
 pub fn similarity(a: u64, b: u64) -> f32 {
     let differing_bits = (a ^ b).count_ones() as f32;
-    differing_bits / 64.0
+    (differing_bits / HASH_BITS as f32).min(1.0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-63 (Gemini, 2026-12-01): the image hash carries 40 bits, but
+    /// the distance was divided by 64, so two hashes differing in every bit
+    /// scored 0.625, a random pair about 0.31 instead of 0.5, and the 0.10
+    /// threshold let 15% of the bits differ.
+    #[test]
+    fn similarity_is_measured_over_the_hashs_own_bits() {
+        let all_forty = (1u64 << 40) - 1;
+        assert_eq!(similarity(0, all_forty), 1.0);
+        assert!((similarity(0, 1) - 1.0 / 40.0).abs() < f32::EPSILON);
+    }
+
+    /// [`HASH_BITS`] is what the hasher really makes.
+    #[test]
+    fn hash_bits_match_the_hasher() {
+        let img = image::DynamicImage::new_rgb8(32, 32);
+        let made = hasher().hash_image(&img).as_bytes().len() as u32 * 8;
+        assert_eq!(made, HASH_BITS);
+    }
 
     #[test]
     fn similarity_of_identical_hashes_is_zero() {
@@ -183,10 +215,11 @@ mod tests {
         assert_eq!(similarity(0xFF, !0xFFu64), 1.0);
     }
 
+    /// One bit of the hash's 40 (it pinned 1/64, the divisor B-63 fixed).
     #[test]
-    fn similarity_one_bit_difference_is_one_over_sixty_four() {
+    fn similarity_one_bit_difference_is_one_over_the_hash_bits() {
         let s = similarity(0, 1);
-        assert!((s - (1.0 / 64.0)).abs() < f32::EPSILON);
+        assert!((s - (1.0 / HASH_BITS as f32)).abs() < f32::EPSILON);
     }
 
     #[test]
