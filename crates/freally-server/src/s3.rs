@@ -168,10 +168,51 @@ fn resolve_key(root: &Path, raw_key: &str) -> Option<PathBuf> {
             Component::RootDir | Component::Prefix(_) => return None,
         }
     }
+    // The multipart staging folder is the server's own, not an object: a
+    // client could read, overwrite or delete another upload's parts
+    // through it (Gemini's review, S-21). Case-blind, as NTFS and APFS are.
+    let staging = out
+        .strip_prefix(root)
+        .ok()
+        .and_then(|rel| rel.components().next())
+        .is_some_and(|first| {
+            first
+                .as_os_str()
+                .to_string_lossy()
+                .eq_ignore_ascii_case(MULTIPART_DIR)
+        });
+    if staging {
+        return None;
+    }
     // Belt-and-suspenders: the lexical walk already guarantees this. A key
     // that comes back to the root itself names no object (a PUT would stage
     // it as a sibling of the root, outside the jail: Gemini's review, S-7).
     (out.starts_with(root) && out != root).then_some(out)
+}
+
+/// The payload hash a write's body is held to. A signed request without
+/// `x-amz-content-sha256` was signed over the empty-body hash, yet its body
+/// went unchecked, so a captured signature took any body; and a value that
+/// is no hash and no known mode skipped the check too (Gemini's review,
+/// S-21). Signed: absent means the empty body, and an unknown value is
+/// refused. Unsigned (no auth configured): whatever the client says.
+fn claimed_payload_hash(st: &S3State, req: &Request) -> Result<Option<String>, &'static str> {
+    let signed = matches!(*st.auth, AuthMode::Basic { .. });
+    let claimed = req
+        .headers()
+        .get("x-amz-content-sha256")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_ascii_lowercase);
+    if !signed {
+        return Ok(claimed);
+    }
+    let claimed = claimed.unwrap_or_else(|| EMPTY_PAYLOAD_SHA256.to_string());
+    let is_hash = claimed.len() == 64 && claimed.bytes().all(|b| b.is_ascii_hexdigit());
+    if is_hash || claimed == "unsigned-payload" || claimed.starts_with("streaming-") {
+        Ok(Some(claimed))
+    } else {
+        Err("x-amz-content-sha256 is neither a SHA-256 nor a known payload mode")
+    }
 }
 
 /// Split a request path into `(bucket, raw_key)`, where `raw_key` keeps its
@@ -459,11 +500,10 @@ async fn put_object(State(st): State<S3State>, req: Request) -> Response {
     // the body hashes to. Capture that claim now so the streaming write
     // below can check it — otherwise a captured signature replays with
     // an arbitrary body, because nothing else binds the two.
-    let claimed_sha256 = req
-        .headers()
-        .get("x-amz-content-sha256")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_ascii_lowercase);
+    let claimed_sha256 = match claimed_payload_hash(&st, &req) {
+        Ok(claimed) => claimed,
+        Err(why) => return s3_error(StatusCode::BAD_REQUEST, "InvalidArgument", why),
+    };
     if st.readonly {
         return s3_error(StatusCode::FORBIDDEN, "AccessDenied", "server is read-only");
     }
@@ -1096,11 +1136,10 @@ async fn upload_part(st: S3State, req: Request, part: &str, upload_id: &str) -> 
         );
     }
 
-    let claimed_sha256 = req
-        .headers()
-        .get("x-amz-content-sha256")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_ascii_lowercase);
+    let claimed_sha256 = match claimed_payload_hash(&st, &req) {
+        Ok(claimed) => claimed,
+        Err(why) => return s3_error(StatusCode::BAD_REQUEST, "InvalidArgument", why),
+    };
 
     let dest = part_file(&dir, part_number);
     let file = match tokio::fs::File::create(&dest).await {
@@ -1850,6 +1889,47 @@ mod tests {
         (dir, root)
     }
 
+    /// S-21 (Gemini, 2026-12-01): a signed write without
+    /// `x-amz-content-sha256` was signed over the empty-body hash, but its
+    /// body went unchecked, so a captured signature took any body; a value
+    /// that was neither a hash nor a known mode skipped the check as well.
+    #[test]
+    fn a_signed_write_is_held_to_its_payload_hash() {
+        let state = |auth: AuthMode| S3State {
+            root: Arc::new(PathBuf::new()),
+            auth: Arc::new(auth),
+            readonly: false,
+            metrics: Arc::new(MetricsRegistry::default()),
+        };
+        let request = |claim: Option<&str>| {
+            let mut builder = Request::builder().method("PUT").uri("/bucket/key");
+            if let Some(claim) = claim {
+                builder = builder.header("x-amz-content-sha256", claim);
+            }
+            builder.body(axum::body::Body::empty()).unwrap()
+        };
+        let signed = state(AuthMode::Basic {
+            user: "u".into(),
+            password: "p".into(),
+        });
+        assert_eq!(
+            claimed_payload_hash(&signed, &request(None))
+                .ok()
+                .flatten()
+                .as_deref(),
+            Some(EMPTY_PAYLOAD_SHA256),
+            "absent: the empty body it was signed over"
+        );
+        assert!(claimed_payload_hash(&signed, &request(Some("anything"))).is_err());
+        assert!(claimed_payload_hash(&signed, &request(Some("UNSIGNED-PAYLOAD"))).is_ok());
+        let open = state(AuthMode::None);
+        assert_eq!(
+            claimed_payload_hash(&open, &request(None)).ok().flatten(),
+            None,
+            "no auth: nothing was signed"
+        );
+    }
+
     #[test]
     fn jail_rejects_traversal_absolute_and_encoded() {
         let (_dir, root) = canonical_root();
@@ -1895,6 +1975,21 @@ mod tests {
         let inbounds = resolve_key(&root, "a/../b").expect("in-bounds key resolves");
         assert!(inbounds.starts_with(&root));
         assert!(inbounds.ends_with("b"));
+
+        // S-21: see `a_signed_write_is_held_to_its_payload_hash` for the
+        // payload half. The multipart staging folder is the
+        // server's own, not an object: a client could read, overwrite or
+        // delete another upload's parts through it.
+        for staging in [
+            ".freally-uploads/abc/part-1",
+            "a/../.freally-uploads/abc/key",
+            ".FREALLY-UPLOADS/abc/key",
+        ] {
+            assert!(
+                resolve_key(&root, staging).is_none(),
+                "`{staging}` is the staging folder"
+            );
+        }
     }
 
     #[test]
