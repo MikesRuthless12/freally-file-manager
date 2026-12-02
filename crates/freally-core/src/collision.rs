@@ -56,6 +56,22 @@ pub(crate) enum Decision {
     Abort,
 }
 
+/// `dst` under its new `name`, beside it: `name` must be one plain file name.
+/// `../evil.txt`, a subfolder or an absolute path was joined onto the
+/// destination's folder and written wherever it pointed (Gemini's review,
+/// S-26); such a name is refused, and the item skipped.
+fn renamed(dst: &Path, name: &str) -> Option<PathBuf> {
+    let mut parts = Path::new(name).components();
+    let plain = matches!(
+        (parts.next(), parts.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    ) && !name.contains(':');
+    plain.then(|| {
+        dst.parent()
+            .map_or_else(|| PathBuf::from(name), |p| p.join(name))
+    })
+}
+
 pub(crate) async fn resolve(
     policy: &CollisionPolicy,
     src: &Path,
@@ -77,13 +93,10 @@ pub(crate) async fn resolve(
             Some(fresh) => Decision::Write(fresh),
             None => Decision::Skip,
         },
-        CollisionPolicy::Rename(name) => {
-            let fresh = dst
-                .parent()
-                .map(|p| p.join(name))
-                .unwrap_or_else(|| PathBuf::from(name));
-            Decision::Write(fresh)
-        }
+        CollisionPolicy::Rename(name) => match renamed(dst, name) {
+            Some(fresh) => Decision::Write(fresh),
+            None => Decision::Skip,
+        },
         CollisionPolicy::Prompt => prompt(src, dst, events, ctrl).await,
         // FFM-M06 — content-aware auto-policies. Identical content is
         // skipped either way; the two differ only in what happens when
@@ -248,13 +261,10 @@ async fn prompt(
     };
     match answer {
         Ok(CollisionResolution::Overwrite) => Decision::Write(dst.to_path_buf()),
-        Ok(CollisionResolution::Rename(name)) => {
-            let fresh = dst
-                .parent()
-                .map(|p| p.join(name))
-                .unwrap_or_else(|| PathBuf::from("renamed"));
-            Decision::Write(fresh)
-        }
+        Ok(CollisionResolution::Rename(name)) => match renamed(dst, &name) {
+            Some(fresh) => Decision::Write(fresh),
+            None => Decision::Skip,
+        },
         Ok(CollisionResolution::Skip) | Err(_) => Decision::Skip,
         Ok(CollisionResolution::Abort) => Decision::Abort,
     }
@@ -292,6 +302,33 @@ mod content_aware_tests {
         assert!(!files_identical(&a, &c).await);
         // Missing file → not identical (never a silent skip).
         assert!(!files_identical(&a, &dir.path().join("nope")).await);
+    }
+
+    /// S-26 (Gemini, 2026-12-01): a collision's new name is a file name beside
+    /// the destination. `../evil.txt` or an absolute path was joined onto the
+    /// destination's folder and written wherever it pointed; it is skipped now.
+    #[tokio::test]
+    async fn a_rename_stays_beside_the_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src.txt");
+        let dst = dir.path().join("dst.txt");
+        std::fs::write(&src, b"a").unwrap();
+        std::fs::write(&dst, b"b").unwrap();
+        let absolute = dir
+            .path()
+            .join("elsewhere.txt")
+            .to_string_lossy()
+            .into_owned();
+        for name in ["../evil.txt", "sub/evil.txt", absolute.as_str(), "..", ""] {
+            let policy = CollisionPolicy::Rename(name.to_string());
+            let decision = resolve(&policy, &src, &dst, &sink(), &CopyControl::new()).await;
+            assert_eq!(decision, Decision::Skip, "{name:?}");
+        }
+        let policy = CollisionPolicy::Rename("dst (2).txt".to_string());
+        assert_eq!(
+            resolve(&policy, &src, &dst, &sink(), &CopyControl::new()).await,
+            Decision::Write(dir.path().join("dst (2).txt"))
+        );
     }
 
     #[tokio::test]

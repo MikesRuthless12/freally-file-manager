@@ -110,8 +110,12 @@ pub(crate) async fn release(c: Cleanup) -> Result<(), SnapshotError> {
 }
 
 pub(crate) fn release_blocking(c: Cleanup) -> Result<(), SnapshotError> {
-    let out = std::process::Command::new("zfs")
+    // As `release` above: the absolute binary, never one found on `$PATH`, and
+    // `--` so a name beginning with `-` is never a flag (Gemini's review, S-44:
+    // this twin had neither).
+    let out = std::process::Command::new("/sbin/zfs")
         .arg("destroy")
+        .arg("--")
         .arg(&c.dataset_snapshot)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
