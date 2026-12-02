@@ -137,93 +137,65 @@ impl Chunker {
         mut reader: R,
         mut on_chunk: F,
     ) -> Result<Blake3Hash> {
-        // Rolling buffer sized at 2× max so the cutter always has
-        // enough lookahead to find its next cut and we never
-        // reallocate mid-hash.
-        let buffer_cap = (self.max as usize) * 2;
-        let mut buf: Vec<u8> = Vec::with_capacity(buffer_cap);
+        // A buffer of 2 × max, filled to the brim before every cut until
+        // EOF, so the cutter always sees a full `max` past any chunk it may
+        // emit, and never cuts at the window's edge where the whole file
+        // has no cut. Short reads used to stop the filling at exactly `max`
+        // bytes, cutting chunks `chunk_bytes` never would; every read
+        // zero-filled up to 8 MiB first; an interrupted read failed the
+        // ingest; and offsets were the window's, not the file's (Gemini's
+        // review, B-45).
+        let cap = (self.max as usize) * 2;
+        let mut buf = vec![0u8; cap];
+        let mut filled = 0usize;
+        // The file offset of `buf[0]`.
+        let mut base = 0u64;
+        let mut eof = false;
         let mut hasher = blake3::Hasher::new();
 
-        // Read loop: top up the buffer, cut off as many chunks as
-        // FastCDC will give us with the current buffer, slide the
-        // remainder to the front, repeat.
-        let mut eof = false;
-        while !eof || !buf.is_empty() {
-            if !eof && buf.len() < buffer_cap {
-                let want = buffer_cap - buf.len();
-                let start = buf.len();
-                buf.resize(buf.len() + want, 0);
-                let read = reader
-                    .read(&mut buf[start..])
-                    .map_err(|e| ChunkStoreError::Io {
-                        path: std::path::PathBuf::new(),
-                        source: e,
-                    })?;
-                buf.truncate(start + read);
-                if read == 0 {
-                    eof = true;
+        loop {
+            while !eof && filled < cap {
+                match reader.read(&mut buf[filled..]) {
+                    Ok(0) => eof = true,
+                    Ok(n) => filled += n,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(e) => {
+                        return Err(ChunkStoreError::Io {
+                            path: std::path::PathBuf::new(),
+                            source: e,
+                        });
+                    }
                 }
             }
-
-            // When the buffer is too small for a max-size chunk and
-            // we haven't hit EOF yet, loop back and read more. This
-            // avoids yielding a short chunk just because we ran low
-            // on data.
-            if !eof && buf.len() < self.max as usize {
-                continue;
+            if filled == 0 {
+                break;
             }
 
-            // At EOF, FastCDC cuts everything remaining. Before EOF,
-            // we must leave a `max`-byte tail so FastCDC can still
-            // find a cut within it on the next iteration.
-            let window: &[u8] = &buf;
-            let cutter = FastCDC::new(window, self.min, self.avg, self.max);
+            // At EOF FastCDC cuts everything left. Before it, only chunks
+            // ending within the first `max` bytes are final: a later one
+            // may still move once more bytes arrive.
+            let window = &buf[..filled];
             let mut consumed = 0usize;
-            for c in cutter {
-                // Before EOF, only emit chunks that sit fully within
-                // the left half of the window — the tail might extend
-                // across the next read and change FastCDC's decision.
+            for c in FastCDC::new(window, self.min, self.avg, self.max) {
                 if !eof && c.offset + c.length > self.max as usize {
                     break;
                 }
                 let slice = &window[c.offset..c.offset + c.length];
-                let hash = blake3::hash(slice);
                 hasher.update(slice);
                 let chunk = Chunk {
-                    // Absolute offset fixed up below by the caller's
-                    // accumulator — here the offsets are relative to
-                    // the current window.
-                    offset: c.offset as u64,
+                    offset: base + c.offset as u64,
                     len: c.length as u32,
-                    hash: *hash.as_bytes(),
+                    hash: *blake3::hash(slice).as_bytes(),
                 };
                 on_chunk(&chunk, slice)?;
                 consumed = c.offset + c.length;
             }
-
-            if consumed == 0 {
-                // Nothing cut this iteration; either we need more
-                // data (handled by the top-of-loop top-up) or we're
-                // at EOF with a short residual. At EOF a short
-                // residual means no cut was made above — force one.
-                if eof && !buf.is_empty() {
-                    let slice = &buf;
-                    let hash = blake3::hash(slice);
-                    hasher.update(slice);
-                    let chunk = Chunk {
-                        offset: 0,
-                        len: slice.len() as u32,
-                        hash: *hash.as_bytes(),
-                    };
-                    on_chunk(&chunk, slice)?;
-                    buf.clear();
-                }
-                if eof {
-                    break;
-                }
-                continue;
-            }
-            buf.drain(..consumed);
+            // A full window always yields a first chunk of at most `max`,
+            // and at EOF the cutter takes it all, so this moves forward.
+            debug_assert!(consumed > 0);
+            buf.copy_within(consumed..filled, 0);
+            filled -= consumed;
+            base += consumed as u64;
         }
 
         Ok(*hasher.finalize().as_bytes())
@@ -322,5 +294,97 @@ mod tests {
             "expected ≥50% shared chunks after 1-byte mutation, got {ratio:.2} ({shared}/{})",
             after.len()
         );
+    }
+
+    fn noise(len: usize, seed: u64) -> Vec<u8> {
+        let mut s = seed;
+        (0..len)
+            .map(|_| {
+                s = s
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                (s >> 33) as u8
+            })
+            .collect()
+    }
+
+    /// Hands out the bytes in the sizes given, one size per `read`, then
+    /// whatever is left; an `Err(Interrupted)` first when asked.
+    struct Awkward {
+        data: Vec<u8>,
+        at: usize,
+        sizes: Vec<usize>,
+        interrupt_once: bool,
+    }
+
+    impl Read for Awkward {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            if self.interrupt_once {
+                self.interrupt_once = false;
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            let want = if self.sizes.is_empty() {
+                out.len()
+            } else {
+                self.sizes.remove(0)
+            };
+            let n = want.min(out.len()).min(self.data.len() - self.at);
+            out[..n].copy_from_slice(&self.data[self.at..self.at + n]);
+            self.at += n;
+            Ok(n)
+        }
+    }
+
+    fn streamed(chunker: &Chunker, reader: Awkward) -> Result<Vec<Chunk>> {
+        let mut out = Vec::new();
+        chunker.chunk_reader(reader, |c, _| {
+            out.push(*c);
+            Ok(())
+        })?;
+        Ok(out)
+    }
+
+    /// B-45 (Gemini, 2026-12-01): a short read that left exactly `max`
+    /// bytes in the buffer before EOF let FastCDC cut a chunk at the edge
+    /// of the window, where the whole file has none. Streaming cuts what
+    /// `chunk_bytes` cuts, whatever sizes the reads come in, with offsets
+    /// into the file.
+    #[test]
+    fn streaming_cuts_as_the_whole_file_does_whatever_the_reads() {
+        let chunker = Chunker::new(1024, 4096, 16 * 1024);
+        for seed in [1u64, 2, 3, 4, 5] {
+            let data = noise(200 * 1024, seed);
+            let whole = chunker.chunk_bytes(&data);
+            let reads = vec![16 * 1024, 1000, 7, 16 * 1024 - 1, 3000];
+            let got = streamed(
+                &chunker,
+                Awkward {
+                    data: data.clone(),
+                    at: 0,
+                    sizes: reads,
+                    interrupt_once: false,
+                },
+            )
+            .unwrap();
+            assert_eq!(got, whole, "seed {seed}");
+        }
+    }
+
+    /// B-45: an interrupted read is tried again, not a failure.
+    #[test]
+    fn an_interrupted_read_is_tried_again() {
+        let chunker = Chunker::new(1024, 4096, 16 * 1024);
+        let data = noise(50 * 1024, 9);
+        let got = streamed(
+            &chunker,
+            Awkward {
+                data: data.clone(),
+                at: 0,
+                sizes: Vec::new(),
+                interrupt_once: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(got, chunker.chunk_bytes(&data));
     }
 }

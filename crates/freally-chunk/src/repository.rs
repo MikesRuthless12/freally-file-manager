@@ -1345,9 +1345,9 @@ impl Repository {
         let mut chunks = Vec::new();
         let mut offset = 0u64;
         let comp = self.compression;
-        // `chunk_reader` yields window-relative offsets; we track the
-        // absolute offset ourselves and use the full-file hash it
-        // returns so there's no extra pass over the bytes.
+        // We keep the running offset ourselves (it matches the chunk's
+        // own) and use the full-file hash `chunk_reader` returns, so
+        // there's no extra pass over the bytes.
         let file_hash = self.chunker.chunk_reader(reader, |chunk, slice| {
             let codec = self.store.put_chunk(chunk.hash, slice, comp)?;
             chunks.push(ChunkRef {
