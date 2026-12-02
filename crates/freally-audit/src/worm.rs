@@ -123,14 +123,30 @@ mod linux {
     // FS_APPEND_FL bit per `linux/fs.h`. Value is stable across
     // kernel versions; hard-coded so we don't depend on a separate
     // `linux-raw-sys` crate for one constant.
-    const FS_APPEND_FL: i32 = 0x0000_0020;
+    const FS_APPEND_FL: libc::c_long = 0x0000_0020;
 
-    // `FS_IOC_GETFLAGS` / `FS_IOC_SETFLAGS` use the _IOR / _IOW
-    // macro expansions: direction=READ/WRITE(2/1), type='f' (0x66),
-    // nr=1/2, size=sizeof(int)=4. Precomputed here — see
-    // `linux/fs.h` and `nix::ioctl_read!` / `ioctl_write_ptr!`.
-    nix::ioctl_read!(fs_ioc_getflags, b'f', 1, i32);
-    nix::ioctl_write_ptr!(fs_ioc_setflags, b'f', 2, i32);
+    // `FS_IOC_GETFLAGS` / `FS_IOC_SETFLAGS` are `_IOR('f', 1, long)` /
+    // `_IOW('f', 2, long)` in `linux/fs.h`: the argument size in the number
+    // is sizeof(long), 8 on 64-bit Linux (0x80086601 / 0x40086602). With
+    // `i32` they encoded 4 (0x80046601, the 32-bit compat number), which a
+    // 64-bit process is refused with ENOTTY (Gemini's review, B-41). The
+    // kernel reads and writes an int inside that long; the long, zeroed
+    // first, holds it.
+    nix::ioctl_read!(fs_ioc_getflags, b'f', 1, libc::c_long);
+    nix::ioctl_write_ptr!(fs_ioc_setflags, b'f', 2, libc::c_long);
+
+    /// The inode flags of the open file `file`.
+    pub(super) fn flags_of(file: &std::fs::File) -> Result<libc::c_long, WormError> {
+        let mut current: libc::c_long = 0;
+        // SAFETY: `fs_ioc_getflags` requires an open fd + a pointer
+        // to a writable long. Both preconditions hold here and the
+        // scope of the unsafe block is bounded to the single call.
+        unsafe {
+            fs_ioc_getflags(file.as_raw_fd(), &mut current)
+                .map_err(|e| WormError::Apply(format!("FS_IOC_GETFLAGS: {e}")))?;
+        }
+        Ok(current)
+    }
 
     pub fn set_append_only(path: &Path) -> Result<(), WormError> {
         let file = OpenOptions::new()
@@ -138,19 +154,12 @@ mod linux {
             .open(path)
             .map_err(|e| WormError::Apply(format!("open for FS_IOC_GETFLAGS: {e}")))?;
         let fd = file.as_raw_fd();
-        let mut current: i32 = 0;
-        // SAFETY: `fs_ioc_getflags` requires an open fd + a pointer
-        // to a writable i32. Both preconditions hold here and the
-        // scope of the unsafe block is bounded to the single call.
-        unsafe {
-            fs_ioc_getflags(fd, &mut current)
-                .map_err(|e| WormError::Apply(format!("FS_IOC_GETFLAGS: {e}")))?;
-        }
+        let current = flags_of(&file)?;
         let next = current | FS_APPEND_FL;
         if next == current {
             return Ok(());
         }
-        // SAFETY: same as above — valid fd + writable i32.
+        // SAFETY: same as above — valid fd + readable long.
         unsafe {
             fs_ioc_setflags(fd, &next).map_err(|e| {
                 WormError::Apply(format!("FS_IOC_SETFLAGS (needs CAP_LINUX_IMMUTABLE): {e}"))
@@ -261,6 +270,22 @@ mod windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-41 (Gemini, 2026-12-01): the ioctls were declared with `i32`, so
+    /// their numbers encoded a 4-byte argument (0x80046601, the 32-bit
+    /// compat number) where linux/fs.h says `long`: on 64-bit Linux every
+    /// call failed with ENOTTY and the WORM flag was never set. Reading the
+    /// flags of a file on the crate's own (ext4) file system must work.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_reads_a_files_inode_flags() {
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let path = dir.path().join("flags.txt");
+        std::fs::write(&path, b"x").unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let flags = linux::flags_of(&file);
+        assert!(flags.is_ok(), "{flags:?}");
+    }
 
     #[test]
     fn off_is_noop() {
