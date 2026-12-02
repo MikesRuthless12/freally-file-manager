@@ -80,10 +80,22 @@ pub fn verify_chain(path: &Path, format: AuditFormat) -> Result<VerifyReport> {
     };
 
     for (idx, line) in buf.split_inclusive('\n').enumerate() {
-        if line.trim().is_empty() {
+        // The CSV header is the first line, exactly, and nothing else:
+        // every line starting with `event,` was skipped, so a line injected
+        // that way passed unchecked (Gemini's review, B-42).
+        if matches!(format, AuditFormat::Csv)
+            && idx == 0
+            && line.trim_end_matches(['\r', '\n']) == crate::format::csv_header().trim_end()
+        {
             continue;
         }
-        if matches!(format, AuditFormat::Csv) && line.starts_with("event,") {
+        // The sink writes no blank line: one in the log was put there, and
+        // is reported, not skipped (B-42). It never entered the chain, so
+        // the chain does not move for it.
+        if line.trim().is_empty() {
+            report.total += 1;
+            report.missing += 1;
+            report.failed_lines.push(idx + 1);
             continue;
         }
 
@@ -265,6 +277,27 @@ mod tests {
             assert_eq!(report.matches, 3, "format {fmt:?} matches");
             assert_eq!(report.mismatches, 0);
             assert!(report.is_ok());
+        }
+    }
+
+    /// B-42 (Gemini, 2026-12-01): the verifier skipped every CSV line
+    /// starting with `event,` (meant for the header) and every blank line,
+    /// so a line injected that way passed unchecked.
+    #[test]
+    fn an_injected_line_fails_the_chain() {
+        for injected in ["event,FileCopied,forged\n", "\n"] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("audit.log");
+            drop(write_three(&path, AuditFormat::Csv));
+            let raw = std::fs::read_to_string(&path).unwrap();
+            let mut lines: Vec<&str> = raw.split_inclusive('\n').collect();
+            lines.insert(2, injected);
+            std::fs::write(&path, lines.concat()).unwrap();
+            let report = verify_chain(&path, AuditFormat::Csv).expect("verify");
+            assert!(!report.is_ok(), "{injected:?} passed: {report:?}");
+            // Caught where it was put (a forged record also throws the
+            // chain off for the records after it, as any malformed one does).
+            assert_eq!(report.failed_lines.first(), Some(&3), "{injected:?}");
         }
     }
 
