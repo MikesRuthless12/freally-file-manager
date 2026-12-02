@@ -1053,6 +1053,10 @@ async fn apply_delete(
     // differs from the baseline (i.e., the re-creation produced
     // material the baseline doesn't already cover), abort the delete
     // and surface a delete-edit conflict.
+    //
+    // The source is looked at through no link: a linked folder on the way
+    // would have it read from outside the pair (Gemini's review, B-49).
+    refuse_links(src_root, relpath)?;
     if src.exists() {
         // Source reappeared. Compute its current content meta so we
         // can compare against the baseline. If the baseline matches
@@ -1076,11 +1080,14 @@ async fn apply_delete(
             // plan would have deleted, so its preservation is moot —
             // but we still emit a conflict record so the user is
             // alerted to the race.
-            let loser = direction; // delete propagation target
-            let winner = match direction {
-                Direction::LeftToRight => Direction::RightToLeft,
-                Direction::RightToLeft => Direction::LeftToRight,
-            };
+            //
+            // In this engine a conflict's `winner` is the direction the
+            // winning content flows (`decide_action`: right edited, left
+            // deleted, winner RightToLeft). The source holds the new content
+            // here, so the winner is the delete's own direction; it was the
+            // other way round (B-49).
+            let winner = direction;
+            let loser = direction.flip();
             return Ok(DeleteOutcome::RaceAbortedAsConflict(Conflict {
                 relpath: relpath.to_string(),
                 kind: ConflictKind::DeleteEdit,
@@ -1107,6 +1114,22 @@ async fn apply_delete(
     }
 
     refuse_links(dst_root, relpath)?;
+    // The destination is deleted only as the scan saw it, the last-synced
+    // content. Edited since, its edit wins, as a delete-edit conflict: it
+    // was removed unchecked (B-49).
+    if let (true, Some(b)) = (dst.exists(), baseline)
+        && crate::walker::read_file_meta(&dst)
+            .map_or(true, |m| m.blake3 != b.blake3 || m.size != b.size)
+    {
+        return Ok(DeleteOutcome::RaceAbortedAsConflict(Conflict {
+            relpath: relpath.to_string(),
+            kind: ConflictKind::DeleteEdit,
+            winner: direction.flip(),
+            loser: direction,
+            // The edited file, for the UI to open.
+            loser_preservation_path: dst,
+        }));
+    }
     if dst.exists() {
         std::fs::remove_file(&dst).map_err(|e| SyncError::Io {
             path: dst.clone(),
@@ -2014,8 +2037,11 @@ mod tests {
             DeleteOutcome::RaceAbortedAsConflict(c) => {
                 assert_eq!(c.kind, ConflictKind::DeleteEdit);
                 assert_eq!(c.relpath, "doc.txt");
-                assert_eq!(c.winner, Direction::RightToLeft);
-                assert_eq!(c.loser, Direction::LeftToRight);
+                // The re-created left holds the new content, so the left
+                // wins: LeftToRight, in this engine's convention. This test
+                // pinned the inverted pair (Gemini's review, B-49).
+                assert_eq!(c.winner, Direction::LeftToRight);
+                assert_eq!(c.loser, Direction::RightToLeft);
             }
             DeleteOutcome::Deleted | DeleteOutcome::Skipped => {
                 panic!("expected RaceAbortedAsConflict; the dest should NOT have been removed")
@@ -2023,6 +2049,45 @@ mod tests {
         }
         // Destination must still be intact.
         assert!(right.path().join("doc.txt").exists());
+    }
+
+    /// B-49 (Gemini, 2026-12-01): the delete removed the destination without
+    /// checking it still held the baseline, so an edit made there after the
+    /// scan was destroyed.
+    #[tokio::test]
+    async fn apply_delete_keeps_a_destination_edited_after_the_scan() {
+        let left = tempfile::tempdir().unwrap();
+        let right = tempfile::tempdir().unwrap();
+        let baseline_record = FileRecord {
+            vv: VersionVector::new(),
+            mtime_ms: 0,
+            size: b"baseline-bytes".len() as u64,
+            blake3: *blake3::hash(b"baseline-bytes").as_bytes(),
+        };
+        // Edited on the right after the scan planned the delete.
+        std::fs::write(right.path().join("doc.txt"), b"edited-after-the-scan").unwrap();
+        let pair = SyncPair::new("p", left.path(), right.path());
+        let outcome = apply_delete(
+            &pair,
+            "doc.txt",
+            Direction::LeftToRight,
+            Some(&baseline_record),
+        )
+        .await
+        .expect("apply_delete returns Ok");
+        match outcome {
+            DeleteOutcome::RaceAbortedAsConflict(c) => {
+                assert_eq!(c.kind, ConflictKind::DeleteEdit);
+                assert_eq!(c.winner, Direction::RightToLeft, "the edit wins");
+            }
+            DeleteOutcome::Deleted | DeleteOutcome::Skipped => {
+                panic!("expected a conflict; the edit must not be deleted")
+            }
+        }
+        assert_eq!(
+            std::fs::read(right.path().join("doc.txt")).unwrap(),
+            b"edited-after-the-scan"
+        );
     }
 
     #[tokio::test]
