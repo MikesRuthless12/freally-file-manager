@@ -37,7 +37,7 @@
 //! - The **label** is human text; control characters are rejected so it
 //!   cannot forge extra lines in a systemd unit or plist.
 //! - **Program + args** are XML-escaped for the Windows/launchd stanzas
-//!   and shell-quoted for the systemd `ExecStart=`. A control character
+//!   and systemd-quoted for the `ExecStart=`. A control character
 //!   anywhere in them is rejected outright rather than escaped — there
 //!   is no legitimate scheduled command containing a newline.
 //!
@@ -288,10 +288,23 @@ fn xml_escape(s: &str) -> String {
     out
 }
 
-/// Single-quote for a systemd `ExecStart=` word, with the
-/// POSIX-canonical `'\''` escape for embedded single quotes.
-fn shell_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "'\\''"))
+/// Quote one systemd `ExecStart=` word. `ExecStart=` is not a shell:
+/// systemd expands `$NAME` and reads `\` escapes inside quotes, so the
+/// POSIX `'…'\''…'` it got could change or split an argument (Gemini's
+/// review, S-38). Double quotes, with `\\`, `\"` and `$$`;
+/// [`systemd_escape`] doubles `%` over the whole line after.
+fn systemd_quote(s: &str) -> String {
+    let mut out = String::from('"');
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str(r"\\"),
+            '"' => out.push_str(r#"\""#),
+            '$' => out.push_str("$$"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// See [`xml_escape`].
@@ -475,7 +488,7 @@ fn launchd_label(id: &str) -> String {
 ///
 /// A unit file is **not** a shell: `%` introduces a specifier
 /// (`%i`, `%h`, `%%`, …) and systemd expands it before anything sees a
-/// quote. `shell_quote` wraps a value in single quotes, which stops the
+/// quote. `systemd_quote` wraps a value in double quotes, which stops the
 /// *shell* from touching it and does nothing about specifier expansion.
 ///
 /// Without this, a destination like `/mnt/backup 50% full` (or a
@@ -489,10 +502,10 @@ fn systemd_escape(s: &str) -> String {
 
 /// systemd `.service` unit for `job`.
 pub fn render_systemd_service(job: &ScheduledJob) -> String {
-    let mut exec = shell_quote(&job.program.to_string_lossy());
+    let mut exec = systemd_quote(&job.program.to_string_lossy());
     for a in &job.args {
         exec.push(' ');
-        exec.push_str(&shell_quote(a));
+        exec.push_str(&systemd_quote(a));
     }
     format!(
         "[Unit]\nDescription={label}\n\n[Service]\nType=oneshot\nExecStart={exec}\n",
@@ -1300,7 +1313,7 @@ mod tests {
         );
         j.program = PathBuf::from("/usr/bin/freally it's");
         let service = render_systemd_service(&j);
-        assert!(service.contains(r"ExecStart='/usr/bin/freally it'\''s' '--enqueue' 'copy'"));
+        assert!(service.contains(r#"ExecStart="/usr/bin/freally it's" "--enqueue" "copy""#));
 
         let timer = render_systemd_timer(&j);
         assert!(timer.contains("OnCalendar=*-*-* 03:00:00"));
@@ -1314,9 +1327,27 @@ mod tests {
         assert!(skip.contains("Persistent=false"));
     }
 
+    /// S-38 (Gemini, 2026-12-01): `ExecStart=` is not a shell. systemd
+    /// expands `$NAME`, and reads `\` escapes inside quotes, so the
+    /// bash-style `'…'\''…'` words could change or split an argument.
+    #[test]
+    fn exec_start_quotes_each_word_the_way_systemd_reads_it() {
+        let mut j = job(
+            ScheduleTrigger::Daily { hour: 3, minute: 0 },
+            MissedRunPolicy::Skip,
+        );
+        j.program = PathBuf::from("/usr/bin/freally");
+        j.args = vec!["--dst".into(), r#"/mnt/$HOME/it's "a"\b"#.into()];
+        let service = render_systemd_service(&j);
+        assert!(
+            service.contains(r#"ExecStart="/usr/bin/freally" "--dst" "/mnt/$$HOME/it's \"a\"\\b""#),
+            "{service}"
+        );
+    }
+
     #[test]
     fn systemd_units_escape_percent_signs() {
-        // A unit file is not a shell. `shell_quote`'s single quotes stop
+        // A unit file is not a shell. `systemd_quote`'s double quotes stop
         // the shell from touching a value but do nothing about systemd
         // specifier expansion, so a literal `%` has to become `%%`.
         //
@@ -1337,7 +1368,7 @@ mod tests {
             "label must be escaped: {service}",
         );
         assert!(
-            service.contains("'/mnt/100%%.d'"),
+            service.contains("\"/mnt/100%%.d\""),
             "args must be escaped: {service}",
         );
         assert!(

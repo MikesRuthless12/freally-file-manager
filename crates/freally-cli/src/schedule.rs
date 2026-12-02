@@ -147,6 +147,10 @@ pub enum ScheduleError {
     SourceNotAbsolute(PathBuf),
     #[error("destination path must be absolute for a scheduled job: {0}")]
     DestinationNotAbsolute(PathBuf),
+    /// For Windows, a character cmd.exe would act on in the spec path
+    /// (Gemini's review, S-38).
+    #[error("path can't be written into a scheduled job safely: {0:?}")]
+    UnsafePath(PathBuf),
 }
 
 impl ScheduleError {
@@ -154,7 +158,7 @@ impl ScheduleError {
     /// shape with `CopyErrorKind::localized_key`.
     pub fn localized_key(&self) -> &'static str {
         match self {
-            Self::PathRejected { .. } => "err-path-escape",
+            Self::PathRejected { .. } | Self::UnsafePath(_) => "err-path-escape",
             Self::Missing | Self::EmptyCron => "err-schedule-missing",
             Self::UnsupportedCron(_) => "err-schedule-unsupported-cron",
             Self::UnsupportedJobKind(_) => "err-schedule-unsupported-kind",
@@ -195,6 +199,18 @@ pub fn render_schedule(
         return Err(ScheduleError::DestinationNotAbsolute(
             spec.job.destination.clone(),
         ));
+    }
+
+    // Gemini's review, S-38: the `.bat`'s one path on a command line may
+    // hold nothing cmd.exe acts on (it does not read `\"` as an escape,
+    // so quoting cannot keep an `&` from running as a second command).
+    // A line break in any path is already refused above.
+    if matches!(host, ScheduleHostOs::Windows)
+        && spec_path
+            .to_string_lossy()
+            .contains(['"', '%', '&', '|', '<', '>', '^'])
+    {
+        return Err(ScheduleError::UnsafePath(spec_path.to_path_buf()));
     }
 
     if !matches!(spec.job.kind, JobKind::Copy | JobKind::Move | JobKind::Sync) {
@@ -240,14 +256,25 @@ fn quote_for_schtasks(p: &Path) -> String {
     format!("\"{escaped}\"")
 }
 
-/// Quote a path for inclusion in a launchd plist's `<string>` arg
-/// or a systemd `ExecStart=` line. Wraps in single quotes; embedded
-/// single quotes get the bash-canonical `'\''` escape so a path
-/// containing `'` survives a shell re-parse.
-fn quote_for_shell(p: &Path) -> String {
-    let raw = p.to_string_lossy();
-    let escaped = raw.replace('\'', "'\\''");
-    format!("'{escaped}'")
+/// Quote a path as one systemd `ExecStart=` word. `ExecStart=` is not
+/// a shell: systemd expands `$NAME` and `%` specifiers and reads `\`
+/// escapes inside quotes, so the bash-style `'…'\''…'` it got could
+/// split or merge arguments (Gemini's review, S-38). Double quotes,
+/// with `\\`, `\"`, `$$` and `%%`, as systemd.syntax(7) and
+/// systemd.service(5) read them.
+fn quote_for_systemd(p: &Path) -> String {
+    let mut out = String::from('"');
+    for ch in p.to_string_lossy().chars() {
+        match ch {
+            '\\' => out.push_str(r"\\"),
+            '"' => out.push_str(r#"\""#),
+            '$' => out.push_str("$$"),
+            '%' => out.push_str("%%"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// Escape a string for inclusion as XML `#PCDATA` (between tags).
@@ -374,7 +401,7 @@ fn render_systemd_user(spec: &JobSpec, spec_path: &Path, schedule: &ScheduleSpec
     };
     let exec = format!(
         "/usr/bin/freally apply --spec {}",
-        quote_for_shell(spec_path)
+        quote_for_systemd(spec_path)
     );
     let _ = spec;
     let note_block = cron_note
@@ -551,12 +578,73 @@ mod tests {
         assert!(render.body.contains("OnCalendar=weekly"));
     }
 
+    /// S-38 (Gemini, 2026-12-01): cmd.exe does not read `\"` as an
+    /// escape, so each embedded quote flips its quoting and an `&` in
+    /// the spec path ran as a second command when the `.bat` ran.
+    #[test]
+    fn a_spec_path_cmd_would_split_is_refused() {
+        let spec = make_spec(JobKind::Copy, Some("@daily"));
+        let err = render_schedule(
+            &spec,
+            Path::new(r"C:\jobs\a&calc\spec.json"),
+            ScheduleHostOs::Windows,
+        )
+        .expect_err("an & would run as a command");
+        assert!(matches!(err, ScheduleError::UnsafePath(_)), "{err:?}");
+    }
+
+    /// S-38 claimed a line break in a path writes a new line into the
+    /// `.bat` or the unit file. The path guard already refuses it; this
+    /// pins that.
+    #[test]
+    fn a_line_break_in_a_path_is_refused() {
+        let mut spec = make_spec(JobKind::Copy, Some("@daily"));
+        let mut dst = spec.job.destination.into_os_string();
+        dst.push("x\nExecStartPre=/bin/sh");
+        spec.job.destination = PathBuf::from(dst);
+        for host in [ScheduleHostOs::Windows, ScheduleHostOs::Linux] {
+            let err = render_schedule(&spec, Path::new("/jobs/spec.json"), host)
+                .expect_err("a line break would inject a line");
+            assert!(
+                matches!(
+                    err,
+                    ScheduleError::PathRejected {
+                        reason: PathSafetyError::ControlChar,
+                        ..
+                    }
+                ),
+                "{err:?}"
+            );
+        }
+    }
+
+    /// S-38: `ExecStart=` is not a shell. systemd expands `$NAME` and `%`
+    /// specifiers and reads `\` escapes inside quotes, so a path is
+    /// double-quoted with `\\`, `\"`, `$$` and `%%`.
+    #[test]
+    fn exec_start_quotes_a_path_the_way_systemd_reads_it() {
+        let spec = make_spec(JobKind::Copy, Some("@daily"));
+        let render = render_schedule(
+            &spec,
+            Path::new(r#"/home/u/$HOME/it's "a"\b/100%.json"#),
+            ScheduleHostOs::Linux,
+        )
+        .expect("render");
+        assert!(
+            render.body.contains(
+                r#"ExecStart=/usr/bin/freally apply --spec "/home/u/$$HOME/it's \"a\"\\b/100%%.json""#
+            ),
+            "{}",
+            render.body
+        );
+    }
+
     #[test]
     fn quoted_paths_handle_quotes_and_spaces() {
         let p = Path::new("/path with space/file");
-        let q = quote_for_shell(p);
-        assert!(q.starts_with('\''));
-        assert!(q.ends_with('\''));
+        let q = quote_for_systemd(p);
+        assert!(q.starts_with('"'));
+        assert!(q.ends_with('"'));
         assert!(q.contains("path with space"));
 
         let p2 = Path::new(r#"C:\Program Files\copy.exe"#);
