@@ -984,12 +984,10 @@ fn job_to_summary(job: freally_core::Job) -> JobSummary {
     }
 }
 
-/// Walk the queue snapshot and return the matching `JobId`. The
-/// PWA sends the id as a u64 stringified (`"123"`); we look it up
-/// against `JobId::as_u64()` rather than constructing a `JobId` from
-/// a raw u64 since the public constructor lives on `Queue::add`.
-
-/// The queue holding job `target`, and the job's id.
+/// The queue holding job `target`, and the job's id. The PWA sends the id
+/// as a u64 stringified (`"123"`); it is looked up against
+/// `JobId::as_u64()` in every queue's snapshot, since the public
+/// constructor of a `JobId` lives on `Queue::add`.
 fn find_job(
     queues: &[freally_core::Queue],
     target: &str,
