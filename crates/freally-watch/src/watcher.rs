@@ -257,11 +257,33 @@ fn handle_raw_event(
     // path (Windows ReadDirectoryChangesW with a crossed-junction,
     // an inotify watch handed a directory-symlink target) can let
     // a downstream sync consumer treat that path as in-tree, which
-    // is a stored exfiltration vector. Drop any event whose first
-    // path doesn't lie under `root`.
-    if let Some(first) = evt.paths.first()
-        && !path_inside_root(first, root)
-    {
+    // is a stored exfiltration vector. Every path must lie under
+    // `root`: only the first was checked, so a rename out of the root
+    // reported the outside path (Gemini's review, S-62). A rename
+    // across the root's edge keeps the half inside: moved out is
+    // Removed, moved in is Created. Anything else reaching outside is
+    // dropped.
+    let inside: Vec<bool> = evt
+        .paths
+        .iter()
+        .map(|p| path_inside_root(p, root))
+        .collect();
+    if inside.contains(&false) {
+        use notify::event::{ModifyKind, RenameMode};
+        if let (EventKind::Modify(ModifyKind::Name(RenameMode::Both)), [from, to]) =
+            (&evt.kind, evt.paths.as_slice())
+        {
+            let crossing = match (inside[0], inside[1]) {
+                (true, false) => Some((from, FsEvent::Removed(from.clone()))),
+                (false, true) => Some((to, FsEvent::Created(to.clone()))),
+                _ => None,
+            };
+            if let Some((path, event)) = crossing
+                && !default_filter(path).is_dropped(opts.filter_editor_backups)
+            {
+                queue.push(event, Instant::now());
+            }
+        }
         return;
     }
     // notify's Event can carry 1 or 2 paths (Renamed is the 2-path
@@ -570,13 +592,17 @@ fn canonicalize_cached(cache: &mut HashMap<PathBuf, PathBuf>, path: &Path) -> Pa
 /// Lexical containment check used by `handle_raw_event`. Falls back
 /// to `starts_with` on the original paths when canonicalisation
 /// fails (e.g. transient `NotFound` between event delivery and
-/// inspection — the path has already been deleted).
+/// inspection — the path has already been deleted). A path judged
+/// that way must hold no `..`: `root/gone/../../x` starts with the
+/// root and lies outside it (Gemini's review, S-62).
 fn path_inside_root(p: &Path, root: &Path) -> bool {
     let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     if let Ok(canon_p) = p.canonicalize() {
         canon_p.starts_with(&canon_root)
     } else {
-        p.starts_with(&canon_root) || p.starts_with(root)
+        !p.components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+            && (p.starts_with(&canon_root) || p.starts_with(root))
     }
 }
 
@@ -695,5 +721,81 @@ mod tests {
                 .any(|e| matches!(e, FsEvent::Modified(p) if p == &shallow)),
             "expected shallow file to surface in rescan output"
         );
+    }
+}
+
+#[cfg(test)]
+mod containment_tests {
+    use super::*;
+    use notify::event::{ModifyKind, RenameMode};
+
+    fn rename(from: &Path, to: &Path) -> Event {
+        Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+            .add_path(from.to_path_buf())
+            .add_path(to.to_path_buf())
+    }
+
+    fn events_for(evt: Event, root: &Path) -> Vec<FsEvent> {
+        let opts = WatcherOptions::default();
+        let mut queue = DebounceQueue::new(opts.debounce);
+        let mut atomic = AtomicSaveTracker::new(opts.atomic_window);
+        handle_raw_event(evt, &mut queue, &mut atomic, &opts, root);
+        queue.drain_all()
+    }
+
+    fn root_and_outside() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        (
+            dir,
+            root.canonicalize().unwrap(),
+            outside.canonicalize().unwrap(),
+        )
+    }
+
+    /// S-62 (Gemini, 2026-12-01): only the first path was checked, so a
+    /// rename out of the root reported the outside path as the new name.
+    #[test]
+    fn a_rename_out_of_the_root_is_a_removal() {
+        let (_dir, root, outside) = root_and_outside();
+        let (from, to) = (root.join("a.txt"), outside.join("a.txt"));
+        std::fs::write(&to, b"x").unwrap();
+        assert_eq!(
+            events_for(rename(&from, &to), &root),
+            vec![FsEvent::Removed(from)]
+        );
+    }
+
+    /// S-62: a rename into the root was dropped whole, its first path
+    /// being outside.
+    #[test]
+    fn a_rename_into_the_root_is_a_creation() {
+        let (_dir, root, outside) = root_and_outside();
+        let (from, to) = (outside.join("a.txt"), root.join("a.txt"));
+        std::fs::write(&to, b"x").unwrap();
+        assert_eq!(
+            events_for(rename(&from, &to), &root),
+            vec![FsEvent::Created(to)]
+        );
+    }
+
+    /// S-62: a path that no longer resolves was judged by its prefix
+    /// alone, so `root/gone/../../x` counted as inside.
+    #[test]
+    fn an_unresolvable_path_that_climbs_out_is_outside() {
+        let (dir, canonical, _outside) = root_and_outside();
+        // The root as a caller passes it, and in its canonical form.
+        for root in [dir.path().join("root"), canonical] {
+            let climbing = root.join("gone").join("..").join("..").join("x.txt");
+            assert!(
+                !path_inside_root(&climbing, &root),
+                "{}",
+                climbing.display()
+            );
+            assert!(path_inside_root(&root.join("gone.txt"), &root));
+        }
     }
 }
