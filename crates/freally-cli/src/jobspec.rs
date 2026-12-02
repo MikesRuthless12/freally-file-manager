@@ -235,7 +235,14 @@ fn walk_for_copy_or_move(src: &Path, dst_root: &Path, report: &mut PlanReport) {
     let entries = collect_entries(src);
     for entry in entries {
         let rel = entry.path.strip_prefix(src).unwrap_or(&entry.path);
-        let dst = dst_root.join(rel);
+        // A single file's relative path is empty: into a folder it lands
+        // inside it by its own name, as `freally copy` places it. Joined as
+        // is, the plan aimed at the folder itself and called it a replace
+        // (Gemini's review, B-61).
+        let dst = match src.file_name() {
+            Some(name) if rel.as_os_str().is_empty() && dst_root.is_dir() => dst_root.join(name),
+            _ => dst_root.join(rel),
+        };
         if let Ok(dst_meta) = std::fs::metadata(&dst) {
             if dst_meta.is_file() && dst_meta.len() == entry.size {
                 report.already_done += 1;
@@ -419,6 +426,35 @@ destination = "{dst}"
                 .iter()
                 .all(|a| a.action == PlannedActionKind::Copy)
         );
+    }
+
+    /// B-61 (Gemini, 2026-12-01): a single file's relative path is empty,
+    /// so the plan aimed at the destination folder itself and called it a
+    /// replace. A file into a folder lands inside it, by its own name.
+    #[test]
+    fn a_single_file_into_a_folder_lands_inside_it() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("report.pdf");
+        std::fs::write(&src, b"pdf").unwrap();
+        let dst = dir.path().join("dst");
+        std::fs::create_dir(&dst).unwrap();
+        let spec = JobSpec {
+            job: JobBlock {
+                kind: JobKind::Copy,
+                source: vec![src],
+                destination: dst.clone(),
+                verify: None,
+                shape: None,
+                preserve: PreserveBlock::default(),
+                collisions: CollisionBlock::default(),
+            },
+            retry: RetryBlock::default(),
+            schedule: None,
+        };
+        let plan = plan_jobspec(&spec);
+        assert_eq!(plan.actions.len(), 1);
+        assert_eq!(plan.actions[0].action, PlannedActionKind::Copy);
+        assert_eq!(plan.actions[0].dst, dst.join("report.pdf"));
     }
 
     #[test]

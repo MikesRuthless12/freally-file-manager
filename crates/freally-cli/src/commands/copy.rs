@@ -405,11 +405,13 @@ fn classify_engine_error(e: &freally_core::CopyError) -> ExitCode {
 }
 
 fn dst_root_ok(dst: &Path, multi_source: bool) -> bool {
+    // Several sources need a folder: an existing file took each in turn,
+    // over the last, and a move lost all but one (Gemini's review, B-61).
+    if multi_source {
+        return dst.is_dir();
+    }
     if dst.exists() {
         return true;
-    }
-    if multi_source {
-        return false;
     }
     dst.parent()
         .map(|p| p.as_os_str().is_empty() || p.exists())
@@ -449,5 +451,26 @@ fn cli_move_tree(fail_if_exists: bool) -> TreeOptions {
             freally_core::CollisionPolicy::Overwrite
         },
         ..TreeOptions::default()
+    }
+}
+
+#[cfg(test)]
+mod dst_root_tests {
+    use super::*;
+
+    /// B-61: an existing regular file passed as the destination of several
+    /// sources; each was written over it in turn (a move lost all but the
+    /// last). Several sources need a folder.
+    #[test]
+    fn several_sources_need_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("one.txt");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(!dst_root_ok(&file, true), "a file for several sources");
+        assert!(
+            dst_root_ok(dir.path(), true),
+            "a folder for several sources"
+        );
+        assert!(dst_root_ok(&file, false), "a file for one source");
     }
 }
