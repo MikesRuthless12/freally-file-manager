@@ -159,6 +159,11 @@ impl Drop for Watcher {
         if let Ok(mut stop) = self.stop.lock() {
             *stop = true;
         }
+        // Closed before the join: a pump blocked sending into a full
+        // channel then gets an error and ends. Joined with the receiver
+        // still open, it waited for room that nothing would make, and the
+        // drop never returned (Gemini's review, B-52).
+        self.rx.close();
         if let Some(handle) = self.pump.take() {
             let _ = handle.join();
         }
@@ -591,6 +596,34 @@ fn is_overflow_error(err: &notify::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-52 (Gemini, 2026-12-01): dropping a watcher whose output channel
+    /// was full joined a pump blocked forever sending into it, while the
+    /// receiver that could drain it was still alive: the drop never returned.
+    #[test]
+    fn dropping_a_watcher_with_a_full_channel_returns() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = WatcherOptions {
+            debounce: Duration::from_millis(50),
+            atomic_window: Duration::from_millis(50),
+            ..WatcherOptions::default()
+        };
+        let watcher = Watcher::with_options(dir.path(), options).unwrap();
+        // More events than the channel holds, none of them read.
+        for i in 0..1500 {
+            std::fs::write(dir.path().join(format!("f{i}.txt")), b"x").unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(1500));
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(watcher);
+            let _ = done_tx.send(());
+        });
+        assert!(
+            done_rx.recv_timeout(Duration::from_secs(10)).is_ok(),
+            "dropping the watcher hung"
+        );
+    }
 
     #[test]
     fn options_default_values_match_spec() {
