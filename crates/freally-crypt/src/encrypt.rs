@@ -74,6 +74,7 @@ where
 
     Ok(EncryptionSink {
         inner: Some(writer),
+        armed: true,
     })
 }
 
@@ -89,6 +90,8 @@ where
 /// compile-time / panic-time signal.
 pub struct EncryptionSink<W: Write> {
     inner: Option<age::stream::StreamWriter<W>>,
+    /// Whether dropping it unfinished panics (see [`Self::disarm`]).
+    armed: bool,
 }
 
 impl<W: Write> EncryptionSink<W> {
@@ -128,8 +131,24 @@ impl<W: Write> Write for EncryptionSink<W> {
     }
 }
 
+impl<W: Write> EncryptionSink<W> {
+    /// For a caller that handles a failed stream itself: dropping this
+    /// sink unfinished no longer panics. The caller must still call
+    /// [`finish`](Self::finish) on success, and must not leave the
+    /// unfinished output where it could pass for a whole file (the file
+    /// transform removes it). An error passed up through `?` dropped the
+    /// sink and panicked, so the real I/O error came back as "task
+    /// panicked" (Gemini's review, B-38).
+    pub fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
 impl<W: Write> Drop for EncryptionSink<W> {
     fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
         // The contract is: every `EncryptionSink` must be consumed
         // by `finish()` before going out of scope. If `inner` is
         // still `Some` here, the caller forgot — the on-disk

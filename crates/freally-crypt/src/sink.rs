@@ -186,7 +186,24 @@ fn run_blocking_transform(
 ) -> Result<TransformOutcome, TransformError> {
     let src_file = std::fs::File::open(src).map_err(|e| TransformError::io(src, dst, e))?;
     let dst_file = std::fs::File::create(dst).map_err(|e| TransformError::io(src, dst, e))?;
+    // From here `dst` is this transform's own: a failure removes what it
+    // wrote, so a truncated stream is never left to pass for a whole file
+    // (Gemini's review, B-38).
+    let outcome = transform_into(src, dst, src_file, dst_file, compression, encryption);
+    if outcome.is_err() {
+        let _ = std::fs::remove_file(dst);
+    }
+    outcome
+}
 
+fn transform_into(
+    src: &Path,
+    dst: &Path,
+    src_file: std::fs::File,
+    dst_file: std::fs::File,
+    compression: &CompressionPolicy,
+    encryption: &Option<EncryptionPolicy>,
+) -> Result<TransformOutcome, TransformError> {
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("");
     let mut comp_level = should_compress(compression, ext);
     // CRIME side-channel guard: when encryption is active and the
@@ -220,8 +237,13 @@ fn run_blocking_transform(
             // error rather than a silent truncation. EncryptionSink
             // panics if its Drop runs without finish() — that's the
             // contract; honour it by walking back up the chain.
-            let encrypt_sink: EncryptionSink<std::fs::File> = encrypted_writer(dst_file, policy)
-                .map_err(|e| TransformError::crypt(src, dst, e))?;
+            let mut encrypt_sink: EncryptionSink<std::fs::File> =
+                encrypted_writer(dst_file, policy)
+                    .map_err(|e| TransformError::crypt(src, dst, e))?;
+            // A failure below returns through `?` and drops the sink
+            // unfinished: the error is reported, and the partial file is
+            // removed by the caller. Success finishes it explicitly (B-38).
+            encrypt_sink.disarm();
             let metrics = CompressionMetrics::new();
             let mut compress_sink: CompressionSink<EncryptionSink<std::fs::File>> =
                 compressed_writer(encrypt_sink, level, metrics.clone())
@@ -270,6 +292,8 @@ fn run_blocking_transform(
             // tally.
             let mut encrypt_sink = encrypted_writer(dst_file, policy)
                 .map_err(|e| TransformError::crypt(src, dst, e))?;
+            // As above: an error drops it unfinished, success finishes it.
+            encrypt_sink.disarm();
             let copied_in = io_copy(&mut reader, &mut encrypt_sink)
                 .map_err(|e| TransformError::io(src, dst, e))?;
             encrypt_sink
@@ -316,6 +340,32 @@ mod tests {
     use crate::policy::{CompressionLevel, CompressionPolicy};
     use secrecy::SecretString;
     use tempfile::tempdir;
+
+    /// B-38 (Gemini, 2026-12-01): a read or write error mid-transform
+    /// returned through `?`, which dropped the unfinished EncryptionSink,
+    /// whose Drop panics by design. The real I/O error came back as "task
+    /// panicked", and the truncated ciphertext stayed on disk.
+    #[cfg(windows)]
+    #[test]
+    fn a_read_error_mid_transform_is_an_error_not_a_panic() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src.bin");
+        let dst = dir.path().join("dst.bin.age");
+        std::fs::write(&src, vec![1u8; 1 << 20]).unwrap();
+        // Locked by another handle: reading it through ours fails.
+        let holder = std::fs::File::open(&src).unwrap();
+        holder.lock().unwrap();
+        let encryption = Some(EncryptionPolicy::passphrase(SecretString::from(
+            "read-error".to_string(),
+        )));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_blocking_transform(&src, &dst, &CompressionPolicy::Off, &encryption)
+        }));
+        holder.unlock().unwrap();
+        let outcome = result.expect("a read error must not panic");
+        assert!(outcome.is_err(), "the read error is reported");
+        assert!(!dst.exists(), "the partial ciphertext is removed");
+    }
 
     #[test]
     fn transform_plan_destination_suffix() {
