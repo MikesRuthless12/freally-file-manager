@@ -242,7 +242,11 @@ fn lz4_block_decompress(src: &[u8]) -> Result<Vec<u8>, MigrateError> {
             }
         }
         let end = i.checked_add(lit).ok_or_else(|| lz("overflow"))?;
-        out.extend_from_slice(src.get(i..end).ok_or_else(|| lz("literal eof"))?);
+        let literal = src.get(i..end).ok_or_else(|| lz("literal eof"))?;
+        if (out.len() + literal.len()) as u64 > super::MAX_DECOMPRESSED {
+            return Err(lz("decompresses past the cap; refused"));
+        }
+        out.extend_from_slice(literal);
         i = end;
         if i >= src.len() {
             break; // final literal run carries no match
@@ -267,6 +271,10 @@ fn lz4_block_decompress(src: &[u8]) -> Result<Vec<u8>, MigrateError> {
             }
         }
         mlen += 4; // minimum match
+        // An archive being imported is untrusted (Gemini's review, S-36).
+        if (out.len() + mlen) as u64 > super::MAX_DECOMPRESSED {
+            return Err(lz("decompresses past the cap; refused"));
+        }
         let start = out.len() - off;
         for j in 0..mlen {
             // byte-by-byte for overlapping (RLE) matches
@@ -391,6 +399,12 @@ fn load_borg_key(repo: &Path, password: &str) -> Result<BorgKey, MigrateError> {
         .ok_or_else(|| mp_err("key hash"))?
         .to_vec();
 
+    // The count comes from the key file, unauthenticated: capped before it
+    // runs (Gemini's review, S-36). Borg writes 100,000; this allows 100
+    // times that.
+    if iterations > 10_000_000 {
+        return Err(mp_err("key iterations past what Borg writes; refused"));
+    }
     let derived = pbkdf2_sha256_32(password.as_bytes(), &salt, iterations);
     let plain = aes_ctr(&derived, &[0u8; 16], &data);
     if !super::ct_eq(&hmac_sha256(&derived, &plain), &hash) {

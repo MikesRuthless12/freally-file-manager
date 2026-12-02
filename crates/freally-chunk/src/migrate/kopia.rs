@@ -287,25 +287,19 @@ fn content_decrypt(kds: &[u8], salt: &[u8], data: &[u8]) -> Result<Vec<u8>, Migr
 }
 
 fn decompress(header_id: u32, body: &[u8]) -> Result<Vec<u8>, MigrateError> {
-    use std::io::Read as _;
     match header_id {
         // gzip + pgzip
         0x1000..=0x1002 | 0x1300..=0x1302 => {
-            let mut out = Vec::new();
-            flate2::read::GzDecoder::new(body)
-                .read_to_end(&mut out)
-                .map_err(|e| dec("gzip", e))?;
-            Ok(out)
+            super::read_bounded(flate2::read::GzDecoder::new(body), "kopia gzip")
         }
         // zstd
-        0x1100..=0x1103 => zstd::stream::decode_all(body).map_err(|e| dec("zstd", e)),
+        0x1100..=0x1103 => super::read_bounded(
+            zstd::stream::read::Decoder::new(body).map_err(|e| dec("zstd", e))?,
+            "kopia zstd",
+        ),
         // raw DEFLATE
         0x1500..=0x1502 => {
-            let mut out = Vec::new();
-            flate2::read::DeflateDecoder::new(body)
-                .read_to_end(&mut out)
-                .map_err(|e| dec("deflate", e))?;
-            Ok(out)
+            super::read_bounded(flate2::read::DeflateDecoder::new(body), "kopia deflate")
         }
         other => Err(MigrateError::Format(format!(
             "unsupported kopia compression header {other:#06x} (s2/lz4 not supported)"
@@ -653,11 +647,7 @@ struct Snapshot {
 }
 
 fn gunzip(data: &[u8]) -> Result<Vec<u8>, MigrateError> {
-    let mut out = Vec::new();
-    flate2::read::GzDecoder::new(data)
-        .read_to_end(&mut out)
-        .map_err(|e| dec("manifest gzip", e))?;
-    Ok(out)
+    super::read_bounded(flate2::read::GzDecoder::new(data), "kopia manifest gzip")
 }
 
 /// Parse a manifest entry's RFC3339 `modified` into nanoseconds for
@@ -822,6 +812,16 @@ pub(super) fn import_kopia(
 #[cfg(test)]
 mod bound_tests {
     use super::*;
+
+    /// S-36 (Gemini, 2026-12-01): an imported archive is untrusted, and a
+    /// few hundred bytes of crafted zstd expanded without bound.
+    #[test]
+    fn a_decompression_bomb_is_refused() {
+        use std::io::Read as _;
+        let bomb = zstd::stream::encode_all(std::io::repeat(0).take(300 << 20), 19).unwrap();
+        assert!(bomb.len() < 1 << 20, "the bomb itself is small");
+        assert!(decompress(0x1100, &bomb).is_err());
+    }
 
     /// RC mark, 2026-11-18: a content's offset and length come from the
     /// repository's index, which Freally did not write. A slice past the

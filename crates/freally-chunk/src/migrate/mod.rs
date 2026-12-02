@@ -203,6 +203,31 @@ pub(super) fn fill_random(buf: &mut [u8]) {
     getrandom::fill(buf).expect("OS CSPRNG (getrandom) unavailable");
 }
 
+/// The most one decompressed chunk, blob or metadata file may grow to. An
+/// archive being imported is untrusted: a few hundred bytes of crafted
+/// stream expanded without bound (Gemini's review, S-36).
+pub(super) const MAX_DECOMPRESSED: u64 = 256 * 1024 * 1024;
+
+/// Read a decompressor to its end, refusing past [`MAX_DECOMPRESSED`].
+pub(super) fn read_bounded(
+    reader: impl std::io::Read,
+    what: &str,
+) -> Result<Vec<u8>, MigrateError> {
+    use std::io::Read as _;
+    let mut out = Vec::new();
+    reader
+        .take(MAX_DECOMPRESSED + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| MigrateError::Decode(format!("{what}: {e}")))?;
+    if out.len() as u64 > MAX_DECOMPRESSED {
+        return Err(MigrateError::Decode(format!(
+            "{what}: decompresses past {} MiB; refused",
+            MAX_DECOMPRESSED >> 20
+        )));
+    }
+    Ok(out)
+}
+
 /// Constant-time byte-slice equality for MAC verification (shared by the
 /// restic + Borg importers so the security-sensitive compare lives once).
 pub(super) fn ct_eq(a: &[u8], b: &[u8]) -> bool {

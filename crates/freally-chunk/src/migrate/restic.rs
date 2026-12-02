@@ -198,7 +198,10 @@ fn restic_decrypt(key: &ResticKey, data: &[u8]) -> Result<Vec<u8>, MigrateError>
 fn decrypt_repo_file(key: &ResticKey, data: &[u8]) -> Result<Vec<u8>, MigrateError> {
     let pt = restic_decrypt(key, data)?;
     match pt.first() {
-        Some(0x02) => zstd::stream::decode_all(&pt[1..]).map_err(|e| dec_err("zstd", e)),
+        Some(0x02) => super::read_bounded(
+            zstd::stream::read::Decoder::new(&pt[1..]).map_err(|e| dec_err("zstd", e))?,
+            "restic zstd",
+        ),
         _ => Ok(pt),
     }
 }
@@ -251,6 +254,16 @@ fn try_keyfile(path: &Path, password: &str) -> Result<ResticKey, MigrateError> {
         return Err(MigrateError::Format(format!(
             "unsupported restic kdf {:?} (only scrypt)",
             kf.kdf
+        )));
+    }
+    // The cost comes from the key file, unauthenticated: capped before it
+    // runs, or a crafted repository asks for any memory and time before
+    // the passphrase is even checked (Gemini's review, S-36). restic
+    // writes N = 2^15, r = 8, p = 1; this allows 32 times that.
+    if kf.n > 1 << 20 || kf.r > 32 || kf.p > 16 {
+        return Err(MigrateError::Format(format!(
+            "restic scrypt cost N={} r={} p={} is past what restic writes; refused",
+            kf.n, kf.r, kf.p
         )));
     }
     if !kf.n.is_power_of_two() {
@@ -413,7 +426,10 @@ fn read_blob(
     })?;
     let pt = restic_decrypt(key, &buf)?;
     let plaintext = if loc.uncompressed_length.is_some() {
-        zstd::stream::decode_all(&pt[..]).map_err(|e| dec_err("blob zstd", e))?
+        super::read_bounded(
+            zstd::stream::read::Decoder::new(&pt[..]).map_err(|e| dec_err("blob zstd", e))?,
+            "restic blob zstd",
+        )?
     } else {
         pt
     };
@@ -561,6 +577,23 @@ pub(super) fn import_restic(
 #[cfg(test)]
 mod bound_tests {
     use super::*;
+
+    /// S-36 (Gemini, 2026-12-01): the scrypt cost came from the key file,
+    /// unauthenticated, so a crafted repository could ask for any amount
+    /// of memory and time before the passphrase was even checked.
+    #[test]
+    fn a_crafted_scrypt_cost_is_refused_before_it_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("key");
+        std::fs::write(
+            &path,
+            r#"{"kdf":"scrypt","N":1073741824,"r":8,"p":1,"salt":"AAAA","data":"AAAA"}"#,
+        )
+        .unwrap();
+        let started = std::time::Instant::now();
+        assert!(try_keyfile(&path, "pw").is_err());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
 
     /// RC mark, 2026-11-18: a blob's length comes from the repository's
     /// index, which Freally did not write. A length past the pack's end
