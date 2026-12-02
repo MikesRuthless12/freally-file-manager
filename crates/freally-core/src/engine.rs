@@ -620,7 +620,7 @@ async fn copy_file_once(
         // whole dst again. Re-finalising on this branch closes
         // that loop.
         if let Some(journal) = opts.journal.as_ref() {
-            journal.finish_file(opts.journal_file_idx, final_hash);
+            journal.finish_file(opts.journal_file_idx, &dst_path, total, final_hash);
         }
         let _ = events
             .send(CopyEvent::Started {
@@ -993,7 +993,7 @@ async fn copy_file_once(
             // `AlreadyComplete` and can skip the copy entirely.
             if let (Some(journal), Some(h)) = (opts.journal.as_ref(), journal_hasher.take()) {
                 let final_hash: [u8; 32] = *h.finalize().as_bytes();
-                journal.finish_file(opts.journal_file_idx, final_hash);
+                journal.finish_file(opts.journal_file_idx, &dst_path, total, final_hash);
             }
 
             // Phase 43 — finalize the provenance encoder and hand the

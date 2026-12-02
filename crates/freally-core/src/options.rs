@@ -147,7 +147,9 @@ pub trait JournalSink: Send + Sync + std::fmt::Debug {
     );
 
     /// Mark the file as finished; capture the final BLAKE3 digest.
-    fn finish_file(&self, file_idx: u64, final_hash: [u8; 32]);
+    /// `dst` and `total` let the journal record a file finished before
+    /// its first checkpoint was due.
+    fn finish_file(&self, file_idx: u64, dst: &std::path::Path, total: u64, final_hash: [u8; 32]);
 
     /// Decide what the engine should do with the existing partial
     /// destination at `(file_idx)`. Called once per file, before

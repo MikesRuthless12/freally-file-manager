@@ -20,7 +20,7 @@ struct Journal(ResumePlan);
 
 impl JournalSink for Journal {
     fn checkpoint(&self, _: u64, _: &Path, _: u64, _: u64, _: [u8; 32]) {}
-    fn finish_file(&self, _: u64, _: [u8; 32]) {}
+    fn finish_file(&self, _: u64, _: &Path, _: u64, _: [u8; 32]) {}
     fn resume_plan(&self, _: u64) -> ResumePlan {
         self.0.clone()
     }

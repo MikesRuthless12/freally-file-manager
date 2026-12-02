@@ -2,7 +2,9 @@
 
 mod common;
 
-use freally_core::{CopyControl, CopyEvent, TreeOptions, copy_tree};
+use freally_core::{CopyControl, CopyEvent, JournalSink, ResumePlan, TreeOptions, copy_tree};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
 use tempfile::tempdir;
 use tokio::sync::mpsc;
 
@@ -144,4 +146,53 @@ async fn copy_tree_concurrency_is_respected() {
             &dst.join(format!("f{i}.bin"))
         ));
     }
+}
+
+/// Records the index each finished file reports.
+#[derive(Debug, Default)]
+struct IndexJournal {
+    finished: Mutex<Vec<u64>>,
+}
+
+impl JournalSink for IndexJournal {
+    fn checkpoint(&self, _: u64, _: &Path, _: u64, _: u64, _: [u8; 32]) {}
+    fn finish_file(&self, file_idx: u64, _: &Path, _: u64, _: [u8; 32]) {
+        self.finished.lock().unwrap().push(file_idx);
+    }
+    fn resume_plan(&self, _: u64) -> ResumePlan {
+        ResumePlan::Restart
+    }
+    fn finish_job_succeeded(&self) {}
+    fn finish_job_failed(&self) {}
+    fn finish_job_cancelled(&self) {}
+}
+
+/// B-9 (Gemini, 2026-12-01): every file of a tree reported itself to the
+/// journal as file 0, so their rows overwrote one another.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn each_file_of_a_tree_has_its_own_journal_index() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("src");
+    build_test_tree(&src);
+    let journal = Arc::new(IndexJournal::default());
+    let mut opts = TreeOptions::default();
+    opts.file.journal = Some(journal.clone());
+
+    let (tx, mut rx) = mpsc::channel::<CopyEvent>(1024);
+    let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    copy_tree(&src, &dir.path().join("dst"), opts, CopyControl::new(), tx)
+        .await
+        .expect("tree copy");
+    drain.await.unwrap();
+
+    let mut finished = journal.finished.lock().unwrap().clone();
+    let reported = finished.len();
+    assert!(reported >= 2, "the journal saw too few files: {finished:?}");
+    finished.sort_unstable();
+    finished.dedup();
+    assert_eq!(
+        finished.len(),
+        reported,
+        "each file its own index: {finished:?}"
+    );
 }

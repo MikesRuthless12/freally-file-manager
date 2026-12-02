@@ -643,6 +643,9 @@ async fn copy_tree_inner(
     let mut first_error: Option<CopyError> = None;
 
     // Consume chunks as the walker produces them.
+    // Each file's own journal row: every file of a tree reported itself
+    // as file 0, so their rows overwrote one another (Gemini's review, B-9).
+    let mut next_journal_idx: u64 = 0;
     while let Some(chunk) = chunk_rx.recv().await {
         if ctrl.is_cancelled() {
             break;
@@ -687,7 +690,9 @@ async fn copy_tree_inner(
             let permit_owner = semaphore.clone();
             let ctrl_task = ctrl.clone();
             let events_task = events.clone();
-            let opts_file = opts.file.clone();
+            let mut opts_file = opts.file.clone();
+            opts_file.journal_file_idx = next_journal_idx;
+            next_journal_idx += 1;
             let collision = opts.collision.clone();
             let resume_since = opts.file.resume_since_ms;
             let src_root_task = src_root.clone();

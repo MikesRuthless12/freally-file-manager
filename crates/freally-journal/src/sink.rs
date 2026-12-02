@@ -185,12 +185,14 @@ impl JournalSink for FreallyJournalSink {
         }
     }
 
-    fn finish_file(&self, file_idx: u64, final_hash: [u8; 32]) {
+    fn finish_file(&self, file_idx: u64, dst: &Path, total: u64, final_hash: [u8; 32]) {
         // Terminal per-file state: drain any pending in-flight
         // checkpoint for this file_idx first so resume sees the
         // last-known offset, then write the finish marker.
         self.flush_pending_for(file_idx);
-        let _ = self.journal.finish_file(self.job, file_idx, final_hash);
+        let _ = self
+            .journal
+            .finish_file(self.job, file_idx, dst, total, final_hash);
     }
 
     fn resume_plan(&self, file_idx: u64) -> CoreResumePlan {

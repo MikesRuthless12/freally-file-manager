@@ -139,7 +139,7 @@ struct FakeJournal {
 
 impl JournalSink for FakeJournal {
     fn checkpoint(&self, _: u64, _: &Path, _: u64, _: u64, _: [u8; 32]) {}
-    fn finish_file(&self, _: u64, final_hash: [u8; 32]) {
+    fn finish_file(&self, _: u64, _: &Path, _: u64, final_hash: [u8; 32]) {
         let mut slot = self.final_hash.lock().unwrap();
         let first_time = slot.is_none();
         *slot = Some(final_hash);

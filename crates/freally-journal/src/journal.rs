@@ -163,15 +163,43 @@ impl Journal {
     /// Mark a file as finished and capture its `final_hash`. The
     /// per-job `bytes_done` / `files_done` counters update
     /// atomically in the same transaction.
-    pub fn finish_file(&self, job: JobRowId, file_idx: u64, final_hash: [u8; 32]) -> Result<()> {
+    ///
+    /// Gemini's review, B-9: checkpoints never add to the job's bytes, so
+    /// the whole file is counted here, and only the first time (the
+    /// engine finishes a file again when a resume finds it complete). A
+    /// file finished before its first checkpoint was due has no row yet;
+    /// one is made from `dst_path` and `expected_total`.
+    pub fn finish_file(
+        &self,
+        job: JobRowId,
+        file_idx: u64,
+        dst_path: &Path,
+        expected_total: u64,
+        final_hash: [u8; 32],
+    ) -> Result<()> {
         let key = (job.0, file_idx);
         let txn = self.inner.begin_write()?;
         {
             let mut files_t = txn.open_table(FILES)?;
-            let prev = files_t.get(key)?.ok_or(JournalError::NotFound(job.0))?;
-            let mut cp: FileCheckpoint = serde_json::from_str(prev.value())?;
-            drop(prev);
-            let bytes_added = cp.expected_total.saturating_sub(cp.bytes_done);
+            let prev: Option<FileCheckpoint> = match files_t.get(key)? {
+                Some(v) => Some(serde_json::from_str(v.value())?),
+                None => None,
+            };
+            let mut cp = match prev {
+                Some(cp) => cp,
+                None => FileCheckpoint {
+                    file_idx,
+                    bytes_done: 0,
+                    expected_total,
+                    hash_so_far: final_hash,
+                    final_hash: None,
+                    status: FileStatus::InFlight,
+                    last_checkpoint: 0,
+                    last_checkpoint_at_ms: 0,
+                    dst_path: dst_path.to_path_buf(),
+                },
+            };
+            let first_finish = cp.status != FileStatus::Finished;
             cp.bytes_done = cp.expected_total.max(cp.bytes_done);
             cp.final_hash = Some(final_hash);
             cp.status = FileStatus::Finished;
@@ -182,14 +210,16 @@ impl Journal {
 
             // Update job-level totals so `unfinished()` carries the
             // running progress without a per-file scan.
-            let mut jobs_t = txn.open_table(JOBS)?;
-            let prev_job = jobs_t.get(job.0)?.ok_or(JournalError::NotFound(job.0))?;
-            let mut rec: JobRecord = serde_json::from_str(prev_job.value())?;
-            drop(prev_job);
-            rec.files_done = rec.files_done.saturating_add(1);
-            rec.bytes_done = rec.bytes_done.saturating_add(bytes_added);
-            let json = serde_json::to_string(&rec)?;
-            jobs_t.insert(job.0, json.as_str())?;
+            if first_finish {
+                let mut jobs_t = txn.open_table(JOBS)?;
+                let prev_job = jobs_t.get(job.0)?.ok_or(JournalError::NotFound(job.0))?;
+                let mut rec: JobRecord = serde_json::from_str(prev_job.value())?;
+                drop(prev_job);
+                rec.files_done = rec.files_done.saturating_add(1);
+                rec.bytes_done = rec.bytes_done.saturating_add(cp.bytes_done);
+                let json = serde_json::to_string(&rec)?;
+                jobs_t.insert(job.0, json.as_str())?;
+            }
         }
         txn.commit()?;
         Ok(())
@@ -422,7 +452,8 @@ mod tests {
         let id = j.begin_job(dummy_record()).unwrap();
         let dst = std::path::Path::new("/dst/f0");
         j.checkpoint(id, 0, dst, 4096, 4096, [9u8; 32]).unwrap();
-        j.finish_file(id, 0, [42u8; 32]).unwrap();
+        j.finish_file(id, 0, Path::new("/dst/0"), 1024, [42u8; 32])
+            .unwrap();
         let plan = j.resume_plan(id, 0).unwrap();
         match plan {
             ResumePlan::AlreadyComplete { final_hash } => assert_eq!(final_hash, [42u8; 32]),
@@ -466,10 +497,52 @@ mod tests {
         let id = j.begin_job(dummy_record()).unwrap();
         j.checkpoint(id, 0, Path::new("/dst/0"), 0, 1024, [0u8; 32])
             .unwrap();
-        j.finish_file(id, 0, [1u8; 32]).unwrap();
+        j.finish_file(id, 0, Path::new("/dst/0"), 1024, [1u8; 32])
+            .unwrap();
         let rec = j.job(id).unwrap();
         assert_eq!(rec.files_done, 1);
         assert_eq!(rec.bytes_done, 1024);
+    }
+
+    /// B-9 (Gemini, 2026-12-01): checkpoints never add to the job's
+    /// bytes, so a file checkpointed part-way was counted only for its
+    /// last stretch.
+    #[test]
+    fn a_file_checkpointed_part_way_counts_whole() {
+        let (j, _d) = fresh_journal();
+        let id = j.begin_job(dummy_record()).unwrap();
+        j.checkpoint(id, 0, Path::new("/dst/0"), 600, 1024, [0u8; 32])
+            .unwrap();
+        j.finish_file(id, 0, Path::new("/dst/0"), 1024, [1u8; 32])
+            .unwrap();
+        assert_eq!(j.job(id).unwrap().bytes_done, 1024);
+    }
+
+    /// B-9: the engine finishes a file again when a resume finds it
+    /// already complete; that must not count it twice.
+    #[test]
+    fn finishing_a_file_twice_counts_it_once() {
+        let (j, _d) = fresh_journal();
+        let id = j.begin_job(dummy_record()).unwrap();
+        j.checkpoint(id, 0, Path::new("/dst/0"), 0, 1024, [0u8; 32])
+            .unwrap();
+        j.finish_file(id, 0, Path::new("/dst/0"), 1024, [1u8; 32])
+            .unwrap();
+        j.finish_file(id, 0, Path::new("/dst/0"), 1024, [1u8; 32])
+            .unwrap();
+        let rec = j.job(id).unwrap();
+        assert_eq!((rec.files_done, rec.bytes_done), (1, 1024));
+    }
+
+    /// B-9: a small file copies before the first checkpoint is due, so
+    /// finishing it found no row and failed with NotFound, uncounted.
+    #[test]
+    fn a_file_never_checkpointed_is_still_finished() {
+        let (j, _d) = fresh_journal();
+        let id = j.begin_job(dummy_record()).unwrap();
+        j.finish_file(id, 0, Path::new("/dst/0"), 1024, [1u8; 32])
+            .unwrap();
+        assert_eq!(j.job(id).unwrap().files_done, 1);
     }
 
     #[test]
