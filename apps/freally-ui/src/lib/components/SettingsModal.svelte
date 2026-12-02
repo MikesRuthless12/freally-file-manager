@@ -1212,6 +1212,18 @@
     }
   }
 
+  // The secrets this dialog shows or is given go when it closes: it stays
+  // mounted, so a new identity secret, a typed one and the recovery
+  // page's address (it carries the token) were there again on the next
+  // open (Gemini's review, S-67).
+  $effect(() => {
+    if (!$settingsOpen) {
+      collabNewSecret = null;
+      collabSecret = "";
+      recoveryShown = false;
+    }
+  });
+
   async function collabComputeSas(): Promise<void> {
     try {
       sasCode = await collabSas(sasLeft, sasRight);
@@ -3045,7 +3057,8 @@
                       </button>
                       {#if hook.target === "pushover"}
                         <input
-                          type="text"
+                          type="password"
+                          autocomplete="off"
                           class="webhook-extra"
                           bind:value={hook.pushoverToken}
                           onchange={preview}

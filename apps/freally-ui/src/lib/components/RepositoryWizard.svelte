@@ -121,6 +121,7 @@
       await repositoryAddKey(keyLabel, keyPassword, keyAuth.length > 0 ? keyAuth : null);
       keyLabel = "";
       keyPassword = "";
+      keyAuth = "";
       await refreshKeys();
     } catch (e) {
       pushToast("error", friendly(e));
@@ -146,6 +147,22 @@
       pushToast("error", friendly(e));
     }
   }
+
+  // Every passphrase typed here and the recovery code shown go when the
+  // wizard closes: it stays mounted, so they were there again on the next
+  // open (Gemini's review, S-67).
+  $effect(() => {
+    if (!$repositoryWizardOpen) {
+      password = "";
+      oldPass = "";
+      newPass = "";
+      keyPassword = "";
+      keyAuth = "";
+      recoveryOnce = null;
+      showChangePass = false;
+      showKeys = false;
+    }
+  });
 
   async function changePass() {
     try {
