@@ -53,6 +53,29 @@ impl std::fmt::Display for MemoryRejectedMarker {
 
 impl std::error::Error for MemoryRejectedMarker {}
 
+/// The most entries a plugin's table may hold: far more than a hook's
+/// indirect-call table needs, and at most a few megabytes. Every table used
+/// to be let grow (Gemini's review, S-8).
+const MAX_TABLE_ELEMENTS: usize = 100_000;
+
+/// Marker error for a table growth past [`MAX_TABLE_ELEMENTS`].
+#[derive(Debug)]
+struct TableRejectedMarker {
+    wanted: usize,
+}
+
+impl std::fmt::Display for TableRejectedMarker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "plugin table growth rejected: wanted {} entries, cap {MAX_TABLE_ELEMENTS}",
+            self.wanted
+        )
+    }
+}
+
+impl std::error::Error for TableRejectedMarker {}
+
 impl wasmtime::ResourceLimiter for PluginLimiter {
     fn memory_growing(
         &mut self,
@@ -74,12 +97,29 @@ impl wasmtime::ResourceLimiter for PluginLimiter {
     fn table_growing(
         &mut self,
         _current: usize,
-        _desired: usize,
+        desired: usize,
         _max: Option<usize>,
     ) -> wasmtime::Result<bool> {
-        // Tables are out-of-scope for the post-copy-hook ABI; let
-        // the engine's own defaults handle them.
-        Ok(true)
+        if desired <= MAX_TABLE_ELEMENTS {
+            Ok(true)
+        } else {
+            Err(TableRejectedMarker { wanted: desired }.into())
+        }
+    }
+
+    // ⛔ One instance and one linear memory per call (Gemini's review, S-8):
+    // the memory cap is per memory, and wasmtime allows 10,000 memories by
+    // default (multi-memory is on), so N memories took N times the cap.
+    fn instances(&self) -> usize {
+        1
+    }
+
+    fn memories(&self) -> usize {
+        1
+    }
+
+    fn tables(&self) -> usize {
+        4
     }
 }
 

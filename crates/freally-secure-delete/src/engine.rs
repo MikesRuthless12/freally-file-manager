@@ -116,6 +116,14 @@ async fn shred_file_inner(
             "shred_file target is a directory; use shred_tree",
         ));
     }
+    // Nor a FIFO, a device or a socket: only a regular file is overwritten
+    // (Gemini's review, S-6).
+    if !file_type.is_file() {
+        return Err(ShredError::bad_target(
+            path,
+            "shred_file only overwrites a regular file",
+        ));
+    }
     let file_size = meta.len();
 
     let passes = method.passes();
@@ -160,7 +168,7 @@ async fn shred_file_inner(
     // produces the same "this pass hit the medium" guarantee on every
     // platform (Linux, macOS, Windows) with no unsafe and no
     // platform-specific libc constants.
-    let mut file = open_for_rewrite(path).await?;
+    let mut file = open_for_rewrite(path, &meta).await?;
 
     let mut was_paused = false;
 
@@ -295,14 +303,57 @@ async fn shred_file_inner(
 /// Open `path` read-write without truncating. We keep the existing file
 /// size and just overwrite byte-for-byte; `create(false)` so we never
 /// accidentally create a new file when the caller passed a stale path.
-async fn open_for_rewrite(path: &Path) -> Result<File, ShredError> {
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(false)
+/// Open `path` to overwrite it, only if it is still the file that was
+/// checked (`checked`, its `symlink_metadata`): never following a link, and
+/// refusing a file swapped in since the check (Gemini's review, S-6), which
+/// would otherwise be overwritten and truncated in its place.
+async fn open_for_rewrite(path: &Path, checked: &std::fs::Metadata) -> Result<File, ShredError> {
+    let mut open = OpenOptions::new();
+    open.read(true).write(true).create(false);
+    let no_follow = freally_core::safety::no_follow_open_flags();
+    #[cfg(unix)]
+    open.custom_flags(no_follow as i32);
+    #[cfg(windows)]
+    open.custom_flags(no_follow);
+    let file = open
         .open(path)
         .await
-        .map_err(|e| ShredError::from_io(path, e))
+        .map_err(|e| ShredError::from_io(path, e))?;
+    let opened = file
+        .metadata()
+        .await
+        .map_err(|e| ShredError::from_io(path, e))?;
+    if !opened.is_file() || !same_file(checked, &opened) {
+        return Err(ShredError::bad_target(
+            path,
+            "the file changed between its check and its opening; nothing was overwritten",
+        ));
+    }
+    Ok(file)
+}
+
+/// The checked file and the opened one are the same file, and the opened one
+/// is not a link.
+#[cfg(unix)]
+fn same_file(checked: &std::fs::Metadata, opened: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    (checked.dev(), checked.ino()) == (opened.dev(), opened.ino())
+}
+
+/// The checked file and the opened one are the same file, and the opened one
+/// is not a link. (Windows' file index is not on stable Rust: its creation
+/// time stands in for it, and a reparse point opened unfollowed is refused.)
+#[cfg(windows)]
+fn same_file(checked: &std::fs::Metadata, opened: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    opened.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0
+        && checked.creation_time() == opened.creation_time()
+}
+
+#[cfg(not(any(unix, windows)))]
+fn same_file(_checked: &std::fs::Metadata, _opened: &std::fs::Metadata) -> bool {
+    true
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -520,6 +571,39 @@ fn rate_bps(bytes: u64, elapsed: Duration) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-6 (Gemini, 2026-12-01): the file opened for overwriting must be the
+    /// file that was checked. A path swapped between the check and the open
+    /// (to another file, or a link to one) is refused, never overwritten.
+    #[tokio::test]
+    async fn only_the_file_that_was_checked_is_opened_for_overwriting() {
+        let dir = std::env::temp_dir().join(format!("fsd-identity-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("a.bin"), dir.join("b.bin"));
+        std::fs::write(&a, b"aaaa").unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&b, b"bbbb").unwrap();
+        let meta_a = std::fs::symlink_metadata(&a).unwrap();
+        let meta_b = std::fs::symlink_metadata(&b).unwrap();
+
+        assert!(
+            open_for_rewrite(&a, &meta_b).await.is_err(),
+            "a swapped file"
+        );
+        assert!(
+            open_for_rewrite(&a, &meta_a).await.is_ok(),
+            "the file checked"
+        );
+
+        #[cfg(unix)]
+        {
+            let link = dir.join("link");
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(&b, &link).unwrap();
+            assert!(open_for_rewrite(&link, &meta_b).await.is_err(), "a link");
+        }
+        assert_eq!(std::fs::read(&b).unwrap(), b"bbbb");
+    }
 
     #[test]
     fn describe_pattern_roundtrip() {

@@ -469,3 +469,87 @@ async fn malformed_outcome_json_surfaces_as_outcome_error() {
         .expect_err("non-JSON outcome must surface as Outcome");
     assert!(matches!(err, PluginError::Outcome(_)), "{err:?}");
 }
+
+/// S-8 (Gemini, 2026-12-01): `hook` grows a table by a million entries in one
+/// instruction. The limiter let every table grow, so one cheap instruction
+/// could take gigabytes; it is refused now.
+const TABLE_GROW_WAT: &str = r#"
+(module
+  (memory (export "memory") 1)
+  (table $t 1 funcref)
+  (data (i32.const 1024) "{\"kind\":\"skip_file\"}")
+  (func (export "alloc") (param $size i32) (result i32) (i32.const 4096))
+  (func (export "hook") (param $ctx_ptr i32) (param $ctx_len i32) (result i64)
+    (drop (table.grow $t (ref.null func) (i32.const 1000000)))
+    (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const 20)))
+)
+"#;
+
+/// S-8: a second linear memory had its own cap, so N memories took N times
+/// the cap; a plugin has one memory now.
+const TWO_MEMORIES_WAT: &str = r#"
+(module
+  (memory (export "memory") 1)
+  (memory $second 1)
+  (data (i32.const 1024) "{\"kind\":\"skip_file\"}")
+  (func (export "alloc") (param $size i32) (result i32) (i32.const 4096))
+  (func (export "hook") (param $ctx_ptr i32) (param $ctx_len i32) (result i64)
+    (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const 20)))
+)
+"#;
+
+/// The two plugins above with nothing hostile in them: the call succeeds, so
+/// their refusals are the guard's and nothing else's.
+const BENIGN_REPLY_WAT: &str = r#"
+(module
+  (memory (export "memory") 1)
+  (table $t 1 funcref)
+  (data (i32.const 1024) "{\"kind\":\"skip_file\"}")
+  (func (export "alloc") (param $size i32) (result i32) (i32.const 4096))
+  (func (export "hook") (param $ctx_ptr i32) (param $ctx_len i32) (result i64)
+    (drop (table.grow $t (ref.null func) (i32.const 10)))
+    (i64.or (i64.shl (i64.const 1024) (i64.const 32)) (i64.const 20)))
+)
+"#;
+
+#[tokio::test]
+async fn a_plugin_within_the_limits_replies() {
+    let (_dir, wasm) = write_plugin(BENIGN_REPLY_WAT, DEFAULT_MANIFEST);
+    let host = PluginHost::with_config(PluginConfig::default());
+    let handle = host.load_plugin(&wasm).expect("load_plugin");
+    handle
+        .call_hook(HookKind::BeforeFile, HookCtx::default())
+        .await
+        .expect("a small table and one memory are fine");
+}
+
+#[tokio::test]
+async fn a_plugin_cannot_grow_a_table_without_limit() {
+    let (_dir, wasm) = write_plugin(TABLE_GROW_WAT, DEFAULT_MANIFEST);
+    // Fuel high enough that only a table limit can stop the growth (wasmtime
+    // charges `table.grow` by its size, so the default budget would trip first).
+    let host = PluginHost::with_config(PluginConfig {
+        fuel_per_call: 1_000_000_000_000,
+        ..PluginConfig::default()
+    });
+    let handle = host.load_plugin(&wasm).expect("load_plugin");
+    let err = handle
+        .call_hook(HookKind::BeforeFile, HookCtx::default())
+        .await
+        .expect_err("a million-entry table is refused");
+    assert!(!matches!(err, PluginError::FuelExhausted), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_plugin_has_one_memory() {
+    let (_dir, wasm) = write_plugin(TWO_MEMORIES_WAT, DEFAULT_MANIFEST);
+    let host = PluginHost::with_config(PluginConfig::default());
+    let refused = match host.load_plugin(&wasm) {
+        Err(_) => true,
+        Ok(handle) => handle
+            .call_hook(HookKind::BeforeFile, HookCtx::default())
+            .await
+            .is_err(),
+    };
+    assert!(refused, "a second memory is refused");
+}

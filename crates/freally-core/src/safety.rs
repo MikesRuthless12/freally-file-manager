@@ -187,7 +187,7 @@ pub fn is_within_root(candidate: &Path, root: &Path) -> std::io::Result<bool> {
 /// Phase 17c — symlink-race / TOCTOU hardening flags for opening a
 /// regular file. Returns the per-OS open flag the engine `OR`s into
 /// its `OpenOptions::custom_flags` call. On Linux + macOS that's
-/// `O_NOFOLLOW` (`0x20000` on Linux glibc, `0x100` on macOS / BSD
+/// `O_NOFOLLOW` (libc's own per architecture on Linux, `0x100` on macOS / BSD
 /// libc); on Windows it's `FILE_FLAG_OPEN_REPARSE_POINT` (`0x00200000`)
 /// so the call resolves to the reparse-point descriptor rather than
 /// silently following an attacker-supplied symlink target.
@@ -218,9 +218,12 @@ pub fn is_within_root(candidate: &Path, root: &Path) -> std::io::Result<bool> {
 pub const fn no_follow_open_flags() -> u32 {
     #[cfg(target_os = "linux")]
     {
-        // O_NOFOLLOW on Linux glibc / musl. Validated against
-        // <fcntl.h> on Ubuntu 22.04, Fedora 40, Alpine 3.19.
-        0x20000
+        // O_NOFOLLOW as this target's libc defines it. It is not one
+        // number on Linux: 0x20000 on x86 and x86_64, but 0x8000 on arm
+        // and aarch64 (where 0x20000 is O_LARGEFILE), so the value once
+        // hard-coded here left ARM Linux following symlinks (Gemini's
+        // review, S-5).
+        nix::libc::O_NOFOLLOW as u32
     }
     #[cfg(any(
         target_os = "macos",
@@ -293,6 +296,14 @@ pub fn is_no_follow_rejection(err: &std::io::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-5 (Gemini, 2026-12-01): the flag is the target's own `O_NOFOLLOW`,
+    /// whatever the architecture (it was x86's on every Linux).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_no_follow_flag_is_this_targets_own() {
+        assert_eq!(no_follow_open_flags(), nix::libc::O_NOFOLLOW as u32);
+    }
 
     #[test]
     fn rejects_simple_parent_traversal() {
