@@ -204,11 +204,11 @@ pub(crate) async fn try_native_copy(
                 *mut c_void,
             ) -> c_int = status_callback;
             let cb_ptr = cb as *const c_void;
-            let _ = copyfile_state_set(
-                state,
-                COPYFILE_STATE_STATUS_CB,
-                &cb_ptr as *const _ as *const c_void,
-            );
+            // The callback itself, as the context below is passed: copyfile
+            // stores this value as the function to call. The address of the
+            // local `cb_ptr` was passed, so the first progress call jumped
+            // into the stack (Gemini's review, B-2).
+            let _ = copyfile_state_set(state, COPYFILE_STATE_STATUS_CB, cb_ptr);
             let ctx_ptr = Arc::as_ptr(&ctx_for_block) as *const c_void;
             let _ = copyfile_state_set(state, COPYFILE_STATE_STATUS_CTX, ctx_ptr);
 
