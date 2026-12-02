@@ -22,6 +22,7 @@
   the same as before.
 -->
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { modalIn, modalOut } from "../fx/transitions";
   import Icon from "../icons/Icon.svelte";
   import { escapeToClose } from "../a11y";
@@ -55,6 +56,13 @@
     void probe();
   });
 
+  // A probe that answers after the modal has gone says nothing: its "go"
+  // started a transfer the user had closed (B-66).
+  let alive = true;
+  onDestroy(() => {
+    alive = false;
+  });
+
   async function probe() {
     status = "loading";
     try {
@@ -66,6 +74,7 @@
           throw e;
         }),
       ]);
+      if (!alive) return;
       free = f;
       required = r;
       if (r < 0) {

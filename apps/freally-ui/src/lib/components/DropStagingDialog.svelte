@@ -5,6 +5,7 @@
   the command layer enqueues one `copy` job per source.
 -->
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { modalIn, modalOut } from "../fx/transitions";
   import { open } from "@tauri-apps/plugin-dialog";
 
@@ -282,6 +283,18 @@
     }
   }
 
+  // Closed while confirm() waits (Escape, the backdrop, the close button,
+  // or the drop cleared elsewhere): an open preflight answers "don't go",
+  // and confirm() stops after each wait. The probe used to answer "go" after
+  // the dialog had gone, starting the cancelled transfer, or never answer,
+  // leaving confirm() and its listener waiting for good (Gemini's review,
+  // B-66).
+  let destroyed = false;
+  onDestroy(() => {
+    destroyed = true;
+    preflight?.resolve({ proceed: false });
+  });
+
   async function confirm() {
     if (!destination) return;
     busy = true;
@@ -290,14 +303,16 @@
     // Subscribe to the streaming enumerator's progress events for
     // the duration of this confirm() — we unlisten in the finally
     // block so the subscription doesn't outlive the dialog.
-    const unlisten = await onEvent<{
-      count: number;
-      done: boolean;
-      overflow: boolean;
-    }>("enumeration-progress", (p) => {
-      enumerationCount = p.count;
-    });
+    let unlisten: (() => void) | null = null;
     try {
+      unlisten = await onEvent<{
+        count: number;
+        done: boolean;
+        overflow: boolean;
+      }>("enumeration-progress", (p) => {
+        enumerationCount = p.count;
+      });
+      if (destroyed) return;
       // Phase 14 preflight — pause here until PreflightModal resolves
       // (or resolves auto-immediately when everything fits). The
       // result can also carry a picked subset from SubsetPickerModal.
@@ -324,6 +339,12 @@
       // list lazily rather than leaving the Start button frozen.
       busyLabel = t("drop-dialog-busy-enumerating");
       const seed = await preseedBeforeEnqueue(finalPaths, { timeoutMs: 8_000 });
+      if (destroyed) {
+        // Closed while the list was seeded: nothing starts, so nothing
+        // will adopt the seeded rows.
+        if (seed.completed) discardPreseededFor(finalPaths);
+        return;
+      }
       if (!seed.completed) {
         // User-visible nudge so nobody thinks the app has stalled
         // when the Start button disables for the engine's own walk.
@@ -349,7 +370,7 @@
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
     } finally {
-      unlisten();
+      unlisten?.();
       busy = false;
       busyLabel = null;
       enumerationCount = 0;
