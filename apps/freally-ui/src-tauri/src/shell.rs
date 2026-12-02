@@ -423,15 +423,7 @@ fn dispatch_enqueue(app: &AppHandle, mut args: EnqueueArgs) {
         // Non-interactive: skip the staging dialog and drop straight
         // into the queue. Used by scripted pipelines and tests.
         let state = app.state::<AppState>().inner().clone();
-        // Phase 39 — attach the platform fast-copy hook so the
-        // CLI-enqueue path uses `CopyFileExW` + reflink instead of
-        // the async-fallback Rust loop. On Windows 11 NVMe the
-        // unhooked path runs at ~600 MiB/s; the hook unlocks the
-        // 2400+ MiB/s `CopyFileExW` ceiling we measured headlessly.
-        let copy_opts = CopyOptions {
-            fast_copy_hook: Some(std::sync::Arc::new(freally_platform::PlatformFastCopyHook)),
-            ..CopyOptions::default()
-        };
+        let settings = state.settings_snapshot();
         // FFM-M13 — `--relative-to` preserves each file's path relative
         // to that root. The engine takes one destination root per job,
         // so the plan becomes one enqueue per relative directory;
@@ -444,30 +436,30 @@ fn dispatch_enqueue(app: &AppHandle, mut args: EnqueueArgs) {
             } else {
                 dst_root.join(&rel_dir)
             };
+            // Verified and kept as Settings say; the collision and error
+            // policies stay the engine's and no filter applies, so a
+            // script's list is copied whole, the same way every run
+            // (Gemini's review, B-74).
+            let options =
+                match crate::commands::scripted_job_options(&settings, &state.queues, &dst, kind) {
+                    Ok(options) => options,
+                    Err(e) => {
+                        eprintln!("[cli enqueue] options: {e}");
+                        return;
+                    }
+                };
             let _ = enqueue_jobs(
                 app,
                 &state,
                 kind,
                 sources,
                 &dst,
-                copy_opts.clone(),
-                None,
-                // Scripted enqueue inherits the engine default (Skip on
-                // collision, Abort on error) to stay deterministic; an
-                // interactive caller overrides via the commands layer.
+                options.copy_opts,
+                options.verifier,
                 CollisionPolicy::default(),
-                ErrorPolicy::default(),
-                // Phase 13c — scripted enqueue uses the engine default
-                // concurrency; the interactive commands layer threads in
-                // `Settings.transfer.concurrency` via `resolve_concurrency`.
-                None,
-                // Phase 14a — scripted / CLI enqueue does NOT apply the
-                // persisted filter set. The CLI is meant for "copy this
-                // exact list of paths" and a surprise `skip-hidden`
-                // leaking from Settings would silently drop files the
-                // user explicitly requested. The interactive commands
-                // layer applies filters instead.
-                None,
+                options.error_policy,
+                options.tree_concurrency,
+                options.filters,
             );
         }
     } else {

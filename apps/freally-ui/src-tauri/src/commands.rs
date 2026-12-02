@@ -222,6 +222,71 @@ pub(crate) fn settings_job_options(
     })
 }
 
+/// [`SettingsJobOptions`] for a scripted enqueue (`--enqueue
+/// --destination`): verified and kept as Settings say, but with the
+/// engine's fixed collision and error policies and no filter, so a script
+/// gets the same result every run and its list is copied whole (Gemini's
+/// review, B-74).
+pub(crate) fn scripted_job_options(
+    settings: &freally_settings::Settings,
+    queues: &freally_core::QueueRegistry,
+    dst_root: &Path,
+    kind: JobKind,
+) -> Result<SettingsJobOptions, String> {
+    Ok(SettingsJobOptions {
+        error_policy: freally_core::ErrorPolicy::default(),
+        filters: None,
+        ..settings_job_options(settings, queues, dst_root, kind)?
+    })
+}
+
+/// What a History re-run enqueues: the row's kind, its source, the root it
+/// copied into, and the options Settings make now.
+pub(crate) struct RerunPlan {
+    pub kind: JobKind,
+    pub sources: Vec<PathBuf>,
+    pub dst_root: PathBuf,
+    pub options: SettingsJobOptions,
+}
+
+/// The re-run of a History row. Its stored paths pass the same checks as a
+/// path from the window, its destination must still be a folder, and its
+/// options come from Settings, as a new job's do (Gemini's review, B-74).
+pub(crate) fn rerun_plan(
+    kind: &str,
+    src_root: &Path,
+    job_dst: &Path,
+    settings: &freally_settings::Settings,
+    queues: &freally_core::QueueRegistry,
+) -> Result<RerunPlan, String> {
+    let kind = match kind {
+        "copy" => JobKind::Copy,
+        "move" => JobKind::Move,
+        other => return Err(format!("history rerun: unsupported job kind `{other}`")),
+    };
+    if job_dst.as_os_str().is_empty() {
+        return Err("err-destination-empty".to_string());
+    }
+    for path in [src_root, job_dst] {
+        freally_core::validate_path_no_traversal(path).map_err(|e| {
+            crate::ipc_safety::IpcError::from(e)
+                .localized_key()
+                .to_string()
+        })?;
+    }
+    let dst_root = rerun_destination_root(src_root, job_dst);
+    if !dst_root.is_dir() {
+        return Err("err-destination-not-directory".to_string());
+    }
+    let options = settings_job_options(settings, queues, &dst_root, kind)?;
+    Ok(RerunPlan {
+        kind,
+        sources: vec![src_root.to_path_buf()],
+        dst_root,
+        options,
+    })
+}
+
 #[cfg(test)]
 mod settings_job_options_tests {
     use super::*;
@@ -412,10 +477,6 @@ mod job_override_tests {
         let none = CopyOptionsDto::default();
         assert_eq!(job_concurrency(&none, &settings, &queues, dst), Some(3));
     }
-}
-
-fn resolve_concurrency(settings: &freally_settings::Settings) -> Option<usize> {
-    resolve_concurrency_for(settings, None, None)
 }
 
 /// Worker count for a job landing at `dst`.
@@ -1290,14 +1351,9 @@ pub async fn history_export_csv(
     Ok(bytes)
 }
 
-/// Re-run the enqueue described by a history row. Walks the job's
-/// `items` list and enqueues each `src` back into the runner with
-/// the original `dst`'s parent as the destination root.
-///
-/// Intentionally minimal for Phase 9 — parses just what it needs
-/// from the historical row rather than trying to restore every
-/// detail of the original options. Phase 14 "resume interrupted"
-/// will reuse this plumbing.
+/// Re-run the enqueue described by a history row: its source back into
+/// the runner, with the original `dst`'s parent as the destination root,
+/// under the options Settings make now ([`rerun_plan`]).
 #[tauri::command]
 pub async fn history_rerun(
     row_id: i64,
@@ -1312,50 +1368,27 @@ pub async fn history_rerun(
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "history row not found".to_string())?;
 
-    let kind = match summary.kind.as_str() {
-        "copy" => JobKind::Copy,
-        "move" => JobKind::Move,
-        other => return Err(format!("history rerun: unsupported job kind `{other}`")),
-    };
-
-    if summary.dst_root.as_os_str().is_empty() {
-        return Err("err-destination-empty".to_string());
-    }
-    let dst_root = rerun_destination_root(&summary.src_root, &summary.dst_root);
-    let sources = vec![summary.src_root];
-    // Re-run uses the engine defaults; the original row's opaque
-    // `options_json` is ignored until Phase 12 can round-trip it.
-    // Concurrency still honours the live settings so a user who's
-    // bumped the worker count sees it applied on rerun.
-    let settings = state.settings_snapshot();
-    let tree_concurrency = resolve_concurrency(&settings);
-    // Rerun inherits the live `Settings.filters` — if the user has
-    // configured a filter set since the original job ran, the rerun
-    // honours it. History rows don't carry the filter snapshot (yet).
-    let filters = if matches!(kind, JobKind::Copy) {
-        resolve_filters(&settings)
-    } else {
-        None
-    };
-    // Phase 39 — rerun must attach the platform fast-copy hook too,
-    // otherwise the engine falls through to the async-fallback Rust
-    // loop and runs at ~600 MiB/s instead of CopyFileExW's 2400+.
-    let copy_opts = CopyOptions {
-        fast_copy_hook: Some(std::sync::Arc::new(freally_platform::PlatformFastCopyHook)),
-        ..CopyOptions::default()
-    };
+    // History rows don't carry the original options; the live Settings
+    // (filters included) stand in for them.
+    let plan = rerun_plan(
+        &summary.kind,
+        &summary.src_root,
+        &summary.dst_root,
+        &state.settings_snapshot(),
+        &state.queues,
+    )?;
     Ok(crate::shell::enqueue_jobs(
         &app,
         state.inner(),
-        kind,
-        sources,
-        &dst_root,
-        copy_opts,
-        None,
+        plan.kind,
+        plan.sources,
+        &plan.dst_root,
+        plan.options.copy_opts,
+        plan.options.verifier,
         freally_core::CollisionPolicy::default(),
-        freally_core::ErrorPolicy::Ask,
-        tree_concurrency,
-        filters,
+        plan.options.error_policy,
+        plan.options.tree_concurrency,
+        plan.options.filters,
     ))
 }
 
@@ -3108,6 +3141,80 @@ mod conflict_profiles_tests {
                 active: Some("photos".into()),
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod rerun_plan_tests {
+    use super::*;
+
+    fn verifying_settings() -> freally_settings::Settings {
+        let mut settings = freally_settings::Settings::default();
+        settings.transfer.verify = freally_settings::VerifyChoice::Blake3;
+        settings.transfer.preserve_timestamps = true;
+        settings.advanced.error_policy = freally_settings::ErrorPolicyChoice::Skip;
+        settings.filters.enabled = true;
+        settings.filters.skip_hidden = true;
+        settings
+    }
+
+    /// B-74 (Gemini, 2026-12-01): a re-run from History took the engine's
+    /// bare defaults (no verify, no timestamps, no metadata) and enqueued
+    /// the stored paths unchecked.
+    #[test]
+    fn a_rerun_takes_the_settings_and_checks_its_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let src = tmp.path().join("src").join("photos");
+        let settings = verifying_settings();
+        let queues = freally_core::QueueRegistry::new();
+
+        let plan = rerun_plan("copy", &src, &out.join("photos"), &settings, &queues).unwrap();
+        assert!(matches!(plan.kind, JobKind::Copy));
+        assert_eq!(plan.sources, vec![src.clone()]);
+        assert_eq!(plan.dst_root, out);
+        assert!(plan.options.verifier.is_some(), "verify as Settings say");
+        assert!(plan.options.copy_opts.preserve_times, "timestamps kept");
+        assert!(matches!(
+            plan.options.error_policy,
+            freally_core::ErrorPolicy::Skip
+        ));
+
+        let climbing = tmp.path().join("..").join("elsewhere");
+        assert!(rerun_plan("copy", &climbing, &out.join("photos"), &settings, &queues).is_err());
+        assert!(rerun_plan("copy", &src, &climbing.join("photos"), &settings, &queues).is_err());
+        assert_eq!(
+            rerun_plan(
+                "copy",
+                &src,
+                &tmp.path().join("gone").join("photos"),
+                &settings,
+                &queues
+            )
+            .err()
+            .as_deref(),
+            Some("err-destination-not-directory")
+        );
+        assert!(rerun_plan("sync", &src, &out.join("photos"), &settings, &queues).is_err());
+    }
+
+    /// The scripted enqueue (`--enqueue --destination`) keeps its fixed
+    /// collision and error policies and applies no filter, but verifies and
+    /// keeps metadata as Settings say (B-74).
+    #[test]
+    fn a_scripted_enqueue_verifies_as_settings_say_and_filters_nothing() {
+        let settings = verifying_settings();
+        let queues = freally_core::QueueRegistry::new();
+        let options =
+            scripted_job_options(&settings, &queues, Path::new("D:/to"), JobKind::Copy).unwrap();
+        assert!(options.verifier.is_some());
+        assert!(options.copy_opts.preserve_times);
+        assert!(options.filters.is_none(), "a scripted list is copied whole");
+        assert!(matches!(
+            options.error_policy,
+            freally_core::ErrorPolicy::Abort
+        ));
     }
 }
 
