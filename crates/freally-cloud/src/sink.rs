@@ -32,6 +32,13 @@ use crate::target::CopyTarget;
 /// negligible overhead.
 pub struct FreallyCloudSink {
     target: Arc<dyn CopyTarget>,
+    /// One runtime for the sink's whole life, for its uploads. A target may
+    /// keep state on the runtime that first used it (SFTP keeps its pooled
+    /// connection in a background task there); a runtime built per upload
+    /// and dropped after took that state with it, and the second file
+    /// failed (Gemini's review, B-13). Shut down in the background on drop,
+    /// which is allowed even inside async code.
+    rt: Option<tokio::runtime::Runtime>,
 }
 
 impl std::fmt::Debug for FreallyCloudSink {
@@ -48,7 +55,15 @@ impl FreallyCloudSink {
     /// keep the same construction shape across Phase 32b/f
     /// revisions.
     pub fn new(target: Arc<dyn CopyTarget>) -> std::io::Result<Self> {
-        Ok(Self { target })
+        let rt = Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_name(format!("freally-cloud-sink-{}", target.name()))
+            .enable_all()
+            .build()?;
+        Ok(Self {
+            target,
+            rt: Some(rt),
+        })
     }
 
     /// Run `work` on a fresh OS thread with its own
@@ -85,12 +100,28 @@ impl FreallyCloudSink {
         let target = self.target.clone();
         let path = path.to_owned();
         let len = owned.len() as u64;
-        let thread_name = format!("freally-cloud-sink-{}", target.name());
-        Self::run_on_dedicated_thread(thread_name, move |rt| {
-            rt.block_on(async move { target.put(&path, owned).await })
-                .map_err(|e| e.to_string())
-        })?;
+        // Spawned onto the sink's own runtime and awaited through a channel:
+        // `block_on` would panic on a thread already inside a runtime (the
+        // engine calls from its blocking pool).
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        self.rt
+            .as_ref()
+            .ok_or("the sink is shut down")?
+            .spawn(async move {
+                let _ = done_tx.send(target.put(&path, owned).await.map_err(|e| e.to_string()));
+            });
+        done_rx
+            .recv()
+            .map_err(|_| "the upload task ended without a result".to_owned())??;
         Ok(len)
+    }
+}
+
+impl Drop for FreallyCloudSink {
+    fn drop(&mut self) {
+        if let Some(rt) = self.rt.take() {
+            rt.shutdown_background();
+        }
     }
 }
 
@@ -268,7 +299,74 @@ impl CloudSink for FreallyCloudSink {
 mod tests {
     use super::*;
     use crate::backend::{Backend, BackendConfig, BackendKind, LocalFsConfig, make_operator};
+    use crate::error::BackendError;
     use crate::target::OperatorTarget;
+
+    /// A target that, like the SFTP one, opens a connection on its first put
+    /// and keeps it in a background task on the runtime that made it.
+    struct PooledTarget {
+        conn: std::sync::Mutex<
+            Option<tokio::sync::mpsc::UnboundedSender<tokio::sync::oneshot::Sender<()>>>,
+        >,
+    }
+
+    #[async_trait::async_trait]
+    impl CopyTarget for PooledTarget {
+        fn name(&self) -> &str {
+            "pooled"
+        }
+        async fn put(&self, _path: &str, _data: Bytes) -> Result<(), BackendError> {
+            let conn = {
+                let mut conn = self.conn.lock().unwrap();
+                conn.get_or_insert_with(|| {
+                    let (tx, mut rx) =
+                        tokio::sync::mpsc::unbounded_channel::<tokio::sync::oneshot::Sender<()>>();
+                    tokio::spawn(async move {
+                        while let Some(reply) = rx.recv().await {
+                            let _ = reply.send(());
+                        }
+                    });
+                    tx
+                })
+                .clone()
+            };
+            let (reply, answer) = tokio::sync::oneshot::channel();
+            conn.send(reply)
+                .map_err(|_| BackendError::Transport("the connection is gone".into()))?;
+            answer
+                .await
+                .map_err(|_| BackendError::Transport("the connection is gone".into()))
+        }
+        async fn get(&self, _path: &str) -> Result<Bytes, BackendError> {
+            unimplemented!()
+        }
+        async fn list(&self, _prefix: &str) -> Result<Vec<crate::target::EntryMeta>, BackendError> {
+            unimplemented!()
+        }
+        async fn stat(
+            &self,
+            _path: &str,
+        ) -> Result<Option<crate::target::EntryMeta>, BackendError> {
+            unimplemented!()
+        }
+        async fn delete(&self, _path: &str) -> Result<(), BackendError> {
+            unimplemented!()
+        }
+    }
+
+    /// B-13 (Gemini, 2026-12-01): each upload built a runtime and dropped it,
+    /// taking a pooled connection's background task with it, so the second
+    /// file through the same SFTP target failed.
+    #[test]
+    fn a_pooled_target_serves_more_than_one_file() {
+        let target = Arc::new(PooledTarget {
+            conn: std::sync::Mutex::new(None),
+        });
+        let sink = FreallyCloudSink::new(target).expect("sink");
+        for name in ["one.bin", "two.bin", "three.bin"] {
+            sink.put_blocking(name, b"x").expect(name);
+        }
+    }
 
     #[test]
     fn sink_puts_bytes_through_local_fs_target() {
