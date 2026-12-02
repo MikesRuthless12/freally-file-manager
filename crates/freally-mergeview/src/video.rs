@@ -90,8 +90,14 @@ pub fn info(bytes: &[u8]) -> Result<VideoInfo> {
         // Stop at the first sample the demuxer cannot produce rather
         // than spinning through the declared count: this runs on the
         // command thread, so a 4-billion-iteration loop is a hang.
+        //
+        // And a declared count of empty samples reads "successfully" every
+        // time, so the stop above never comes: a clip cannot hold more
+        // non-empty samples than its file has bytes, so the count is held
+        // to that too (Gemini's review, S-42).
+        let readable = u32::try_from(size).unwrap_or(u32::MAX);
         let mut total = 0u64;
-        for i in 1..=count {
+        for i in 1..=count.min(readable) {
             match mp4.read_sample(id, i) {
                 Ok(Some(s)) => total += s.bytes.len() as u64,
                 _ => break,
