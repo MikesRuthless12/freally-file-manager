@@ -1544,6 +1544,10 @@ impl Repository {
                 rep.failed += 1; // unsafe path — never write outside dst_root
                 continue;
             };
+            if link_under(dst_root, Path::new(&rel)) {
+                rep.failed += 1; // never written through a link
+                continue;
+            }
             let mut target = dst_root.join(&rel);
             if target.exists() {
                 match conflict {
@@ -1551,7 +1555,13 @@ impl Repository {
                         rep.skipped += 1;
                         continue;
                     }
-                    RestoreConflict::KeepBoth => target = next_free_name(&target),
+                    RestoreConflict::KeepBoth => match next_free_name(&target) {
+                        Some(free) => target = free,
+                        None => {
+                            rep.failed += 1;
+                            continue;
+                        }
+                    },
                     RestoreConflict::Overwrite => {}
                 }
             }
@@ -2056,9 +2066,16 @@ fn rel_dst(path: &str, strip_prefix: Option<&str>) -> Option<PathBuf> {
 /// First non-existent ` (n)`-suffixed sibling of `target`, for
 /// [`RestoreConflict::KeepBoth`]. Mirrors the sync engine's
 /// conflict-path suffixing.
-fn next_free_name(target: &Path) -> PathBuf {
+/// A free name beside `target` for "keep both" (`a (1).txt`, `a (2).txt`, …),
+/// or `None` once every one is taken. It fell back to `target` itself, turning
+/// "keep both" into an overwrite (Gemini's review, S-35).
+fn next_free_name(target: &Path) -> Option<PathBuf> {
+    next_free_name_within(target, 10_000)
+}
+
+fn next_free_name_within(target: &Path, limit: u32) -> Option<PathBuf> {
     if !target.exists() {
-        return target.to_path_buf();
+        return Some(target.to_path_buf());
     }
     let parent = target.parent().unwrap_or_else(|| Path::new(""));
     let stem = target
@@ -2066,22 +2083,65 @@ fn next_free_name(target: &Path) -> PathBuf {
         .and_then(|s| s.to_str())
         .unwrap_or("restored");
     let ext = target.extension().and_then(|s| s.to_str());
-    for n in 1..10_000u32 {
+    for n in 1..limit {
         let name = match ext {
             Some(e) => format!("{stem} ({n}).{e}"),
             None => format!("{stem} ({n})"),
         };
         let cand = parent.join(name);
         if !cand.exists() {
-            return cand;
+            return Some(cand);
         }
     }
-    target.to_path_buf()
+    None
+}
+
+/// Whether any existing part of `rel` under `root` is a link (a junction
+/// counts). A restore never writes through one: it reached outside the
+/// folder the user chose (Gemini's review, S-35).
+fn link_under(root: &Path, rel: &Path) -> bool {
+    let mut path = root.to_path_buf();
+    for part in rel.components() {
+        path.push(part);
+        match std::fs::symlink_metadata(&path) {
+            Ok(md) if md.file_type().is_symlink() => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+    false
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-35 (Gemini, 2026-12-01): "keep both" never becomes an overwrite.
+    /// When every numbered name was taken, the original name came back.
+    #[test]
+    fn keep_both_never_falls_back_to_the_taken_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("a.txt");
+        for name in ["a.txt", "a (1).txt", "a (2).txt"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        assert_eq!(next_free_name_within(&target, 3), None);
+        assert_eq!(
+            next_free_name_within(&target, 4),
+            Some(dir.path().join("a (3).txt"))
+        );
+    }
+
+    /// S-35: a restore never writes through a link under the destination.
+    #[test]
+    #[cfg(unix)]
+    fn a_link_under_the_destination_is_never_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("docs")).unwrap();
+        assert!(link_under(dir.path(), Path::new("docs/x.txt")));
+        assert!(!link_under(dir.path(), Path::new("other/x.txt")));
+    }
 
     fn lcg_bytes(seed: u64, len: usize) -> Vec<u8> {
         let mut out = vec![0u8; len];
