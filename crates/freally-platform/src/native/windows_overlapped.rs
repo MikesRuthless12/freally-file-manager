@@ -464,6 +464,9 @@ unsafe fn do_overlapped_copy(
     // (the most common physical-sector size on modern NVMe).
     let sector_bytes: u32 = sector_size_for(dst).unwrap_or(4096);
     debug_assert!(sector_bytes.is_power_of_two());
+    // Read once, as `open_for_overlapped` reads it for the handles below: an
+    // unbuffered write must be a whole number of sectors.
+    let no_buffering = use_no_buffering();
     let buffer_bytes = buffer_bytes();
     let n_slots = n_slots();
     debug_assert!((buffer_bytes as u32).is_multiple_of(sector_bytes));
@@ -788,8 +791,18 @@ unsafe fn do_overlapped_copy(
             OpKind::Read => {
                 // A short read is the EOF case — track the actual
                 // bytes returned and forward them to a write that
-                // covers exactly that span.
-                ctx.op_bytes = bytes_xferred;
+                // covers that span. Unbuffered, the write is rounded up
+                // to a whole sector (the buffer holds it: the read asked
+                // for the rounded size); the final truncate to `total`
+                // trims the tail. An unaligned last write was refused
+                // with ERROR_INVALID_PARAMETER, failing every copy whose
+                // size was no sector multiple (Gemini's review, B-4).
+                let write_len = if no_buffering {
+                    round_up_sector(bytes_xferred, sector_bytes)
+                } else {
+                    bytes_xferred
+                };
+                ctx.op_bytes = write_len;
                 if bytes_xferred == 0 {
                     // EOF: nothing to write, retire the slot.
                     in_flight -= 1;
@@ -806,7 +819,7 @@ unsafe fn do_overlapped_copy(
                     let ok = WriteFile(
                         dst_handle.0,
                         slots.buffers[slot].0,
-                        bytes_xferred,
+                        write_len,
                         &mut sync_bytes,
                         &mut ctx.overlapped,
                     );
@@ -819,14 +832,14 @@ unsafe fn do_overlapped_copy(
                     // synchronously is suspicious; trust-but-verify
                     // by erroring rather than silently advancing.
                     debug_assert!(
-                        sync_bytes <= bytes_xferred,
-                        "WriteFile sync_bytes ({sync_bytes}) > requested ({bytes_xferred})"
+                        sync_bytes <= write_len,
+                        "WriteFile sync_bytes ({sync_bytes}) > requested ({write_len})"
                     );
-                    if sync_bytes < bytes_xferred {
+                    if sync_bytes < write_len {
                         return Err(io::Error::new(
                             io::ErrorKind::WriteZero,
                             format!(
-                                "WriteFile sync completion short: requested {bytes_xferred}, \
+                                "WriteFile sync completion short: requested {write_len}, \
                                  wrote {sync_bytes} at offset {read_offset}"
                             ),
                         ));
@@ -1102,6 +1115,41 @@ mod tests {
         let dst_bytes = std::fs::read(&dst).expect("read dst");
         assert_eq!(dst_bytes.len(), bytes.len(), "dst length differs from src");
         assert_eq!(dst_bytes, bytes, "dst content differs from src");
+    }
+
+    /// B-4 (Gemini, 2026-12-01): the auto-engaged path for cross-volume
+    /// copies onto NVMe/SATA writes unbuffered, and its last read of a file
+    /// whose size is no sector multiple returns an unaligned count, which an
+    /// unbuffered WriteFile refuses (ERROR_INVALID_PARAMETER).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_unbuffered_copy_of_an_odd_size_is_byte_exact() {
+        let dir = tempdir().expect("tempdir");
+        let src = dir.path().join("src.bin");
+        let dst = dir.path().join("dst.bin");
+        let bytes: Vec<u8> = (0u32..4 * 1024 * 1024 + 1234)
+            .map(|i| (i.wrapping_mul(2654435761u32) & 0xff) as u8)
+            .collect();
+        std::fs::File::create(&src)
+            .expect("create src")
+            .write_all(&bytes)
+            .expect("write src");
+        let total = bytes.len() as u64;
+        let (tx, mut rx) = mpsc::channel(64);
+        let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+        let outcome = try_overlapped_copy_with_config(
+            src,
+            dst.clone(),
+            total,
+            CopyControl::new(),
+            tx,
+            Some(4),
+            Some(1024),
+            Some(true),
+        )
+        .await;
+        drain.abort();
+        assert!(matches!(outcome, NativeOutcome::Done { .. }), "{outcome:?}");
+        assert_eq!(std::fs::read(&dst).expect("read dst"), bytes);
     }
 
     /// RC mark, 2026-11-18: a write that fails while other slots' reads
