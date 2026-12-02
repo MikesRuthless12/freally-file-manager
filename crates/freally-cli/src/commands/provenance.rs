@@ -154,7 +154,7 @@ async fn keygen(
             return ExitCode::GenericError;
         }
     };
-    if let Err(e) = std::fs::write(&args.out, &priv_pem) {
+    if let Err(e) = write_private_key(&args.out, &priv_pem) {
         let _ = writer.emit(JsonEventKind::Error {
             message: format!("write {}: {e}", args.out.display()),
             code: ExitCode::PermissionDenied.as_u8(),
@@ -215,4 +215,43 @@ fn load_trusted_key(path: &Path) -> Result<[u8; 32], String> {
     let pem = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let vk = verifying_key_from_pem(&pem).map_err(|e| e.to_string())?;
     Ok(vk.to_bytes())
+}
+
+/// Write a private key to a new file only (never over an existing one), on
+/// Unix readable by its owner alone. It was `std::fs::write`: the default
+/// umask (0644) and a silent overwrite (Gemini's review, S-39).
+fn write_private_key(path: &std::path::Path, pem: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.mode(0o600);
+    }
+    open.open(path)?.write_all(pem.as_bytes())
+}
+
+#[cfg(test)]
+mod key_file_tests {
+    use super::*;
+
+    /// S-39 (Gemini, 2026-12-01): a private key is never written over an
+    /// existing file, and on Unix it is readable by its owner alone (it was
+    /// written with the default umask, 0644, replacing whatever was there).
+    #[test]
+    fn a_private_key_is_written_new_and_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("signing.pem");
+        write_private_key(&path, "first").unwrap();
+        let again = write_private_key(&path, "second").unwrap_err();
+        assert_eq!(again.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
 }
