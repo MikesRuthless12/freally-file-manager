@@ -103,9 +103,9 @@ pub fn build_spawn_command(
         // UAC: relaunch via PowerShell `Start-Process -Verb RunAs`.
         // Start-Process severs std-handle inheritance, so the elevated
         // child connects back over the named pipe rather than stdio.
-        // Embedded single-quotes are doubled (PowerShell escaping); the
-        // caller resolves an absolute powershell.exe path to defend
-        // against PATH hijacking.
+        // Embedded single-quotes are doubled (PowerShell escaping).
+        // PowerShell by full path, never the bare name: Windows looks in
+        // the app's own folder first (Gemini's review, S-17).
         let inner = format!(
             "Start-Process -Verb RunAs -WindowStyle Hidden -FilePath '{}' \
              -ArgumentList @('--pipe={}','--capabilities={}')",
@@ -113,8 +113,12 @@ pub fn build_spawn_command(
             ps_escape(endpoint),
             ps_escape(&caps),
         );
+        let root = std::env::var("SystemRoot")
+            .ok()
+            .filter(|root| !root.is_empty())
+            .unwrap_or_else(|| r"C:\Windows".to_string());
         (
-            "powershell.exe".to_string(),
+            format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe"),
             vec![
                 "-NoProfile".to_string(),
                 "-NonInteractive".to_string(),
@@ -126,11 +130,14 @@ pub fn build_spawn_command(
     #[cfg(target_os = "linux")]
     {
         // GUI consent via polkit; headless callers fall back to `sudo`.
+        // By full path, never the bare name: whoever controls the user's
+        // PATH could stand in for the password prompt (Gemini's review,
+        // S-17).
         // `--port=`, not `--socket=`: the rendezvous is a loopback
         // listener the parent holds, so there is no node for a
         // same-uid process to unlink out from under us.
         (
-            "pkexec".to_string(),
+            "/usr/bin/pkexec".to_string(),
             vec![
                 helper_path.to_string(),
                 format!("--port={endpoint}"),
@@ -153,7 +160,11 @@ pub fn build_spawn_command(
             sh_escape(endpoint),
             sh_escape(&caps),
         );
-        ("osascript".to_string(), vec!["-e".to_string(), script])
+        // By full path (S-17, as pkexec).
+        (
+            "/usr/bin/osascript".to_string(),
+            vec!["-e".to_string(), script],
+        )
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
@@ -370,6 +381,20 @@ mod tests {
             !joined.contains("--socket="),
             "must not rendezvous on a filesystem path: {joined}"
         );
+    }
+
+    /// S-17 (Gemini, 2026-12-01): the consent tool (PowerShell, pkexec,
+    /// osascript) was named bare, so whoever controls the user's PATH
+    /// (or, on Windows, the app's folder) could stand in for the password
+    /// prompt. It is named by its full system path.
+    #[test]
+    fn the_consent_tool_is_named_by_full_path() {
+        let (program, _args) = build_spawn_command(
+            "/opt/freally/freally-helper",
+            endpoint_for_host(),
+            &[Capability::ElevatedRetry],
+        );
+        assert!(std::path::Path::new(&program).is_absolute(), "{program}");
     }
 
     #[test]

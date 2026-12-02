@@ -31,12 +31,21 @@ use freally_helper::rpc::{PROTOCOL_VERSION, Request, Response};
 // has no name to generate.
 #[cfg(windows)]
 use freally_helper::rpc::generate_pipe_name;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
 /// How long to wait for the elevated helper to connect back after the
 /// consent prompt fires. Covers a human clicking through UAC; a cancel
 /// or timeout maps to `retry-elevated-unavailable` so the UI can't hang.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The longest response line read. A response is a small JSON object; a
+/// peer streaming bytes with no newline grew the line without end and
+/// held the read forever (Gemini's review, S-17).
+const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
+
+/// How long a peer gets for each step before anything is granted. The
+/// copies after them take as long as their files do.
+const HANDSHAKE_STEP_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Failure modes of the elevated-retry spawn path. Both surface to the
 /// frontend as the existing `retry-elevated-unavailable` key (the UI
@@ -126,12 +135,11 @@ async fn elevated_retry_windows(
         .map_err(|e| ElevateError::Unavailable(format!("pipe server: {e}")))?;
 
     let helper = sibling_helper()?;
-    let (_program, args) =
+    let (program, args) =
         freally_helper::build_spawn_command(&helper, &pipe_name, &[Capability::ElevatedRetry]);
 
-    // build_spawn_command yields ("powershell.exe", [...]); run it via an
-    // ABSOLUTE powershell path to defend against PATH hijacking.
-    let mut cmd = std::process::Command::new(absolute_powershell());
+    // `program` is PowerShell by its full system path.
+    let mut cmd = std::process::Command::new(&program);
     cmd.args(&args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -268,15 +276,29 @@ where
     let (read_half, mut write_half) = tokio::io::split(stream);
     let mut reader = BufReader::new(read_half);
 
+    // Steps 1 and 2 come before anything is granted: whatever goes wrong
+    // there (a peer that hangs up, stalls or talks nonsense) is that
+    // peer's, and the listener drops it and keeps waiting for the real
+    // helper. It used to end the whole elevation, so anything connecting
+    // first and closing stopped it (Gemini's review, S-17).
+    let mut before_grant = async |req: Request| {
+        let step = async {
+            write_request(&mut write_half, &req).await?;
+            read_response(&mut reader).await
+        };
+        match tokio::time::timeout(HANDSHAKE_STEP_TIMEOUT, step).await {
+            Ok(Ok(resp)) => Ok(resp),
+            Ok(Err(e)) => Err(ElevateError::PeerRejected(e.to_string())),
+            Err(_) => Err(ElevateError::PeerRejected("no answer in time".into())),
+        }
+    };
+
     // 1. Hello → HelloOk (version must match).
-    write_request(
-        &mut write_half,
-        &Request::Hello {
-            version: PROTOCOL_VERSION,
-        },
-    )
-    .await?;
-    match read_response(&mut reader).await? {
+    match before_grant(Request::Hello {
+        version: PROTOCOL_VERSION,
+    })
+    .await?
+    {
         Response::HelloOk { version, .. } if version == PROTOCOL_VERSION => {}
         other => {
             return Err(ElevateError::PeerRejected(format!(
@@ -286,14 +308,11 @@ where
     }
 
     // 2. GrantCapabilities → CapabilitiesGranted (must include ElevatedRetry).
-    write_request(
-        &mut write_half,
-        &Request::GrantCapabilities {
-            capabilities: vec![Capability::ElevatedRetry],
-        },
-    )
-    .await?;
-    match read_response(&mut reader).await? {
+    match before_grant(Request::GrantCapabilities {
+        capabilities: vec![Capability::ElevatedRetry],
+    })
+    .await?
+    {
         Response::CapabilitiesGranted { granted }
             if granted.contains(&Capability::ElevatedRetry) => {}
         other => {
@@ -370,12 +389,16 @@ where
     R: AsyncBufReadExt + Unpin,
 {
     let mut line = String::new();
-    let n = r
+    let n = (&mut *r)
+        .take(MAX_RESPONSE_BYTES)
         .read_line(&mut line)
         .await
         .map_err(|e| ElevateError::Handshake(format!("read: {e}")))?;
     if n == 0 {
         return Err(ElevateError::Handshake("EOF before response".into()));
+    }
+    if !line.ends_with('\n') && n as u64 >= MAX_RESPONSE_BYTES {
+        return Err(ElevateError::Handshake("response line too long".into()));
     }
     let trimmed = line.trim_end_matches(['\r', '\n']);
     serde_json::from_str(trimmed).map_err(|e| ElevateError::Handshake(format!("parse: {e}")))
@@ -414,14 +437,40 @@ pub(crate) fn system32_tool(name: &str) -> std::path::PathBuf {
     std::path::Path::new(&root).join("System32").join(name)
 }
 
-/// Resolve the absolute path to `powershell.exe` from `%SystemRoot%` so a
-/// hijacked PATH can't substitute a malicious shell.
-#[cfg(windows)]
-fn absolute_powershell() -> String {
-    match std::env::var("SystemRoot") {
-        Ok(root) if !root.is_empty() => {
-            format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe")
-        }
-        _ => "powershell.exe".to_string(),
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// S-17 (Gemini, 2026-12-01): a peer streaming bytes with no newline
+    /// grew the line without end and held the read forever.
+    #[tokio::test]
+    async fn an_endless_response_line_is_cut_off() {
+        let (ours, mut theirs) = tokio::io::duplex(1 << 20);
+        let flood = tokio::spawn(async move {
+            let chunk = vec![b'a'; 64 * 1024];
+            while theirs.write_all(&chunk).await.is_ok() {}
+        });
+        let mut reader = BufReader::new(ours);
+        let read = tokio::time::timeout(Duration::from_secs(5), read_response(&mut reader)).await;
+        flood.abort();
+        assert!(
+            matches!(read, Ok(Err(ElevateError::Handshake(_)))),
+            "{read:?}"
+        );
+    }
+
+    /// S-17: a peer that hung up before answering ended the whole
+    /// elevation, so anything connecting first and closing stopped it.
+    /// Before anything is granted, any failure is the peer's: the listener
+    /// drops it and keeps waiting for the real helper.
+    #[tokio::test]
+    async fn a_peer_that_hangs_up_before_answering_is_rejected() {
+        let (ours, theirs) = tokio::io::duplex(1024);
+        drop(theirs);
+        let outcome = run_handshake(ours, &[]).await;
+        assert!(
+            matches!(outcome, Err(ElevateError::PeerRejected(_))),
+            "{outcome:?}"
+        );
     }
 }
