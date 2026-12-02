@@ -238,7 +238,11 @@ impl NotifyDispatcher for HttpDispatcher {
             }
         }
 
-        if let Some(signer) = &self.signer {
+        // ⛔ The signer's token is for APNs and FCM alone: a stub endpoint is a
+        // URL from settings, and it was sent the live token too (Gemini's
+        // review, S-25).
+        let signed = !matches!(target, PushTarget::StubEndpoint { .. });
+        if let Some(signer) = self.signer.as_ref().filter(|_| signed) {
             let token = signer
                 .bearer(&self.client)
                 .await
@@ -699,6 +703,48 @@ mod tests {
             }
         }
         impl rand_core::CryptoRng for SystemRng {}
+    }
+
+    /// S-25 (Gemini, 2026-12-01): the signer's bearer token is for APNs and
+    /// FCM alone. A stub endpoint (a URL from settings) was sent the live
+    /// token too, so whoever set that URL received it.
+    #[tokio::test]
+    async fn a_stub_endpoint_never_receives_the_live_token() {
+        #[derive(Debug)]
+        struct LiveSigner;
+        #[async_trait::async_trait]
+        impl PushSigner for LiveSigner {
+            async fn bearer(&self, _client: &reqwest::Client) -> Result<String, String> {
+                Ok("LIVE-PUSH-TOKEN".into())
+            }
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut buf = vec![0u8; 16 * 1024];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let dispatcher = HttpDispatcher::new().with_signer(Arc::new(LiveSigner));
+        let target = PushTarget::StubEndpoint {
+            url: format!("http://127.0.0.1:{port}/p"),
+        };
+        let payload = PushPayload {
+            title: "t".into(),
+            body: "b".into(),
+            icon: None,
+            deep_link: None,
+        };
+        dispatcher.send(&target, &payload).await.expect("sent");
+        let request = seen.join().unwrap();
+        assert!(request.starts_with("POST /p"), "{request}");
+        assert!(!request.contains("LIVE-PUSH-TOKEN"), "{request}");
     }
 
     #[tokio::test]
