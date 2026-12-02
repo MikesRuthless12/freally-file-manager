@@ -25,6 +25,9 @@ pub enum TransportError {
     Serde(#[from] serde_json::Error),
     #[error("EOF on transport")]
     Eof,
+    /// A line longer than [`MAX_LINE_BYTES`].
+    #[error("line longer than {MAX_LINE_BYTES} bytes")]
+    LineTooLong,
 }
 
 /// Encode a `Serialize`-able value to a single newline-terminated
@@ -41,16 +44,33 @@ pub fn write_line<T: Serialize, W: Write>(out: &mut W, value: &T) -> Result<(), 
 /// Read a single newline-delimited JSON line from `r` and decode
 /// it as `T`. Returns `Eof` when the upstream closed the pipe
 /// without a trailing newline (the polite shutdown path).
+///
+/// A line is read no further than [`MAX_LINE_BYTES`]: a longer one is
+/// [`TransportError::LineTooLong`], and the helper's loop ends on it. The
+/// line was read whole, as long as the peer liked, by an elevated process
+/// (Gemini's review, S-71).
 pub fn read_line<T: DeserializeOwned, R: BufRead>(r: &mut R) -> Result<T, TransportError> {
-    let mut line = String::new();
-    let n = r.read_line(&mut line)?;
+    let mut line = Vec::new();
+    let n = r
+        .by_ref()
+        .take(MAX_LINE_BYTES + 1)
+        .read_until(b'\n', &mut line)?;
     if n == 0 {
         return Err(TransportError::Eof);
     }
-    let trimmed = line.trim_end_matches(['\r', '\n']);
-    let value = serde_json::from_str(trimmed)?;
+    if line.len() as u64 > MAX_LINE_BYTES {
+        return Err(TransportError::LineTooLong);
+    }
+    while matches!(line.last(), Some(b'\r' | b'\n')) {
+        line.pop();
+    }
+    let value = serde_json::from_slice(&line)?;
     Ok(value)
 }
+
+/// The longest line read. A request or a response names a few paths, so
+/// this holds two of Windows' longest with room to spare.
+pub const MAX_LINE_BYTES: u64 = 1024 * 1024;
 
 /// Helper to build a `BufReader` so callers don't have to remember
 /// which adapter to use.
@@ -63,6 +83,17 @@ mod tests {
     use super::*;
     use crate::rpc::{Request, Response};
     use std::io::Cursor;
+
+    /// S-71 (Gemini, 2026-12-01): a line was read whole, however long.
+    #[test]
+    fn a_line_past_the_cap_is_refused_unread() {
+        let mut wire = vec![b'a'; MAX_LINE_BYTES as usize + 10];
+        wire.push(b'\n');
+        let mut cursor = Cursor::new(wire);
+        let err = read_line::<Request, _>(&mut cursor).unwrap_err();
+        assert!(matches!(err, TransportError::LineTooLong), "{err:?}");
+        assert!(cursor.position() <= MAX_LINE_BYTES + 1);
+    }
 
     #[test]
     fn write_then_read_round_trips() {

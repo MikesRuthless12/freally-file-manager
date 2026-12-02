@@ -102,6 +102,35 @@ mod windows_main {
         cmd.creation_flags(0x0800_0000) // CREATE_NO_WINDOW
     }
 
+    /// The longest request line read. A request names a volume or a shadow
+    /// id, so 64 KiB is room to spare.
+    const MAX_REQUEST_BYTES: u64 = 64 * 1024;
+
+    /// One request line, read no further than [`MAX_REQUEST_BYTES`];
+    /// `Ok(None)` at EOF, and a longer line is an error that ends the
+    /// loop (its shadows released). The line was read whole, as long as
+    /// the peer liked, by an elevated process (Gemini's review, S-71).
+    async fn read_request<R: tokio::io::AsyncBufRead + Unpin>(
+        reader: &mut R,
+    ) -> std::io::Result<Option<String>> {
+        use tokio::io::AsyncReadExt;
+        let mut line = String::new();
+        let n = (&mut *reader)
+            .take(MAX_REQUEST_BYTES + 1)
+            .read_line(&mut line)
+            .await?;
+        if n == 0 {
+            return Ok(None);
+        }
+        if line.len() as u64 > MAX_REQUEST_BYTES {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "request line over the limit",
+            ));
+        }
+        Ok(Some(line))
+    }
+
     pub(super) async fn run(in_pipe: String, out_pipe: String) -> i32 {
         let (reader, writer) = match connect_pipes(&in_pipe, &out_pipe).await {
             Ok(pair) => pair,
@@ -127,19 +156,16 @@ mod windows_main {
         const MAX_BAD: u32 = 5;
         let mut consecutive_bad: u32 = 0;
         loop {
-            let mut line = String::new();
-            let n = match reader.read_line(&mut line).await {
-                Ok(n) => n,
+            let line = match read_request(&mut reader).await {
+                Ok(Some(line)) => line,
+                // EOF. The main process closed the pipe without an
+                // explicit shutdown — release everything we still own.
+                Ok(None) => break,
                 Err(e) => {
                     eprintln!("freally-helper-vss: read_line: {e}");
                     break;
                 }
             };
-            if n == 0 {
-                // EOF. The main process closed the pipe without an
-                // explicit shutdown — release everything we still own.
-                break;
-            }
             let req: Request = match serde_json::from_str(line.trim()) {
                 Ok(r) => {
                     consecutive_bad = 0;
@@ -435,6 +461,24 @@ mod windows_main {
     #[cfg(test)]
     mod guard_tests {
         use super::*;
+
+        /// S-71 (Gemini, 2026-12-01): a request line was read whole,
+        /// however long.
+        #[tokio::test]
+        async fn a_request_line_past_the_cap_is_refused() {
+            let mut wire = vec![b'a'; MAX_REQUEST_BYTES as usize + 10];
+            wire.push(b'\n');
+            assert!(read_request(&mut BufReader::new(&wire[..])).await.is_err());
+            let ok = b"{\"op\":\"x\"}\n";
+            let line = read_request(&mut BufReader::new(&ok[..])).await.unwrap();
+            assert_eq!(line.as_deref(), Some("{\"op\":\"x\"}\n"));
+            assert!(
+                read_request(&mut BufReader::new(&b""[..]))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
 
         /// S-3 (Gemini, 2026-12-01): the elevated helper opens only the local
         /// pipe pair the app made, both with one id; anything else (another
