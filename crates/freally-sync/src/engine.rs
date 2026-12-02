@@ -883,7 +883,10 @@ pub(crate) fn refuse_links(root: &Path, relpath: &str) -> Result<()> {
             Ok(md) if md.file_type().is_symlink() => return Err(SyncError::LinkInTheWay { path }),
             Ok(_) => {}
             // Not there yet: nothing further on can be passed through.
-            Err(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+            // Any other failure (denied, say) is not a clear path: it ended
+            // the check as if it were (Gemini's review, S-37).
+            Err(source) => return Err(SyncError::Io { path, source }),
         }
     }
     Ok(())
@@ -904,6 +907,9 @@ async fn apply_copy(
     let dst = join_relpath(dst_root, relpath)
         .ok_or_else(|| SyncError::UnsafeRelpath(relpath.to_string()))?;
     refuse_links(dst_root, relpath)?;
+    // and the source: a link there copied whatever it points at, outside the
+    // pair, into the other side (Gemini's review, S-37)
+    refuse_links(src_root, relpath)?;
 
     if let Some(parent) = dst.parent() {
         std::fs::create_dir_all(parent).map_err(|e| SyncError::Io {
@@ -1181,6 +1187,19 @@ fn conflict_preservation_name_with_seq(
         Some(n) => format!("-{n:06}"),
         None => String::new(),
     };
+    // The label goes into a file name: letters, digits, `-`, `_` and `.` only.
+    // Verbatim, `../../evil` made the conflict copy land outside the sync root
+    // (Gemini's review, S-37).
+    let host_label: String = host_label
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     if let Some(ext) = ext {
         format!("{file_stem}.sync-conflict-{ts}-{host_label}{seq_suffix}.{ext}")
     } else {
@@ -1675,6 +1694,34 @@ mod tests {
         let (stem, ext) = split_last_dot("sub/dir/file.ext");
         assert_eq!(stem, "sub/dir/file");
         assert_eq!(ext, Some("ext"));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_link_on_the_source_side_is_refused() {
+        // S-37 (Gemini, 2026-12-01): only the destination was checked; a
+        // source link copied a file from outside the pair.
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside.txt");
+        std::fs::write(&outside, b"secret").unwrap();
+        let src = dir.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::os::unix::fs::symlink(&outside, src.join("x.txt")).unwrap();
+        assert!(matches!(
+            refuse_links(&src, "x.txt"),
+            Err(SyncError::LinkInTheWay { .. })
+        ));
+    }
+
+    #[test]
+    fn a_host_label_never_puts_a_path_in_the_conflict_name() {
+        // S-37 (Gemini, 2026-12-01): the label went into the name verbatim,
+        // so `../../evil` made the conflict copy land outside the sync root.
+        for label in ["../../evil", "a/b", r"a\b", "c:x"] {
+            let name = conflict_preservation_name("sub/file.txt", label);
+            assert!(!name.contains(['/', '\\', ':']), "{label:?} -> {name}");
+        }
+        assert!(conflict_preservation_name("f.txt", "mac-mini.local").contains("-mac-mini.local."));
     }
 
     #[test]

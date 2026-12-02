@@ -31,6 +31,18 @@ pub fn windows_drive_spec(path: &str) -> Option<String> {
 
 /// The `/Volumes/<name>` root of a macOS path, or `None` when the path
 /// isn't under `/Volumes` (the boot volume, which we never eject).
+/// The drive `path` is on, if it may be ejected: never `system_drive`, which
+/// `mountvol X: /p` would take offline as readily as a stick (Gemini's
+/// review, S-46).
+pub fn ejectable_drive(path: &str, system_drive: &str) -> Result<String, String> {
+    let spec =
+        windows_drive_spec(path).ok_or_else(|| format!("no drive letter to eject in `{path}`"))?;
+    if spec.eq_ignore_ascii_case(system_drive.trim_end_matches('\\')) {
+        return Err(format!("{spec} is the system drive and is never ejected"));
+    }
+    Ok(spec)
+}
+
 pub fn macos_volume_root(path: &str) -> Option<String> {
     let rest = path.strip_prefix("/Volumes/")?;
     let name = rest.split('/').next().filter(|s| !s.is_empty())?;
@@ -52,8 +64,8 @@ pub async fn eject_volume(path: String) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 fn eject_impl(path: &str) -> Result<(), String> {
     use std::process::Command;
-    let spec =
-        windows_drive_spec(path).ok_or_else(|| format!("no drive letter to eject in `{path}`"))?;
+    let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+    let spec = ejectable_drive(path, &system)?;
     let out = freally_platform::hide_console(&mut Command::new("mountvol"))
         .args([&spec, "/p"])
         .output()
@@ -96,6 +108,7 @@ fn eject_impl(path: &str) -> Result<(), String> {
     // `eject` operates on the mount point and handles unmount + power-off
     // for removable media; it's present on virtually every desktop.
     let out = Command::new("eject")
+        .arg("--")
         .arg(path)
         .output()
         .map_err(|e| format!("eject: {e}"))?;
@@ -112,6 +125,16 @@ fn eject_impl(path: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-46 (Gemini, 2026-12-01): `mountvol X: /p` takes any drive offline,
+    /// the system drive included; eject never names it.
+    #[test]
+    fn the_system_drive_is_never_ejected() {
+        assert!(ejectable_drive(r"C:\Users\x", "C:").is_err());
+        assert!(ejectable_drive(r"c:\", "C:").is_err());
+        assert_eq!(ejectable_drive(r"E:\photos", "C:").unwrap(), "E:");
+        assert!(ejectable_drive("relative", "C:").is_err());
+    }
 
     #[test]
     fn windows_drive_spec_extracts_letter() {
