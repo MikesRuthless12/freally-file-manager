@@ -39,7 +39,7 @@ use freally_settings::Settings;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use crate::state::AppState;
+use crate::state::{AppState, every_queue};
 
 /// Shared registry holding the in-flight pairing seed while the
 /// Settings → Mobile panel is showing the QR.
@@ -988,15 +988,6 @@ fn job_to_summary(job: freally_core::Job) -> JobSummary {
 /// PWA sends the id as a u64 stringified (`"123"`); we look it up
 /// against `JobId::as_u64()` rather than constructing a `JobId` from
 /// a raw u64 since the public constructor lives on `Queue::add`.
-/// Every queue a job can be in.
-fn every_queue(
-    legacy: &freally_core::Queue,
-    routed: &freally_core::QueueRegistry,
-) -> Vec<freally_core::Queue> {
-    std::iter::once(legacy.clone())
-        .chain(routed.queues())
-        .collect()
-}
 
 /// The queue holding job `target`, and the job's id.
 fn find_job(

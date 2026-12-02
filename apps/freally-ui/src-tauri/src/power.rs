@@ -262,28 +262,12 @@ fn apply_scoped(
 
     // Per-job pause reconciliation: a job is power-paused when a global
     // rule pauses, OR a network rule pauses and the job is network-bound.
-    let mut desired: HashSet<JobId> = HashSet::new();
-    for job in state.queue.snapshot() {
-        if global_pauses || (network_pauses && is_network_bound(&job)) {
-            desired.insert(job.id);
-        }
-    }
-    for &id in &desired {
-        // `insert` returns true the first time we take this job's pause.
-        if b.power_paused_jobs.insert(id) {
-            state.queue.pause_job(id);
-        }
-    }
-    let stale: Vec<JobId> = b
-        .power_paused_jobs
-        .iter()
-        .copied()
-        .filter(|id| !desired.contains(id))
-        .collect();
-    for id in stale {
-        state.queue.resume_job(id);
-        b.power_paused_jobs.remove(&id);
-    }
+    reconcile_pauses(
+        &state.every_queue(),
+        &mut b.power_paused_jobs,
+        global_pauses,
+        network_pauses,
+    );
 
     // Global shape cap (driven by the global/folded action only).
     match global {
@@ -349,6 +333,52 @@ fn resolve_cap_bps(
 /// these; a local disk-to-disk copy is left running since it never
 /// crosses the metered link. Cloud transfers (S3 / SFTP / WebDAV) run
 /// on a separate path — see `cloud_commands` — and are handled there.
+/// Pause the jobs `queues` hold that the power rules want paused, and
+/// resume the ones this policy paused that they no longer do. `paused` is
+/// the set this policy holds; a job the user paused is never in it.
+fn reconcile_pauses(
+    queues: &[freally_core::Queue],
+    paused: &mut HashSet<JobId>,
+    global_pauses: bool,
+    network_pauses: bool,
+) {
+    // Every queue: the rules looked only at the legacy one, and every
+    // routed copy or move lives in another (Gemini's review, B-28). Job ids
+    // share one counter across them, so an id names one job.
+    let mut desired: Vec<(freally_core::Queue, JobId)> = Vec::new();
+    for queue in queues {
+        for job in queue.snapshot() {
+            if global_pauses || (network_pauses && is_network_bound(&job)) {
+                desired.push((queue.clone(), job.id));
+            }
+        }
+    }
+    for (queue, id) in &desired {
+        if paused.insert(*id) {
+            queue.pause_job(*id);
+        }
+    }
+    let stale: Vec<JobId> = paused
+        .iter()
+        .copied()
+        .filter(|id| !desired.iter().any(|(_, wanted)| wanted == id))
+        .collect();
+    for id in stale {
+        resume_anywhere(queues, id);
+        paused.remove(&id);
+    }
+}
+
+/// Resume job `id` in whichever queue holds it (none, if it has ended).
+fn resume_anywhere(queues: &[freally_core::Queue], id: JobId) {
+    if let Some(queue) = queues
+        .iter()
+        .find(|queue| queue.snapshot().iter().any(|job| job.id == id))
+    {
+        queue.resume_job(id);
+    }
+}
+
 fn is_network_bound(job: &Job) -> bool {
     is_network_path(&job.src) || job.dst.as_deref().is_some_and(is_network_path)
 }
@@ -377,8 +407,9 @@ fn release_power_owned(
 ) {
     let mut b = book.lock().expect("bookkeeping lock");
     let paused: Vec<JobId> = b.power_paused_jobs.drain().collect();
+    let queues = state.every_queue();
     for id in paused {
-        state.queue.resume_job(id);
+        resume_anywhere(&queues, id);
     }
     if b.power_owned_cap.take().is_some() {
         crate::state::apply_network_settings_to_shape(&state.shape, &snap.network);
@@ -401,6 +432,50 @@ fn apply_shape_cap(shape: &Shape, bytes_per_second: u64) {
         shape.set_rate(Some(ByteRate::new(0)));
     } else {
         shape.set_rate(Some(ByteRate::new(bytes_per_second)));
+    }
+}
+
+#[cfg(test)]
+mod reconcile_tests {
+    use super::*;
+    use freally_core::{JobKind, JobState, Queue, QueueId, QueueRegistry};
+
+    fn state_of(queues: &[Queue], id: JobId) -> Option<JobState> {
+        queues
+            .iter()
+            .flat_map(|queue| queue.snapshot())
+            .find(|job| job.id == id)
+            .map(|job| job.state)
+    }
+
+    /// B-28 (Gemini, 2026-12-01): the power rules paused and resumed only
+    /// the legacy queue's jobs, and every routed copy or move lives in
+    /// another queue: on battery, metered or too hot, they ran on.
+    #[test]
+    fn a_power_pause_reaches_a_routed_job_and_lets_it_go() {
+        let routed = QueueRegistry::new();
+        let legacy = Queue::with_shared_counter(
+            QueueId::DEFAULT,
+            "default",
+            64,
+            routed.shared_job_id_counter(),
+        );
+        let (_, job, _) = routed.route(JobKind::Copy, "C:/a".into(), Some("D:/b".into()));
+        let queues = crate::state::every_queue(&legacy, &routed);
+        let mut paused = HashSet::new();
+        reconcile_pauses(&queues, &mut paused, true, false);
+        assert_eq!(
+            state_of(&queues, job),
+            Some(JobState::Paused),
+            "paused by the rule"
+        );
+        reconcile_pauses(&queues, &mut paused, false, false);
+        assert_ne!(
+            state_of(&queues, job),
+            Some(JobState::Paused),
+            "let go with the rule"
+        );
+        assert!(paused.is_empty());
     }
 }
 

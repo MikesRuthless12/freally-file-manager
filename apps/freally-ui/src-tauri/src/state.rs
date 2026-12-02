@@ -207,7 +207,20 @@ pub struct AppState {
     portable_credential_key: Arc<Mutex<Option<secrecy::SecretString>>>,
 }
 
+/// Every queue a job can be in: the legacy default one and each the router
+/// made (every routed copy and move lives in one of those).
+pub fn every_queue(legacy: &Queue, routed: &QueueRegistry) -> Vec<Queue> {
+    std::iter::once(legacy.clone())
+        .chain(routed.queues())
+        .collect()
+}
+
 impl AppState {
+    /// [`every_queue`] of this state.
+    pub fn every_queue(&self) -> Vec<Queue> {
+        every_queue(&self.queue, &self.queues)
+    }
+
     /// Construct with history disabled and default-path settings.
     /// Used by tests that don't exercise the filesystem settings
     /// store; production callers use [`AppState::new_with`].
