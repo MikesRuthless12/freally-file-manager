@@ -189,18 +189,18 @@ pub fn try_dedup(src: &Path, dst: &Path, opts: &DedupOptions) -> io::Result<Dedu
             // `let _ =`. Doesn't change the behaviour — we still
             // attempt `hard_link` afterwards and let it fail naturally
             // if the unlink left the slot occupied.
-            match fs::remove_file(dst) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    tracing::warn!(
-                        dst = %dst.display(),
-                        error = %e,
-                        "dedup hardlink leg: unlink dst failed; fall-through likely",
-                    );
-                }
+            // Linked beside `dst` and renamed over it: unlinking `dst`
+            // first deleted the source when both named one file, and lost
+            // `dst` when the link then failed (Gemini's review, B-21).
+            let linked = crate::reflink_path::replace_with(dst, |at| fs::hard_link(src, at));
+            if let Err(e) = &linked {
+                tracing::warn!(
+                    dst = %dst.display(),
+                    error = %e,
+                    "dedup hardlink leg failed; falling through",
+                );
             }
-            if fs::hard_link(src, dst).is_ok() {
+            if linked.is_ok() {
                 return Ok(DedupOutcome {
                     strategy: DedupStrategy::Hardlink,
                     bytes_saved: bytes_total,
@@ -258,10 +258,8 @@ fn filesystem_supports_reflink(dst: &Path) -> bool {
 }
 
 fn try_reflink(src: &Path, dst: &Path) -> io::Result<()> {
-    if dst.exists() {
-        let _ = fs::remove_file(dst);
-    }
-    reflink_copy::reflink(src, dst)
+    // Beside `dst`, then renamed over it (B-21).
+    crate::reflink_path::replace_with(dst, |at| reflink_copy::reflink(src, at))
 }
 
 #[cfg(unix)]

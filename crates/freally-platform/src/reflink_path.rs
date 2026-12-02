@@ -54,17 +54,48 @@ pub(crate) async fn try_reflink(src: PathBuf, dst: PathBuf) -> ReflinkOutcome {
     }
 }
 
-fn reflink_inner(src: &Path, dst: &Path) -> io::Result<()> {
-    // reflink-copy returns `()` on success. A missing destination is
-    // created by the underlying syscall; an existing destination is
-    // truncated and overwritten on Linux/macOS, while Windows refuses —
-    // unlink first to keep the cross-platform contract identical to
-    // `copy_file`.
-    if dst.exists() {
-        // best-effort; ignore failure (race between exists() and unlink)
-        let _ = std::fs::remove_file(dst);
+/// Make `dst` with `make`, which creates a file at the path it is given: at
+/// a sibling temporary name first, then renamed over `dst`. The destination
+/// was unlinked before the clone or link was made, so pointed at itself (the
+/// same path, a case alias, another hard link) it deleted the source for
+/// good, and when the clone or link then failed the old destination was
+/// already gone (Gemini's review, B-21). Now a failure leaves `dst` as it
+/// was, and a file made onto itself is the same file again.
+pub(crate) fn replace_with(
+    dst: &Path,
+    make: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let tmp = sibling_temp(dst)?;
+    let made = make(&tmp).and_then(|()| std::fs::rename(&tmp, dst));
+    // Gone after a rename; left after a failure, and after renaming one
+    // hard link over another link to the same file, which POSIX does by
+    // doing nothing. Either way it is this function's own name to clear.
+    if std::fs::symlink_metadata(&tmp).is_ok() {
+        let _ = std::fs::remove_file(&tmp);
     }
-    reflink_copy::reflink(src, dst)
+    made
+}
+
+/// A name beside `dst` that nothing else uses.
+fn sibling_temp(dst: &Path) -> io::Result<std::path::PathBuf> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let name = dst
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no file name"))?;
+    Ok(dst.with_file_name(format!(
+        ".{}.freally-{}-{}.tmp",
+        name.to_string_lossy(),
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )))
+}
+
+fn reflink_inner(src: &Path, dst: &Path) -> io::Result<()> {
+    // Windows refuses to reflink onto an existing file, so the clone is
+    // made beside `dst` and renamed over it, keeping the cross-platform
+    // contract identical to `copy_file` (B-21).
+    replace_with(dst, |at| reflink_copy::reflink(src, at))
 }
 
 fn is_unsupported(err: &io::Error) -> bool {
@@ -280,5 +311,68 @@ mod zfs_warning_tests {
         // OnceLock-init path and the no-op subsequent call.
         super::zfs_version_warning::check_once();
         super::zfs_version_warning::check_once();
+    }
+}
+
+#[cfg(test)]
+mod replace_tests {
+    use super::*;
+
+    fn leftovers(dir: &Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(".freally-"))
+            .collect()
+    }
+
+    /// B-21 (Gemini, 2026-12-01): the destination was unlinked before the
+    /// clone or link was made. Pointed at itself (the same path, a case
+    /// alias, another hard link), that deleted the source for good.
+    #[test]
+    fn a_link_onto_itself_keeps_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("only-copy.bin");
+        std::fs::write(&file, b"the only copy").unwrap();
+        let _ = replace_with(&file, |at| std::fs::hard_link(&file, at));
+        assert_eq!(std::fs::read(&file).unwrap(), b"the only copy");
+        assert!(
+            leftovers(dir.path()).is_empty(),
+            "{:?}",
+            leftovers(dir.path())
+        );
+    }
+
+    /// B-21: when the clone or link then failed, the old destination was
+    /// already gone.
+    #[test]
+    fn a_failed_link_keeps_the_old_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let dst = dir.path().join("dst.bin");
+        std::fs::write(&dst, b"old").unwrap();
+        let made = replace_with(&dst, |_| Err(io::Error::other("not supported")));
+        assert!(made.is_err());
+        assert_eq!(std::fs::read(&dst).unwrap(), b"old");
+        assert!(
+            leftovers(dir.path()).is_empty(),
+            "{:?}",
+            leftovers(dir.path())
+        );
+    }
+
+    #[test]
+    fn a_made_file_replaces_the_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src.bin");
+        let dst = dir.path().join("dst.bin");
+        std::fs::write(&src, b"new").unwrap();
+        std::fs::write(&dst, b"old").unwrap();
+        replace_with(&dst, |at| std::fs::hard_link(&src, at)).unwrap();
+        assert_eq!(std::fs::read(&dst).unwrap(), b"new");
+        assert!(
+            leftovers(dir.path()).is_empty(),
+            "{:?}",
+            leftovers(dir.path())
+        );
     }
 }
