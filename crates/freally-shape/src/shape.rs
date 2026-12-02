@@ -34,12 +34,14 @@ impl ByteRate {
     /// Convenience for SI-style rates. `512` = 512 B/s,
     /// `ByteRate::kibibytes_per_second(512)` = 512 KiB/s.
     pub const fn kibibytes_per_second(n: u64) -> Self {
-        Self(n * 1024)
+        // Saturating: an absurd figure is "as fast as there is", not an
+        // overflow (Gemini's review, B-59).
+        Self(n.saturating_mul(1024))
     }
 
     /// `n` MiB/s. Used by the Settings mirror.
     pub const fn mebibytes_per_second(n: u64) -> Self {
-        Self(n * 1024 * 1024)
+        Self(n.saturating_mul(1024 * 1024))
     }
 
     /// Raw bytes-per-second.
@@ -82,6 +84,8 @@ struct ShapeInner {
 /// story and the `Schedule` companion.
 pub struct Shape {
     inner: ArcSwap<ShapeInner>,
+    /// Woken by every cap change, for reads parked on an off cap.
+    changed: tokio::sync::Notify,
 }
 
 impl std::fmt::Debug for Shape {
@@ -104,6 +108,7 @@ impl Shape {
     pub fn new(rate: Option<ByteRate>) -> Self {
         Self {
             inner: ArcSwap::from_pointee(Self::build_inner(rate)),
+            changed: tokio::sync::Notify::new(),
         }
     }
 
@@ -111,7 +116,14 @@ impl Shape {
     /// pre-swap limiter; the next permit after the swap honours the
     /// new rate. `ArcSwap` means this never blocks the copy loop.
     pub fn set_rate(&self, rate: Option<ByteRate>) {
+        // The same cap again changes nothing: rebuilt, it handed out a
+        // fresh full burst each time the scheduler re-applied it, once a
+        // minute (Gemini's review, B-59).
+        if rate == self.current_rate() {
+            return;
+        }
         self.inner.store(Arc::new(Self::build_inner(rate)));
+        self.changed.notify_waiters();
     }
 
     /// The currently-active cap. Returns the `None` / `Some(ByteRate)`
@@ -142,7 +154,17 @@ impl Shape {
             // cap left a waiting read crawling at the old rate to its
             // end). Dropping the guard before the await means `set_rate`
             // never stalls on this task's continuation.
+            // Listening before looking, so a change between the two is not
+            // missed.
+            let changed = self.changed.notified();
             let inner = self.inner.load_full();
+            // Off lets nothing through until the cap changes: it was 1 byte
+            // a second with a burst of 1, so bytes still went (B-59).
+            if inner.current_rate.is_some_and(ByteRate::is_off) {
+                drop(inner);
+                changed.await;
+                continue;
+            }
             let Some(limiter) = inner.limiter.as_ref() else {
                 // Unlimited — no-op hot path, matches pre-Phase-21
                 // engine behaviour.
@@ -212,7 +234,48 @@ impl Default for Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
+
+    /// B-59 (Gemini, 2026-12-01): rate 0 ("off", as a schedule sets it)
+    /// became 1 byte a second with a burst of 1, so bytes still went through.
+    /// Off lets nothing through until the cap changes.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_off_cap_lets_nothing_through_until_it_changes() {
+        let shape = std::sync::Arc::new(Shape::new(Some(ByteRate::new(0))));
+        let waiting = tokio::time::timeout(Duration::from_millis(1500), shape.permit(1)).await;
+        assert!(waiting.is_err(), "a byte went through an off cap");
+        let lifted = std::sync::Arc::clone(&shape);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            lifted.set_rate(None);
+        });
+        let resumed = tokio::time::timeout(Duration::from_secs(2), shape.permit(1)).await;
+        assert!(resumed.is_ok(), "lifting the cap did not let the read on");
+    }
+
+    /// B-59: setting the same cap again built a fresh limiter, with a fresh
+    /// full burst, every time the scheduler re-applied it (once a minute).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn reapplying_the_same_cap_grants_no_fresh_burst() {
+        let shape = Shape::new(Some(ByteRate::new(1000)));
+        shape.permit(1000).await; // the first second's burst
+        shape.set_rate(Some(ByteRate::new(1000)));
+        let next = tokio::time::timeout(Duration::from_millis(300), shape.permit(1000)).await;
+        assert!(next.is_err(), "the same cap handed out a fresh burst");
+    }
+
+    /// B-59: the KiB and MiB helpers overflowed.
+    #[test]
+    fn the_unit_helpers_saturate() {
+        assert_eq!(
+            ByteRate::kibibytes_per_second(u64::MAX).bytes_per_second(),
+            u64::MAX
+        );
+        assert_eq!(
+            ByteRate::mebibytes_per_second(u64::MAX).bytes_per_second(),
+            u64::MAX
+        );
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn unlimited_permit_is_instant() {
