@@ -224,12 +224,16 @@ impl ProfileStore {
 }
 
 fn validate_name(name: &str) -> Result<()> {
+    // A file name in the profiles folder: no separator, no drive or NTFS
+    // stream (`:`: `C:evil` joined onto the folder is relative to drive C
+    // instead, and `a:b` writes a hidden stream), nothing else Windows refuses
+    // in a file name, and no control character (Gemini's review, S-40).
     if name.is_empty()
         || name.len() > MAX_PROFILE_NAME_LEN
         || name.starts_with('.')
-        || name.contains('/')
-        || name.contains('\\')
-        || name.contains('\0')
+        || name.chars().any(|c| {
+            c.is_control() || matches!(c, '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
+        })
     {
         return Err(SettingsError::InvalidProfileName);
     }
@@ -240,6 +244,27 @@ fn validate_name(name: &str) -> Result<()> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    /// S-40 (Gemini, 2026-12-01): a profile name is a file name. On Windows
+    /// `C:evil` joined onto the folder becomes relative to drive C instead,
+    /// and `a:b` names an NTFS alternate data stream; names Windows refuses
+    /// in a file name are refused here too.
+    #[test]
+    fn a_profile_name_cannot_leave_its_folder() {
+        for bad in [
+            "C:evil",
+            "a:b",
+            "x<y",
+            "x|y",
+            "x?y",
+            "x*y",
+            "x\"y",
+            "tab\there",
+        ] {
+            assert!(validate_name(bad).is_err(), "{bad:?}");
+        }
+        assert!(validate_name("Studio Night (2)").is_ok());
+    }
 
     fn fresh_store() -> (ProfileStore, tempfile::TempDir) {
         let d = tempdir().unwrap();

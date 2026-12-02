@@ -1634,11 +1634,18 @@ pub fn reset_settings(state: State<'_, AppState>) -> Result<crate::ipc::Settings
 /// the persisted `last_check_unix_secs` timestamp so the next launch
 /// check honours the throttle.
 ///
-/// The `endpoint_override` argument lets tests point at a local HTTP
+/// The `endpoint_override` argument lets a debug build point at a local HTTP
 /// fixture without mutating `settings.toml`. Production calls pass
 /// `None` and the handler composes the endpoint from the first entry
 /// of `tauri.conf.json` → `plugins.updater.endpoints` after placeholder
 /// substitution.
+/// The test fixture's endpoint, honoured in a debug build only: in a shipped
+/// one the webview could point the update check at any URL, loopback and
+/// the local network included (Gemini's review, S-18).
+fn update_endpoint_override(asked: Option<String>, debug_build: bool) -> Option<String> {
+    asked.filter(|_| debug_build)
+}
+
 #[tauri::command]
 pub async fn updater_check_now(
     force: bool,
@@ -1681,7 +1688,7 @@ pub async fn updater_check_now(
         });
     }
 
-    let endpoint = match endpoint_override {
+    let endpoint = match update_endpoint_override(endpoint_override, cfg!(debug_assertions)) {
         Some(u) => u,
         None => {
             // Compose from the first configured endpoint. Placeholder
@@ -2803,6 +2810,15 @@ pub async fn list_roots() -> Result<Vec<DirChildDto>, String> {
 #[cfg(test)]
 mod access_list_tests {
     use super::*;
+
+    /// S-18 (Gemini, 2026-12-01): the webview could point the update check at
+    /// any URL (an override meant for test fixtures). A shipped build ignores it.
+    #[test]
+    fn a_shipped_build_ignores_the_update_endpoint_override() {
+        let asked = Some("http://127.0.0.1:9/x".to_string());
+        assert_eq!(update_endpoint_override(asked.clone(), false), None);
+        assert_eq!(update_endpoint_override(asked.clone(), true), asked);
+    }
 
     /// The app leg, 2026-11-18 (`@settings.preserve-acls`, red since it was
     /// written): with Preserve ACLs on and the security-metadata switch off

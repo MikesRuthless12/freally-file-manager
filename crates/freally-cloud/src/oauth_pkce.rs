@@ -171,7 +171,7 @@ pub fn run_pkce_redirect_listener(
     flow: &PkceFlow,
     timeout: Option<Duration>,
 ) -> Result<String, OAuthError> {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
 
     let budget = timeout.unwrap_or_else(|| Duration::from_secs(120));
     let deadline = Instant::now() + budget;
@@ -224,7 +224,9 @@ pub fn run_pkce_redirect_listener(
         let Ok(clone) = stream.try_clone() else {
             continue;
         };
-        let mut reader = BufReader::new(clone);
+        // One request line, at most 8 KiB: an endless line from a local
+        // process grew without bound until the read timed out (S-29).
+        let mut reader = BufReader::new(clone.take(MAX_REQUEST_LINE));
         let mut request_line = String::new();
         if reader.read_line(&mut request_line).is_err() {
             // Timed out or reset before sending anything. Move on to the
@@ -395,6 +397,9 @@ fn url_encode(s: &str) -> String {
     out
 }
 
+/// The longest request line the loopback listener reads.
+const MAX_REQUEST_LINE: u64 = 8 * 1024;
+
 fn parse_code_and_state(query: &str) -> (Option<String>, Option<String>) {
     let mut code = None;
     let mut state = None;
@@ -412,32 +417,43 @@ fn parse_code_and_state(query: &str) -> (Option<String>, Option<String>) {
     (code, state)
 }
 
+/// Percent-decode a query value, byte by byte: `%` and two hex digits make a
+/// byte, and the bytes are read as UTF-8 at the end (so `%C3%A9` is `é`). It
+/// sliced the `&str` after a `%`, and a multi-byte character there panicked
+/// (Gemini's review, S-29).
 fn url_decode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+    fn hex(b: u8) -> Option<u8> {
+        (b as char).to_digit(16).map(|d| d as u8)
+    }
     let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
             b'+' => {
-                out.push(' ');
+                out.push(b' ');
                 i += 1;
             }
-            b'%' if i + 2 < bytes.len() => {
-                let hex = &s[i + 1..i + 3];
-                if let Ok(n) = u8::from_str_radix(hex, 16) {
-                    out.push(n as char);
-                } else {
-                    out.push('%');
+            b'%' => match (
+                bytes.get(i + 1).and_then(|&b| hex(b)),
+                bytes.get(i + 2).and_then(|&b| hex(b)),
+            ) {
+                (Some(high), Some(low)) => {
+                    out.push(high << 4 | low);
+                    i += 3;
                 }
-                i += 3;
-            }
+                _ => {
+                    out.push(b'%');
+                    i += 1;
+                }
+            },
             b => {
-                out.push(b as char);
+                out.push(b);
                 i += 1;
             }
         }
     }
-    out
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -528,6 +544,19 @@ mod tests {
         assert_eq!(url_encode("abc 123"), "abc%20123");
         assert_eq!(url_encode("a+b/c"), "a%2Bb%2Fc");
         assert_eq!(url_encode("plain.path-ok_~"), "plain.path-ok_~");
+    }
+
+    #[test]
+    fn url_decode_never_panics_on_a_split_character() {
+        // S-29 (Gemini, 2026-12-01): `%` followed by one ASCII byte and a
+        // multi-byte character sliced the string mid-character and panicked.
+        assert_eq!(url_decode("%aé"), "%aé");
+        assert_eq!(
+            url_decode("%C3%A9"),
+            "é",
+            "percent-encoded UTF-8 decodes whole"
+        );
+        assert_eq!(url_decode("100%"), "100%");
     }
 
     #[test]

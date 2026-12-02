@@ -134,7 +134,7 @@ mod windows_impl {
     pub fn read_drop_effect() -> Option<u32> {
         use windows::Win32::Foundation::HGLOBAL;
         use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
-        use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+        use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 
         // SAFETY: a constant, NUL-ended format name.
         let format = unsafe { RegisterClipboardFormatW(windows::core::w!("Preferred DropEffect")) };
@@ -159,6 +159,12 @@ mod windows_impl {
         unsafe {
             let handle = GetClipboardData(format).ok()?;
             let global = HGLOBAL(handle.0);
+            // Any app can put this format on the clipboard, at any size: fewer
+            // than four bytes and the read below ran past the block (Gemini's
+            // review, S-45).
+            if GlobalSize(global) < std::mem::size_of::<u32>() {
+                return None;
+            }
             let ptr = GlobalLock(global) as *const u32;
             if ptr.is_null() {
                 return None;
