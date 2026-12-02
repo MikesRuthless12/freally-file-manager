@@ -11,14 +11,14 @@ use crate::{JobNotification, ServerError, WebhookTarget, format_webhook_payload}
 
 /// Pushover requires an application token + user key alongside the message
 /// (the other services authenticate via the secret in the webhook URL).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PushoverCreds {
     pub token: String,
     pub user: String,
 }
 
 /// One configured webhook destination.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebhookSink {
     /// Which service's payload shape to use.
     pub target: WebhookTarget,
@@ -28,6 +28,25 @@ pub struct WebhookSink {
     /// Pushover app token + user key; ignored for the other targets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pushover: Option<PushoverCreds>,
+}
+
+// Debug by hand, showing no secret (Gemini's review, S-22): a Slack or
+// Discord webhook URL is itself the secret, and Pushover's are its token and
+// user key. A stray `{:?}` in a log or a panic printed them all.
+impl std::fmt::Debug for PushoverCreds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PushoverCreds { .. }")
+    }
+}
+
+impl std::fmt::Debug for WebhookSink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WebhookSink")
+            .field("target", &self.target)
+            .field("host", &url_host(&self.url))
+            .field("pushover", &self.pushover.is_some())
+            .finish()
+    }
 }
 
 impl WebhookSink {
@@ -142,14 +161,15 @@ async fn send_request(url: &str, req: reqwest::RequestBuilder) -> Result<(), Ser
     }
 }
 
-/// Best-effort host for an error message, without pulling in a URL parser.
+/// Best-effort host for an error message, without pulling in a URL parser:
+/// the host and port only, never the `user:pass@` before it nor a `?token=`
+/// after it (Gemini's review, S-22: both reached error messages).
 fn url_host(url: &str) -> &str {
-    url.split("://")
-        .nth(1)
-        .unwrap_or(url)
-        .split('/')
-        .next()
-        .unwrap_or(url)
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host)
 }
 
 #[cfg(test)]
@@ -163,6 +183,35 @@ mod tests {
     use axum::routing::post;
 
     use super::*;
+
+    /// S-22 (Gemini, 2026-12-01): an error names a webhook's host and nothing
+    /// else (it kept `user:pass@` and a `?token=`), and a sink's debug form
+    /// shows none of its secrets (Slack and Discord URLs are themselves the
+    /// secret).
+    #[test]
+    fn a_webhooks_secrets_never_reach_an_error_or_a_log() {
+        assert_eq!(url_host("https://user:pw@hooks.example/x"), "hooks.example");
+        assert_eq!(
+            url_host("https://hooks.example?token=s3cret"),
+            "hooks.example"
+        );
+        assert_eq!(
+            url_host("https://hooks.example:8443/a"),
+            "hooks.example:8443"
+        );
+        let sink = WebhookSink {
+            target: WebhookTarget::Pushover,
+            url: "https://hooks.example/services/T000/B000/SECRETPATH".into(),
+            pushover: Some(PushoverCreds {
+                token: "APPTOKEN".into(),
+                user: "USERKEY".into(),
+            }),
+        };
+        let shown = format!("{sink:?}");
+        for secret in ["SECRETPATH", "APPTOKEN", "USERKEY"] {
+            assert!(!shown.contains(secret), "{shown}");
+        }
+    }
 
     type Store = Arc<Mutex<Option<serde_json::Value>>>;
 

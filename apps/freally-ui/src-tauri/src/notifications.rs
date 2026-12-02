@@ -42,7 +42,14 @@ pub(crate) async fn deliver_all(sinks: Vec<WebhookSink>, event: JobNotification)
     if sinks.is_empty() {
         return;
     }
-    let client = reqwest::Client::new();
+    // Bounded, and never redirected: a webhook answers where it was asked,
+    // and a redirect could steer the POST (secrets in its body) to an
+    // internal address (Gemini's review, S-22).
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
     let mut tasks = Vec::with_capacity(sinks.len());
     for sink in sinks {
         let client = client.clone();
