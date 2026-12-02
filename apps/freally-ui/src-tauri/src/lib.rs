@@ -712,11 +712,8 @@ pub fn run() {
         |app: &tauri::AppHandle,
          shortcut: &tauri_plugin_global_shortcut::Shortcut,
          event: tauri_plugin_global_shortcut::ShortcutEvent| {
-            // `shortcut.into_string()` renders the same canonical form we
-            // persist in settings, modulo case. Compare case-insensitive
-            // so "cmdorctrl+shift+v" and "CmdOrCtrl+Shift+V" both match.
-            let pressed = shortcut.into_string();
-            if !crate::global_paste::shortcut_matches(app, &pressed, event.state()) {
+            // Compared as shortcuts, not as text (Gemini's review, B-31).
+            if !crate::global_paste::shortcut_matches(app, shortcut, event.state()) {
                 return;
             }
             crate::global_paste::handle_paste_press(app);

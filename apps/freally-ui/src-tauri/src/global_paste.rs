@@ -133,24 +133,58 @@ fn bring_to_front(app: &AppHandle) {
     }
 }
 
-/// Is `combo` the paste-hotkey state currently persisted in the app?
-/// Used by the on-shortcut handler to filter out unrelated combos the
-/// plugin may surface (e.g. a future Phase-45 F2-queue shortcut).
-pub fn is_paste_combo(app: &AppHandle, combo: &str) -> bool {
+/// Is `pressed` the paste hotkey persisted in the app? Used by the
+/// on-shortcut handler to filter out unrelated combos the plugin may
+/// surface (e.g. a future Phase-45 F2-queue shortcut).
+pub fn is_paste_combo(app: &AppHandle, pressed: &tauri_plugin_global_shortcut::Shortcut) -> bool {
     let want = app
         .state::<AppState>()
         .settings_snapshot()
         .general
         .paste_shortcut;
-    combo.eq_ignore_ascii_case(&want)
+    combo_is(pressed, &want)
 }
 
-/// Tauri's plugin closure hands back a `Shortcut` struct, not the raw
-/// combo string. Normalise both ends to the same lowercased form so
-/// our compare matches regardless of user capitalisation.
-pub fn shortcut_matches(app: &AppHandle, combo_pressed: &str, state: ShortcutState) -> bool {
+/// Is `pressed` the shortcut the setting `want` names? Both as shortcuts:
+/// the pressed one prints as `shift+control+KeyV` while the setting reads
+/// `CmdOrCtrl+Shift+V`, so a text compare never matched and the default
+/// paste hotkey never fired (Gemini's review, B-31).
+fn combo_is(pressed: &tauri_plugin_global_shortcut::Shortcut, want: &str) -> bool {
+    want.parse::<tauri_plugin_global_shortcut::Shortcut>()
+        .is_ok_and(|want| want.id() == pressed.id())
+}
+
+/// The paste hotkey, pressed (not released).
+pub fn shortcut_matches(
+    app: &AppHandle,
+    pressed: &tauri_plugin_global_shortcut::Shortcut,
+    state: ShortcutState,
+) -> bool {
     if state != ShortcutState::Pressed {
         return false;
     }
-    is_paste_combo(app, combo_pressed)
+    is_paste_combo(app, pressed)
+}
+
+#[cfg(test)]
+mod combo_tests {
+    use super::*;
+    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+
+    /// B-31 (Gemini, 2026-12-01): the pressed shortcut prints as
+    /// `shift+control+KeyV` and the setting reads `CmdOrCtrl+Shift+V`, so the
+    /// string compare never matched and the default paste hotkey never fired.
+    #[test]
+    fn the_default_paste_hotkey_matches_its_setting() {
+        let primary = if cfg!(target_os = "macos") {
+            Modifiers::SUPER
+        } else {
+            Modifiers::CONTROL
+        };
+        let pressed = Shortcut::new(Some(primary | Modifiers::SHIFT), Code::KeyV);
+        assert!(combo_is(&pressed, "CmdOrCtrl+Shift+V"));
+        assert!(combo_is(&pressed, "cmdorctrl+shift+v"), "any case");
+        assert!(!combo_is(&pressed, "CmdOrCtrl+Shift+C"));
+        assert!(!combo_is(&pressed, "not a shortcut"));
+    }
 }
