@@ -580,3 +580,21 @@ async fn a_handle_keeps_its_wall_budget_after_its_host_is_gone() {
         started.elapsed()
     );
 }
+
+/// S-59 (Gemini, 2026-12-01): a plugin was dispatched any hook, whatever
+/// its manifest declared.
+#[tokio::test]
+async fn a_hook_the_manifest_does_not_declare_is_refused() {
+    let only_after_job = r#"
+name = "declares_one_hook"
+version = "0.1.0"
+hooks = ["after_job"]
+"#;
+    let (_dir, wasm) = write_plugin(SKIP_FILE_WAT, only_after_job);
+    let handle = PluginHost::new().load_plugin(&wasm).expect("load_plugin");
+    let err = handle
+        .call_hook(HookKind::BeforeFile, HookCtx::default())
+        .await
+        .expect_err("an undeclared hook");
+    assert!(err.to_string().contains("does not declare"), "got {err:?}");
+}

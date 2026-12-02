@@ -223,6 +223,13 @@ impl PluginHandle {
         hook: HookKind,
         mut ctx: HookCtx,
     ) -> Result<HookOutcome, PluginError> {
+        // Only the hooks the manifest declares (S-59).
+        if !self.manifest.hooks.contains(&hook) {
+            return Err(PluginError::HookNotDeclared {
+                plugin: self.manifest.name.clone(),
+                hook: format!("{hook:?}"),
+            });
+        }
         // 46.4 — pre-call capability gate. Any manifest-declared
         // capability the user has not granted blocks the dispatch
         // before the engine builds an instance, so the plugin can

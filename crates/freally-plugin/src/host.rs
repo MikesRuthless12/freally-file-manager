@@ -162,7 +162,7 @@ impl PluginHost {
         wasm_path: &Path,
         grant: CapabilityGrant,
     ) -> Result<PluginHandle, PluginError> {
-        let bytes = std::fs::read(wasm_path)?;
+        let bytes = read_capped(wasm_path, MAX_WASM_BYTES)?;
         let module = wasmtime::Module::new(&self.engine, &bytes)?;
         let manifest = read_adjacent_manifest(wasm_path)?;
         Ok(PluginHandle::from_parts(
@@ -197,8 +197,40 @@ fn read_adjacent_manifest(wasm_path: &Path) -> Result<PluginManifest, PluginErro
                 wasm_path.display()
             ))
         })?;
-    let toml_src = std::fs::read_to_string(&manifest_path).map_err(|e| {
+    let toml_bytes = read_capped(&manifest_path, MAX_MANIFEST_BYTES).map_err(|e| {
         PluginError::Manifest(format!("failed to read {}: {e}", manifest_path.display()))
     })?;
+    let toml_src = String::from_utf8(toml_bytes).map_err(|e| {
+        PluginError::Manifest(format!("{} is not UTF-8: {e}", manifest_path.display()))
+    })?;
     PluginManifest::parse(&toml_src)
+}
+
+/// The largest plugin module read and compiled.
+const MAX_WASM_BYTES: u64 = 64 * 1024 * 1024;
+/// The largest `plugin.toml` read: a manifest is a few lines.
+const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
+
+/// A file's bytes, refused unread past `cap` and read through the cap. The
+/// module and the manifest were read whole, whatever their size (Gemini's
+/// review, S-59).
+fn read_capped(path: &Path, cap: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let too_big = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("{} is over the {cap}-byte limit", path.display()),
+        )
+    };
+    if std::fs::metadata(path)?.len() > cap {
+        return Err(too_big());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(cap + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > cap {
+        return Err(too_big());
+    }
+    Ok(bytes)
 }

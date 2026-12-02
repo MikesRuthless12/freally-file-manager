@@ -94,6 +94,18 @@ fn parse_scope(scope: &str) -> Result<String, String> {
             "capability scope `{scope}` must not contain `:` (only one `:` separator is allowed)"
         ));
     }
+    // No climbing out with a `..` segment, and nothing unprintable (Gemini's
+    // review, S-59). `..` inside a name (`sub..dir`) is only a name.
+    if scope.chars().any(char::is_control) {
+        return Err(format!(
+            "capability scope {scope:?} holds a control character"
+        ));
+    }
+    if scope.split(['/', '\\']).any(|segment| segment == "..") {
+        return Err(format!(
+            "capability scope `{scope}` must not contain a `..` segment"
+        ));
+    }
     Ok(scope.to_owned())
 }
 
@@ -158,6 +170,26 @@ impl FromIterator<Capability> for CapabilityGrant {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-59 (Gemini, 2026-12-01): a scope could climb out with `..` or
+    /// carry control characters.
+    #[test]
+    fn a_scope_cannot_climb_or_hide_control_characters() {
+        for bad in [
+            "read_fs:..",
+            "read_fs:../etc",
+            "write_fs:dest/../../x",
+            r"write_fs:dest\..\x",
+            "read_fs:a\nb",
+            "read_fs:a\u{0}b",
+        ] {
+            assert!(Capability::parse(bad).is_err(), "{bad:?}");
+        }
+        assert!(
+            Capability::parse("read_fs:dest/sub..dir").is_ok(),
+            "`..` inside a name is fine"
+        );
+    }
 
     #[test]
     fn parse_round_trips_through_as_str() {

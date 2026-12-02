@@ -65,6 +65,16 @@ pub enum PluginError {
     #[error("plugin runtime: invalid manifest: {0}")]
     Manifest(String),
 
+    /// A hook the plugin's manifest does not declare was dispatched to it.
+    /// Any hook ran, whatever the manifest said (Gemini's review, S-59).
+    #[error("plugin runtime: plugin `{plugin}` does not declare the `{hook}` hook")]
+    HookNotDeclared {
+        /// Plugin name as declared in `plugin.toml`.
+        plugin: String,
+        /// The hook that was asked for.
+        hook: String,
+    },
+
     /// Plugin's manifest declared a capability that the user has
     /// not granted. Surfaced by [`crate::PluginHandle::call_hook`]
     /// before the WASM instance is constructed, so the plugin
