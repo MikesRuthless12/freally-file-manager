@@ -116,7 +116,7 @@ impl OffloadOpts {
 /// field at instance-creation time.
 pub fn render_cloudinit_template(src: &Backend, dst: &Backend, opts: &OffloadOpts) -> String {
     let job = sanitize_label(&opts.job_name);
-    let release = sanitize_label(&opts.freally_release);
+    let release = release_tag(&opts.freally_release);
     // The release tag carries a `v` prefix (`v1.0.0`) and the artifact
     // name does not (`Freally.File.Manager_1.0.0_amd64.AppImage`), so the
     // tag addresses the release and the bare version addresses the file.
@@ -491,6 +491,28 @@ fn backend_uri(backend: &Backend) -> String {
 /// syntactically-valid-but-semantically-wrong template that fails
 /// at deploy time rather than parse time. That's acceptable for a
 /// tool the user runs on their own templates.
+/// The release tag the VM downloads `freally` from: a plain tag (`v1.2.3`,
+/// `v1.0.0-rc.1`), never a path. [`sanitize_label`] keeps `.` and `/`, and
+/// curl folds `../` segments, so a release of
+/// `../../../someone/repo/releases/download/v1` fetched another repository's
+/// binary to run as root (Gemini's review, S-10). Anything that is not a
+/// plain tag falls back to this build's own release.
+fn release_tag(input: &str) -> String {
+    let tag = input.trim();
+    let plain = !tag.is_empty()
+        && tag.len() <= 64
+        && tag
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+' | '_'))
+        && !tag.contains("..")
+        && !tag.starts_with(['.', '-']);
+    if plain {
+        tag.to_string()
+    } else {
+        OffloadOpts::default_release().to_string()
+    }
+}
+
 fn sanitize_label(input: &str) -> String {
     input
         .chars()
@@ -672,6 +694,37 @@ mod tests {
         assert!(
             out.contains("shutdown -h +1"),
             "zero-minute watchdog must clamp to 1, got:\n{out}"
+        );
+    }
+
+    /// S-10 (Gemini, 2026-12-01): the release is a plain tag, never a path.
+    /// curl folds `../` segments, so a release of
+    /// `../../../someone/repo/releases/download/v1` fetched another
+    /// repository's binary to run as root; it falls back to this build's.
+    #[test]
+    fn the_release_is_a_tag_never_a_path() {
+        let src = s3_backend("src", "bucket-a");
+        let dst = s3_backend("dst", "bucket-b");
+        let opts = OffloadOpts {
+            freally_release: "../../../someone/repo/releases/download/v1".into(),
+            ..OffloadOpts::default()
+        };
+        let yaml = render_cloudinit_template(&src, &dst, &opts);
+        assert!(!yaml.contains("someone"), "{yaml}");
+        assert!(
+            yaml.contains(&format!(
+                "freally-file-manager/releases/download/{}/",
+                OffloadOpts::default_release()
+            )),
+            "{yaml}"
+        );
+        let pinned = OffloadOpts {
+            freally_release: "v1.2.3-rc.1".into(),
+            ..OffloadOpts::default()
+        };
+        let yaml = render_cloudinit_template(&src, &dst, &pinned);
+        assert!(
+            yaml.contains("releases/download/v1.2.3-rc.1/Freally.File.Manager_1.2.3-rc.1_amd64")
         );
     }
 
