@@ -2044,16 +2044,23 @@ pub async fn path_total_bytes(paths: Vec<String>) -> Result<u64, String> {
     // `too-large` and let the UI fall through to "size unknown,
     // proceed with warning".
     const HARD_LIMIT_ENTRIES: u64 = 20_000;
-    const HARD_LIMIT_MS: u128 = 2_000;
+    const HARD_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
     tokio::task::spawn_blocking(move || {
-        let started = std::time::Instant::now();
+        // One deadline for every root, checked inside each walk too
+        // (Gemini's review, B-73); the UI knows only "too-large".
+        let deadline = std::time::Instant::now() + HARD_LIMIT;
         let mut total: u64 = 0;
         let mut entries: u64 = 0;
         for root in validated {
-            if started.elapsed().as_millis() >= HARD_LIMIT_MS {
-                return Err("too-large".to_string());
-            }
-            total = total.saturating_add(walk_size(&root, &mut entries, HARD_LIMIT_ENTRIES)?);
+            let size = walk_size_until(&root, &mut entries, HARD_LIMIT_ENTRIES, Some(deadline))
+                .map_err(|e| {
+                    if e == "time-budget" {
+                        "too-large".to_string()
+                    } else {
+                        e
+                    }
+                })?;
+            total = total.saturating_add(size);
         }
         Ok(total)
     })
@@ -2229,18 +2236,27 @@ fn walk_dir_entries_streaming(
     overflow: &mut bool,
     ctx: &mut StreamingCtx,
 ) {
-    let rd = match std::fs::read_dir(path) {
-        Ok(rd) => rd,
-        Err(_) => return,
+    // A stack of open folders, not recursion, so a deep tree can't
+    // overflow the walking thread's stack; the order stays depth-first
+    // (Gemini's review, B-73).
+    let Ok(rd) = std::fs::read_dir(path) else {
+        return;
     };
-    for entry in rd.flatten() {
+    let mut open = vec![rd];
+    while let Some(rd) = open.last_mut() {
+        let Some(entry) = rd.next() else {
+            open.pop();
+            continue;
+        };
+        let Ok(entry) = entry else {
+            continue;
+        };
         if *overflow || out.len() >= limit {
             *overflow = true;
             return;
         }
-        let ft = match entry.file_type() {
-            Ok(t) => t,
-            Err(_) => continue,
+        let Ok(ft) = entry.file_type() else {
+            continue;
         };
         if ft.is_symlink() {
             continue;
@@ -2252,11 +2268,10 @@ fn walk_dir_entries_streaming(
                 size,
             });
             ctx.tick(out.len(), *overflow);
-        } else if ft.is_dir() {
-            walk_files_streaming(&entry.path(), out, limit, overflow, ctx);
-            if *overflow {
-                return;
-            }
+        } else if ft.is_dir()
+            && let Ok(sub) = std::fs::read_dir(entry.path())
+        {
+            open.push(sub);
         }
     }
 }
@@ -2292,7 +2307,7 @@ pub async fn path_metadata(paths: Vec<String>) -> Result<Vec<PathMetaDto>, Strin
     // any directory too big to measure lands as `size: u64::MAX`
     // and the UI renders "too large to count".
     const HARD_LIMIT_ENTRIES: u64 = 20_000;
-    const HARD_LIMIT_MS: u128 = 2_000;
+    const HARD_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
     tokio::task::spawn_blocking(move || {
         let mut out = Vec::with_capacity(validated.len());
         for root in validated {
@@ -2303,14 +2318,8 @@ pub async fn path_metadata(paths: Vec<String>) -> Result<Vec<PathMetaDto>, Strin
                     m.len()
                 } else if m.is_dir() {
                     let mut entries: u64 = 0;
-                    let started = std::time::Instant::now();
-                    match walk_size_timed(
-                        &root,
-                        &mut entries,
-                        HARD_LIMIT_ENTRIES,
-                        started,
-                        HARD_LIMIT_MS,
-                    ) {
+                    let deadline = std::time::Instant::now() + HARD_LIMIT;
+                    match walk_size_until(&root, &mut entries, HARD_LIMIT_ENTRIES, Some(deadline)) {
                         Ok(n) => n,
                         Err(e) if e == "too-large" || e == "time-budget" => u64::MAX,
                         Err(_) => 0,
@@ -2330,47 +2339,6 @@ pub async fn path_metadata(paths: Vec<String>) -> Result<Vec<PathMetaDto>, Strin
     .map_err(|e| e.to_string())?
 }
 
-/// Walk variant that also enforces a wall-clock budget. Returns
-/// the `"time-budget"` sentinel on deadline so the caller can
-/// render "too large to count" rather than hanging the modal.
-fn walk_size_timed(
-    path: &std::path::Path,
-    entries: &mut u64,
-    limit: u64,
-    started: std::time::Instant,
-    budget_ms: u128,
-) -> Result<u64, String> {
-    if started.elapsed().as_millis() >= budget_ms {
-        return Err("time-budget".to_string());
-    }
-    *entries = entries.saturating_add(1);
-    if *entries > limit {
-        return Err("too-large".to_string());
-    }
-    let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if meta.is_file() {
-        return Ok(meta.len());
-    }
-    if meta.file_type().is_symlink() || !meta.is_dir() {
-        return Ok(0);
-    }
-    let mut sum: u64 = 0;
-    let rd = match std::fs::read_dir(path) {
-        Ok(rd) => rd,
-        Err(_) => return Ok(0),
-    };
-    for entry in rd.flatten() {
-        sum = sum.saturating_add(walk_size_timed(
-            &entry.path(),
-            entries,
-            limit,
-            started,
-            budget_ms,
-        )?);
-    }
-    Ok(sum)
-}
-
 /// Phase 14e — per-path size probe for the subset picker. Returns
 /// one `u64` per input path, in input order. Individual entries
 /// that fail to stat (permission denied, stale UNC share) land as
@@ -2387,7 +2355,7 @@ pub async fn path_sizes_individual(paths: Vec<String>) -> Result<Vec<u64>, Strin
         let mut out = Vec::with_capacity(validated.len());
         for root in validated {
             let mut entries: u64 = 0;
-            let sz = match walk_size(&root, &mut entries, HARD_LIMIT_ENTRIES) {
+            let sz = match walk_size_until(&root, &mut entries, HARD_LIMIT_ENTRIES, None) {
                 Ok(n) => n,
                 Err(e) if e == "too-large" => u64::MAX,
                 Err(_) => 0,
@@ -2400,31 +2368,43 @@ pub async fn path_sizes_individual(paths: Vec<String>) -> Result<Vec<u64>, Strin
     .map_err(|e| e.to_string())?
 }
 
-fn walk_size(path: &std::path::Path, entries: &mut u64, limit: u64) -> Result<u64, String> {
-    *entries = entries.saturating_add(1);
-    if *entries > limit {
-        return Err("too-large".to_string());
-    }
-    let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if meta.is_file() {
-        return Ok(meta.len());
-    }
-    if meta.file_type().is_symlink() {
-        return Ok(0);
-    }
-    if !meta.is_dir() {
-        return Ok(0);
-    }
+/// The bytes under `root`: every entry counted against `limit`
+/// (`"too-large"` past it) and, when a `deadline` is given, the walk
+/// stopped there (`"time-budget"`). A stack, not recursion, so a deep
+/// tree can't overflow the walking thread's stack; the deadline is
+/// checked at every entry, not only between roots (Gemini's review,
+/// B-73).
+fn walk_size_until(
+    root: &std::path::Path,
+    entries: &mut u64,
+    limit: u64,
+    deadline: Option<std::time::Instant>,
+) -> Result<u64, String> {
     let mut sum: u64 = 0;
-    let rd = match std::fs::read_dir(path) {
-        Ok(rd) => rd,
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(path) = stack.pop() {
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            return Err("time-budget".to_string());
+        }
+        *entries = entries.saturating_add(1);
+        if *entries > limit {
+            return Err("too-large".to_string());
+        }
+        let meta = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        if meta.is_file() {
+            sum = sum.saturating_add(meta.len());
+            continue;
+        }
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            continue;
+        }
         // Permission-denied on a sub-tree is non-fatal for preflight
         // — the engine will surface it as a per-file error. Count
         // what we can see.
-        Err(_) => return Ok(0),
-    };
-    for entry in rd.flatten() {
-        sum = sum.saturating_add(walk_size(&entry.path(), entries, limit)?);
+        let Ok(rd) = std::fs::read_dir(&path) else {
+            continue;
+        };
+        stack.extend(rd.flatten().map(|entry| entry.path()));
     }
     Ok(sum)
 }
@@ -3127,6 +3107,47 @@ mod conflict_profiles_tests {
                 names: vec!["archive".into(), "photos".into()],
                 active: Some("photos".into()),
             }
+        );
+    }
+}
+
+#[cfg(test)]
+mod walk_size_tests {
+    use super::*;
+
+    fn tree() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let deep = dir.path().join("a").join("b").join("c");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(dir.path().join("top.bin"), [0u8; 10]).unwrap();
+        std::fs::write(dir.path().join("a").join("mid.bin"), [0u8; 20]).unwrap();
+        std::fs::write(deep.join("low.bin"), [0u8; 30]).unwrap();
+        dir
+    }
+
+    /// B-73 (Gemini, 2026-12-01): `path_total_bytes` checked its 2-second
+    /// budget only between roots, never inside a walk, and the walkers
+    /// recursed once per folder level.
+    #[test]
+    fn a_walk_counts_every_file_keeps_its_limits_and_its_deadline() {
+        let dir = tree();
+        let mut entries = 0;
+        assert_eq!(
+            walk_size_until(dir.path(), &mut entries, 1_000, None),
+            Ok(60)
+        );
+        assert_eq!(entries, 7, "the root, three folders, three files");
+        let mut entries = 0;
+        assert_eq!(
+            walk_size_until(dir.path(), &mut entries, 3, None),
+            Err("too-large".to_string())
+        );
+        // A deadline already gone stops the walk inside it.
+        let mut entries = 0;
+        let gone = std::time::Instant::now();
+        assert_eq!(
+            walk_size_until(dir.path(), &mut entries, 1_000, Some(gone)),
+            Err("time-budget".to_string())
         );
     }
 }
