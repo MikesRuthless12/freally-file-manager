@@ -693,6 +693,11 @@ async fn copy_tree_inner(
             let mut opts_file = opts.file.clone();
             opts_file.journal_file_idx = next_journal_idx;
             next_journal_idx += 1;
+            // A file of the tree is opened following links only when the
+            // tree is walked following them: one swapped for a link after
+            // the walk was read through it, from outside the tree (Gemini's
+            // review, S-27). Links the walk finds are recreated as links.
+            opts_file.follow_symlinks = opts.follow_symlinks_in_tree;
             let collision = opts.collision.clone();
             let resume_since = opts.file.resume_since_ms;
             let src_root_task = src_root.clone();
