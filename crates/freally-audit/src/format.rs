@@ -130,8 +130,10 @@ fn format_csv(event: &AuditEvent, prev_hash_hex: &str) -> Result<String> {
 /// delimiter. Tab / `\r` / newline payloads are already handled by
 /// the upstream `csv::Writer` quoting.
 pub fn csv_sanitise_for_excel(raw: &str) -> String {
+    // Tab and carriage return too: spreadsheets read a cell starting with
+    // either as a formula as well (OWASP's list; Gemini's review, S-31).
     if let Some(first) = raw.as_bytes().first()
-        && matches!(first, b'=' | b'+' | b'@' | b'-')
+        && matches!(first, b'=' | b'+' | b'@' | b'-' | b'\t' | b'\r')
     {
         let mut out = String::with_capacity(raw.len() + 1);
         out.push('\'');
@@ -350,6 +352,10 @@ fn escape_syslog_param(raw: &str) -> String {
                 out.push('\\');
                 out.push(ch);
             }
+            // A line break ended the syslog line, and a forged entry could
+            // follow it (Gemini's review, S-31).
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
             _ => out.push(ch),
         }
     }
@@ -660,7 +666,9 @@ fn leef_extension(event: &AuditEvent, prev_hash_hex: &str) -> String {
 
 /// Escape LEEF extension values — same rules as CEF extension.
 pub fn leef_escape_extension(raw: &str) -> String {
-    cef_escape_extension(raw)
+    // A tab is LEEF's field delimiter: a raw one split a value into a forged
+    // field (Gemini's review, S-31).
+    cef_escape_extension(raw).replace('\t', "\\t")
 }
 
 // ---------------------------------------------------------------------
@@ -780,6 +788,22 @@ mod tests {
         assert!(line.starts_with("LEEF:2.0|Freally|Freally|"));
         assert!(line.contains("\tjobId=job-7"));
         assert!(line.contains("\tsignature=JobStarted"));
+    }
+
+    #[test]
+    fn no_field_can_forge_another_entry_or_field() {
+        // S-31 (Gemini, 2026-12-01): a newline in a syslog parameter ended the
+        // line (a forged entry could follow), a tab split a LEEF field, and a
+        // cell starting with a tab or carriage return reached a spreadsheet as
+        // a formula.
+        assert!(!escape_syslog_param("ok\nFAKE entry\r").contains(['\n', '\r']));
+        assert!(!leef_escape_extension("a\tusr=root").contains('\t'));
+        for trigger in ["\t=cmd|' /c calc'!A1", "\r=1+1"] {
+            assert!(
+                csv_sanitise_for_excel(trigger).starts_with('\''),
+                "{trigger:?}"
+            );
+        }
     }
 
     #[test]
