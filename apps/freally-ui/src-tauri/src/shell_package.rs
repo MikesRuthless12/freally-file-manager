@@ -82,10 +82,20 @@ fn powershell(script: &str) -> Result<String, String> {
     }
 }
 
-/// A path for a PowerShell single-quoted string.
+/// A path for a PowerShell single-quoted string. PowerShell ends such a
+/// string at any of its four single quotes, the curly ones too, so each is
+/// doubled (Gemini's review, S-1).
 #[cfg(windows)]
 fn quoted(p: &std::path::Path) -> String {
-    format!("'{}'", p.display().to_string().replace('\'', "''"))
+    let mut out = String::from("'");
+    for c in p.display().to_string().chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
 }
 
 pub fn status() -> PackageStatus {
@@ -198,7 +208,8 @@ pub fn run_trust_elevated() -> i32 {
     #[cfg(windows)]
     {
         let Some((_, cer, _)) = files() else { return 1 };
-        let out = freally_platform::hide_console(&mut std::process::Command::new("certutil.exe"))
+        let certutil = crate::elevate::system32_tool("certutil.exe");
+        let out = freally_platform::hide_console(&mut std::process::Command::new(certutil))
             .args(["-f", "-addstore", "TrustedPeople"])
             .arg(&cer)
             .output();
@@ -234,6 +245,37 @@ pub async fn shell_package_set(on: bool) -> Result<PackageStatus, String> {
 
 #[cfg(test)]
 mod tests {
+    /// S-1 (Gemini, 2026-12-01): PowerShell ends a single-quoted string at
+    /// any of its four single quotes, the curly ones too, so each is doubled.
+    #[cfg(windows)]
+    #[test]
+    fn every_quote_powershell_reads_as_single_is_doubled() {
+        let path = std::path::Path::new("C:\\a\u{2018}b\u{2019}c\u{201A}d\u{201B}e'f");
+        assert_eq!(
+            super::quoted(path),
+            "'C:\\a\u{2018}\u{2018}b\u{2019}\u{2019}c\u{201A}\u{201A}d\u{201B}\u{201B}e''f'"
+        );
+    }
+
+    /// S-1: the elevated steps run Windows' own tools by their full path, so
+    /// a `certutil.exe` or `reg.exe` dropped beside a per-user install (which
+    /// Windows searches first for a bare name) never runs as Administrator.
+    #[cfg(windows)]
+    #[test]
+    fn elevated_tools_are_named_by_full_path() {
+        for tool in ["certutil.exe", "reg.exe"] {
+            let path = crate::elevate::system32_tool(tool);
+            assert!(path.is_absolute(), "{}", path.display());
+            assert!(
+                path.to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with(&format!("\\system32\\{tool}")),
+                "{}",
+                path.display()
+            );
+        }
+    }
+
     #[test]
     fn windows_11_is_build_22000_and_later() {
         assert!(!super::is_windows_11(19045), "Windows 10 22H2");

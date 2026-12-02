@@ -108,6 +108,6 @@ pub use pairing::{
 pub use server::{
     CollisionAction, HistoryRow, JobSummary, KEEP_AWAKE_RATE_LIMIT_SECS, RemoteCommand,
     RemoteControl, RemoteResponse, SESSION_MAC_BYTES, SESSION_NONCE_BYTES, SessionAuth,
-    compute_challenge_mac, dispatch, dispatch_with_auth,
+    compute_challenge_mac, dispatch_with_auth,
 };
 pub use settings::{MobileSettings, validate_peerjs_broker};

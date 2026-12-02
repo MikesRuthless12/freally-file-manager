@@ -20,7 +20,7 @@ pub fn from_persisted(persisted: &freally_settings::MobileSettings) -> MobileSet
         pairings: persisted
             .pairings
             .iter()
-            .map(pairing_from_persisted)
+            .filter_map(pairing_from_persisted)
             .collect(),
     }
 }
@@ -51,13 +51,20 @@ pub fn to_persisted(
     }
 }
 
-fn pairing_from_persisted(entry: &MobilePairingEntry) -> PairingRecord {
-    PairingRecord {
+/// `None` for an entry whose key does not decode: a malformed key used to
+/// become all zeros, a key anyone could pair as (Gemini's review, S-11), so
+/// that pairing is dropped instead and the phone pairs again.
+fn pairing_from_persisted(entry: &MobilePairingEntry) -> Option<PairingRecord> {
+    let phone_public_key = hex_decode_32(&entry.phone_public_key_hex)?;
+    if phone_public_key.iter().all(|byte| *byte == 0) {
+        return None;
+    }
+    Some(PairingRecord {
         label: entry.label.clone(),
-        phone_public_key: hex_decode_32(&entry.phone_public_key_hex).unwrap_or([0u8; 32]),
+        phone_public_key,
         paired_at: entry.paired_at,
         push_target: entry.push_target.as_ref().map(push_target_from_persisted),
-    }
+    })
 }
 
 fn pairing_to_persisted(record: &PairingRecord) -> MobilePairingEntry {

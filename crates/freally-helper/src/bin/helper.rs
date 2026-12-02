@@ -91,14 +91,16 @@ enum Endpoint {
     LoopbackPort(String),
 }
 
-/// Defence-in-depth: the pipe's final path component must match the
-/// `freally-helper-<64 hex>` shape `rpc::generate_pipe_name` produces,
-/// so a tampered argv cannot point the helper at an arbitrary pipe
-/// (e.g. a system one). The parent additionally restricts the pipe
-/// DACL; this is the helper-side check.
+/// Defence-in-depth: the whole endpoint must be exactly the local pipe
+/// `\\.\pipe\freally-helper-<64 hex>` that `rpc::generate_pipe_name`
+/// produces, so a tampered argv cannot point the elevated helper at an
+/// arbitrary pipe (a system one), a file in its working folder (a bare
+/// name), or another machine over SMB (`\\host\pipe\…`), and on a Unix
+/// host, where the rendezvous is a port, at a path at all (Gemini's
+/// review, S-2). The parent additionally restricts the pipe DACL; this
+/// is the helper-side check.
 fn pipe_name_ok(endpoint: &str) -> bool {
-    let basename = endpoint.rsplit(['/', '\\']).next().unwrap_or(endpoint);
-    parse_pipe_name("freally-helper-", basename).is_some()
+    cfg!(windows) && parse_pipe_name(r"\\.\pipe\freally-helper-", endpoint).is_some()
 }
 
 /// The matching check for `--port=`: a real port, and loopback-only by
@@ -390,8 +392,24 @@ mod tests {
     #[test]
     fn pipe_name_ok_accepts_generated_shape_rejects_others() {
         let win = format!(r"\\.\pipe\freally-helper-{}", "a".repeat(64));
-        assert!(pipe_name_ok(&win));
-        assert!(pipe_name_ok(&format!("freally-helper-{}", "b".repeat(64))));
+        assert_eq!(
+            pipe_name_ok(&win),
+            cfg!(windows),
+            "a local pipe, on Windows only"
+        );
+        // S-2 (Gemini, 2026-12-01): only the local pipe namespace. A bare
+        // name opens a file in the working folder, a UNC path dials another
+        // machine over SMB, and a Unix path is not a pipe at all.
+        let hex = "b".repeat(64);
+        for bad in [
+            format!("freally-helper-{hex}"),
+            format!(r"\\attacker\pipe\freally-helper-{hex}"),
+            format!(r"\\?\pipe\freally-helper-{hex}"),
+            format!(r"\\.\pipe\x\freally-helper-{hex}"),
+            format!("/tmp/freally-helper-{hex}"),
+        ] {
+            assert!(!pipe_name_ok(&bad), "{bad}");
+        }
         // System pipe, arbitrary file, wrong-length suffix, non-hex:
         assert!(!pipe_name_ok(r"\\.\pipe\lsass"));
         assert!(!pipe_name_ok("/etc/passwd"));

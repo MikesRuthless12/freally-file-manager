@@ -182,7 +182,10 @@ fn check_signature(
     expected_public_key: Option<&[u8; 32]>,
 ) -> Result<Option<bool>, ProvenanceError> {
     let Some(sig) = manifest.signature.as_ref() else {
-        return Ok(None);
+        // A pinned key demands a signature: an unsigned manifest is a failure
+        // then, or anyone could edit the files, recompute the roots and drop
+        // the signature (Gemini's review, S-9).
+        return Ok(expected_public_key.map(|_| false));
     };
 
     if let Some(expected) = expected_public_key
@@ -331,5 +334,22 @@ mod tests {
         let (_tmp, _path, report) = fixture_with_two_files(false, true);
         assert_eq!(report.signature_ok, Some(true));
         assert!(report.all_clean());
+    }
+
+    /// S-9 (Gemini, 2026-12-01): when the caller pins a key, a manifest with
+    /// its signature stripped is a failure, not "unsigned, fine". Otherwise an
+    /// attacker edits the files, recomputes the roots and drops the signature.
+    #[test]
+    fn a_stripped_signature_fails_when_a_key_is_pinned() {
+        let (_tmp, path, _report) = fixture_with_two_files(false, true);
+        let mut manifest = parse_manifest_cbor(&std::fs::read(&path).unwrap()).unwrap();
+        let pinned = manifest.signature.as_ref().unwrap().public_key;
+        manifest.signature = None;
+        assert_eq!(
+            check_signature(&manifest, Some(&pinned)).unwrap(),
+            Some(false)
+        );
+        // Unpinned, an unsigned manifest is still just "unsigned".
+        assert_eq!(check_signature(&manifest, None).unwrap(), None);
     }
 }

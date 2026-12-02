@@ -50,6 +50,12 @@ fn main() {
         }
     };
 
+    // Elevated: open nothing but the local pipe pair the app made (S-3).
+    if !windows_main::rpc_pipes_ok(&rpc_stdin, &rpc_stdout) {
+        eprintln!("freally-helper-vss: refusing pipes with an unexpected name shape");
+        std::process::exit(2);
+    }
+
     std::process::exit(rt.block_on(windows_main::run(rpc_stdin, rpc_stdout)));
 }
 
@@ -64,6 +70,29 @@ mod windows_main {
     use freally_snapshot::rpc::{self, Request, Response};
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
+
+    /// Whether `stdin` / `stdout` are exactly the local pipe pair
+    /// `vss::make_pipe_names` produces: `\\.\pipe\freally-vss-<id>-in` and
+    /// `-out`, one id of 64 hex digits (32 in its fallback) in both. This
+    /// process runs elevated, so a tampered argv must not point it at another
+    /// machine over SMB, a file, or a system pipe (Gemini's review, S-3).
+    pub(super) fn rpc_pipes_ok(stdin: &str, stdout: &str) -> bool {
+        let id_of = |name: &str, end: &str| -> Option<String> {
+            Some(
+                name.strip_prefix(r"\\.\pipe\freally-vss-")?
+                    .strip_suffix(end)?
+                    .to_owned(),
+            )
+        };
+        match (id_of(stdin, "-in"), id_of(stdout, "-out")) {
+            (Some(a), Some(b)) => {
+                a == b
+                    && (a.len() == 64 || a.len() == 32)
+                    && a.chars().all(|c| c.is_ascii_hexdigit())
+            }
+            _ => false,
+        }
+    }
 
     /// powershell with no console window of its own (one flashed up for
     /// every snapshot otherwise; the owner, 2026-11-17).
@@ -211,6 +240,13 @@ mod windows_main {
                 }
                 Err(msg) => (Response::err(msg), false),
             },
+            // Only a shadow copy this helper made may be released: the caller
+            // must not be able to delete an arbitrary System Restore point
+            // through an elevated process (Gemini's review, S-3).
+            Request::Release { shadow_id } if !owned.contains(&shadow_id) => (
+                Response::err("refusing to release a shadow copy: not a snapshot this helper made"),
+                false,
+            ),
             Request::Release { shadow_id } => match release_shadow(&shadow_id) {
                 Ok(()) => {
                     owned.retain(|id| id != &shadow_id);
@@ -394,6 +430,76 @@ mod windows_main {
             out.push(c);
         }
         out
+    }
+
+    #[cfg(test)]
+    mod guard_tests {
+        use super::*;
+
+        /// S-3 (Gemini, 2026-12-01): the elevated helper opens only the local
+        /// pipe pair the app made, both with one id; anything else (another
+        /// machine over SMB, a file, a system pipe, a mismatched pair) is
+        /// refused before it is opened.
+        #[test]
+        fn only_the_apps_own_pipe_pair_is_opened() {
+            let id = "ab".repeat(32);
+            let (inp, outp) = (
+                format!(r"\\.\pipe\freally-vss-{id}-in"),
+                format!(r"\\.\pipe\freally-vss-{id}-out"),
+            );
+            assert!(rpc_pipes_ok(&inp, &outp));
+            let short = "cd".repeat(16);
+            assert!(rpc_pipes_ok(
+                &format!(r"\\.\pipe\freally-vss-{short}-in"),
+                &format!(r"\\.\pipe\freally-vss-{short}-out")
+            ));
+            for (a, b) in [
+                (
+                    format!(r"\\attacker\pipe\freally-vss-{id}-in"),
+                    outp.clone(),
+                ),
+                (
+                    inp.clone(),
+                    format!(r"\\attacker\pipe\freally-vss-{id}-out"),
+                ),
+                (format!(r"\\.\pipe\freally-vss-{id}-out"), outp.clone()),
+                (
+                    inp.clone(),
+                    format!(r"\\.\pipe\freally-vss-{}-out", "ef".repeat(32)),
+                ),
+                (
+                    format!(r"\\.\pipe\freally-vss-{}-in", "zz".repeat(32)),
+                    outp.clone(),
+                ),
+                (r"C:\Windows\Temp\x".to_string(), outp.clone()),
+                (r"\\.\pipe\lsass".to_string(), outp.clone()),
+            ] {
+                assert!(!rpc_pipes_ok(&a, &b), "{a} / {b}");
+            }
+        }
+
+        /// S-3: Release deletes only a shadow copy this helper made, never an
+        /// arbitrary System Restore point named by the caller.
+        #[test]
+        fn release_refuses_a_shadow_it_did_not_make() {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            let mut owned = vec!["{11111111-1111-1111-1111-111111111111}".to_string()];
+            let (resp, exit) = rt.block_on(handle(
+                Request::Release {
+                    shadow_id: "{22222222-2222-2222-2222-222222222222}".to_string(),
+                },
+                &mut owned,
+            ));
+            assert!(!resp.ok && !exit);
+            assert!(
+                resp.message
+                    .unwrap_or_default()
+                    .contains("not a snapshot this helper made")
+            );
+            assert_eq!(owned.len(), 1, "what it made is still tracked");
+        }
     }
 
     #[cfg(all(test, not(feature = "vss-com")))]

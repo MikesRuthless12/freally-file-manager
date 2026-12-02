@@ -88,7 +88,9 @@ pub async fn long_paths_enable() -> Result<LongPathsStatus, String> {
 pub fn run_enable_elevated() -> i32 {
     #[cfg(windows)]
     {
-        let wrote = freally_platform::hide_console(&mut std::process::Command::new("reg.exe"))
+        // By full path: this runs elevated (Gemini's review, S-1).
+        let reg = crate::elevate::system32_tool("reg.exe");
+        let wrote = freally_platform::hide_console(&mut std::process::Command::new(reg))
             .args(["add", KEY, "/v", VALUE, "/t", "REG_DWORD", "/d", "1", "/f"])
             .status()
             .is_ok_and(|s| s.success());

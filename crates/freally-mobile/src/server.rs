@@ -487,10 +487,11 @@ impl SessionAuth {
 /// [`RemoteResponse`]. The PeerJS adapter in the Tauri webview
 /// handles JSON encoding + decoding around this entry point.
 ///
-/// **DEPRECATED, will be removed once every caller migrates to
-/// [`dispatch_with_auth`].** This shape always treats the
-/// connection as authenticated, which is unsafe — see Vuln 1 of
-/// the Phase 38 mobile-pairing security review.
+/// **Tests only.** This shape always treats the connection as
+/// authenticated, which is unsafe — see Vuln 1 of the Phase 38
+/// mobile-pairing security review — so it is no longer part of the public
+/// surface; nothing outside the tests called it (Gemini's review, S-11).
+#[cfg(test)]
 pub async fn dispatch<C: RemoteControl + ?Sized>(cmd: RemoteCommand, ctl: &C) -> RemoteResponse {
     let mut auth = SessionAuth {
         paired_pubkey: Some("legacy-trusted".into()),
@@ -592,6 +593,14 @@ pub async fn dispatch_with_auth<C: RemoteControl + ?Sized>(
                 message: "err-mobile-no-shared-secret".into(),
             };
         };
+        // An all-zero secret is what a zeroed key or a low-order point gives,
+        // and a MAC under it is anyone's to forge (Gemini's review, S-11).
+        if shared.iter().all(|byte| *byte == 0) {
+            auth.reset();
+            return RemoteResponse::Error {
+                message: "err-mobile-no-shared-secret".into(),
+            };
+        }
         let expected = compute_challenge_mac(&shared, &pubkey_hex, &nonce, counter);
         let Ok(mac_bytes) = decode_hex_array::<SESSION_MAC_BYTES>(&mac_hex) else {
             auth.reset();
@@ -1076,6 +1085,40 @@ mod tests {
 
         let resp = dispatch_with_auth(RemoteCommand::ListJobs, &ctl, &mut auth).await;
         assert!(matches!(resp, RemoteResponse::Jobs { .. }));
+    }
+
+    /// S-11 (Gemini, 2026-12-01): an all-zero shared secret is what a zeroed
+    /// (malformed) stored key or a low-order point produces, and a MAC under
+    /// it is forgeable by anyone; the handshake refuses it.
+    #[tokio::test]
+    async fn an_all_zero_shared_secret_never_authenticates() {
+        let phone_key = make_phone_key(0xAA);
+        let shared = [0u8; 32];
+        let ctl = FakeCtl::new(&[&phone_key], shared);
+        let nonce = [0x42u8; SESSION_NONCE_BYTES];
+        ctl.force_nonce(nonce);
+        let mut auth = SessionAuth::new();
+        let _ = dispatch_with_auth(
+            RemoteCommand::Hello {
+                phone_pubkey_hex: phone_key.clone(),
+                device_label: "phone".into(),
+            },
+            &ctl,
+            &mut auth,
+        )
+        .await;
+        let mac = compute_challenge_mac(&shared, &phone_key, &nonce, 1);
+        let resp = dispatch_with_auth(
+            RemoteCommand::ChallengeResponse {
+                mac_hex: hex_lower(&mac),
+                counter: 1,
+            },
+            &ctl,
+            &mut auth,
+        )
+        .await;
+        assert!(matches!(resp, RemoteResponse::Error { .. }), "{resp:?}");
+        assert!(!auth.is_authenticated());
     }
 
     #[tokio::test]

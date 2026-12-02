@@ -168,8 +168,10 @@ fn resolve_key(root: &Path, raw_key: &str) -> Option<PathBuf> {
             Component::RootDir | Component::Prefix(_) => return None,
         }
     }
-    // Belt-and-suspenders: the lexical walk already guarantees this.
-    out.starts_with(root).then_some(out)
+    // Belt-and-suspenders: the lexical walk already guarantees this. A key
+    // that comes back to the root itself names no object (a PUT would stage
+    // it as a sibling of the root, outside the jail: Gemini's review, S-7).
+    (out.starts_with(root) && out != root).then_some(out)
 }
 
 /// Split a request path into `(bucket, raw_key)`, where `raw_key` keeps its
@@ -1867,6 +1869,16 @@ mod tests {
             resolve_key(&root, "C:%5CWindows").is_none(),
             "drive-absolute key must be denied"
         );
+
+        // S-7 (Gemini, 2026-12-01): a key that comes back to the root itself
+        // names no object; a PUT staged it as a sibling of the root, outside
+        // the jail.
+        for root_itself in [".", "a/..", "a/b/../..", "./."] {
+            assert!(
+                resolve_key(&root, root_itself).is_none(),
+                "`{root_itself}` is the root, not an object under it"
+            );
+        }
 
         // A legitimate nested key resolves under the served root.
         let ok = resolve_key(&root, "dir/obj.bin").expect("legit key resolves");

@@ -401,6 +401,19 @@ fn sibling_helper() -> Result<String, ElevateError> {
     Ok(helper.to_string_lossy().into_owned())
 }
 
+/// The full path of one of Windows' own tools in System32. An elevated step
+/// must never run a tool by bare name: Windows searches the app's own folder
+/// first, which a per-user install leaves writable (Gemini's review, S-1).
+/// Without `%SystemRoot%`, the standard location, never the bare name.
+#[cfg(windows)]
+pub(crate) fn system32_tool(name: &str) -> std::path::PathBuf {
+    let root = std::env::var("SystemRoot")
+        .ok()
+        .filter(|root| !root.is_empty())
+        .unwrap_or_else(|| r"C:\Windows".to_string());
+    std::path::Path::new(&root).join("System32").join(name)
+}
+
 /// Resolve the absolute path to `powershell.exe` from `%SystemRoot%` so a
 /// hijacked PATH can't substitute a malicious shell.
 #[cfg(windows)]
