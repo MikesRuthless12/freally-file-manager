@@ -238,10 +238,9 @@ fn apply_for_host(
     apply_xattrs_unix(path, &snapshot.xattrs, policy, outcome);
     if let Some(rf) = &snapshot.mac_resource_fork
         && policy.preserve_resource_forks
+        && let Err(e) = apply_resource_fork(path, &rf.data)
     {
-        if let Err(e) = apply_resource_fork(path, &rf.data) {
-            outcome.partial_failures.push(format!("resource-fork: {e}"));
-        }
+        outcome.partial_failures.push(format!("resource-fork: {e}"));
     }
     // ADS are foreign on macOS.
     for stream in &snapshot.ads {
