@@ -69,6 +69,12 @@ impl FfmpegStatus {
 /// win — the same trap the scheduler's `os_tool` helper avoids.
 pub fn probe(configured: Option<&Path>) -> FfmpegStatus {
     let candidate: PathBuf = match configured {
+        // A configured path is run only if it is absolute and names an
+        // ffmpeg: the setting could name any program, which the probe
+        // then ran (Gemini's review, S-41).
+        Some(p) if !p.as_os_str().is_empty() && !acceptable_ffmpeg(p) => {
+            return FfmpegStatus::missing();
+        }
         Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
         _ => match which_on_path() {
             Some(p) => p,
@@ -80,7 +86,8 @@ pub fn probe(configured: Option<&Path>) -> FfmpegStatus {
         .arg("-version")
         .output();
     match out {
-        Ok(o) if o.status.success() => {
+        // And it must say it is ffmpeg (S-41).
+        Ok(o) if o.status.success() && o.stdout.starts_with(b"ffmpeg version") => {
             let text = String::from_utf8_lossy(&o.stdout);
             FfmpegStatus {
                 available: true,
@@ -90,6 +97,15 @@ pub fn probe(configured: Option<&Path>) -> FfmpegStatus {
         }
         _ => FfmpegStatus::missing(),
     }
+}
+
+/// An absolute path to a program named `ffmpeg` (`ffmpeg.exe`).
+fn acceptable_ffmpeg(path: &Path) -> bool {
+    let name_ok = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case("ffmpeg") || n.eq_ignore_ascii_case("ffmpeg.exe"));
+    path.is_absolute() && name_ok
 }
 
 /// Resolve `ffmpeg` against `PATH` only, by absolute directory.
@@ -121,6 +137,13 @@ fn which_on_path() -> Option<PathBuf> {
 /// decoding to the timestamp, which is the difference between an
 /// instant grab and reading the whole file.
 pub fn thumbnail_args(input: &Path, at_secs: f64) -> Vec<String> {
+    // A seek time that is not a finite, non-negative number is the start
+    // (Gemini's review, S-41).
+    let at_secs = if at_secs.is_finite() {
+        at_secs.max(0.0)
+    } else {
+        0.0
+    };
     vec![
         "-hide_banner".into(),
         "-loglevel".into(),
@@ -128,6 +151,11 @@ pub fn thumbnail_args(input: &Path, at_secs: f64) -> Vec<String> {
         "-nostdin".into(),
         "-ss".into(),
         format!("{at_secs:.3}"),
+        // The input is a local file and nothing else: open, a "file" named
+        // `http://…`, `concat:…` or `lavfi:…` made ffmpeg fetch from the
+        // network or read other files (S-41). An input option: before -i.
+        "-protocol_whitelist".into(),
+        "file".into(),
         "-i".into(),
         input.to_string_lossy().into_owned(),
         "-frames:v".into(),
@@ -194,6 +222,52 @@ mod tests {
         assert!(!status.available);
         assert!(status.path.is_none());
         assert!(status.version.is_none());
+    }
+
+    /// S-41: a configured path is run only if it is absolute and names an
+    /// ffmpeg; the setting could name any program, which the probe ran.
+    #[test]
+    fn only_an_absolute_ffmpeg_is_run() {
+        let abs = if cfg!(windows) {
+            r"C:\Tools\ffmpeg.exe"
+        } else {
+            "/usr/bin/ffmpeg"
+        };
+        assert!(acceptable_ffmpeg(Path::new(abs)));
+        assert!(!acceptable_ffmpeg(Path::new("ffmpeg")));
+        let other = if cfg!(windows) {
+            r"C:\Windows\System32\cmd.exe"
+        } else {
+            "/bin/sh"
+        };
+        assert!(!acceptable_ffmpeg(Path::new(other)));
+        assert!(!probe(Some(Path::new(other))).available);
+    }
+
+    /// S-41 (Gemini, 2026-12-01): the input went to ffmpeg with every
+    /// protocol open, so a "file" named `http://…`, `concat:…` or
+    /// `lavfi:…` made it fetch from the network or read other files.
+    #[test]
+    fn the_input_is_opened_as_a_local_file_only() {
+        let args = thumbnail_args(Path::new("http://169.254.169.254/latest"), 1.0);
+        let w = args
+            .iter()
+            .position(|a| a == "-protocol_whitelist")
+            .expect("a protocol allow-list");
+        let i = args.iter().position(|a| a == "-i").expect("-i present");
+        assert!(w < i, "the allow-list is an input option: before -i");
+        assert_eq!(args[w + 1], "file");
+    }
+
+    /// S-41: a seek time that is not a finite, non-negative number went
+    /// to ffmpeg as written (`NaN`, `-5.000`).
+    #[test]
+    fn a_seek_time_is_a_finite_non_negative_number() {
+        for bad in [f64::NAN, f64::INFINITY, -5.0] {
+            let args = thumbnail_args(Path::new("/v/clip.mp4"), bad);
+            let ss = args.iter().position(|a| a == "-ss").unwrap();
+            assert_eq!(args[ss + 1], "0.000", "{bad}");
+        }
     }
 
     #[test]
