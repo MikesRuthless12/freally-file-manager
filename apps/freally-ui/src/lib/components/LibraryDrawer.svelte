@@ -385,7 +385,7 @@
 
   async function doPrune() {
     try {
-      const removed = await repositoryPrunePolicy(pruneKeepLast, null, Date.now());
+      const removed = await repositoryPrunePolicy(pruneKeepLast, null);
       if (removed.length === 0) {
         pushToast("info", t("repo-prune-none"));
       } else {

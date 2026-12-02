@@ -400,14 +400,18 @@ pub async fn repository_set_tags(
 /// `repository_prune_policy` — global keep-last / keep-within prune that
 /// always protects pinned snapshots. Returns the removed ids (run
 /// `repository_gc` afterwards to reclaim chunks).
+///
+/// Ages are measured by this process's clock. The page sent its own, so a
+/// wrong one, or a forged call with a far-future time, made every unpinned
+/// snapshot look old enough to remove (Gemini's review, S-65).
 #[tauri::command]
 pub async fn repository_prune_policy(
     state: tauri::State<'_, AppState>,
     keep_last: Option<u64>,
     keep_within_ms: Option<i64>,
-    now_ms: i64,
 ) -> Result<Vec<u64>, String> {
     let repo = state.repository().ok_or("repository-unavailable")?;
+    let now_ms = chrono::Utc::now().timestamp_millis();
     let removed = tokio::task::spawn_blocking(move || {
         repo.prune(
             &freally_chunk::PrunePolicy {

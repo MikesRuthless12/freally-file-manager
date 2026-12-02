@@ -467,16 +467,17 @@ pub fn sources_set_retention(
 }
 
 /// Preview which of a source's snapshots its configured retention policy
-/// would prune at `now_ms`, **without** mutating anything (49e). Returns
-/// the snapshot ids that would be removed.
+/// would prune now, **without** mutating anything (49e). Returns the
+/// snapshot ids that would be removed. Now is this process's clock, as for
+/// the prune itself: the page's clock was trusted (Gemini's review, S-65).
 #[tauri::command]
 pub async fn repository_prune_preview(
     id: String,
-    now_ms: i64,
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<u64>, String> {
     let repo = state.repository().ok_or("repository-unavailable")?;
     let policy = retention_policy(&source_retention(&state, &id)?);
+    let now_ms = chrono::Utc::now().timestamp_millis();
     let ids = tokio::task::spawn_blocking(move || repo.plan_source_prune(&id, &policy, now_ms))
         .await
         .map_err(|e| format!("prune preview task: {e}"))?
@@ -486,15 +487,17 @@ pub async fn repository_prune_preview(
 
 /// Apply a source's configured retention policy now: forget the
 /// policy-selected snapshots in one transaction, then gc to reclaim their
-/// chunks (49e). The freshest snapshot is always kept.
+/// chunks (49e). The freshest snapshot is always kept. Now is this
+/// process's clock: the page sent its own, and a far-future one removed
+/// every unpinned snapshot (Gemini's review, S-65).
 #[tauri::command]
 pub async fn repository_prune(
     id: String,
-    now_ms: i64,
     state: tauri::State<'_, AppState>,
 ) -> Result<PruneReportDto, String> {
     let repo = state.repository().ok_or("repository-unavailable")?;
     let policy = retention_policy(&source_retention(&state, &id)?);
+    let now_ms = chrono::Utc::now().timestamp_millis();
     let report = tokio::task::spawn_blocking(move || repo.prune_source(&id, &policy, now_ms))
         .await
         .map_err(|e| format!("prune task: {e}"))?

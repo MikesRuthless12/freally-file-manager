@@ -1437,13 +1437,16 @@ export async function repositorySetTags(snapshotId: number, tags: string[]): Pro
   return invoke<boolean>("repository_set_tags", { snapshotId, tags });
 }
 
-/** Global keep-last / keep-within prune (pinned protected); returns removed ids. */
+/**
+ * Global keep-last / keep-within prune (pinned protected); returns removed ids.
+ * The engine reads its own clock: one sent from here could make every
+ * snapshot look old enough to remove (S-65).
+ */
 export async function repositoryPrunePolicy(
   keepLast: number | null,
   keepWithinMs: number | null,
-  nowMs: number,
 ): Promise<number[]> {
-  return invoke<number[]>("repository_prune_policy", { keepLast, keepWithinMs, nowMs });
+  return invoke<number[]>("repository_prune_policy", { keepLast, keepWithinMs });
 }
 
 
@@ -1544,14 +1547,14 @@ export async function sourcesSetRetention(
   return invoke<SourceConfigDto>("sources_set_retention", { id, retention });
 }
 
-/** Apply a source's retention policy now (forget + gc); returns the report. */
-export async function repositoryPrune(id: string, nowMs: number): Promise<PruneReportDto> {
-  return invoke<PruneReportDto>("repository_prune", { id, nowMs });
+/** Apply a source's retention policy now (forget + gc), by the engine's clock; returns the report. */
+export async function repositoryPrune(id: string): Promise<PruneReportDto> {
+  return invoke<PruneReportDto>("repository_prune", { id });
 }
 
-/** Preview which snapshot ids a source's retention policy would prune. */
-export async function repositoryPrunePreview(id: string, nowMs: number): Promise<number[]> {
-  return invoke<number[]>("repository_prune_preview", { id, nowMs });
+/** Preview which snapshot ids a source's retention policy would prune, by the engine's clock. */
+export async function repositoryPrunePreview(id: string): Promise<number[]> {
+  return invoke<number[]>("repository_prune_preview", { id });
 }
 
 /** Set a source's auto-run schedule + enabled flag (Phase 49f). */

@@ -243,13 +243,13 @@
     try {
       // Which snapshots the source's retention would remove, asked first:
       // nothing is pruned on one press.
-      const doomed = await repositoryPrunePreview(id, Date.now());
+      const doomed = await repositoryPrunePreview(id);
       if (doomed.length === 0) {
         pushToast("info", t("backup-prune-none"));
         return;
       }
       if (!(await askConfirm(t("backup-prune-confirm", { count: doomed.length })))) return;
-      const r = await repositoryPrune(id, Date.now());
+      const r = await repositoryPrune(id);
       if (r.snapshotsRemoved === 0) {
         pushToast("info", t("backup-prune-none"));
       } else {
