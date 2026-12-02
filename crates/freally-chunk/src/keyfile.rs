@@ -245,7 +245,10 @@ pub(crate) fn verify(root: &Path, secret: Option<&str>) -> Result<()> {
     }
     let slots = load(root)?;
     if slots.is_empty() {
-        return Ok(()); // gate file with no slots — treat as unlocked
+        // The app never writes a key file with no slots (it refuses to
+        // remove the last one), so this is damage or tampering: the gate
+        // stays shut rather than opening (Gemini's review, S-34).
+        return Err(ChunkStoreError::Locked);
     }
     let Some(secret) = secret else {
         return Err(ChunkStoreError::Locked);
@@ -352,6 +355,19 @@ pub(crate) fn list_slots(root: &Path) -> Result<Vec<KeySlotInfo>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-34 (Gemini, 2026-12-01): a key file whose slots were all gone was
+    /// taken as an unlocked repository. The app never writes one (it
+    /// refuses to remove the last slot), so it is damage or tampering, and
+    /// the gate stays shut.
+    #[test]
+    fn a_key_file_with_no_slots_stays_locked() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(dir.path(), "a passphrase").expect("the key file made");
+        save(dir.path(), &[]).expect("emptied");
+        assert!(verify(dir.path(), None).is_err());
+        assert!(verify(dir.path(), Some("anything")).is_err());
+    }
 
     /// RC mark, 2026-11-18: a save cut short (a crash, a full disk) while a
     /// passphrase was changed or a key added left the key file half
