@@ -23,6 +23,7 @@ use freally_mount::{
 };
 use serde::Serialize;
 
+use crate::ipc_safety::{err_string, validate_ipc_path};
 use crate::state::AppState;
 
 /// What a live mount is a view of.
@@ -188,7 +189,9 @@ pub async fn mount_snapshot(
     }
 
     let backend = NoopBackend::default();
-    let mountpoint_path = PathBuf::from(&mountpoint);
+    // Through the IPC guard (no `..`, no control characters) (Gemini's review, S-49).
+    let mountpoint_path = validate_ipc_path(&mountpoint).map_err(err_string)?;
+    let mountpoint = mountpoint_path.to_string_lossy().into_owned();
     let handle = backend
         .mount(
             &mountpoint_path,
@@ -251,7 +254,9 @@ pub async fn mount_repo_snapshot(
     }
 
     let backend = NoopBackend::default();
-    let mountpoint_path = PathBuf::from(&mountpoint);
+    // Through the IPC guard (no `..`, no control characters) (Gemini's review, S-49).
+    let mountpoint_path = validate_ipc_path(&mountpoint).map_err(err_string)?;
+    let mountpoint = mountpoint_path.to_string_lossy().into_owned();
     let archive = freally_mount::backends::ArchiveRefs {
         chunk_store: state.chunk_store.clone(),
         ..Default::default()

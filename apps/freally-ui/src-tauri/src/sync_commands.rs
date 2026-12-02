@@ -25,6 +25,7 @@ use crate::ipc::{
     SyncCompletedDto, SyncConflictDto, SyncFailedDto, SyncPairDto, SyncProgressDto, SyncStartedDto,
     SyncWalkDto,
 };
+use crate::ipc_safety::{err_string, validate_ipc_path};
 use crate::state::AppState;
 
 /// One row in the sync registry. `ctrl` is cheap-cloneable; the
@@ -119,9 +120,16 @@ pub fn add_sync_pair(
     mode: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<SyncPairDto, String> {
-    if left.trim().is_empty() || right.trim().is_empty() {
-        return Err("left and right paths are required".to_string());
-    }
+    // Each side through the IPC guard (no `..`, no control characters),
+    // stored as it returns it (Gemini's review, S-49).
+    let left = validate_ipc_path(&left)
+        .map_err(err_string)?
+        .to_string_lossy()
+        .into_owned();
+    let right = validate_ipc_path(&right)
+        .map_err(err_string)?
+        .to_string_lossy()
+        .into_owned();
     let mut guard = state.settings.write().map_err(|e| e.to_string())?;
     let id = Uuid::new_v4().hyphenated().to_string();
     let chosen_mode = mode

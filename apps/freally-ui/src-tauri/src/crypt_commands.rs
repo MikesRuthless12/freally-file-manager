@@ -52,7 +52,19 @@ pub struct CryptStatusDto {
 /// Parse a recipients file — one recipient per non-blank,
 /// non-comment line. Lines starting with `#` are ignored.
 fn parse_recipients_file(path: &Path) -> Result<Vec<Recipient>, String> {
-    let raw = std::fs::read_to_string(path).map_err(|e| format!("read {path:?}: {e}"))?;
+    // A recipients list is a few lines; reading any file the setting
+    // names whole, however large, could exhaust memory (Gemini's review, S-49).
+    const MAX_RECIPIENTS_FILE: u64 = 1024 * 1024;
+    let file = std::fs::File::open(path).map_err(|e| format!("read {path:?}: {e}"))?;
+    let mut raw = String::new();
+    std::io::Read::read_to_string(
+        &mut std::io::Read::take(file, MAX_RECIPIENTS_FILE + 1),
+        &mut raw,
+    )
+    .map_err(|e| format!("read {path:?}: {e}"))?;
+    if raw.len() as u64 > MAX_RECIPIENTS_FILE {
+        return Err(format!("{path:?} is over 1 MiB: not a recipients list"));
+    }
     let mut out = Vec::new();
     for line in raw.lines() {
         let trimmed = line.trim();
@@ -202,6 +214,16 @@ pub fn crypt_status(state: tauri::State<'_, crate::state::AppState>) -> CryptSta
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-49 (Gemini, 2026-12-01): the recipients file was read whole,
+    /// however large the file the setting named.
+    #[test]
+    fn an_oversized_recipients_file_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("recipients.txt");
+        std::fs::write(&path, "# padding\n".repeat(200 * 1024)).unwrap();
+        assert!(parse_recipients_file(&path).is_err());
+    }
 
     #[test]
     fn default_settings_produce_no_hook() {

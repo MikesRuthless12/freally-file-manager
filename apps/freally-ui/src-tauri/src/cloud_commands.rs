@@ -292,6 +292,7 @@ pub fn add_backend(
     secret: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<BackendDto, String> {
+    validate_local_root(&dto)?;
     let name_trim = dto.name.trim().to_owned();
     if name_trim.is_empty() {
         return Err("backend name is required".into());
@@ -350,6 +351,7 @@ pub fn update_backend(
     secret: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<BackendDto, String> {
+    validate_local_root(&dto)?;
     // Mirror `add_backend`: `Some("")` is a wizard bug, never the
     // user's intent. `None` (don't rotate the keychain entry) is
     // still the legitimate "edit config without changing the secret"
@@ -526,13 +528,27 @@ pub async fn test_backend_connection(
 /// drive prefix walks straight out of it. This is the key-typed
 /// sibling of [`validate_ipc_path`], which guards the *local* side
 /// of the same two commands.
+/// A local-folder backend's root is a local path like any other: through
+/// the IPC guard (Gemini's review, S-49).
+fn validate_local_root(dto: &BackendDto) -> Result<(), String> {
+    if wire_to_kind_choice(&dto.kind) == Some(BackendKindChoice::LocalFs) {
+        validate_ipc_path(&dto.config.root).map_err(err_string)?;
+    }
+    Ok(())
+}
+
 fn validate_object_key(key: &str) -> Result<(), crate::ipc_safety::IpcError> {
     use crate::ipc_safety::IpcError;
     if key.trim().is_empty() {
         return Err(IpcError::EmptyPath);
     }
-    if key.contains('\\') || key.contains('\0') {
+    // Any control character, not only NUL: a line break or escape in a
+    // key reaches logs, listings and remote names (Gemini's review, S-49).
+    if key.contains('\\') || key.chars().any(char::is_control) {
         return Err(IpcError::PathEscape);
+    }
+    if key.contains('\u{FFFD}') {
+        return Err(IpcError::InvalidEncoding);
     }
     // Only a *drive prefix* is rejected, not `:` in general — object
     // keys legitimately carry timestamps (`logs/2026-08-19T12:00:00Z`).
@@ -1021,6 +1037,31 @@ fn oauth_to_cloud(c: Option<&OAuthBackendConfig>) -> OAuthConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-49 (Gemini, 2026-12-01): only NUL was refused; a line break or
+    /// an escape in a key reached logs, listings and remote names.
+    #[test]
+    fn an_object_key_with_a_control_character_is_refused() {
+        assert!(validate_object_key("logs/a\nb.txt").is_err());
+        assert!(validate_object_key("logs/\u{1b}[31mred.txt").is_err());
+        assert!(validate_object_key("logs/2026-08-19T12:00:00Z").is_ok());
+    }
+
+    /// S-49: a local-folder backend's root skipped the IPC path guard.
+    #[test]
+    fn a_local_folder_root_goes_through_the_path_guard() {
+        let dto = |root: &str| BackendDto {
+            name: "local".into(),
+            kind: "local-fs".into(),
+            config: BackendConfigDto {
+                root: root.into(),
+                ..Default::default()
+            },
+            enabled_in_build: true,
+        };
+        assert!(validate_local_root(&dto(r"C:\backups\..\Windows")).is_err());
+        assert!(validate_local_root(&dto(r"C:\backups")).is_ok());
+    }
 
     #[test]
     fn object_key_guard_accepts_ordinary_keys() {

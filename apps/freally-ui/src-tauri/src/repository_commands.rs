@@ -517,9 +517,19 @@ pub fn repository_remote_set(
             return Err("repo-remote-not-empty".to_string());
         }
     }
+    // The cache folder through the IPC guard, as every other path
+    // (Gemini's review, S-49).
+    let cache_dir = if remote.cache_dir.trim().is_empty() {
+        String::new()
+    } else {
+        validate_ipc_path(&remote.cache_dir)
+            .map_err(err_string)?
+            .to_string_lossy()
+            .into_owned()
+    };
     let mut guard = state.settings.write().map_err(|e| e.to_string())?;
     guard.chunk_store.remote_backend = remote.backend;
-    guard.chunk_store.remote_cache_dir = remote.cache_dir;
+    guard.chunk_store.remote_cache_dir = cache_dir;
     let path = state.settings_path.as_path();
     if path.as_os_str().is_empty() {
         return Ok(());
