@@ -199,8 +199,15 @@ pub(crate) async fn parallel_chunk_copy(
     // for `CopyFileExW`'s callback.
     let bytes_for_progress = bytes_done.clone();
     let events_for_progress = events.clone();
+    // Set once every worker has finished, however it finished: a worker that
+    // failed with an I/O error (not a cancel) left the count short of
+    // `total` and `cancelled` clear, and the progress task, which waited for
+    // one or the other, never ended (Gemini's review, B-19). Kept apart from
+    // `cancelled` so an error is not reported as a cancel.
+    let workers_done = Arc::new(AtomicBool::new(false));
     let progress_task = {
         let cancelled = cancelled.clone();
+        let workers_done = workers_done.clone();
         let ctrl_for_progress = ctrl.clone();
         tokio::spawn(async move {
             let mut ticker = tokio::time::interval(super::PROGRESS_MIN_INTERVAL);
@@ -215,7 +222,10 @@ pub(crate) async fn parallel_chunk_copy(
                 // fires — keeps the emitter from burning a wakeup
                 // every 50 ms forever on an indefinitely-paused job.
                 if ctrl_for_progress.is_paused() {
-                    if cancelled.load(Ordering::Relaxed) || ctrl_for_progress.is_cancelled() {
+                    if cancelled.load(Ordering::Relaxed)
+                        || ctrl_for_progress.is_cancelled()
+                        || workers_done.load(Ordering::Acquire)
+                    {
                         break;
                     }
                     continue;
@@ -233,7 +243,10 @@ pub(crate) async fn parallel_chunk_copy(
                         .await;
                     last_emit_bytes = bytes;
                 }
-                if bytes >= total || cancelled.load(Ordering::Relaxed) {
+                if bytes >= total
+                    || cancelled.load(Ordering::Relaxed)
+                    || workers_done.load(Ordering::Acquire)
+                {
                     break;
                 }
             }
@@ -320,7 +333,8 @@ pub(crate) async fn parallel_chunk_copy(
         }
     }
 
-    // Let the progress task drain the last tick.
+    // Let the progress task drain the last tick, then end.
+    workers_done.store(true, Ordering::Release);
     let _ = progress_task.await;
 
     if let Some(e) = first_err {
@@ -383,4 +397,28 @@ fn try_skip_zero_fill(file: &File, size: u64) -> bool {
     // requirements and writes only the file's metadata.
     let ok = unsafe { SetFileValidData(handle, size as i64) };
     ok != 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B-19 (Gemini, 2026-12-01): a worker that failed with an I/O error
+    /// (not a cancel) left the byte count short of `total` and `cancelled`
+    /// clear, so the progress task never ended and the copy hung for good.
+    #[tokio::test]
+    async fn a_worker_error_ends_the_copy_instead_of_hanging() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src.bin");
+        let dst = dir.path().join("dst.bin");
+        std::fs::write(&src, vec![7u8; 1 << 20]).unwrap();
+        let (events, mut rx) = mpsc::channel(256);
+        tokio::spawn(async move { while rx.recv().await.is_some() {} });
+        // Told 4 MiB of a 1 MiB file: the workers past its end fail.
+        let copy = parallel_chunk_copy(src, dst, 4 << 20, 4, CopyControl::new(), events);
+        let outcome = tokio::time::timeout(std::time::Duration::from_secs(10), copy)
+            .await
+            .expect("the copy hung after a worker failed");
+        assert!(matches!(outcome, NativeOutcome::Io(_)), "{outcome:?}");
+    }
 }
