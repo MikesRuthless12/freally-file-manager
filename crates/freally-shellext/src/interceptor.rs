@@ -243,11 +243,29 @@ pub fn install_in_explorer() -> bool {
     is_explorer && install()
 }
 
+/// Point one method slot at `hook` with a single aligned, pointer-sized
+/// atomic store, so a call on another thread reads the old entry or the new
+/// one. Plain writes through a `&mut` to a table other threads are calling
+/// through were a data race (Gemini's review, B-18).
+///
 /// # Safety
-/// Writes four method pointers into the shell's own `IFileOperation`
-/// table (made writable for the moment, its protection put back). Each is
-/// a pointer-sized aligned store, so a call on another thread sees the
-/// old or the new entry, never half of one.
+/// `slot` is an aligned, writable method slot of a live table, and `F` is a
+/// function pointer type (one pointer wide).
+pub(crate) unsafe fn store_slot<F: Copy>(slot: *mut F, hook: F) {
+    const { assert!(std::mem::size_of::<F>() == std::mem::size_of::<usize>()) };
+    // SAFETY: F is pointer-sized (checked above); the slot is aligned and
+    // writable per this function's contract.
+    unsafe {
+        let value: usize = std::mem::transmute_copy(&hook);
+        std::sync::atomic::AtomicUsize::from_ptr(slot.cast::<usize>())
+            .store(value, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// # Safety
+/// Writes six method pointers into the shell's own `IFileOperation` table
+/// (made writable for the moment, its protection put back), each with
+/// [`store_slot`].
 unsafe fn patch() -> windows::core::Result<()> {
     let op: IFileOperation =
         unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER) }?;
@@ -255,7 +273,8 @@ unsafe fn patch() -> windows::core::Result<()> {
     if table.is_null() {
         return Err(E_FAIL.into());
     }
-    let t = unsafe { &mut *table };
+    // Read through a shared reference; written below only through `table`.
+    let t = unsafe { &*table };
     if t.PerformOperations as usize == hooked_perform as *const () as usize {
         return Ok(()); // already ours (a second copy of this module)
     }
@@ -274,12 +293,15 @@ unsafe fn patch() -> windows::core::Result<()> {
     let size = std::mem::size_of::<IFileOperation_Vtbl>();
     let mut old = PAGE_PROTECTION_FLAGS(0);
     unsafe { VirtualProtect(table as *const c_void, size, PAGE_READWRITE, &mut old) }?;
-    t.CopyItems = hooked_copy_items;
-    t.MoveItems = hooked_move_items;
-    t.CopyItem = hooked_copy_item;
-    t.MoveItem = hooked_move_item;
-    t.PerformOperations = hooked_perform;
-    t.base__.Release = hooked_release;
+    // SAFETY: each is an aligned method slot of the live table, writable now.
+    unsafe {
+        store_slot(&raw mut (*table).CopyItems, hooked_copy_items);
+        store_slot(&raw mut (*table).MoveItems, hooked_move_items);
+        store_slot(&raw mut (*table).CopyItem, hooked_copy_item);
+        store_slot(&raw mut (*table).MoveItem, hooked_move_item);
+        store_slot(&raw mut (*table).PerformOperations, hooked_perform);
+        store_slot(&raw mut (*table).base__.Release, hooked_release);
+    }
     let mut ignored = PAGE_PROTECTION_FLAGS(0);
     unsafe { VirtualProtect(table as *const c_void, size, old, &mut ignored) }?;
     Ok(())

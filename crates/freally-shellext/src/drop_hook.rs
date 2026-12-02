@@ -52,7 +52,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::{GUID, HRESULT, IUnknown, Interface, PCWSTR, w};
 
-use crate::interceptor::{Queued, engine, item_path, items_paths, log, plan, wide};
+use crate::interceptor::{Queued, engine, item_path, items_paths, log, plan, store_slot, wide};
 
 type CreateViewObjectFn =
     unsafe extern "system" fn(*mut c_void, HWND, *const GUID, *mut *mut c_void) -> HRESULT;
@@ -161,9 +161,11 @@ pub fn copy_or_move(
 ///
 /// # Safety
 /// Writes method pointers into the shell's own tables (made writable for
-/// the moment, their protection put back); each is one aligned
-/// pointer-sized store, so a call on another thread sees the old entry or
-/// the new one, never half of one. Needs COM on this thread.
+/// the moment, their protection put back), each with one atomic
+/// pointer-sized store ([`crate::interceptor::store_slot`]), so a call on
+/// another thread sees the old entry or the new one. Needs COM on this
+/// thread. Should the second table fail, the first one's hooks only note
+/// targets, and drops fall back to Explorer's own.
 pub unsafe fn patch() -> windows::core::Result<()> {
     // A folder on disk that is always there: this process's temp folder.
     let temp = wide(std::env::temp_dir().as_os_str());
@@ -176,8 +178,10 @@ pub unsafe fn patch() -> windows::core::Result<()> {
     if folder_table.is_null() || drop_table.is_null() {
         return Err(E_FAIL.into());
     }
-    let f = unsafe { &mut *folder_table };
-    let d = unsafe { &mut *drop_table };
+    // Read through shared references; written below only through the raw
+    // table pointers (B-18).
+    let f = unsafe { &*folder_table };
+    let d = unsafe { &*drop_table };
     if d.Drop as usize == hooked_drop as *const () as usize {
         return Ok(()); // already ours
     }
@@ -198,18 +202,26 @@ pub unsafe fn patch() -> windows::core::Result<()> {
         write_table(
             folder_table as *const c_void,
             std::mem::size_of::<IShellFolder_Vtbl>(),
+            // SAFETY: aligned method slots of the live table, writable now.
             || {
-                f.CreateViewObject = hooked_create_view_object;
-                f.GetUIObjectOf = hooked_get_ui_object_of;
+                store_slot(
+                    &raw mut (*folder_table).CreateViewObject,
+                    hooked_create_view_object,
+                );
+                store_slot(
+                    &raw mut (*folder_table).GetUIObjectOf,
+                    hooked_get_ui_object_of,
+                );
             },
         )?;
         write_table(
             drop_table as *const c_void,
             std::mem::size_of::<IDropTarget_Vtbl>(),
+            // SAFETY: aligned method slots of the live table, writable now.
             || {
-                d.DragEnter = hooked_drag_enter;
-                d.Drop = hooked_drop;
-                d.base__.Release = hooked_release;
+                store_slot(&raw mut (*drop_table).DragEnter, hooked_drag_enter);
+                store_slot(&raw mut (*drop_table).Drop, hooked_drop);
+                store_slot(&raw mut (*drop_table).base__.Release, hooked_release);
             },
         )?;
     }
