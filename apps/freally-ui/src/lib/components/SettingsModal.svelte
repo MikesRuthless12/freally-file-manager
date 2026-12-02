@@ -678,10 +678,17 @@
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (typeof src !== "string") return;
-    const name = prompt(t("settings-profile-import-prompt"));
+    // Named from the name field, as Save is, or else after the file. It
+    // asked through the browser's own prompt box, which macOS's web view
+    // does not show (Import did nothing there), and which shows the system's
+    // arrow (Gemini's review, B-69).
+    const name =
+      profileNameInput.trim() ||
+      (src.split(/[\\/]/).pop() ?? "").replace(/\.json$/i, "").trim();
     if (!name) return;
     try {
       await importProfile(name, src);
+      profileNameInput = "";
       profiles = await listProfiles();
       pushToast("success", "toast-profile-imported");
     } catch (e) {

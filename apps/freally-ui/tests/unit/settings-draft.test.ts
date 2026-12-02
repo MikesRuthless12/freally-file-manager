@@ -72,8 +72,26 @@ describe("the Settings draft", () => {
 
   it("every tab with settings of its own is mapped", () => {
     expect(Object.keys(TAB_GROUPS).sort()).toEqual(
-      ["advanced", "general", "filters", "mobile", "network", "power", "server", "shell", "transfer", "updater"].sort(),
+      ["advanced", "general", "filters", "mobile", "network", "power", "provenance", "server", "shell", "transfer", "updater"].sort(),
     );
+  });
+
+  // B-69 (Gemini, 2026-12-01): the Transfer tab edits the long-path setting
+  // and the Provenance tab its own group, but neither group was mapped: a
+  // change there got no dot, and Restore Defaults left it as it was.
+  it("marks and restores the long-path setting on Transfer, and Provenance's own", () => {
+    const saved = {
+      ...base(),
+      safety: {},
+      pathTranslation: { longPathStrategy: "win32-long-path" },
+      provenance: { enabled: false },
+    } as unknown as SettingsDto;
+    const longPaths = { ...saved, pathTranslation: { longPathStrategy: "reject" } } as unknown as SettingsDto;
+    expect([...dirtyTabs(longPaths, saved)]).toEqual(["transfer"]);
+    expect(withDefaults(longPaths, saved, "transfer").pathTranslation).toEqual(saved.pathTranslation);
+    const provenance = { ...saved, provenance: { enabled: true } } as unknown as SettingsDto;
+    expect([...dirtyTabs(provenance, saved)]).toEqual(["provenance"]);
+    expect(withDefaults(provenance, saved, "provenance").provenance).toEqual(saved.provenance);
   });
 });
 
@@ -87,6 +105,14 @@ describe("the Settings dialog", () => {
 
   it("saves nothing when a control changes: no control writes the settings on its own", () => {
     expect(source).not.toMatch(/onchange=\{pushSettings\}/);
+  });
+
+  // B-69: the browser's own prompt() is no part of the dialog (macOS's web
+  // view shows none, so Import did nothing there, and a native box shows
+  // the system's arrow). Import names the profile from the name field.
+  it("asks nothing through the browser's own prompt", () => {
+    expect(source).not.toMatch(/(?<![\w.])prompt\(/);
+    expect(source).not.toMatch(/window\.prompt/);
   });
 
   it("closing (Escape, the close button, a click outside) is Cancel", () => {

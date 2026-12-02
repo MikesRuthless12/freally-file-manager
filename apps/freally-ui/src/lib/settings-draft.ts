@@ -23,7 +23,10 @@ export type SettingsGroup = keyof SettingsDto;
  */
 export const TAB_GROUPS: Readonly<Record<string, readonly SettingsGroup[]>> = {
   general: ["general", "dnd"],
-  transfer: ["transfer", "crypt", "safety"],
+  // The long-path setting is edited on Transfer, and Provenance edits its
+  // own group: neither was mapped, so a change there got no dot and Restore
+  // Defaults left it (Gemini's review, B-69).
+  transfer: ["transfer", "crypt", "safety", "pathTranslation"],
   filters: ["filters"],
   shell: ["shell"],
   advanced: ["advanced", "mount", "audit"],
@@ -31,6 +34,7 @@ export const TAB_GROUPS: Readonly<Record<string, readonly SettingsGroup[]>> = {
   network: ["network"],
   power: ["power"],
   mobile: ["mobile"],
+  provenance: ["provenance"],
   server: ["server", "recovery"],
 };
 
