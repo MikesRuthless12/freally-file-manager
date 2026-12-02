@@ -138,6 +138,33 @@ pub fn run_resident() {
 
 /// macOS and Linux: the loader that catches the paste key in Finder or a
 /// file manager and hands the paste to the app.
+/// One argument of a Desktop Entry `Exec=` line, quoted as the spec reads
+/// it: inside double quotes `"`, `` ` ``, `$` and `\` take a backslash, the
+/// string-value escapes then double every backslash, and `%` (a field code)
+/// is `%%`. A line break would end the entry: refused. The line was written
+/// indented with the path as it came, so autostart never found its command
+/// (Gemini's review, S-15).
+#[cfg(any(target_os = "linux", test))]
+fn desktop_exec_arg(arg: &str) -> Result<String, String> {
+    if arg.chars().any(char::is_control) {
+        return Err("the program path holds a control character".to_string());
+    }
+    let mut out = String::from('"');
+    for c in arg.chars() {
+        match c {
+            '"' | '`' | '$' => {
+                out.push_str(r"\\");
+                out.push(c);
+            }
+            '\\' => out.push_str(r"\\\\"),
+            '%' => out.push_str("%%"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    Ok(out)
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod unix_loader {
     use freally_paste_catch::{Catcher, Caught};
@@ -229,14 +256,8 @@ mod unix_loader {
         let (file, body) = (
             home.join(".config/autostart/freally-copy-handler.desktop"),
             format!(
-                "[Desktop Entry]
-Type=Application
-Name=Freally File Manager copy handler
-                 Exec=\"{}\" --copy-handler
-NoDisplay=true
-X-GNOME-Autostart-enabled=true
-",
-                exe.display()
+                "[Desktop Entry]\nType=Application\nName=Freally File Manager copy handler\nExec={} --copy-handler\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
+                super::desktop_exec_arg(&exe.to_string_lossy())?
             ),
         );
         if on {
@@ -446,6 +467,22 @@ fn registered_exe() -> Option<std::path::PathBuf> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    /// S-15 (Gemini, 2026-12-01): the autostart entry's `Exec=` line was
+    /// written indented, with the path as it came; autostart never found
+    /// its command, and a `"`, `$`, `%` or `\` in the path broke it.
+    #[test]
+    fn an_exec_argument_is_quoted_as_the_desktop_entry_spec_reads_it() {
+        assert_eq!(
+            desktop_exec_arg("/opt/Freally File Manager/freally").unwrap(),
+            r#""/opt/Freally File Manager/freally""#
+        );
+        assert_eq!(
+            desktop_exec_arg(r#"/opt/a"b$c`d\e%f"#).unwrap(),
+            r#""/opt/a\\"b\\$c\\`d\\\\e%%f""#
+        );
+        assert!(desktop_exec_arg("/opt/a\nExec=/bin/sh").is_err());
+    }
 
     #[test]
     fn a_build_folders_copy_names_the_installed_app() {
