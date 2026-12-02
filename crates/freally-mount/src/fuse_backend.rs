@@ -91,14 +91,16 @@ mod fuse_body {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use fuser::{
-        BackgroundSession, FileAttr, FileType, Filesystem, MountOption, ReplyAttr, ReplyData,
-        ReplyDirectory, ReplyEntry, Request, spawn_mount2,
+        BackgroundSession, Config, Errno, FileAttr, FileHandle, FileType, Filesystem, Generation,
+        INodeNo, LockOwner, MountOption, OpenFlags, ReplyAttr, ReplyData, ReplyDirectory,
+        ReplyEntry, Request, spawn_mount2,
     };
 
     use crate::backends::MountSession;
     use crate::error::MountError;
     use crate::fuse_filesystem::{
-        MountFileAttr, MountFileKind, ROOT_INODE, TreeInodeMap, now_unix_secs, synthesize_attr,
+        JobSizes, MountFileAttr, MountFileKind, ROOT_INODE, TreeInodeMap, now_unix_secs,
+        synthesize_attr_with_size,
     };
     use crate::handle::MountHandle;
     use crate::tree::{MountLayout, MountTree};
@@ -108,13 +110,10 @@ mod fuse_body {
     const TTL: Duration = Duration::from_secs(1);
     /// The mounted FS generation number. Stays stable across the
     /// session so cache invalidations don't thrash.
-    const GENERATION: u64 = 1;
-    /// ENOSYS — "not implemented" errno. Posix-portable across Linux
-    /// and macOS.
-    const ENOSYS: i32 = 38;
-    /// ENOENT — "no such entry". Used when `lookup` can't find a
-    /// child name under the given parent.
-    const ENOENT: i32 = 2;
+    const GENERATION: Generation = Generation(1);
+    /// "Not implemented" and "no such entry".
+    const ENOSYS: Errno = Errno::ENOSYS;
+    const ENOENT: Errno = Errno::ENOENT;
 
     pub(super) fn mount_with_fuser(
         mountpoint: &Path,
@@ -154,18 +153,16 @@ mod fuse_body {
                 }
             });
         let map = Arc::new(TreeInodeMap::from_tree(&tree));
-        let fs = TreeFilesystem {
-            map,
-            mount_mtime: now_unix_secs(),
-            history: archive.history.clone(),
-            chunk_store: archive.chunk_store.clone(),
-        };
-        let options = vec![
+        let fs = TreeFilesystem::new(map, archive.history.clone(), archive.chunk_store.clone());
+        // fuser 0.17 takes a `Config` (Phase 42's bump from 0.15 left this
+        // body, which no default build compiles, on the old API).
+        let mut config = Config::default();
+        config.mount_options = vec![
             MountOption::FSName("freally".to_owned()),
             MountOption::RO,
             MountOption::NoAtime,
         ];
-        let session = spawn_mount2(fs, mountpoint, &options)
+        let session = spawn_mount2(fs, mountpoint, &config)
             .map_err(|e| MountError::BackendUnavailable(format!("spawn_mount2: {e}")))?;
         let tracked: Box<dyn MountSession> = Box::new(FuseSession {
             session: Some(session),
@@ -213,19 +210,47 @@ mod fuse_body {
         mount_mtime: i64,
         history: Option<Arc<freally_history::History>>,
         chunk_store: Option<Arc<freally_chunk::ChunkStore>>,
+        /// Job files' sizes; `None` without archive refs.
+        job_sizes: Option<JobSizes>,
+    }
+
+    impl TreeFilesystem {
+        fn new(
+            map: Arc<TreeInodeMap>,
+            history: Option<Arc<freally_history::History>>,
+            chunk_store: Option<Arc<freally_chunk::ChunkStore>>,
+        ) -> Self {
+            let job_sizes = match (&history, &chunk_store) {
+                (Some(h), Some(c)) => Some(JobSizes::new(h.clone(), c.clone())),
+                _ => None,
+            };
+            Self {
+                map,
+                mount_mtime: now_unix_secs(),
+                history,
+                chunk_store,
+                job_sizes,
+            }
+        }
+
+        /// An inode's attributes, a job file's real size included.
+        fn attr(&self, ino: u64) -> Option<MountFileAttr> {
+            let size = |job_row_id| self.job_sizes.as_ref()?.get(job_row_id);
+            synthesize_attr_with_size(&self.map, ino, self.mount_mtime, Some(&size))
+        }
     }
 
     impl Filesystem for TreeFilesystem {
-        fn lookup(&mut self, req: &Request<'_>, parent: u64, name: &OsStr, reply: ReplyEntry) {
+        fn lookup(&self, req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEntry) {
             let Some(name_str) = name.to_str() else {
                 reply.error(ENOENT);
                 return;
             };
-            let Some(child_ino) = self.map.lookup(parent, name_str) else {
+            let Some(child_ino) = self.map.lookup(parent.0, name_str) else {
                 reply.error(ENOENT);
                 return;
             };
-            let Some(attr) = synthesize_attr(&self.map, child_ino, self.mount_mtime) else {
+            let Some(attr) = self.attr(child_ino) else {
                 reply.error(ENOENT);
                 return;
             };
@@ -236,8 +261,8 @@ mod fuse_body {
             );
         }
 
-        fn getattr(&mut self, req: &Request<'_>, ino: u64, _fh: Option<u64>, reply: ReplyAttr) {
-            let Some(attr) = synthesize_attr(&self.map, ino, self.mount_mtime) else {
+        fn getattr(&self, req: &Request, ino: INodeNo, _fh: Option<FileHandle>, reply: ReplyAttr) {
+            let Some(attr) = self.attr(ino.0) else {
                 reply.error(ENOENT);
                 return;
             };
@@ -245,13 +270,14 @@ mod fuse_body {
         }
 
         fn readdir(
-            &mut self,
-            _req: &Request<'_>,
-            ino: u64,
-            _fh: u64,
-            offset: i64,
+            &self,
+            _req: &Request,
+            ino: INodeNo,
+            _fh: FileHandle,
+            offset: u64,
             mut reply: ReplyDirectory,
         ) {
+            let ino = ino.0;
             let entries = self.map.readdir(ino);
             // Prepend `.` + `..` so POSIX tools see the standard
             // directory shape. `..` points to the parent inode, or
@@ -269,7 +295,7 @@ mod fuse_body {
                     crate::NodeKind::JobPlaceholder { .. }
                     | crate::NodeKind::SnapshotFile { .. } => FileType::RegularFile,
                 };
-                if reply.add(*child_ino, (idx + 1) as i64, ft, name.as_str()) {
+                if reply.add(INodeNo(*child_ino), (idx + 1) as u64, ft, name.as_str()) {
                     break;
                 }
             }
@@ -289,16 +315,17 @@ mod fuse_body {
         // wiring branch where the chunk-store reads also land.
 
         fn read(
-            &mut self,
-            _req: &Request<'_>,
-            ino: u64,
-            _fh: u64,
-            offset: i64,
+            &self,
+            _req: &Request,
+            ino: INodeNo,
+            _fh: FileHandle,
+            offset: u64,
             size: u32,
-            _flags: i32,
-            _lock_owner: Option<u64>,
+            _flags: OpenFlags,
+            _lock_owner: Option<LockOwner>,
             reply: ReplyData,
         ) {
+            let ino = ino.0;
             // Phase 33g — reassemble the requested byte range from
             // the Phase 27 chunk store, keyed on the
             // `JobPlaceholder { job_row_id }` metadata carried on
@@ -322,8 +349,8 @@ mod fuse_body {
                     reply.error(ENOSYS);
                     return;
                 };
-                let off = offset.max(0) as u64;
-                match freally_chunk::materialise_range(chunk_store, manifest, off, size as usize) {
+                match freally_chunk::materialise_range(chunk_store, manifest, offset, size as usize)
+                {
                     Ok(bytes) => reply.data(&bytes),
                     Err(_) => reply.error(ENOSYS),
                 }
@@ -372,7 +399,7 @@ mod fuse_body {
         history: &Arc<freally_history::History>,
         chunk_store: &Arc<freally_chunk::ChunkStore>,
         job_row_id: i64,
-        offset: i64,
+        offset: u64,
         size: u32,
     ) -> Result<Vec<u8>, AssembleError> {
         use tokio::runtime::Builder;
@@ -389,7 +416,7 @@ mod fuse_body {
             })
             .map_err(|_| AssembleError::NotFound)?;
 
-        let read_start = offset.max(0) as u64;
+        let read_start = offset;
         let read_end = read_start.saturating_add(size as u64);
         let mut out: Vec<u8> = Vec::new();
         // Cumulative byte offset across all items concatenated in
@@ -446,9 +473,9 @@ mod fuse_body {
         let mtime = UNIX_EPOCH + Duration::from_secs(attr.mtime_unix_secs.max(0) as u64);
         let now = SystemTime::now();
         FileAttr {
-            ino: attr.ino,
+            ino: INodeNo(attr.ino),
             size: attr.size,
-            blocks: (attr.size + 511) / 512,
+            blocks: attr.size.div_ceil(512),
             atime: now,
             mtime,
             ctime: mtime,
@@ -474,12 +501,96 @@ mod fuse_body {
     impl MountSession for FuseSession {
         fn unmount_on_drop(&mut self) -> Result<(), MountError> {
             if let Some(session) = self.session.take() {
-                // `BackgroundSession::join` does a best-effort
-                // unmount via the kernel. Failure is non-fatal —
-                // the kernel will clean up when the process exits.
-                session.join();
+                // Unmount, then join the session thread. fuser 0.17's
+                // plain `join` no longer unmounts: it would wait for
+                // someone else to. Failure is non-fatal — the kernel
+                // cleans up when the process exits.
+                let _ = session.umount_and_join();
             }
             Ok(())
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// B-14 (Gemini, 2026-12-01): the mount reported every job file as
+        /// 0 bytes, so the kernel never asked to read one.
+        #[test]
+        fn a_job_file_shows_its_real_size() {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime");
+            let history = Arc::new(
+                rt.block_on(freally_history::History::open_in_memory())
+                    .expect("history"),
+            );
+            let summary = freally_history::JobSummary {
+                kind: "copy".into(),
+                status: "succeeded".into(),
+                started_at_ms: 1_776_781_935_000,
+                src_root: "/src".into(),
+                dst_root: "/dst/archive".into(),
+                ..Default::default()
+            };
+            let job = rt.block_on(history.record_start(&summary)).expect("job");
+            rt.block_on(history.record_item(&freally_history::ItemRow {
+                job_row_id: job.0,
+                src: "/src/a.bin".into(),
+                dst: "/dst/archive/a.bin".into(),
+                size: 4321,
+                status: "ok".into(),
+                hash_hex: None,
+                error_code: None,
+                error_msg: None,
+                timestamp_ms: 0,
+            }))
+            .expect("item");
+            let jobs = vec![freally_history::JobSummary {
+                row_id: job.0,
+                ..summary
+            }];
+            drop(rt);
+
+            let dir = tempfile::tempdir().expect("tempdir");
+            let store = Arc::new(freally_chunk::ChunkStore::open(dir.path()).expect("store"));
+            let chunk = |len| freally_chunk::ChunkRef {
+                hash: [0; 32],
+                offset: 0,
+                len,
+                codec: Default::default(),
+            };
+            store
+                .put_manifest(
+                    "/src/a.bin",
+                    &freally_chunk::Manifest {
+                        file_hash: [0; 32],
+                        size: 4321,
+                        chunks: vec![chunk(4000), chunk(321)],
+                    },
+                )
+                .expect("manifest");
+
+            let tree = MountTree::build(&jobs, &store, MountLayout::all()).expect("tree");
+            let map = Arc::new(TreeInodeMap::from_tree(&tree));
+            let fs = TreeFilesystem::new(map.clone(), Some(history), Some(store));
+
+            // The first job file under the root, wherever the layout puts it.
+            let mut stack = vec![ROOT_INODE];
+            let mut leaf = None;
+            while let Some(ino) = stack.pop() {
+                for (child, _, kind) in map.readdir(ino) {
+                    match kind {
+                        crate::NodeKind::Directory => stack.push(child),
+                        crate::NodeKind::JobPlaceholder { .. } => leaf = leaf.or(Some(child)),
+                        crate::NodeKind::SnapshotFile { .. } => {}
+                    }
+                }
+            }
+            let leaf = leaf.expect("a job file in the tree");
+            assert_eq!(fs.attr(leaf).expect("attr").size, 4321);
         }
     }
 }

@@ -23,6 +23,7 @@
 //! ```
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::tree::{MountNode, MountTree, NodeKind};
@@ -282,6 +283,76 @@ pub fn now_unix_secs() -> i64 {
         .unwrap_or(0)
 }
 
+/// Each job file's size, for both mounts: the bytes their reads assemble
+/// (every item's manifest chunks, in order; an item with no manifest adds
+/// none), worked out once per job, since the mounted tree is a snapshot.
+/// Both mounts reported every job file as 0 bytes, so the OS read nothing
+/// from them (Gemini's review, B-14).
+#[cfg_attr(
+    not(any(
+        all(feature = "fuse", any(target_os = "linux", target_os = "macos")),
+        all(feature = "winfsp", target_os = "windows")
+    )),
+    allow(dead_code) // only the mount bodies use it
+)]
+pub(crate) struct JobSizes {
+    history: Arc<freally_history::History>,
+    chunk_store: Arc<freally_chunk::ChunkStore>,
+    known: Mutex<HashMap<i64, u64>>,
+}
+
+#[cfg_attr(
+    not(any(
+        all(feature = "fuse", any(target_os = "linux", target_os = "macos")),
+        all(feature = "winfsp", target_os = "windows")
+    )),
+    allow(dead_code) // only the mount bodies use it
+)]
+impl JobSizes {
+    pub(crate) fn new(
+        history: Arc<freally_history::History>,
+        chunk_store: Arc<freally_chunk::ChunkStore>,
+    ) -> Self {
+        Self {
+            history,
+            chunk_store,
+            known: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// The job's size, or `None` when its items can't be read. Blocks on
+    /// the history DB: call it from a kernel callback thread, never from
+    /// inside a runtime.
+    pub(crate) fn get(&self, job_row_id: i64) -> Option<u64> {
+        if let Some(&n) = self.known.lock().ok()?.get(&job_row_id) {
+            return Some(n);
+        }
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .ok()?;
+        let history = self.history.clone();
+        let items = rt
+            .block_on(async move {
+                history
+                    .items_for(freally_history::JobRowId(job_row_id))
+                    .await
+            })
+            .ok()?;
+        let n = items
+            .iter()
+            .filter_map(|item| {
+                let key = item.src.to_string_lossy();
+                self.chunk_store.get_manifest(&key).ok().flatten()
+            })
+            .flat_map(|manifest| manifest.chunks)
+            .map(|chunk| u64::from(chunk.len))
+            .sum();
+        self.known.lock().ok()?.insert(job_row_id, n);
+        Some(n)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -472,6 +543,69 @@ mod tests {
             synthesize_attr_with_size(&map, leaf, 1_700_000_000, Some(&lookup)).expect("leaf attr");
         assert_eq!(attr.size, 1_048_576);
         assert_eq!(attr.kind, MountFileKind::RegularFile);
+    }
+
+    /// B-14 (Gemini, 2026-12-01): a job file is as big as the bytes its
+    /// reads assemble; an item without a manifest adds none.
+    #[test]
+    fn a_job_is_as_big_as_its_items_chunks() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let history = Arc::new(
+            rt.block_on(freally_history::History::open_in_memory())
+                .expect("history"),
+        );
+        let job = rt
+            .block_on(history.record_start(&freally_history::JobSummary::default()))
+            .expect("job");
+        let item = |src: &str| freally_history::ItemRow {
+            job_row_id: job.0,
+            src: src.into(),
+            dst: PathBuf::new(),
+            size: 0,
+            status: "ok".into(),
+            hash_hex: None,
+            error_code: None,
+            error_msg: None,
+            timestamp_ms: 0,
+        };
+        rt.block_on(history.record_items(vec![
+            item("/src/a.bin"),
+            item("/src/gone.bin"),
+            item("/src/b.bin"),
+        ]))
+        .expect("items");
+        drop(rt);
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Arc::new(freally_chunk::ChunkStore::open(dir.path()).expect("store"));
+        let chunk = |len| freally_chunk::ChunkRef {
+            hash: [0; 32],
+            offset: 0,
+            len,
+            codec: Default::default(),
+        };
+        let manifest = |chunks| freally_chunk::Manifest {
+            file_hash: [0; 32],
+            size: 0,
+            chunks,
+        };
+        store
+            .put_manifest("/src/a.bin", &manifest(vec![chunk(1000), chunk(500)]))
+            .expect("manifest a");
+        store
+            .put_manifest("/src/b.bin", &manifest(vec![chunk(7)]))
+            .expect("manifest b");
+
+        let sizes = JobSizes::new(history, store);
+        assert_eq!(sizes.get(job.0), Some(1507));
+        assert_eq!(
+            sizes.get(job.0),
+            Some(1507),
+            "the second answer is the cached one"
+        );
     }
 
     #[test]

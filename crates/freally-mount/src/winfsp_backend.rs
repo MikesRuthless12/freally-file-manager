@@ -100,7 +100,9 @@ mod winfsp_body {
 
     use crate::backends::ArchiveRefs;
     use crate::error::MountError;
-    use crate::fuse_filesystem::{ROOT_INODE, TreeInodeMap, now_unix_secs, synthesize_attr};
+    use crate::fuse_filesystem::{
+        JobSizes, MountFileAttr, ROOT_INODE, TreeInodeMap, now_unix_secs, synthesize_attr_with_size,
+    };
     use crate::handle::MountHandle;
     use crate::tree::{MountLayout, MountTree};
 
@@ -122,6 +124,8 @@ mod winfsp_body {
         map: Arc<TreeInodeMap>,
         history: Option<Arc<freally_history::History>>,
         chunk_store: Option<Arc<freally_chunk::ChunkStore>>,
+        /// Job files' sizes; `None` without archive refs.
+        job_sizes: Option<JobSizes>,
         mount_mtime: i64,
         // Default SD — "everyone allow read" — used for every
         // entry. Computed once at build time so every callback
@@ -142,13 +146,26 @@ mod winfsp_body {
                 .map_err(|e| MountError::BackendUnavailable(format!("sddl: {e}")))?;
             let default_sd = SecurityDescriptor::from_wstr(&sddl)
                 .map_err(|e| MountError::BackendUnavailable(format!("parse default sd: {e}")))?;
+            let job_sizes = match (&history, &chunk_store) {
+                (Some(h), Some(c)) => Some(JobSizes::new(h.clone(), c.clone())),
+                _ => None,
+            };
             Ok(Self {
                 map,
                 history,
                 chunk_store,
+                job_sizes,
                 mount_mtime: now_unix_secs(),
                 default_sd,
             })
+        }
+
+        /// An inode's attributes, a job file's real size included: every
+        /// job file showed 0 bytes, so Windows read nothing from it
+        /// (Gemini's review, B-14).
+        fn attr(&self, inode: u64) -> Option<MountFileAttr> {
+            let size = |job_row_id| self.job_sizes.as_ref()?.get(job_row_id);
+            synthesize_attr_with_size(&self.map, inode, self.mount_mtime, Some(&size))
         }
 
         /// Translate a WinFsp-style leading-backslash path
@@ -175,7 +192,7 @@ mod winfsp_body {
         /// Convert our `MountFileAttr` into a winfsp_wrs `FileInfo`.
         fn file_info_for(&self, inode: usize) -> Option<FileInfo> {
             let inode = inode as u64;
-            let attr = synthesize_attr(&self.map, inode, self.mount_mtime)?;
+            let attr = self.attr(inode)?;
             let mut info = FileInfo::default();
             // FILETIME is 100ns ticks since 1601-01-01. Unix
             // epoch is 11644473600 seconds after 1601; multiply
@@ -224,8 +241,7 @@ mod winfsp_body {
             let ino = self
                 .lookup_by_path(file_name)
                 .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
-            let attr = synthesize_attr(&self.map, ino as u64, self.mount_mtime)
-                .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
+            let attr = self.attr(ino as u64).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)?;
             let attrs = if attr.kind_is_dir() {
                 FileAttributes::DIRECTORY
             } else {

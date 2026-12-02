@@ -33,7 +33,7 @@ workspace = true
 # install-WinFsp reason when the driver is missing.
 default = []
 fuse = ["dep:fuser"]
-winfsp = ["dep:winfsp_wrs", "dep:widestring", "dep:tokio"]
+winfsp = ["dep:winfsp_wrs", "dep:widestring"]
 
 [dependencies]
 # History + chunk-store references feed the virtual tree. The mount
@@ -46,6 +46,11 @@ thiserror = "2"
 # Path sanitisation on mount roots reuses the same traversal guard
 # the engine's `safety::validate_path_no_traversal` enforces.
 freally-core = { path = "../freally-core", version = "1.0" }
+# Both mounts answer the kernel's sync callbacks by blocking on the async
+# history DB (job sizes, reads). A plain dependency, not one per backend:
+# the FUSE body used it without declaring it and never compiled.
+# freally-history already brings tokio into every build.
+tokio = { version = "1", features = ["rt"] }
 
 # Phase 33c — `fuser` is the actively-maintained Rust FUSE binding.
 # MIT. Target-gated so a `cargo build --features fuse` on Windows
@@ -65,13 +70,11 @@ fuser = { version = "0.17", optional = true }
 # (replaces the GPL-blocked `winfsp-sys`). Target-gated to Windows;
 # non-Windows builds with `--features winfsp` simply skip this dep
 # and the `WinFspBackend` mount path surfaces `BackendUnavailable`.
-# `widestring` + `tokio` come along for Phase 33i's real
-# FileSystemInterface implementation (wide-string conversions +
-# history DB block_on from the sync WinFsp callback thread).
+# `widestring` comes along for Phase 33i's real FileSystemInterface
+# implementation (wide-string conversions).
 [target.'cfg(target_os = "windows")'.dependencies]
 winfsp_wrs = { version = "0.4", optional = true }
 widestring = { version = "1", optional = true }
-tokio = { version = "1", features = ["rt"], optional = true }
 
 [dev-dependencies]
 tempfile = "3"
