@@ -45,7 +45,7 @@
 //! ACID.
 
 use std::fs::{File, OpenOptions};
-use std::io::Write;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -129,19 +129,32 @@ struct ActivePack {
 impl ActivePack {
     /// Append `stored` (the codec-encoded bytes) to the pack file and
     /// grow the pack's size; returns the offset they were written at.
+    ///
+    /// Gemini's review, B-10: the bytes go where the file really ends, not
+    /// at a count a failed write could leave behind; a failed write is
+    /// trimmed back off; the bytes reach the disk (`sync_data`) before the
+    /// caller commits the index that points at them, so a power cut can't
+    /// leave a durable index over lost bytes that dedup then never rewrites;
+    /// and a pack gone while the store was closed is begun again.
     fn append(&mut self, stored: &[u8]) -> Result<u64> {
-        let offset = self.size;
         let io = |source| ChunkStoreError::Io {
             path: self.path.clone(),
             source,
         };
+        // `write`, not `append`: trimming needs write access, which an
+        // append-only handle lacks on Windows.
         let mut f = OpenOptions::new()
-            .append(true)
+            .create(true)
+            .write(true)
+            .truncate(false)
             .open(&self.path)
             .map_err(io)?;
-        f.write_all(stored).map_err(io)?;
-        f.flush().map_err(io)?;
-        self.size += stored.len() as u64;
+        let offset = f.seek(SeekFrom::End(0)).map_err(io)?;
+        if let Err(e) = f.write_all(stored).and_then(|()| f.sync_data()) {
+            let _ = f.set_len(offset);
+            return Err(io(e));
+        }
+        self.size = offset + stored.len() as u64;
         Ok(offset)
     }
 }
@@ -841,6 +854,58 @@ mod tests {
     use super::*;
     use crate::backend::BlobBackend;
     use crate::types::Manifest;
+
+    fn the_only_pack(root: &Path) -> PathBuf {
+        let mut packs: Vec<_> = std::fs::read_dir(root.join("packs"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(packs.len(), 1, "{packs:?}");
+        packs.pop().unwrap()
+    }
+
+    /// B-10 (Gemini, 2026-12-01): a write that failed part-way left bytes
+    /// in the pack the store didn't count, and every later chunk was
+    /// indexed at the stale offset, unreadable for good.
+    #[test]
+    fn a_chunk_after_uncounted_pack_bytes_reads_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ChunkStore::open(dir.path()).unwrap();
+        let a = b"first chunk";
+        let ha = *blake3::hash(a).as_bytes();
+        store.put(ha, a).unwrap();
+
+        // What a failed write leaves behind: part of a chunk, uncounted.
+        let mut f = OpenOptions::new()
+            .append(true)
+            .open(the_only_pack(dir.path()))
+            .unwrap();
+        f.write_all(b"half a chu").unwrap();
+        drop(f);
+
+        let b = b"second chunk";
+        let hb = *blake3::hash(b).as_bytes();
+        store.put(hb, b).unwrap();
+        assert_eq!(store.get(&hb).unwrap().as_deref(), Some(&b[..]));
+        assert_eq!(store.get(&ha).unwrap().as_deref(), Some(&a[..]));
+    }
+
+    /// B-10: the active pack gone while the store was closed made every
+    /// later write fail with NotFound.
+    #[test]
+    fn a_missing_active_pack_is_begun_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ChunkStore::open(dir.path()).unwrap();
+        let pack = the_only_pack(dir.path());
+        drop(store);
+        std::fs::remove_file(&pack).unwrap();
+
+        let store = ChunkStore::open(dir.path()).unwrap();
+        let b = b"after the pack went";
+        let hb = *blake3::hash(b).as_bytes();
+        store.put(hb, b).unwrap();
+        assert_eq!(store.get(&hb).unwrap().as_deref(), Some(&b[..]));
+    }
 
     // -----------------------------------------------------------------
     // Phase 50g — remote active-pack seal.
