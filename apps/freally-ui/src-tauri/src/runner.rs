@@ -90,7 +90,26 @@ pub(crate) struct RunJob {
 /// Entry point for a newly-enqueued job. Caller has already added
 /// the job to the queue and emitted `job-added`; this task drives
 /// the engine and cleans up.
+/// Counts one runner in [`AppState::live_runners`] until it's dropped,
+/// so an exit can wait for its last journal and history writes (Gemini's
+/// review, B-76).
+pub(crate) struct LiveRunner(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl LiveRunner {
+    pub(crate) fn enter(live: &std::sync::Arc<std::sync::atomic::AtomicUsize>) -> Self {
+        live.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Self(live.clone())
+    }
+}
+
+impl Drop for LiveRunner {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 pub(crate) async fn run_job(job: RunJob) {
+    let _live = LiveRunner::enter(&job.state.live_runners);
     let RunJob {
         app,
         state,

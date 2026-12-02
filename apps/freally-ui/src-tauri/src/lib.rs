@@ -1567,12 +1567,33 @@ fn confirm_cancel_and_exit(app: AppHandle) {
         .buttons(MessageDialogButtons::YesNo)
         .show(move |confirmed| {
             if confirmed {
-                if let Some(state) = app.try_state::<AppState>() {
+                let live = app.try_state::<AppState>().map(|state| {
                     cancel_all_jobs(state.inner());
-                }
-                app.exit(0);
+                    state.live_runners.clone()
+                });
+                // The cancelled runners write their journal and history
+                // rows first (2 s at most), else the next launch offers to
+                // resume them (Gemini's review, B-76).
+                std::thread::spawn(move || {
+                    if let Some(live) = live {
+                        wait_for_runners(&live, std::time::Duration::from_secs(2));
+                    }
+                    app.exit(0);
+                });
             }
         });
+}
+
+/// Waits up to `budget` until no runner is live; true when none is.
+fn wait_for_runners(live: &std::sync::atomic::AtomicUsize, budget: std::time::Duration) -> bool {
+    let deadline = std::time::Instant::now() + budget;
+    while live.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    true
 }
 
 /// Phase 16 — restore the main window from the tray. `show` +
@@ -1676,5 +1697,36 @@ mod drop_route_tests {
         assert!(drop_is_the_main_windows("main"));
         assert!(!drop_is_the_main_windows(dropstack::DROPSTACK_WINDOW_LABEL));
         assert!(!drop_is_the_main_windows("paste-chooser"));
+    }
+}
+
+#[cfg(test)]
+mod exit_drain_tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    /// B-76 (Gemini, 2026-12-01): exit came straight after the cancel, before
+    /// the runners wrote their journal and history rows, so the next launch
+    /// offered to resume jobs the user had cancelled.
+    #[test]
+    fn exit_waits_for_the_runners_and_not_forever() {
+        let live = Arc::new(AtomicUsize::new(0));
+        let runner = runner::LiveRunner::enter(&live);
+        assert_eq!(live.load(Ordering::SeqCst), 1);
+        let ends = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(60));
+            drop(runner);
+        });
+        let started = Instant::now();
+        assert!(wait_for_runners(&live, Duration::from_secs(5)));
+        assert!(started.elapsed() >= Duration::from_millis(50), "it waited");
+        ends.join().unwrap();
+
+        let _stuck = runner::LiveRunner::enter(&live);
+        let started = Instant::now();
+        assert!(!wait_for_runners(&live, Duration::from_millis(80)));
+        assert!(started.elapsed() < Duration::from_secs(2), "bounded");
     }
 }

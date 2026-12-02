@@ -174,6 +174,9 @@ pub struct AppState {
     /// the UI can disable the pause button + offer cancel while a cloud
     /// transfer is active. See [`crate::cloud_commands::CloudTransfers`].
     pub cloud_transfers: Arc<crate::cloud_commands::CloudTransfers>,
+    /// Copy and move runners not yet past their last journal and history
+    /// write; an exit that cancels them waits for these (B-76).
+    pub live_runners: Arc<std::sync::atomic::AtomicUsize>,
     /// Phase 49b — the unified content-addressed
     /// [`Repository`](freally_chunk::Repository) plus its underlying
     /// [`ChunkStore`](freally_chunk::ChunkStore), opened **once** at
@@ -334,6 +337,7 @@ impl AppState {
             // Phase 31b — empty cloud-transfer registry; cloud commands
             // register/deregister their abort handles as transfers run.
             cloud_transfers: Arc::new(crate::cloud_commands::CloudTransfers::default()),
+            live_runners: Arc::default(),
             // Phase 49b — opened once in `lib.rs::run` via
             // `with_repository`; `None` here (and in every test
             // constructor) so the Library tab degrades cleanly to
