@@ -98,6 +98,28 @@ fn n_slots() -> usize {
         .unwrap_or(N_SLOTS_DEFAULT)
 }
 
+/// How one copy runs: its queue depth, buffer size, and whether it reads and
+/// writes unbuffered. Handed down as a value: the per-device overrides were
+/// written into process-wide environment variables, from worker threads that
+/// may be running other copies, and outlived the copy (Gemini's review, B-3).
+#[derive(Debug, Clone, Copy)]
+struct Tuning {
+    slots: usize,
+    buffer_bytes: usize,
+    no_buffering: bool,
+}
+
+impl Tuning {
+    /// The defaults, or the user's environment variables where set.
+    fn from_env() -> Self {
+        Self {
+            slots: n_slots(),
+            buffer_bytes: buffer_bytes(),
+            no_buffering: use_no_buffering(),
+        }
+    }
+}
+
 fn use_no_buffering() -> bool {
     // Default: ON. Set `FREALLY_OVERLAPPED_NO_BUFFERING=0` to
     // drop the flag and use cached I/O instead — useful when the
@@ -147,32 +169,17 @@ pub(crate) async fn try_overlapped_copy_with_config(
     buffer_kb_override: Option<usize>,
     no_buffering_override: Option<bool>,
 ) -> NativeOutcome {
-    // SAFETY: writing to process-global env is safe so long as no
-    // other thread is racing it. We do this once per copy from the
-    // dispatcher's serial path; the helper functions in this module
-    // read the env via OnceLock... wait, the per-call functions read
-    // the env every call (no cache), so we're fine. Set only when an
-    // override is provided so the explicit env path the user set on
-    // their shell still wins for unset keys.
-    if let Some(n) = slots_override {
-        // SAFETY: env mutation is sound on Windows + Unix; we serialise
-        // through the dispatcher's per-copy path. The helpers in this
-        // module read env on every call (no cache), so subsequent
-        // copies on this process see the latest value.
-        unsafe { std::env::set_var("FREALLY_OVERLAPPED_SLOTS", n.to_string()) };
+    let mut tuning = Tuning::from_env();
+    if let Some(n) = slots_override.filter(|n| (1..=64).contains(n)) {
+        tuning.slots = n;
     }
     if let Some(kb) = buffer_kb_override {
-        unsafe { std::env::set_var("FREALLY_OVERLAPPED_BUFFER_KB", kb.to_string()) };
+        tuning.buffer_bytes = kb * 1024;
     }
     if let Some(nb) = no_buffering_override {
-        unsafe {
-            std::env::set_var(
-                "FREALLY_OVERLAPPED_NO_BUFFERING",
-                if nb { "1" } else { "0" },
-            )
-        };
+        tuning.no_buffering = nb;
     }
-    try_overlapped_copy(src, dst, total, ctrl, events).await
+    copy_tuned(src, dst, total, ctrl, events, tuning).await
 }
 
 /// Drive the overlapped-I/O copy on the blocking pool. Mirrors the
@@ -184,6 +191,17 @@ pub(crate) async fn try_overlapped_copy(
     total: u64,
     ctrl: CopyControl,
     events: mpsc::Sender<CopyEvent>,
+) -> NativeOutcome {
+    copy_tuned(src, dst, total, ctrl, events, Tuning::from_env()).await
+}
+
+async fn copy_tuned(
+    src: PathBuf,
+    dst: PathBuf,
+    total: u64,
+    ctrl: CopyControl,
+    events: mpsc::Sender<CopyEvent>,
+    tuning: Tuning,
 ) -> NativeOutcome {
     super::emit_started(&src, &dst, total, &events).await;
 
@@ -236,6 +254,7 @@ pub(crate) async fn try_overlapped_copy(
                 total,
                 &ctrl_for_block,
                 bytes_for_block,
+                tuning,
             )
         }
     })
@@ -457,6 +476,7 @@ unsafe fn do_overlapped_copy(
     total: u64,
     ctrl: &CopyControl,
     bytes_done: Arc<AtomicU64>,
+    tuning: Tuning,
 ) -> io::Result<()> {
     // --- Sector probe ------------------------------------------------
     // For NO_BUFFERING we need read/write sizes + offsets to be a
@@ -464,19 +484,21 @@ unsafe fn do_overlapped_copy(
     // (the most common physical-sector size on modern NVMe).
     let sector_bytes: u32 = sector_size_for(dst).unwrap_or(4096);
     debug_assert!(sector_bytes.is_power_of_two());
-    // Read once, as `open_for_overlapped` reads it for the handles below: an
-    // unbuffered write must be a whole number of sectors.
-    let no_buffering = use_no_buffering();
-    let buffer_bytes = buffer_bytes();
-    let n_slots = n_slots();
+    // The handles below are opened as this says: an unbuffered write must be
+    // a whole number of sectors.
+    let no_buffering = tuning.no_buffering;
+    let buffer_bytes = tuning.buffer_bytes;
+    let n_slots = tuning.slots;
     debug_assert!((buffer_bytes as u32).is_multiple_of(sector_bytes));
 
     // --- Open handles -----------------------------------------------
     let src_handle = OwnedHandle(
-        open_for_overlapped(src, true).map_err(|e| io::Error::other(format!("open src: {e}")))?,
+        open_for_overlapped(src, true, no_buffering)
+            .map_err(|e| io::Error::other(format!("open src: {e}")))?,
     );
     let dst_handle = OwnedHandle(
-        open_for_overlapped(dst, false).map_err(|e| io::Error::other(format!("open dst: {e}")))?,
+        open_for_overlapped(dst, false, no_buffering)
+            .map_err(|e| io::Error::other(format!("open dst: {e}")))?,
     );
 
     // --- Pre-allocate dst (rounded UP to sector) ---------------------
@@ -955,7 +977,11 @@ unsafe fn do_overlapped_copy(
 // ---------------------------------------------------------------------
 
 #[allow(unsafe_op_in_unsafe_fn)]
-unsafe fn open_for_overlapped(path: &Path, read_only: bool) -> io::Result<HANDLE> {
+unsafe fn open_for_overlapped(
+    path: &Path,
+    read_only: bool,
+    no_buffering: bool,
+) -> io::Result<HANDLE> {
     let wide = crate::win_path::wide(path);
     let access = if read_only {
         GENERIC_READ
@@ -969,7 +995,7 @@ unsafe fn open_for_overlapped(path: &Path, read_only: bool) -> io::Result<HANDLE
         CREATE_ALWAYS
     };
     let mut flags = FILE_FLAG_OVERLAPPED;
-    if use_no_buffering() {
+    if no_buffering {
         flags |= FILE_FLAG_NO_BUFFERING;
     }
     let h = CreateFileW(
@@ -1117,6 +1143,40 @@ mod tests {
         assert_eq!(dst_bytes, bytes, "dst content differs from src");
     }
 
+    /// B-3 (Gemini, 2026-12-01): the per-device tuning was handed down by
+    /// writing process-wide environment variables, from worker threads that
+    /// may be running other copies; it now travels as a value.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_tuned_copy_leaves_the_environment_alone() {
+        let dir = tempdir().expect("tempdir");
+        let src = dir.path().join("src.bin");
+        std::fs::write(&src, vec![7u8; 64 * 1024]).expect("write src");
+        let (tx, mut rx) = mpsc::channel(64);
+        let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+        let _ = try_overlapped_copy_with_config(
+            src,
+            dir.path().join("dst.bin"),
+            64 * 1024,
+            CopyControl::new(),
+            tx,
+            Some(13),
+            Some(512),
+            Some(false),
+        )
+        .await;
+        drain.abort();
+        assert_ne!(
+            std::env::var("FREALLY_OVERLAPPED_SLOTS").ok().as_deref(),
+            Some("13")
+        );
+        assert_ne!(
+            std::env::var("FREALLY_OVERLAPPED_BUFFER_KB")
+                .ok()
+                .as_deref(),
+            Some("512")
+        );
+    }
+
     /// B-4 (Gemini, 2026-12-01): the auto-engaged path for cross-volume
     /// copies onto NVMe/SATA writes unbuffered, and its last read of a file
     /// whose size is no sector multiple returns an unaligned count, which an
@@ -1176,6 +1236,7 @@ mod tests {
                 64 * 1024 * 1024,
                 &ctrl,
                 Arc::new(AtomicU64::new(0)),
+                Tuning::from_env(),
             )
         };
         fault::FAIL_A_WRITE.with(|f| f.set(false));
