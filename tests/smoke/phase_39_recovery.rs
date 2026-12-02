@@ -201,14 +201,32 @@ async fn case03_the_page_is_read_only_no_restore_no_file_download() {
 
 #[tokio::test]
 async fn case04_token_in_query_param_also_authenticates() {
+    // The `?t=` link signs the browser in: a 303 to the same page without
+    // the token, which is kept in a cookie (Gemini's review, B-37: the
+    // token rode along on no later link, so every next click was a 401).
+    // This client keeps no cookies, so it presents the cookie itself, as a
+    // browser would after the redirect.
     let h = boot().await;
+    let no_redirects = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
     let url = format!("http://{}/?t={}", h.handle.local_addr(), h.token);
-    let resp = client().get(&url).send().await.expect("send");
+    let resp = no_redirects.get(&url).send().await.expect("send");
     assert_eq!(
         resp.status(),
-        reqwest::StatusCode::OK,
+        reqwest::StatusCode::SEE_OTHER,
         "?t= query param must authenticate"
     );
+    let cookie = resp.headers()["set-cookie"].to_str().unwrap().to_string();
+    let pair = cookie.split(';').next().unwrap().to_string();
+    let landing = client()
+        .get(format!("http://{}/", h.handle.local_addr()))
+        .header("cookie", pair)
+        .send()
+        .await
+        .expect("send");
+    assert_eq!(landing.status(), reqwest::StatusCode::OK);
     h.handle.shutdown().await;
 }
 
