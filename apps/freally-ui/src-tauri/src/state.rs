@@ -435,6 +435,29 @@ impl AppState {
             .clone()
     }
 
+    /// Change the settings and save them, holding the write lock from the
+    /// read to the swap: `change` edits a copy, the copy is saved, then it
+    /// becomes the live settings, so a refused change or a failed save leaves
+    /// both as they were. Returns the settings before, after, and what
+    /// `change` answered. A save read the settings, built the new ones and
+    /// only then took the lock, so another command's save in between was
+    /// overwritten (Gemini's review, B-72).
+    pub fn update_settings_with<T>(
+        &self,
+        change: impl FnOnce(&mut Settings) -> Result<T, String>,
+    ) -> Result<(Settings, Settings, T), String> {
+        let mut live = self
+            .settings
+            .write()
+            .map_err(|_| "settings-lock-poisoned".to_string())?;
+        let prev = live.clone();
+        let mut next = prev.clone();
+        let answer = change(&mut next)?;
+        self.persist_settings(&next)?;
+        *live = next.clone();
+        Ok((prev, next, answer))
+    }
+
     /// Write `settings` to [`Self::settings_path`].
     ///
     /// A dozen command modules had each grown their own byte-identical
@@ -536,4 +559,47 @@ pub fn apply_network_settings_to_shape(
     settings: &freally_settings::NetworkSettings,
 ) {
     shape.set_rate(effective_shape_rate(settings));
+}
+
+#[cfg(test)]
+mod settings_update_tests {
+    use super::*;
+
+    /// B-72 (Gemini, 2026-12-01): a settings save read the settings, built
+    /// the new ones and only then took the lock, so another command's save in
+    /// between was overwritten. The lock is held from the read to the swap.
+    #[test]
+    fn the_lock_is_held_from_the_read_to_the_swap() {
+        let state = std::sync::Arc::new(AppState::new());
+        let (_, next, held) = state
+            .update_settings_with(|s| {
+                s.eula.accepted_version = Some("v".into());
+                let other = state.clone();
+                // Another command, trying to read or save meanwhile, waits.
+                Ok(
+                    std::thread::spawn(move || other.settings.try_write().is_err())
+                        .join()
+                        .unwrap(),
+                )
+            })
+            .unwrap();
+        assert!(held, "another writer got in between");
+        assert_eq!(next.eula.accepted_version.as_deref(), Some("v"));
+        assert_eq!(
+            state.settings_snapshot().eula.accepted_version.as_deref(),
+            Some("v")
+        );
+    }
+
+    #[test]
+    fn a_refused_change_leaves_the_settings_as_they_were() {
+        let state = AppState::new();
+        let before = state.settings_snapshot();
+        let refused: Result<(Settings, Settings, ()), String> = state.update_settings_with(|s| {
+            s.eula.accepted_version = Some("v".into());
+            Err("no".into())
+        });
+        assert!(refused.is_err());
+        assert_eq!(state.settings_snapshot().eula, before.eula);
+    }
 }

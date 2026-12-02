@@ -52,19 +52,15 @@ pub fn eula_status(state: State<'_, AppState>) -> EulaStatus {
 /// replaces, so acceptance survives every later settings save.
 #[tauri::command]
 pub fn eula_accept(state: State<'_, AppState>) -> Result<(), String> {
-    let mut next = state.settings_snapshot();
-    next.eula.accepted_version = Some(EULA_VERSION.to_string());
-    let path = state.settings_path.as_ref();
-    if !path.as_os_str().is_empty() {
-        next.save_to(path)
-            .map_err(|e| format!("could not record EULA acceptance: {e}"))?;
-    }
-    let mut live = state
-        .settings
-        .write()
-        .map_err(|_| "settings-lock-poisoned".to_string())?;
-    live.eula = next.eula;
-    Ok(())
+    // Under the settings lock from read to save: a snapshot saved whole
+    // overwrote any setting saved meanwhile (Gemini's review, B-72).
+    state
+        .update_settings_with(|next| {
+            next.eula.accepted_version = Some(EULA_VERSION.to_string());
+            Ok(())
+        })
+        .map(|_| ())
+        .map_err(|e| format!("could not record EULA acceptance: {e}"))
 }
 
 /// Decline the EULA: exit without recording anything. A dedicated

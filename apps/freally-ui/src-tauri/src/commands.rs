@@ -1522,16 +1522,20 @@ pub fn update_settings(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<crate::ipc::SettingsDto, String> {
-    let mut next = dto.into_settings();
     // The DTO models only the groups the Settings modal renders, and
     // `into_settings` rebuilds everything else from `Default`. Carry
     // the backend-owned groups across so a wholesale replace can't
     // clear a recorded EULA acceptance — or silently discard the
     // user's pinned destinations, repositories, remotes, sync pairs,
     // conflict profiles, schedules, and favorites, none of which the
-    // modal can see. See `Settings::carry_backend_owned_from`.
-    next.carry_backend_owned_from(&state.settings_snapshot());
-    apply_settings(&app, &state, next)
+    // modal can see. See `Settings::carry_backend_owned_from`. Carried
+    // from the settings as they are under the lock, not a snapshot taken
+    // before it, which lost a save made in between (B-72).
+    apply_settings_with(&app, &state, move |current| {
+        let mut next = dto.into_settings();
+        next.carry_backend_owned_from(current);
+        next
+    })
 }
 
 /// Make `next` the settings: check it, save it, publish it, and apply what
@@ -1546,54 +1550,50 @@ fn apply_settings(
     state: &AppState,
     next: freally_settings::Settings,
 ) -> Result<crate::ipc::SettingsDto, String> {
-    // Reject a broker address that cannot be dialled, before anything is
-    // written. `validate_peerjs_broker` existed, was exported, and was
-    // called by nothing — so Settings → Mobile accepted `99999` and
-    // handed it to the PeerJS adapter, which fails to connect with
-    // nothing on screen saying why.
-    //
-    // The check belongs here rather than in the panel because this is
-    // the one path every save funnels through: the modal, a profile
-    // load, and a settings import all end up in `update_settings`, so
-    // none of them can smuggle a bad broker past the UI.
-    freally_mobile::validate_peerjs_broker(&next.mobile.peerjs_broker)?;
+    apply_settings_with(app, state, move |_| next)
+}
+
+/// [`apply_settings`], with the new settings made by `make` from the
+/// settings as they are under the lock (B-72).
+fn apply_settings_with(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    make: impl FnOnce(&freally_settings::Settings) -> freally_settings::Settings,
+) -> Result<crate::ipc::SettingsDto, String> {
+    // Persist first — we'd rather keep the old in-memory value if disk
+    // write fails than lie to the user that the save succeeded — and under
+    // the lock from read to swap, so no other save lands in between (B-72).
+    let (prev_snapshot, next, ()) = state.update_settings_with(|current| {
+        let next = make(current);
+        // Reject a broker address that cannot be dialled, before anything is
+        // written. `validate_peerjs_broker` existed, was exported, and was
+        // called by nothing — so Settings → Mobile accepted `99999` and
+        // handed it to the PeerJS adapter, which fails to connect with
+        // nothing on screen saying why.
+        //
+        // The check belongs here rather than in the panel because this is
+        // the one path every save funnels through: the modal, a profile
+        // load, and a settings import all end up in `update_settings`, so
+        // none of them can smuggle a bad broker past the UI.
+        freally_mobile::validate_peerjs_broker(&next.mobile.peerjs_broker)?;
+        *current = next;
+        Ok(())
+    })?;
     // Phase 34 — fingerprint both the prior and next settings for a
-    // SettingsChanged audit record. The write-out happens whether
-    // or not audit is enabled; the record call is a no-op when the
+    // SettingsChanged audit record. The record call is a no-op when the
     // sink is idle.
-    let prev_snapshot = state.settings_snapshot();
     // The tray speaks the chosen language: rebuilt when it changes.
     let language_changed = prev_snapshot.general.language != next.general.language;
     let before_hash = crate::audit_commands::settings_fingerprint(&prev_snapshot);
     let after_hash = crate::audit_commands::settings_fingerprint(&next);
-    // Persist first — we'd rather keep the old in-memory value if
-    // disk write fails than lie to the user that the save succeeded.
-    let path = state.settings_path.as_ref();
-    if !path.as_os_str().is_empty() {
-        next.save_to(path).map_err(|e| e.to_string())?;
-    }
-    // Snapshot the prior shortcut state *before* we swap — lets us
-    // decide whether to rebind without racing with the live lock.
-    let (prev_enabled, prev_combo, prev_watcher_enabled, prev_intercept_copy, prev_context_menu) = {
-        let prev = state
-            .settings
-            .read()
-            .map_err(|_| "settings-lock-poisoned".to_string())?;
-        (
-            prev.general.paste_shortcut_enabled,
-            prev.general.paste_shortcut.clone(),
-            prev.general.clipboard_watcher_enabled,
-            prev.shell.intercept_default_copy,
-            prev.shell.context_menu_enabled,
-        )
-    };
-    {
-        let mut live = state
-            .settings
-            .write()
-            .map_err(|_| "settings-lock-poisoned".to_string())?;
-        *live = next.clone();
-    }
+    // The prior shortcut state, to decide whether to rebind.
+    let (prev_enabled, prev_combo, prev_watcher_enabled, prev_intercept_copy, prev_context_menu) = (
+        prev_snapshot.general.paste_shortcut_enabled,
+        prev_snapshot.general.paste_shortcut.clone(),
+        prev_snapshot.general.clipboard_watcher_enabled,
+        prev_snapshot.shell.intercept_default_copy,
+        prev_snapshot.shell.context_menu_enabled,
+    );
     // Rebind the paste hotkey only when its state actually changed —
     // re-registering the same combo can fail on some platforms and
     // we'd rather the whole `update_settings` call stay green if the
