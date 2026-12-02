@@ -59,7 +59,12 @@ pub fn info(bytes: &[u8]) -> Result<VideoInfo> {
             detail: e.to_string(),
         })?;
 
-    let ids: Vec<u32> = mp4.tracks().keys().copied().collect();
+    // In id order before anything is read: the map's order is random, and
+    // sorting only `tracks` afterwards left `track_bytes` paired with the
+    // wrong tracks, so identical clips could compare as re-encoded
+    // (Gemini's review, B-62).
+    let mut ids: Vec<u32> = mp4.tracks().keys().copied().collect();
+    ids.sort_unstable();
     let mut tracks: Vec<TrackInfo> = Vec::new();
     let mut track_bytes: Vec<u64> = Vec::new();
 
@@ -105,7 +110,6 @@ pub fn info(bytes: &[u8]) -> Result<VideoInfo> {
         }
         track_bytes.push(total);
     }
-    tracks.sort_by_key(|t| t.id);
 
     Ok(VideoInfo {
         duration_secs: mp4.duration().as_secs_f64(),
@@ -140,6 +144,47 @@ pub fn diff(a: &[u8], b: &[u8]) -> Result<VideoDiff> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A clip with one audio track per entry of `sizes`, each holding one
+    /// sample of that many bytes.
+    fn clip_with_tracks(sizes: &[usize]) -> Vec<u8> {
+        let config = mp4::Mp4Config {
+            major_brand: mp4::FourCC::from(*b"isom"),
+            minor_version: 512,
+            compatible_brands: vec![mp4::FourCC::from(*b"isom")],
+            timescale: 1000,
+        };
+        let mut writer =
+            mp4::Mp4Writer::write_start(std::io::Cursor::new(Vec::new()), &config).unwrap();
+        for (i, &size) in sizes.iter().enumerate() {
+            let track =
+                mp4::TrackConfig::from(mp4::MediaConfig::AacConfig(mp4::AacConfig::default()));
+            writer.add_track(&track).unwrap();
+            let sample = mp4::Mp4Sample {
+                start_time: 0,
+                duration: 1024,
+                rendering_offset: 0,
+                is_sync: true,
+                bytes: vec![7u8; size].into(),
+            };
+            writer.write_sample(i as u32 + 1, &sample).unwrap();
+        }
+        writer.write_end().unwrap();
+        writer.into_writer().into_inner()
+    }
+
+    /// B-62 (Gemini, 2026-12-01): tracks were read in a HashMap's random
+    /// order and then sorted, but their byte totals were not: the totals
+    /// came out paired with the wrong tracks, and two identical clips could
+    /// compare as re-encoded.
+    #[test]
+    fn each_tracks_bytes_stay_with_its_track() {
+        let sizes = [10, 20, 30, 40, 50, 60];
+        let info = info(&clip_with_tracks(&sizes)).unwrap();
+        let ids: Vec<u32> = info.tracks.iter().map(|t| t.id).collect();
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6]);
+        assert_eq!(info.track_bytes, vec![10, 20, 30, 40, 50, 60]);
+    }
 
     #[test]
     fn a_non_mp4_is_rejected_with_the_format_named() {
