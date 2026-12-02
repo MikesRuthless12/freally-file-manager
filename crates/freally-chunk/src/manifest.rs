@@ -184,11 +184,16 @@ pub fn materialise_range(
     if len == 0 || offset >= manifest.size {
         return Ok(Vec::new());
     }
-    let end = (offset + len as u64).min(manifest.size);
+    // Saturating: a read asking for more than u64 holds past `offset`
+    // overflowed, and a release build wrapped below `offset` into a
+    // near-usize::MAX allocation (Gemini's review, B-44).
+    let end = offset.saturating_add(len as u64).min(manifest.size);
     let mut out = Vec::with_capacity((end - offset) as usize);
     for c in &manifest.chunks {
         let chunk_start = c.offset;
-        let chunk_end = c.offset + u64::from(c.len);
+        // A manifest is read back from storage: its offsets are not trusted
+        // not to overflow either (B-44).
+        let chunk_end = c.offset.saturating_add(u64::from(c.len));
         if chunk_end <= offset || chunk_start >= end {
             continue; // no overlap with the requested range
         }
@@ -243,6 +248,20 @@ mod tests {
             *b = (s >> 33) as u8;
         }
         out
+    }
+
+    /// B-44 (Gemini, 2026-12-01): `offset + len` overflowed for a read
+    /// asking for more than the file holds (a debug build panicked; a
+    /// release build wrapped below `offset` and asked for a near-usize::MAX
+    /// allocation). A read past the end is clamped to what is there.
+    #[test]
+    fn a_read_asking_for_everything_is_clamped_to_the_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ChunkStore::open(tmp.path()).unwrap();
+        let bytes = deterministic_bytes(7, 100_000);
+        let (_, manifest) = ingest_bytes(&store, &Chunker::default(), &bytes, "/dst/big").unwrap();
+        let tail = materialise_range(&store, &manifest, 99_000, usize::MAX).unwrap();
+        assert_eq!(tail, bytes[99_000..]);
     }
 
     #[test]
