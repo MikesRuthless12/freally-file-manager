@@ -133,14 +133,20 @@ impl Journal {
             let mut t = txn.open_table(FILES)?;
             // Read previous checkpoint (if any) so we increment the
             // per-file `last_checkpoint` counter monotonically.
-            let prev_seq = match t.get(key)? {
-                Some(v) => {
-                    let s = v.value();
-                    let prev: FileCheckpoint = serde_json::from_str(s)?;
-                    prev.last_checkpoint
-                }
-                None => 0,
+            let prev: Option<FileCheckpoint> = match t.get(key)? {
+                Some(v) => Some(serde_json::from_str(v.value())?),
+                None => None,
             };
+            // A finished file stays finished. The sink commits a drained
+            // checkpoint after releasing its lock, so one can land after the
+            // file's finish, and it turned the file back to "in flight": a
+            // finished file resumed or recopied (Gemini's review, B-58).
+            if let Some(prev) = &prev
+                && prev.status == FileStatus::Finished
+            {
+                return Ok(CheckpointId(prev.last_checkpoint));
+            }
+            let prev_seq = prev.map_or(0, |prev| prev.last_checkpoint);
             next_seq = prev_seq + 1;
             let cp = FileCheckpoint {
                 file_idx,
@@ -458,6 +464,23 @@ mod tests {
         match plan {
             ResumePlan::AlreadyComplete { final_hash } => assert_eq!(final_hash, [42u8; 32]),
             other => panic!("expected AlreadyComplete, got {other:?}"),
+        }
+    }
+
+    /// B-58 (Gemini, 2026-12-01): the sink drains its pending checkpoints
+    /// under its lock but commits them after releasing it, so an in-flight
+    /// checkpoint could land after the file's finish and turn it back into
+    /// "in flight" (a finished file resumed or recopied).
+    #[test]
+    fn a_late_checkpoint_never_unfinishes_a_file() {
+        let (j, _d) = fresh_journal();
+        let id = j.begin_job(dummy_record()).unwrap();
+        let dst = Path::new("/dst/0");
+        j.finish_file(id, 0, dst, 1024, [42u8; 32]).unwrap();
+        j.checkpoint(id, 0, dst, 512, 1024, [9u8; 32]).unwrap();
+        match j.resume_plan(id, 0).unwrap() {
+            ResumePlan::AlreadyComplete { final_hash } => assert_eq!(final_hash, [42u8; 32]),
+            other => panic!("the finish was overwritten: {other:?}"),
         }
     }
 
