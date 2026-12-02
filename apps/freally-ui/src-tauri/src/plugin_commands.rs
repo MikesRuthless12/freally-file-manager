@@ -360,6 +360,19 @@ fn manifest_path(plugin_dir: &Path) -> PathBuf {
     plugin_dir.join(MANIFEST_FILENAME)
 }
 
+/// The directory of a plugin that is installed (its manifest is there).
+/// Writing a state file for one that is not left it waiting: a later
+/// install under that name arrived already enabled (Gemini's review,
+/// S-19).
+fn installed_plugin_dir(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let dir = plugin_dir(root, name)?;
+    if manifest_path(&dir).is_file() {
+        Ok(dir)
+    } else {
+        Err(format!("no plugin named {name:?} is installed"))
+    }
+}
+
 fn wasm_path(plugin_dir: &Path) -> PathBuf {
     plugin_dir.join(WASM_FILENAME)
 }
@@ -476,7 +489,7 @@ pub fn list_entries(root: &Path) -> Vec<PluginEntryDto> {
 /// Toggle the `enabled` flag for one plugin. Returns the refreshed
 /// entry so the frontend doesn't need a follow-up `plugin_list`.
 pub fn set_enabled(root: &Path, name: &str, enabled: bool) -> Result<PluginEntryDto, String> {
-    let dir = plugin_dir(root, name)?;
+    let dir = installed_plugin_dir(root, name)?;
     let mut state = PluginState::load(&state_path(&dir));
     state.enabled = enabled;
     state.save(&state_path(&dir))?;
@@ -512,7 +525,7 @@ pub fn grant(root: &Path, name: &str, capability: &str) -> Result<PluginEntryDto
 /// Remove a capability from the per-plugin grant. Idempotent — a
 /// missing capability is a no-op.
 pub fn revoke(root: &Path, name: &str, capability: &str) -> Result<PluginEntryDto, String> {
-    let dir = plugin_dir(root, name)?;
+    let dir = installed_plugin_dir(root, name)?;
     let canonical = Capability::parse(capability)
         .map(|c| c.as_str())
         .unwrap_or_else(|_| capability.to_owned());
@@ -531,14 +544,30 @@ pub fn revoke(root: &Path, name: &str, capability: &str) -> Result<PluginEntryDt
 /// the enable bit survives a same-capabilities reinstall, the grant
 /// list is reset on a capability-set change so the user must
 /// re-approve.
+/// Read a file whole, up to `cap` bytes: the same caps a download is
+/// held to. A plugin installed from disk was read whole, however large
+/// (Gemini's review, S-19).
+fn read_capped(path: &Path, cap: usize) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.take(cap as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("read {}: {e}", path.display()))?;
+    if bytes.len() > cap {
+        return Err(format!("{} is over {cap} bytes", path.display()));
+    }
+    Ok(bytes)
+}
+
 pub fn install_from_disk(
     root: &Path,
     wasm_src: &Path,
     manifest_src: &Path,
 ) -> Result<PluginEntryDto, String> {
-    let manifest_text = std::fs::read_to_string(manifest_src)
+    let manifest_text = String::from_utf8(read_capped(manifest_src, MAX_MANIFEST_BYTES)?)
         .map_err(|e| format!("read manifest from disk: {e}"))?;
-    let wasm_bytes = std::fs::read(wasm_src).map_err(|e| format!("read wasm from disk: {e}"))?;
+    let wasm_bytes = read_capped(wasm_src, MAX_WASM_BYTES)?;
     install_from_bytes(root, &wasm_bytes, &manifest_text)
 }
 
@@ -684,14 +713,18 @@ async fn fetch_with_cap(
             "GET {url}: body too large ({len} bytes; cap is {cap})"
         ));
     }
-    let bytes = resp.bytes().await.map_err(|e| format!("read body: {e}"))?;
-    if bytes.len() > cap {
-        return Err(format!(
-            "GET {url}: body too large ({} bytes; cap is {cap})",
-            bytes.len()
-        ));
+    // Streamed against the cap: a chunked response has no length to
+    // check up front, and `bytes()` took all of it into memory before the
+    // cap was looked at (Gemini's review, S-19).
+    let mut resp = resp;
+    let mut body: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("read body: {e}"))? {
+        if body.len() + chunk.len() > cap {
+            return Err(format!("GET {url}: body too large (cap is {cap} bytes)"));
+        }
+        body.extend_from_slice(&chunk);
     }
-    Ok(bytes.to_vec())
+    Ok(body)
 }
 
 fn build_client() -> Result<reqwest::Client, String> {
@@ -895,6 +928,32 @@ version = "0.1.0"
 hooks = ["after_file"]
 capabilities = ["read_fs:source", "write_fs:dest"]
 "#;
+
+    /// S-19 (Gemini, 2026-12-01): enabling (or revoking from) a plugin
+    /// that is not installed wrote its state file anyway, so a later
+    /// install under that name arrived already enabled.
+    #[test]
+    fn a_missing_plugin_cannot_be_enabled_ahead_of_its_install() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(set_enabled(dir.path(), "not-yet", true).is_err());
+        assert!(revoke(dir.path(), "not-yet", "read_fs:source").is_err());
+        assert!(
+            !dir.path().join("not-yet").join(STATE_FILENAME).exists(),
+            "no state file left waiting for an install"
+        );
+    }
+
+    /// S-19: a plugin installed from disk was read whole, however large.
+    #[test]
+    fn an_oversized_file_on_disk_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let big = dir.path().join("manifest.toml");
+        fs::write(&big, vec![b'#'; MAX_MANIFEST_BYTES + 1]).unwrap();
+        assert!(read_capped(&big, MAX_MANIFEST_BYTES).is_err());
+        let small = dir.path().join("small.toml");
+        fs::write(&small, b"# ok").unwrap();
+        assert_eq!(read_capped(&small, MAX_MANIFEST_BYTES).unwrap(), b"# ok");
+    }
 
     /// Write a minimal valid pair (manifest + 4-byte stub wasm) into
     /// `<root>/<name>/`. Tests use this to seed the store without
