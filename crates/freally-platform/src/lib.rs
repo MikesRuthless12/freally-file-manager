@@ -110,6 +110,8 @@ pub mod scheduler;
 pub mod secure_pipe;
 pub mod smb;
 pub mod sparse;
+#[cfg(windows)]
+pub mod thermal;
 pub mod topology;
 pub mod volume;
 pub mod wake_lock;

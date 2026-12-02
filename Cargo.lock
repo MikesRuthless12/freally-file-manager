@@ -3443,7 +3443,6 @@ dependencies = [
  "freally-platform",
  "freally-settings",
  "freally-shape",
- "raw-cpuid",
  "serde",
  "tempfile",
  "thiserror 2.0.21",

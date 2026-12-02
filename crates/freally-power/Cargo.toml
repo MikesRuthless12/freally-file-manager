@@ -36,9 +36,6 @@ tokio = { version = "1", features = [
 # Phase 31 — x86 CPU frequency introspection for thermal throttling
 # detection. MIT. Linux-on-Apple-Silicon + AArch64 builds skip the
 # probe at compile time and fall through to `ThermalKind::Unknown`.
-[target.'cfg(any(target_arch = "x86", target_arch = "x86_64"))'.dependencies]
-raw-cpuid = "11"
-
 # Phase 31b — Windows presentation / fullscreen FFI lives in
 # `freally-platform::presence`, the only crate in the workspace
 # allowed to carry unsafe code. We re-export through the safe

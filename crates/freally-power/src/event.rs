@@ -61,13 +61,10 @@ pub enum ThermalKind {
     /// helper, or the CPU didn't expose the needed leaf.
     #[default]
     Unknown,
-    /// x86 CPUID leaf 6 (Thermal and Power Management) — the
-    /// achieved-frequency MSR + base-frequency comparison the
-    /// `raw-cpuid` crate surfaces.
+    /// x86 CPUID. No longer produced: its frequencies are fixed spec
+    /// numbers, not live ones (B-57). Kept so the wire format reads.
     X86Cpuid,
-    /// Placeholder for future platform sources (macOS
-    /// `IOPowerSources` / Linux `/sys/class/thermal`). Carried as a
-    /// distinct variant so a Phase 31b addition doesn't break the
-    /// wire format.
+    /// The OS's own answer: Windows' processor speed limit, Linux's
+    /// thermal-framework CPU cooling devices.
     OsReported,
 }

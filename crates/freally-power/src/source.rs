@@ -329,9 +329,7 @@ impl FullscreenProbe for RealFullscreenProbe {
 }
 
 /// Thermal probe stub — always reports "not throttling, unknown
-/// kind". Phase 31 ships the x86 `raw-cpuid` hook behind the
-/// `RealThermalProbe` type below; hosts without CPUID-leaf-6 (and
-/// non-x86 architectures) fall through to this stub.
+/// kind". [`RealThermalProbe`] asks the OS.
 pub struct StubThermalProbe;
 
 impl ThermalProbe for StubThermalProbe {
@@ -387,63 +385,95 @@ impl NetworkProbe for RealNetworkProbe {
 }
 
 // ---------------------------------------------------------------------
-// x86 thermal probe via raw-cpuid (optional, cfg-gated)
+// Thermal: what the OS says
 // ---------------------------------------------------------------------
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-mod thermal_x86 {
-    use super::{ThermalKind, ThermalProbe};
-
-    /// Thermal-throttling probe driven by x86 CPUID leaf 6 (Thermal
-    /// and Power Management).
-    ///
-    /// `raw-cpuid` surfaces the achieved-frequency + base-frequency
-    /// fields of leaf 0x16 (on Skylake+). When achieved drops below
-    /// base, the CPU is thermal- or power-throttling. Not perfect —
-    /// some BIOSes strobe the values — but good enough for the
-    /// "capping during a Zoom call because the fan is whining"
-    /// signal the UI wants to render.
-    pub struct RealThermalProbe;
-
-    impl ThermalProbe for RealThermalProbe {
-        fn is_throttling(&self) -> (bool, ThermalKind) {
-            use raw_cpuid::CpuId;
-            let cpuid = CpuId::new();
-            let Some(proc_freq) = cpuid.get_processor_frequency_info() else {
-                return (false, ThermalKind::Unknown);
-            };
-            let base = proc_freq.processor_base_frequency();
-            let max = proc_freq.processor_max_frequency();
-            if base == 0 || max == 0 {
-                return (false, ThermalKind::Unknown);
-            }
-            // A CPU running at base freq is healthy; reported
-            // achievable < base means a sustained throttle is active.
-            // The CPUID fields are reported in MHz; we compare base
-            // vs max and tolerate a 5 % slack to avoid flapping on
-            // microbump reads.
-            let slack = base.saturating_sub(base / 20);
-            let throttling = max < slack;
-            (throttling, ThermalKind::X86Cpuid)
+/// Held below top speed: the processors' ceiling, on average, under 95 % of
+/// their maximum. `(max, ceiling)` per processor; a processor reporting zero
+/// is skipped. `None` when none reported.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn limited(pairs: impl IntoIterator<Item = (u64, u64)>) -> Option<bool> {
+    let (mut top, mut ceiling) = (0u64, 0u64);
+    for (max, limit) in pairs {
+        if max == 0 || limit == 0 {
+            continue;
         }
+        top = top.saturating_add(max);
+        ceiling = ceiling.saturating_add(limit.min(max));
     }
+    if top == 0 {
+        return None;
+    }
+    Some(ceiling.saturating_mul(20) < top.saturating_mul(19))
 }
 
-#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-pub use thermal_x86::RealThermalProbe;
+/// The kernel's thermal framework cooling a CPU: a CPU cooling device under
+/// `root` (`/sys/class/thermal`) whose `cur_state` is above 0. `None` when
+/// there is no CPU cooling device to ask.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn cooling_active(root: &std::path::Path) -> Option<bool> {
+    let read = |path: std::path::PathBuf| std::fs::read_to_string(path).ok();
+    let mut seen = false;
+    for entry in std::fs::read_dir(root).ok()?.flatten() {
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("cooling_device")
+        {
+            continue;
+        }
+        let Some(kind) = read(entry.path().join("type")) else {
+            continue;
+        };
+        let kind = kind.trim();
+        // ACPI processor throttling, Intel's idle injection, and cpufreq
+        // cooling (per CPU or cluster): the CPU's own cooling devices.
+        let cpu = kind == "Processor" || kind == "intel_powerclamp" || kind.contains("cpufreq");
+        if !cpu {
+            continue;
+        }
+        seen = true;
+        let state = read(entry.path().join("cur_state"))
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        if state > 0 {
+            return Some(true);
+        }
+    }
+    seen.then_some(false)
+}
 
-/// Non-x86 fallback: no CPUID leaf 6, so reuse the stub's
-/// "not throttling / unknown" answer. Defined as a unit struct (not a
-/// `type` alias) so `RealThermalProbe` is usable as a value constructor
-/// — e.g. `Arc::new(RealThermalProbe)` in [`ProbeSet::production`] —
-/// uniformly across architectures.
-#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+/// Is the OS holding the CPU back right now? Windows: the processors' speed
+/// limit, which Windows defines as the maximum times the current thermal
+/// throttle. Linux: the thermal framework's CPU cooling devices (a cpufreq
+/// ceiling alone is also what battery tools set, which is no heat).
+#[cfg(target_os = "windows")]
+fn os_throttled() -> Option<bool> {
+    limited(freally_platform::thermal::processor_limits()?)
+}
+
+#[cfg(target_os = "linux")]
+fn os_throttled() -> Option<bool> {
+    cooling_active(std::path::Path::new("/sys/class/thermal"))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+fn os_throttled() -> Option<bool> {
+    None
+}
+
+/// Thermal-throttling probe: the OS's own answer ([`os_throttled`]). It
+/// read x86 CPUID leaf 0x16, whose base and maximum frequencies are fixed
+/// spec numbers, not live ones, so it never saw a throttle (Gemini's
+/// review, B-57). Where the OS cannot tell, "not throttling, unknown".
 pub struct RealThermalProbe;
 
-#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
 impl ThermalProbe for RealThermalProbe {
     fn is_throttling(&self) -> (bool, ThermalKind) {
-        StubThermalProbe.is_throttling()
+        match os_throttled() {
+            Some(throttling) => (throttling, ThermalKind::OsReported),
+            None => (false, ThermalKind::Unknown),
+        }
     }
 }
 
@@ -674,5 +704,34 @@ mod tests {
     fn null_battery_reports_none() {
         let set = NullProbes::as_set();
         assert!(set.battery.snapshot().is_none());
+    }
+
+    /// B-57 (Gemini, 2026-12-01): the probe compared two fixed CPUID
+    /// numbers (base and maximum turbo), so it never saw a throttle.
+    #[test]
+    fn a_ceiling_under_95_percent_of_top_speed_is_a_throttle() {
+        assert_eq!(limited([(2200, 2200), (2200, 2200)]), Some(false));
+        assert_eq!(limited([(3000, 2100), (3000, 2100)]), Some(true));
+        assert_eq!(limited([(3000, 2900)]), Some(false), "within 5 %");
+        assert_eq!(limited([(0, 0)]), None, "nothing reported");
+        assert_eq!(limited(std::iter::empty()), None);
+    }
+
+    #[test]
+    fn a_cpu_cooling_device_at_work_is_a_throttle() {
+        let dir = tempfile::tempdir().unwrap();
+        let device = |n: u32, kind: &str, state: u32| {
+            let d = dir.path().join(format!("cooling_device{n}"));
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("type"), format!("{kind}\n")).unwrap();
+            std::fs::write(d.join("cur_state"), format!("{state}\n")).unwrap();
+        };
+        assert_eq!(cooling_active(dir.path()), None, "no device: cannot tell");
+        device(0, "Fan", 3);
+        assert_eq!(cooling_active(dir.path()), None, "a fan is not the CPU");
+        device(1, "Processor", 0);
+        assert_eq!(cooling_active(dir.path()), Some(false));
+        device(2, "cpufreq-cpu0", 2);
+        assert_eq!(cooling_active(dir.path()), Some(true));
     }
 }
