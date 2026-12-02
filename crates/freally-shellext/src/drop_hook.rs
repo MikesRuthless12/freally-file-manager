@@ -256,17 +256,32 @@ fn remember(target: *mut c_void, dest: Option<OsString>) {
     if table != o.drop_table {
         return;
     }
-    let Some(dest) = dest.filter(|d| Path::new(d).is_dir()) else {
-        return;
-    };
+    let dest = dest.filter(|d| Path::new(d).is_dir());
     let mut targets = TARGETS.lock().unwrap_or_else(|e| e.into_inner());
-    targets.get_or_insert_with(HashMap::new).insert(
+    record(
+        targets.get_or_insert_with(HashMap::new),
         target as usize,
-        Target {
-            dest,
-            right_drag: false,
-        },
+        dest,
     );
+}
+
+/// Note the drop target at `key`: dropping into `dest`, or into no folder
+/// this hook handles. Whatever was noted at `key` before goes first: it was
+/// an earlier object at the same address (one released through another
+/// interface, which the Release hook never saw), and a target that drops
+/// into no folder on disk returned early and inherited its folder
+/// (Gemini's review, B-17).
+fn record(targets: &mut HashMap<usize, Target>, key: usize, dest: Option<OsString>) {
+    targets.remove(&key);
+    if let Some(dest) = dest {
+        targets.insert(
+            key,
+            Target {
+                dest,
+                right_drag: false,
+            },
+        );
+    }
 }
 
 fn target_of(this: *mut c_void) -> Option<Target> {
@@ -477,6 +492,10 @@ unsafe fn take_drop(
 
 unsafe extern "system" fn hooked_release(this: *mut c_void) -> u32 {
     let Some(o) = ORIGINALS.get() else { return 0 };
+    // The entry is removed after the release, not under the lock around it:
+    // a Release can run destructors that release more objects (and re-enter
+    // here). Should a new target take this address in between, its fresh
+    // entry is what goes, and its drop falls back to Explorer's own: safe.
     let left = unsafe { (o.release)(this) };
     if left == 0
         && let Some(m) = TARGETS.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
@@ -489,6 +508,20 @@ unsafe extern "system" fn hooked_release(this: *mut c_void) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-17 (Gemini, 2026-12-01): a drop target released through another
+    /// interface left its entry behind; a new target at the same address
+    /// that drops into no folder on disk (the Recycle Bin) was then sent to
+    /// the old folder, because its own note returned early.
+    #[test]
+    fn a_new_target_at_a_reused_address_forgets_the_old_folder() {
+        let mut targets = HashMap::new();
+        record(&mut targets, 0x1000, Some(OsString::from("C:/Old")));
+        record(&mut targets, 0x1000, None);
+        assert!(!targets.contains_key(&0x1000), "the old folder was kept");
+        record(&mut targets, 0x1000, Some(OsString::from("C:/New")));
+        assert_eq!(targets[&0x1000].dest, OsString::from("C:/New"));
+    }
 
     const COPY: u32 = 1;
     const MOVE: u32 = 2;
