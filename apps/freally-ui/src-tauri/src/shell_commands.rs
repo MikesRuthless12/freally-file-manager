@@ -146,9 +146,36 @@ pub(crate) fn plain_transfer(
     target: &std::path::Path,
     report: &mut SystemPasteReport,
 ) -> Result<(), String> {
-    if src.is_dir() {
-        // Pasting a folder into itself would recurse forever.
-        if target.starts_with(src) {
+    // Looked at as itself, never through a link: following links as it
+    // recursed, a link to its own folder recursed until the path was too
+    // long, and one out of the tree copied whatever it pointed at (Gemini's
+    // review, S-56). A link is copied as a link.
+    let meta = std::fs::symlink_metadata(src).map_err(|e| format!("{}: {e}", src.display()))?;
+    if meta.file_type().is_symlink() {
+        #[cfg(unix)]
+        {
+            let points_to =
+                std::fs::read_link(src).map_err(|e| format!("{}: {e}", src.display()))?;
+            std::os::unix::fs::symlink(points_to, target)
+                .map_err(|e| format!("{}: {e}", target.display()))?;
+            report.items += 1;
+            return Ok(());
+        }
+        #[cfg(not(unix))]
+        return Err(format!("links are not copied here: {}", src.display()));
+    }
+    if meta.is_dir() {
+        // Pasting a folder into itself would recurse forever. Compared as
+        // real paths: written paths let a destination reached through a
+        // link inside the source pass (S-56).
+        let inside = match (
+            src.canonicalize(),
+            target.parent().map(std::path::Path::canonicalize),
+        ) {
+            (Ok(src), Some(Ok(parent))) => parent.starts_with(src),
+            _ => target.starts_with(src),
+        };
+        if inside {
             return Err(format!(
                 "cannot paste a folder into itself: {}",
                 src.display()
@@ -166,6 +193,17 @@ pub(crate) fn plain_transfer(
         report.bytes += bytes;
     }
     Ok(())
+}
+
+/// Whether a system paste's `verb` is a move: "copy" or "move", nothing
+/// else. Anything that was not "move" was taken as a copy (Gemini's review,
+/// S-56).
+pub(crate) fn paste_is_move(verb: &str) -> Result<bool, String> {
+    match verb {
+        "copy" => Ok(false),
+        "move" => Ok(true),
+        other => Err(format!("not a paste verb: {other:?}")),
+    }
 }
 
 pub(crate) fn remove_source(src: &std::path::Path) -> Result<(), String> {
@@ -192,6 +230,7 @@ pub async fn system_paste(
     // rejects U+FFFD-mangled, NUL/control-char, and `..` payloads before
     // any filesystem op.
     let dest = crate::ipc_safety::validate_ipc_path(&destination).map_err(|e| e.to_string())?;
+    let is_move = paste_is_move(&verb)?;
     let mut srcs = Vec::with_capacity(sources.len());
     for s in &sources {
         srcs.push(crate::ipc_safety::validate_ipc_path(s).map_err(|e| e.to_string())?);
@@ -205,7 +244,7 @@ pub async fn system_paste(
         #[cfg(windows)]
         {
             let items = srcs.len() as u64;
-            crate::windows_copy::run(verb == "move", srcs, dest)?;
+            crate::windows_copy::run(is_move, srcs, dest)?;
             Ok(SystemPasteReport { items, bytes: 0 })
         }
         #[cfg(not(windows))]
@@ -216,12 +255,12 @@ pub async fn system_paste(
                     .file_name()
                     .ok_or_else(|| format!("source has no file name: {}", src.display()))?;
                 let target = dest.join(name);
-                if verb == "move" && std::fs::rename(src, &target).is_ok() {
+                if is_move && std::fs::rename(src, &target).is_ok() {
                     report.items += 1;
                     continue;
                 }
                 plain_transfer(src, &target, &mut report)?;
-                if verb == "move" {
+                if is_move {
                     remove_source(src)?;
                 }
             }
@@ -235,6 +274,56 @@ pub async fn system_paste(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-56 (Gemini, 2026-12-01): a verb that was not "move" was taken as
+    /// "copy", whatever it said.
+    #[test]
+    fn only_copy_and_move_are_paste_verbs() {
+        assert_eq!(paste_is_move("copy"), Ok(false));
+        assert_eq!(paste_is_move("move"), Ok(true));
+        for bad in ["", "Move", "delete", "copy "] {
+            assert!(paste_is_move(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    /// S-56: the plain copy followed symlinks as it recursed, so a link to
+    /// its own folder recursed until the path was too long, and a link out
+    /// of the tree copied whatever it pointed at. A link is now copied as a
+    /// link.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_copied_as_a_link_never_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.txt"), b"hello").unwrap();
+        std::os::unix::fs::symlink(".", src.join("loop")).unwrap();
+        let target = dir.path().join("out");
+        let mut report = SystemPasteReport::default();
+        plain_transfer(&src, &target, &mut report).expect("no endless recursion");
+        let copied = std::fs::symlink_metadata(target.join("loop")).unwrap();
+        assert!(copied.file_type().is_symlink());
+        assert_eq!(
+            std::fs::read_link(target.join("loop")).unwrap(),
+            std::path::Path::new(".")
+        );
+        assert_eq!(std::fs::read(target.join("a.txt")).unwrap(), b"hello");
+    }
+
+    /// S-56: the self-paste check compared paths as written, so a
+    /// destination reached through a link inside the source passed it.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_is_not_pasted_into_itself_through_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::create_dir_all(src.join("inner")).unwrap();
+        let via = dir.path().join("via");
+        std::os::unix::fs::symlink(src.join("inner"), &via).unwrap();
+        let mut report = SystemPasteReport::default();
+        let err = plain_transfer(&src, &via.join("src"), &mut report).unwrap_err();
+        assert!(err.contains("into itself"), "{err}");
+    }
 
     #[test]
     fn plain_transfer_copies_a_tree_and_counts_bytes() {

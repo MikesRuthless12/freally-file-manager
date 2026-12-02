@@ -400,6 +400,18 @@ fn dispatch_enqueue(app: &AppHandle, mut args: EnqueueArgs) {
         }
     }
 
+    // `--relative-to` shapes where each file lands, so it gets the same
+    // check as every other path (S-56).
+    if let Some(root) = &args.relative_to
+        && let Err(e) = validate_path_no_traversal(root)
+    {
+        eprintln!(
+            "[cli enqueue] rejected --relative-to `{}`: {e}",
+            root.display()
+        );
+        return;
+    }
+
     if let Some(dst_root) = args.destination {
         if let Err(e) = validate_path_no_traversal(&dst_root) {
             eprintln!(
@@ -479,8 +491,36 @@ fn dispatch_enqueue(app: &AppHandle, mut args: EnqueueArgs) {
 /// FFM-M13 — read a `--files-from` manifest into a path list, reusing
 /// the same TXT / CSV / JSON parser the IPC import uses.
 fn read_manifest(manifest: &Path) -> Result<Vec<PathBuf>, String> {
+    read_manifest_capped(manifest, MAX_MANIFEST_BYTES)
+}
+
+/// The largest `--files-from` manifest read.
+const MAX_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
+
+/// A `--files-from` manifest's paths, refused unread past `cap` bytes and
+/// read through the cap. It was read whole, whatever its size (Gemini's
+/// review, S-56). The paths it lists go through the same traversal check
+/// as the argv paths, below.
+fn read_manifest_capped(manifest: &Path, cap: u64) -> Result<Vec<PathBuf>, String> {
     use crate::filelist_commands::{ListFormat, parse_list};
-    let text = std::fs::read_to_string(manifest).map_err(|e| e.to_string())?;
+    use std::io::Read;
+    let size = std::fs::metadata(manifest)
+        .map_err(|e| e.to_string())?
+        .len();
+    if size > cap {
+        return Err(format!(
+            "the manifest is {size} bytes, over the {cap}-byte limit"
+        ));
+    }
+    let mut text = String::new();
+    std::fs::File::open(manifest)
+        .map_err(|e| e.to_string())?
+        .take(cap + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
+    if text.len() as u64 > cap {
+        return Err(format!("the manifest is over the {cap}-byte limit"));
+    }
     Ok(parse_list(&text, ListFormat::from_path(manifest))?
         .into_iter()
         .map(PathBuf::from)
@@ -499,6 +539,21 @@ fn bring_to_front(app: &AppHandle) {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    /// S-56 (Gemini, 2026-12-01): a `--files-from` manifest was read whole,
+    /// whatever its size.
+    #[test]
+    fn a_manifest_over_the_cap_is_refused() {
+        let dir = std::env::temp_dir().join(format!("fm-s56-manifest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let list = dir.join("list.txt");
+        std::fs::write(&list, "a.txt\nb.txt\n").unwrap();
+        assert!(read_manifest_capped(&list, 4).is_err(), "over the cap");
+        assert_eq!(
+            read_manifest_capped(&list, 1024).expect("within it").len(),
+            2
+        );
+    }
 
     #[test]
     fn a_request_made_before_the_window_listens_waits_and_is_taken_once() {
