@@ -2564,19 +2564,23 @@ pub fn post_completion_action(action: String, app: AppHandle) -> Result<(), Stri
             Ok(())
         }
         #[cfg(target_os = "windows")]
-        "shutdown" => freally_platform::hide_console(&mut Command::new("shutdown"))
-            .args(["/s", "/t", "30"])
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string()),
+        "shutdown" => freally_platform::hide_console(&mut Command::new(
+            freally_platform::system_tool("shutdown.exe"),
+        ))
+        .args(["/s", "/t", "30"])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string()),
         #[cfg(target_os = "windows")]
-        "logoff" => freally_platform::hide_console(&mut Command::new("shutdown"))
-            .args(["/l"])
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string()),
+        "logoff" => freally_platform::hide_console(&mut Command::new(
+            freally_platform::system_tool("shutdown.exe"),
+        ))
+        .args(["/l"])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string()),
         #[cfg(target_os = "windows")]
-        "sleep" => Command::new("rundll32.exe")
+        "sleep" => Command::new(freally_platform::system_tool("rundll32.exe"))
             .args(["powrprof.dll,SetSuspendState", "0,1,0"])
             .spawn()
             .map(|_| ())
@@ -2607,7 +2611,10 @@ pub fn post_completion_action(action: String, app: AppHandle) -> Result<(), Stri
             .map_err(|e| e.to_string()),
         #[cfg(all(unix, not(target_os = "macos")))]
         "logoff" => Command::new("loginctl")
-            .args(["terminate-user", &std::env::var("USER").unwrap_or_default()])
+            .args([
+                "terminate-user",
+                &freally_platform::current_uid().to_string(),
+            ])
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string()),

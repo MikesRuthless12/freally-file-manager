@@ -88,3 +88,87 @@ pub fn hide_console(cmd: &mut Command) -> &mut Command {
     }
     cmd
 }
+
+/// A Windows tool's full path in Windows' own folders: `explorer.exe` in
+/// the Windows folder, `powershell.exe` in its folder under System32, every
+/// other tool in System32. Anywhere else, the bare name.
+///
+/// Started by bare name, a tool was looked for in the app's own folder
+/// before System32, so a tool of the same name there ran instead: with
+/// admin rights where the app ran elevated, as the reg.exe calls do
+/// (Gemini's review, S-54). The folders come from Windows itself, not
+/// from `%SystemRoot%`, which the environment can change.
+pub fn system_tool(name: &str) -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::{
+            GetSystemDirectoryW, GetWindowsDirectoryW,
+        };
+        let folder = |get: unsafe extern "system" fn(*mut u16, u32) -> u32| {
+            let mut buf = [0u16; 260];
+            // SAFETY: the buffer and its length in u16s are passed together;
+            // the return value is how many units were written.
+            let n = unsafe { get(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+            (n > 0 && n < buf.len()).then(|| {
+                use std::os::windows::ffi::OsStringExt;
+                std::path::PathBuf::from(std::ffi::OsString::from_wide(&buf[..n]))
+            })
+        };
+        let windows_dir = folder(GetWindowsDirectoryW).unwrap_or_else(|| {
+            std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), Into::into)
+        });
+        let system_dir =
+            folder(GetSystemDirectoryW).unwrap_or_else(|| windows_dir.join("System32"));
+        match name.to_ascii_lowercase().as_str() {
+            "explorer.exe" => windows_dir.join(name),
+            "powershell.exe" => system_dir.join("WindowsPowerShell").join("v1.0").join(name),
+            _ => system_dir.join(name),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        std::path::PathBuf::from(name)
+    }
+}
+
+/// This process's user id, from the kernel. `$USER` can be anything the
+/// environment says (S-54).
+#[cfg(unix)]
+pub fn current_uid() -> u32 {
+    // SAFETY: getuid has no preconditions and cannot fail.
+    unsafe { libc::getuid() }
+}
+
+#[cfg(all(test, windows))]
+mod system_tool_tests {
+    use super::system_tool;
+
+    /// S-54 (Gemini, 2026-12-01): Windows tools were started by bare name,
+    /// and the search tries the app's own folder before System32. A tool of
+    /// the same name in that folder ran instead: with admin rights where
+    /// the app ran elevated (the reg.exe calls).
+    #[test]
+    fn windows_tools_are_found_in_windows_own_folders() {
+        for (name, tail) in [
+            ("reg.exe", r"System32\reg.exe"),
+            ("shutdown.exe", r"System32\shutdown.exe"),
+            ("rundll32.exe", r"System32\rundll32.exe"),
+            ("explorer.exe", r"explorer.exe"),
+            (
+                "powershell.exe",
+                r"System32\WindowsPowerShell\v1.0\powershell.exe",
+            ),
+        ] {
+            let path = system_tool(name);
+            assert!(path.is_absolute(), "{}", path.display());
+            assert!(
+                path.to_string_lossy()
+                    .to_ascii_lowercase()
+                    .ends_with(&tail.to_ascii_lowercase()),
+                "{}",
+                path.display()
+            );
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+}

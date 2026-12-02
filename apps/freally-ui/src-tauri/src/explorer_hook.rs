@@ -47,9 +47,11 @@ pub fn write_engine(engine: PasteEngine, only_without_scroll_lock: bool) {
         // with Windows and keeps the handler in every Explorer, started at
         // once too. Gone when the copy handler is Windows.
         if engine == PasteEngine::Windows {
-            let _ = freally_platform::hide_console(&mut std::process::Command::new("reg.exe"))
-                .args(["delete", RUN_KEY, "/v", LOADER_RUN_VALUE, "/f"])
-                .output();
+            let _ = freally_platform::hide_console(&mut std::process::Command::new(
+                freally_platform::system_tool("reg.exe"),
+            ))
+            .args(["delete", RUN_KEY, "/v", LOADER_RUN_VALUE, "/f"])
+            .output();
         } else {
             let command = format!("\"{}\" --copy-handler", exe.display());
             let _ = write_value(RUN_KEY, LOADER_RUN_VALUE, &command);

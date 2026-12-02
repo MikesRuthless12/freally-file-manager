@@ -42,7 +42,7 @@ pub async fn open_folders() -> Vec<String> {
 
 fn open_folders_now() -> Vec<String> {
     #[cfg(windows)]
-    let out = freally_platform::hide_console(&mut std::process::Command::new("powershell.exe"))
+    let out = freally_platform::hide_console(&mut std::process::Command::new(freally_platform::system_tool("powershell.exe")))
         .args([
             "-NoProfile",
             "-NonInteractive",

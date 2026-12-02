@@ -60,17 +60,19 @@ fn windows_build() -> u32 {
 /// it wrote.
 #[cfg(windows)]
 fn powershell(script: &str) -> Result<String, String> {
-    let out = freally_platform::hide_console(&mut std::process::Command::new("powershell.exe"))
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ])
-        .output()
-        .map_err(|e| e.to_string())?;
+    let out = freally_platform::hide_console(&mut std::process::Command::new(
+        freally_platform::system_tool("powershell.exe"),
+    ))
+    .args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        script,
+    ])
+    .output()
+    .map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if out.status.success() {
         Ok(text)

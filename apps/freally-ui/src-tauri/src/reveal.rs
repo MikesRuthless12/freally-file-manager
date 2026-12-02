@@ -25,7 +25,7 @@ fn platform_reveal(path: &Path) -> Result<(), String> {
     // the comma. `raw_arg` avoids Rust's automatic quoting which would
     // break this convention.
     let arg = explorer_select_arg(path)?;
-    Command::new("explorer.exe")
+    Command::new(freally_platform::system_tool("explorer.exe"))
         .raw_arg(&arg)
         .spawn()
         .map(|_| ())

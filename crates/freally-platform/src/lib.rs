@@ -130,8 +130,10 @@ pub use hook::PlatformFastCopyHook;
 pub use meta::PlatformMetaOps;
 pub use outcome::{ChosenStrategy, FastCopyOutcome};
 #[cfg(unix)]
+pub use process::current_uid;
+#[cfg(unix)]
 pub use process::linux_make_child_undumpable;
-pub use process::{CREATE_NO_WINDOW, hide_console};
+pub use process::{CREATE_NO_WINDOW, hide_console, system_tool};
 pub use sanitize::{
     WindowsDeviceInfo, nvme_sanicap_modes, windows_enumerate_physical_drives,
     windows_query_device_info,

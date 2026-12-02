@@ -43,12 +43,14 @@ pub fn status() -> LongPathsStatus {
 
 #[cfg(windows)]
 fn read_enabled() -> bool {
-    freally_platform::hide_console(&mut std::process::Command::new("reg.exe"))
-        .args(["query", KEY, "/v", VALUE])
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .is_some_and(|out| enabled_in(&String::from_utf8_lossy(&out.stdout)))
+    freally_platform::hide_console(&mut std::process::Command::new(
+        freally_platform::system_tool("reg.exe"),
+    ))
+    .args(["query", KEY, "/v", VALUE])
+    .output()
+    .ok()
+    .filter(|out| out.status.success())
+    .is_some_and(|out| enabled_in(&String::from_utf8_lossy(&out.stdout)))
 }
 
 /// `reg query`'s answer, e.g. `    LongPathsEnabled    REG_DWORD    0x1`.
