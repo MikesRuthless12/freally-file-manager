@@ -85,8 +85,15 @@ pub fn validate_peerjs_broker(raw: &str) -> Result<(), String> {
     // explicit `https://` URL whose authority matches a hostname.
     if let Some(rest) = trimmed.strip_prefix("https://") {
         // Same authority rules either side of the scheme — otherwise
-        // `https://99999` slips through a check that `99999` fails.
-        validate_authority(rest.split('/').next().unwrap_or(""))
+        // `https://99999` slips through a check that `99999` fails. A
+        // trailing `/` is the only path allowed: everything after the
+        // first `/` was dropped unread, so `https://0.peerjs.com/../evil`
+        // passed (Gemini's review, S-66).
+        let authority = rest.strip_suffix('/').unwrap_or(rest);
+        if authority.contains('/') {
+            return Err("A broker address is a host, with no path after it".into());
+        }
+        validate_authority(authority)
     } else if trimmed.contains("://") {
         Err("A broker address must start with https:// if it gives a scheme".into())
     } else {
@@ -203,6 +210,19 @@ mod broker_validation_tests {
     /// A host that merely *contains* the domain must not pass. Both of
     /// these are the standard way a suffix check gets bypassed, and both
     /// would route the pairing channel through someone else's server.
+    /// S-66 (Gemini, 2026-12-01): everything after the first `/` of an
+    /// `https://` address was dropped unread, so a path was accepted.
+    #[test]
+    fn rejects_an_https_address_with_a_path() {
+        for bad in [
+            "https://0.peerjs.com/../../evil",
+            "https://0.peerjs.com/x",
+            "https://0.peerjs.com//",
+        ] {
+            assert!(v(bad).is_err(), "expected {bad:?} to be refused");
+        }
+    }
+
     #[test]
     fn rejects_hosts_that_only_look_like_the_domain() {
         assert!(v("evilpeerjs.com").is_err());

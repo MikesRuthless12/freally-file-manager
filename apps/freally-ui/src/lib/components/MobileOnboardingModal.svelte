@@ -39,9 +39,7 @@
 
   async function loadQr() {
     try {
-      const dto = (await invoke("mobile_onboarding_qr", {
-        pwaUrl: null,
-      })) as { url: string; qrPngBase64: string };
+      const dto = (await invoke("mobile_onboarding_qr")) as { url: string; qrPngBase64: string };
       qrPngBase64 = dto.qrPngBase64;
       pwaUrl = dto.url;
     } catch (e) {

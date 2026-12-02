@@ -318,11 +318,11 @@ pub async fn mobile_pair_stop(state: tauri::State<'_, AppState>) -> Result<(), S
 /// to Home Screen" so the user installs it without going through
 /// an App Store.
 ///
-/// `pwa_url` is the deployed PWA URL — empty string falls back to a
-/// placeholder that points to the GitHub repo (suitable for dev
-/// builds where the PWA isn't yet hosted).
+/// It encodes [`PWA_BASE_URL`], always. It took an address from the page
+/// and encoded whatever came (a `javascript:` URL, a look-alike site);
+/// no caller ever sent one (Gemini's review, S-66).
 #[tauri::command]
-pub fn mobile_onboarding_qr(pwa_url: Option<String>) -> Result<MobileOnboardingDto, String> {
+pub fn mobile_onboarding_qr() -> Result<MobileOnboardingDto, String> {
     // The deployed PWA. This used to point at a README section, which was
     // the best available answer while the phone app was not hosted
     // anywhere: scanning it got you documentation about an app you then
@@ -333,9 +333,7 @@ pub fn mobile_onboarding_qr(pwa_url: Option<String>) -> Result<MobileOnboardingD
     // `phase_37_mobile.rs` pins this against the published directory, so
     // moving or dropping that build breaks a test rather than quietly
     // handing users a 404.
-    let url = pwa_url
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| PWA_BASE_URL.to_string());
+    let url = PWA_BASE_URL.to_string();
     let png = generate_qr_png(&url, 8).map_err(|e| format!("qr: {e}"))?;
     Ok(MobileOnboardingDto {
         url,
@@ -1126,5 +1124,20 @@ mod phone_history_tests {
             recent_rows(None, 10).await.is_err(),
             "no history: said, never an empty list"
         );
+    }
+}
+
+#[cfg(test)]
+mod onboarding_qr_tests {
+    use super::*;
+
+    /// S-66 (Gemini, 2026-12-01): the command encoded any address the
+    /// page sent into the install QR (a `javascript:` URL, a look-alike
+    /// site). It encodes the published phone app, always.
+    #[test]
+    fn the_install_qr_is_always_the_published_phone_app() {
+        let dto = mobile_onboarding_qr().unwrap();
+        assert_eq!(dto.url, PWA_BASE_URL);
+        assert!(!dto.qr_png_base64.is_empty());
     }
 }

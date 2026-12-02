@@ -151,9 +151,7 @@
 
   async function loadInstallQr() {
     try {
-      installQr = (await invoke("mobile_onboarding_qr", {
-        pwaUrl: null,
-      })) as MobileOnboardingDto;
+      installQr = (await invoke("mobile_onboarding_qr")) as MobileOnboardingDto;
     } catch (e) {
       // Non-fatal: the rest of the pane still pairs a phone that already
       // has the app.
