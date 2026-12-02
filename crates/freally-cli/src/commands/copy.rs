@@ -358,7 +358,7 @@ fn pump_event(
 /// Accepts plain integers (`512` = 512 B/s), `K` / `M` / `G`
 /// suffixes (decimal: 10⁶), `KiB` / `MiB` / `GiB` suffixes
 /// (binary: 2²⁰), and an optional trailing `/s` for clarity.
-fn parse_byte_rate(s: &str) -> Result<u64, String> {
+pub(crate) fn parse_byte_rate(s: &str) -> Result<u64, String> {
     let trimmed = s.trim().trim_end_matches("/s").trim();
     if trimmed.is_empty() {
         return Err("empty rate".into());
