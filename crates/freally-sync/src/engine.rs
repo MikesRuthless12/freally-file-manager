@@ -691,12 +691,31 @@ pub fn decide_action(
                     }
                 }
             } else {
-                // Right edited after last sync, left deleted → delete-edit conflict.
-                SyncAction::KeepConflict {
-                    relpath: relpath.to_string(),
-                    winner: Direction::RightToLeft,
-                    loser: Direction::LeftToRight,
-                    kind: ConflictKind::DeleteEdit,
+                // Right edited after last sync, left deleted: a delete-edit
+                // conflict only where both sides may be written. A one-way
+                // mode keeps its source as it is: the conflict copied the
+                // replica's edit back onto it (Gemini's review, B-48).
+                match mode {
+                    SyncMode::TwoWay => SyncAction::KeepConflict {
+                        relpath: relpath.to_string(),
+                        winner: Direction::RightToLeft,
+                        loser: Direction::LeftToRight,
+                        kind: ConflictKind::DeleteEdit,
+                    },
+                    // The left is the source: its delete stands.
+                    SyncMode::MirrorLeftToRight => SyncAction::Delete {
+                        relpath: relpath.to_string(),
+                        direction: Direction::LeftToRight,
+                    },
+                    // Contribute never removes anything on the receiver.
+                    SyncMode::ContributeLeftToRight => SyncAction::Noop {
+                        relpath: relpath.to_string(),
+                    },
+                    // The right is the source: its edit stands.
+                    SyncMode::MirrorRightToLeft => SyncAction::Copy {
+                        relpath: relpath.to_string(),
+                        direction: Direction::RightToLeft,
+                    },
                 }
             }
         }
@@ -724,11 +743,27 @@ pub fn decide_action(
                     }
                 }
             } else {
-                SyncAction::KeepConflict {
-                    relpath: relpath.to_string(),
-                    winner: Direction::LeftToRight,
-                    loser: Direction::RightToLeft,
-                    kind: ConflictKind::DeleteEdit,
+                // Left edited, right deleted: the mirror of the arm above.
+                match mode {
+                    SyncMode::TwoWay => SyncAction::KeepConflict {
+                        relpath: relpath.to_string(),
+                        winner: Direction::LeftToRight,
+                        loser: Direction::RightToLeft,
+                        kind: ConflictKind::DeleteEdit,
+                    },
+                    // The left is the source (a mirror or a contribution):
+                    // its edit goes across.
+                    SyncMode::MirrorLeftToRight | SyncMode::ContributeLeftToRight => {
+                        SyncAction::Copy {
+                            relpath: relpath.to_string(),
+                            direction: Direction::LeftToRight,
+                        }
+                    }
+                    // The right is the source: its delete stands.
+                    SyncMode::MirrorRightToLeft => SyncAction::Delete {
+                        relpath: relpath.to_string(),
+                        direction: Direction::RightToLeft,
+                    },
                 }
             }
         }
@@ -1584,6 +1619,55 @@ mod tests {
                 relpath: "a".into(),
                 direction: Direction::LeftToRight,
             }
+        );
+    }
+
+    /// B-48 (Gemini, 2026-12-01): a delete on one side and an edit on the
+    /// other became a two-sided conflict whatever the mode, so a one-way
+    /// mode copied a replica's edit back onto its own authoritative side.
+    #[test]
+    fn a_delete_edit_in_a_one_way_mode_never_writes_to_the_source() {
+        let gone = side_state("a", None);
+        let edited = side_state("a", Some(meta(9, 99)));
+        let decide = |left: &SideState, right: &SideState, mode| {
+            decide_action("a", left, right, Some(&baseline(1)), mode)
+        };
+        let copy = |direction| SyncAction::Copy {
+            relpath: "a".into(),
+            direction,
+        };
+        let delete = |direction| SyncAction::Delete {
+            relpath: "a".into(),
+            direction,
+        };
+        let noop = SyncAction::Noop {
+            relpath: "a".into(),
+        };
+        // The left deleted it, the right edited it.
+        assert_eq!(
+            decide(&gone, &edited, SyncMode::MirrorLeftToRight),
+            delete(Direction::LeftToRight)
+        );
+        assert_eq!(
+            decide(&gone, &edited, SyncMode::ContributeLeftToRight),
+            noop
+        );
+        assert_eq!(
+            decide(&gone, &edited, SyncMode::MirrorRightToLeft),
+            copy(Direction::RightToLeft)
+        );
+        // The left edited it, the right deleted it.
+        assert_eq!(
+            decide(&edited, &gone, SyncMode::MirrorLeftToRight),
+            copy(Direction::LeftToRight)
+        );
+        assert_eq!(
+            decide(&edited, &gone, SyncMode::ContributeLeftToRight),
+            copy(Direction::LeftToRight)
+        );
+        assert_eq!(
+            decide(&edited, &gone, SyncMode::MirrorRightToLeft),
+            delete(Direction::RightToLeft)
         );
     }
 
