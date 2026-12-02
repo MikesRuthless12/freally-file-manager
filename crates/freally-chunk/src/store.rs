@@ -405,11 +405,29 @@ impl ChunkStore {
         let Some(loc) = self.locate(hash)? else {
             return Ok(None);
         };
+        self.read_located(hash, loc).map(Some)
+    }
+
+    /// Read, decode and verify a located chunk.
+    ///
+    /// Compaction may move the chunk and remove its old pack between the
+    /// locate and the read (a mounted snapshot reads while maintenance
+    /// runs): when the pack is gone, the chunk is looked up once more and
+    /// read where it now is (Gemini's review, B-11).
+    fn read_located(&self, hash: &Blake3Hash, loc: ChunkLocator) -> Result<Vec<u8>> {
+        let missing = || ChunkStoreError::MissingChunk { hash: hex_of(hash) };
         // Phase 50g — read through the blob backend (LocalFsBackend seeks the
         // pack file; a remote backend would range-get the object).
-        let stored = self
-            .read_pack_range(loc.pack_id, loc.offset, loc.stored_len as usize)?
-            .ok_or_else(|| ChunkStoreError::MissingChunk { hash: hex_of(hash) })?;
+        let read = |loc: ChunkLocator| {
+            self.read_pack_range(loc.pack_id, loc.offset, loc.stored_len as usize)
+        };
+        let (loc, stored) = match read(loc)? {
+            Some(stored) => (loc, stored),
+            None => match self.locate(hash)? {
+                Some(moved) if moved != loc => (moved, read(moved)?.ok_or_else(missing)?),
+                _ => return Err(missing()),
+            },
+        };
         // Decode the stored bytes back to plaintext. The zstd decompress is
         // capacity-bounded by the known logical length, so a crafted frame
         // can't blow memory (no decompression bomb).
@@ -422,7 +440,7 @@ impl ChunkStore {
         if got.as_bytes() != hash {
             return Err(ChunkStoreError::CorruptChunk { hash: hex_of(hash) });
         }
-        Ok(Some(plaintext))
+        Ok(plaintext)
     }
 
     /// Persist a manifest under `key`. `key` is opaque to the store
@@ -862,6 +880,28 @@ mod tests {
             .collect();
         assert_eq!(packs.len(), 1, "{packs:?}");
         packs.pop().unwrap()
+    }
+
+    /// B-11 (Gemini, 2026-12-01): compaction can move a chunk and remove
+    /// its old pack between a reader's locate and its read (a mounted
+    /// snapshot reads while maintenance runs).
+    #[test]
+    fn a_read_finds_a_chunk_compaction_moved_after_it_was_located() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ChunkStore::open_with_rollover(dir.path(), 8).unwrap();
+        let a = b"first payload";
+        let ha = *blake3::hash(a).as_bytes();
+        store.put(ha, a).unwrap();
+        let b = b"second payload";
+        store.put(*blake3::hash(b).as_bytes(), b).unwrap();
+
+        let stale = store.locate(&ha).unwrap().unwrap();
+        assert_ne!(stale.pack_id, store.active_pack_id().unwrap());
+        store
+            .compact_pack(stale.pack_id, &|| false, &mut |_| {})
+            .unwrap();
+
+        assert_eq!(store.read_located(&ha, stale).unwrap(), a);
     }
 
     /// B-10 (Gemini, 2026-12-01): a write that failed part-way left bytes
