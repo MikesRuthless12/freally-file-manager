@@ -118,7 +118,16 @@ pub fn verify_manifest(
     let mut tampered_count = 0usize;
     let mut missing_count = 0usize;
 
-    for record in &manifest.files {
+    // A signature that fails says the manifest is not what it claims, so
+    // its `dst_root` and file list are not followed: hashing them anyway
+    // read out the actual hashes of whatever folder a forged manifest
+    // named (Gemini's review, S-30). The report says the signature failed.
+    let files: &[_] = if signature_ok == Some(false) {
+        &[]
+    } else {
+        &manifest.files
+    };
+    for record in files {
         let dst = manifest.dst_root.join(rel_to_native(&record.rel_path));
         let outcome = verify_one(&dst, record);
         match &outcome {
@@ -334,6 +343,19 @@ mod tests {
         let (_tmp, _path, report) = fixture_with_two_files(false, true);
         assert_eq!(report.signature_ok, Some(true));
         assert!(report.all_clean());
+    }
+
+    /// S-30 (Gemini, 2026-12-01): a manifest whose signature failed still
+    /// had every file under its `dst_root` hashed, and the report gave each
+    /// actual hash back: a forged manifest pointed at any folder read out
+    /// the hashes of its files.
+    #[test]
+    fn a_failed_signature_hashes_nothing() {
+        let (_tmp, path, _report) = fixture_with_two_files(false, true);
+        let report = verify_manifest(&path, Some(&[7u8; 32])).unwrap();
+        assert_eq!(report.signature_ok, Some(false));
+        assert!(report.per_file.is_empty(), "{:?}", report.per_file);
+        assert!(!report.all_clean());
     }
 
     /// S-9 (Gemini, 2026-12-01): when the caller pins a key, a manifest with
