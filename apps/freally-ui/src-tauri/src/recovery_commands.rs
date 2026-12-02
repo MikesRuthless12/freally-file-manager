@@ -167,10 +167,7 @@ async fn apply_recovery_settings(state: &AppState) -> Result<RecoveryStatusDto, 
     } else {
         "127.0.0.1".to_string()
     };
-    let addr_str = format!("{}:{}", bind_address, recovery.port);
-    let addr: SocketAddr = addr_str
-        .parse()
-        .map_err(|e| format!("parse `{addr_str}`: {e}"))?;
+    let addr = recovery_addr(&bind_address, recovery.port)?;
 
     let token: SecretString = recovery.token.clone().into();
     let handle =
@@ -192,7 +189,12 @@ async fn apply_recovery_settings(state: &AppState) -> Result<RecoveryStatusDto, 
             .write()
             .map_err(|_| "settings lock poisoned".to_string())?;
         s.recovery.port = bound_port;
-        save_settings(state, &s)?;
+        if let Err(e) = save_settings(state, &s) {
+            // The server is running but will not be kept: stop it. Dropped,
+            // its task ran on with nothing able to stop it (B-35).
+            handle.abort();
+            return Err(e);
+        }
     }
 
     let url = format!("http://{}/?t={}", handle.local_addr(), recovery.token);
@@ -209,10 +211,46 @@ async fn apply_recovery_settings(state: &AppState) -> Result<RecoveryStatusDto, 
     })
 }
 
+/// The socket the recovery server binds: `bind` (an IP address) and `port`.
+///
+/// Built from the parsed IP, not formatted as `"{bind}:{port}"`, which for an
+/// IPv6 address (`::1:0`) is no socket address at all (Gemini's review,
+/// B-35). An address in brackets (`[::1]`) is accepted too.
+fn recovery_addr(bind: &str, port: u16) -> Result<SocketAddr, String> {
+    let ip = bind.trim();
+    let ip = ip
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(ip);
+    let ip: std::net::IpAddr = ip.parse().map_err(|e| format!("parse `{bind}`: {e}"))?;
+    Ok(SocketAddr::new(ip, port))
+}
+
 fn save_settings(state: &AppState, s: &Settings) -> Result<(), String> {
     let path = state.settings_path.as_path();
     if path.as_os_str().is_empty() {
         return Ok(()); // tests use an empty path; skip persistence
     }
     s.save_to(path).map_err(|e| format!("save settings: {e}"))
+}
+
+#[cfg(test)]
+mod addr_tests {
+    use super::*;
+
+    /// B-35 (Gemini, 2026-12-01): `"{ip}:{port}"` is no socket address for
+    /// an IPv6 bind (`::1:0`), so binding to one always failed.
+    #[test]
+    fn an_ipv6_bind_address_makes_a_socket_address() {
+        assert_eq!(
+            recovery_addr("::1", 8080).unwrap().to_string(),
+            "[::1]:8080"
+        );
+        assert_eq!(recovery_addr("[::1]", 0).unwrap().to_string(), "[::1]:0");
+        assert_eq!(
+            recovery_addr("127.0.0.1", 9).unwrap().to_string(),
+            "127.0.0.1:9"
+        );
+        assert!(recovery_addr("not an address", 9).is_err());
+    }
 }
