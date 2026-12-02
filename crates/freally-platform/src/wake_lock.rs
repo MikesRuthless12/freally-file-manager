@@ -78,37 +78,78 @@ impl fmt::Debug for WakeLock {
 #[cfg(target_os = "windows")]
 mod backend_windows {
     use super::WakeLockError;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Power::{
-        ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+        PowerClearRequest, PowerCreateRequest, PowerRequestDisplayRequired,
+        PowerRequestSystemRequired, PowerSetRequest,
+    };
+    use windows_sys::Win32::System::Threading::{
+        POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0,
     };
 
-    pub(super) struct Inner;
+    /// A power request: it belongs to its handle, not to a thread. The lock
+    /// used SetThreadExecutionState, which sets the *calling thread's*
+    /// state; taken on one Tokio worker and dropped on another, it reset the
+    /// wrong thread and left the first keeping the PC awake for the life of
+    /// the process (Gemini's review, B-29).
+    pub(super) struct Inner {
+        /// The request's HANDLE, as an integer so the lock stays `Send`.
+        request: usize,
+        display: bool,
+        /// The reason Windows shows (`powercfg /requests`), kept for the
+        /// request's lifetime.
+        _reason: Vec<u16>,
+    }
 
     impl Inner {
         pub fn acquire() -> Result<Self, WakeLockError> {
-            // SAFETY: SetThreadExecutionState is documented as
-            // safe to call from any thread. The return value is the
-            // previous flag set; 0 means the call failed and we
-            // surface as a platform error.
-            let prev = unsafe {
-                SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)
+            let mut reason: Vec<u16> = "Freally File Manager is working on your files"
+                .encode_utf16()
+                .chain(Some(0))
+                .collect();
+            let context = REASON_CONTEXT {
+                Version: 0, // POWER_REQUEST_CONTEXT_VERSION
+                Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
+                Reason: REASON_CONTEXT_0 {
+                    SimpleReasonString: reason.as_mut_ptr(),
+                },
             };
-            if prev == 0 {
+            // SAFETY: `context` and the string it points at are live for
+            // the call (and the string for the request's lifetime).
+            let request: HANDLE = unsafe { PowerCreateRequest(&context) };
+            if request.is_null() || request == INVALID_HANDLE_VALUE {
+                return Err(WakeLockError::Platform("PowerCreateRequest failed".into()));
+            }
+            // SAFETY: `request` is the live request created above.
+            let system = unsafe { PowerSetRequest(request, PowerRequestSystemRequired) } != 0;
+            if !system {
+                // SAFETY: closes the request created above, once.
+                unsafe { CloseHandle(request) };
                 return Err(WakeLockError::Platform(
-                    "SetThreadExecutionState returned 0 (display state may be unavailable)".into(),
+                    "PowerSetRequest(SystemRequired) failed".into(),
                 ));
             }
-            Ok(Self)
+            // SAFETY: as above; the display is kept on as before, best-effort.
+            let display = unsafe { PowerSetRequest(request, PowerRequestDisplayRequired) } != 0;
+            Ok(Self {
+                request: request as usize,
+                display,
+                _reason: reason,
+            })
         }
     }
 
     impl Drop for Inner {
         fn drop(&mut self) {
-            // Reset to ES_CONTINUOUS only — releases display +
-            // system requirements while keeping the thread-state
-            // baseline.
+            let request = self.request as HANDLE;
+            // SAFETY: the request this lock created; cleared and closed
+            // once, from whichever thread drops it.
             unsafe {
-                SetThreadExecutionState(ES_CONTINUOUS);
+                PowerClearRequest(request, PowerRequestSystemRequired);
+                if self.display {
+                    PowerClearRequest(request, PowerRequestDisplayRequired);
+                }
+                CloseHandle(request);
             }
         }
     }
@@ -316,6 +357,37 @@ use backend_other::Inner;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-29 (Gemini, 2026-12-01): the lock set the calling thread's execution
+    /// state; taken on one Tokio worker and dropped on another, it reset the
+    /// wrong thread and left the first keeping the PC awake for good.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_lock_dropped_on_another_thread_leaves_no_thread_holding_the_pc_awake() {
+        use windows_sys::Win32::System::Power::{
+            ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+        };
+        let (to_dropper, at_dropper) = std::sync::mpsc::channel::<WakeLock>();
+        let dropper = std::thread::spawn(move || drop(at_dropper.recv().unwrap()));
+        let left = std::thread::spawn(move || {
+            to_dropper
+                .send(acquire_keep_awake().expect("a wake lock"))
+                .unwrap();
+            // Wait for the drop on the other thread, then read (and reset)
+            // what this thread was left asking for.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            // SAFETY: sets and returns this thread's own execution state.
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS) }
+        })
+        .join()
+        .unwrap();
+        dropper.join().unwrap();
+        assert_eq!(
+            left & ES_SYSTEM_REQUIRED,
+            0,
+            "the taking thread still holds the PC awake: {left:#x}"
+        );
+    }
 
     /// The copy runner takes the lock on a tokio worker (found 2026-11-17 in
     /// the Linux end to end: zbus's blocking calls start a runtime of their
