@@ -408,7 +408,8 @@ pub fn make_operator(
                     "onedrive backend requires an access token in the keychain".into(),
                 )
             })?;
-            let mut builder = opendal::services::Onedrive::default().access_token(secret);
+            let token = access_token_of(secret, now_unix())?;
+            let mut builder = opendal::services::Onedrive::default().access_token(token);
             if !cfg.root.is_empty() {
                 builder = builder.root(&cfg.root);
             }
@@ -420,7 +421,8 @@ pub fn make_operator(
                     "google-drive backend requires an access token in the keychain".into(),
                 )
             })?;
-            let mut builder = opendal::services::Gdrive::default().access_token(secret);
+            let token = access_token_of(secret, now_unix())?;
+            let mut builder = opendal::services::Gdrive::default().access_token(token);
             if !cfg.root.is_empty() {
                 builder = builder.root(&cfg.root);
             }
@@ -432,7 +434,8 @@ pub fn make_operator(
                     "dropbox backend requires an access token in the keychain".into(),
                 )
             })?;
-            let mut builder = opendal::services::Dropbox::default().access_token(secret);
+            let token = access_token_of(secret, now_unix())?;
+            let mut builder = opendal::services::Dropbox::default().access_token(token);
             if !cfg.root.is_empty() {
                 builder = builder.root(&cfg.root);
             }
@@ -556,9 +559,60 @@ pub fn make_target(
     }
 }
 
+/// The access token in a stored OAuth secret, as of `now_unix`: a bare
+/// token (pasted), or the sign-in's `<access>\n<refresh>\n<expires_at>`
+/// form, whose first line alone is the token. The whole form went into the
+/// Authorization header, refresh token included (Gemini's review, B-40). An
+/// empty token, or one past its expiry, is refused: signing in again (or a
+/// refresh) is what renews it.
+fn access_token_of(secret: &str, now_unix: i64) -> Result<&str, BackendError> {
+    let mut lines = secret.lines();
+    let token = lines.next().unwrap_or("").trim();
+    if token.is_empty() {
+        return Err(BackendError::InvalidConfig(
+            "the stored OAuth secret has no access token".into(),
+        ));
+    }
+    if let Some(expires_at) = lines.nth(1) {
+        let expires_at: i64 = expires_at.trim().parse().map_err(|_| {
+            BackendError::InvalidConfig("the stored OAuth expiry is unreadable".into())
+        })?;
+        if expires_at <= now_unix {
+            return Err(BackendError::InvalidConfig(
+                "the OAuth access token has expired: sign in to this backend again".into(),
+            ));
+        }
+    }
+    Ok(token)
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-40 (Gemini, 2026-12-01): the OAuth sign-in's keychain form is
+    /// `<access>\n<refresh>\n<expires_at>`, and the whole of it went into
+    /// the Authorization header (the refresh token with it).
+    #[test]
+    fn an_oauth_secret_yields_only_its_access_token() {
+        assert_eq!(access_token_of("plain-token", 100).unwrap(), "plain-token");
+        assert_eq!(access_token_of("acc\nref\n200", 100).unwrap(), "acc");
+        assert!(access_token_of("acc\nref\n50", 100).is_err(), "expired");
+        assert!(
+            access_token_of("\nref\n200", 100).is_err(),
+            "no access token"
+        );
+        assert!(
+            access_token_of("acc\nref\nnot-a-time", 100).is_err(),
+            "unreadable expiry"
+        );
+    }
 
     #[test]
     fn wire_string_roundtrip_matches_serde() {
