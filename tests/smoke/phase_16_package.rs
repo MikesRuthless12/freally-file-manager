@@ -223,6 +223,25 @@ fn release_workflow_runs_on_free_runners() {
     );
 }
 
+/// Gemini's review, S-70 (2026-12-01): the Windows installer allowed a
+/// downgrade, so an older build, with whatever it had not yet fixed,
+/// could install over a newer one. Going back means uninstalling first.
+#[test]
+fn the_windows_installer_refuses_a_downgrade() {
+    let path = repo_root()
+        .join("apps")
+        .join("freally-ui")
+        .join("src-tauri")
+        .join("tauri.conf.json");
+    let v: serde_json::Value =
+        serde_json::from_str(&read_to_string(&path)).expect("tauri.conf.json parses");
+    assert_eq!(
+        v["bundle"]["windows"]["allowDowngrades"],
+        serde_json::Value::Bool(false),
+        "bundle.windows.allowDowngrades must be false"
+    );
+}
+
 #[test]
 fn tauri_conf_uses_ad_hoc_codesign() {
     let root = repo_root();
