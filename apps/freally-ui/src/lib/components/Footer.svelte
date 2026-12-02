@@ -3,7 +3,9 @@
   button wired to the Phase 9 drawer.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import Icon from "../icons/Icon.svelte";
+  import { whenDone, type WhenDoneState } from "../when-done";
   import { i18nVersion, t } from "../i18n";
   import {
     activeTrayTarget,
@@ -52,26 +54,19 @@
       ? (localStorage.getItem(ACTION_KEY) as PostCompletionAction | null)
       : null) ?? "exit",
   );
-  // Track whether we've ever seen work, so a fresh launch with no
-  // jobs doesn't immediately fire a "done" event.
-  let sawWork = $state(false);
-  // Fire-once latch per "run". Reset when new work arrives.
-  let alreadyFired = $state(false);
+  // Fire once per run, only when running work has all finished
+  // (`when-done.ts`). Not $state: the effect tracks the job counts alone, so
+  // picking an action never re-runs it (B-1: a pick after a run had ended
+  // fired at once).
+  let doneState: WhenDoneState = { sawWork: false, fired: false };
 
   $effect(() => {
     const active = g.activeJobs + g.queuedJobs + g.pausedJobs;
-    if (active > 0) {
-      sawWork = true;
-      alreadyFired = false;
-      return;
-    }
-    if (!sawWork || alreadyFired) return;
-    if (afterDone === "keep-open") {
-      alreadyFired = true;
-      return;
-    }
-    alreadyFired = true;
-    postCompletionAction(afterDone).catch((e) => {
+    const next = whenDone(doneState, active);
+    doneState = next.state;
+    const action = untrack(() => afterDone);
+    if (!next.fire || action === "keep-open") return;
+    postCompletionAction(action).catch((e) => {
       pushToast("error", e instanceof Error ? e.message : String(e));
     });
   });
@@ -138,10 +133,7 @@
     } catch {
       // Best-effort — a private-mode browser can reject setItem.
     }
-    // A fresh pick resets the fire-once latch so if the user flips
-    // the selector *while* jobs are already done, the new action
-    // still fires when/if the queue empties again.
-    alreadyFired = false;
+    // A pick applies from the next run that finishes; it never fires now.
   }
 </script>
 
