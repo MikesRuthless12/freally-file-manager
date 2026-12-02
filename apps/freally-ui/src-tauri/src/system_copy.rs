@@ -47,13 +47,36 @@ pub fn finder_script(is_move: bool) -> String {
     )
 }
 
+/// osascript's arguments: `-e <script> <destination> <sources…>`.
+///
+/// osascript reads its options up to the first path, so a destination
+/// starting with `-` (`-e`) was read as a second `-e`, and the path after it
+/// was run as AppleScript (Gemini's review, S-52). Only absolute paths go in,
+/// and an absolute path starts with `/`, never `-`. (Not `--` as well:
+/// whether osascript passes it on to the script's argv cannot be checked
+/// without a Mac, and if it did, `item 1 of argv` would no longer be the
+/// destination.)
+pub fn finder_args(
+    is_move: bool,
+    sources: &[PathBuf],
+    destination: &Path,
+) -> Result<Vec<std::ffi::OsString>, String> {
+    if let Some(path) = std::iter::once(destination)
+        .chain(sources.iter().map(PathBuf::as_path))
+        .find(|path| !path.is_absolute())
+    {
+        return Err(format!("not an absolute path: {}", path.display()));
+    }
+    let mut args: Vec<std::ffi::OsString> = vec!["-e".into(), finder_script(is_move).into()];
+    args.push(destination.into());
+    args.extend(sources.iter().map(|s| s.as_os_str().to_owned()));
+    Ok(args)
+}
+
 #[cfg(target_os = "macos")]
 fn finder(is_move: bool, sources: &[PathBuf], destination: &Path) -> Result<(), String> {
     let out = std::process::Command::new("osascript")
-        .arg("-e")
-        .arg(finder_script(is_move))
-        .arg(destination)
-        .args(sources)
+        .args(finder_args(is_move, sources, destination)?)
         .output()
         .map_err(|e| e.to_string())?;
     if out.status.success() {
@@ -149,6 +172,35 @@ fn linux(is_move: bool, sources: &[PathBuf], destination: &Path) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-52 (Gemini, 2026-12-01): osascript read its options up to the
+    /// first path, so a destination starting with `-` (`-e`) was read as a
+    /// second `-e`, and the next path was run as AppleScript.
+    #[test]
+    fn finder_paths_come_after_the_end_of_options() {
+        let root = if cfg!(windows) { "C:/" } else { "/" };
+        let dest = PathBuf::from(format!("{root}dest"));
+        let src = vec![PathBuf::from(format!("{root}a.txt"))];
+        let args = finder_args(false, &src, &dest).expect("absolute paths");
+        assert_eq!(args[0], "-e");
+        assert_eq!(args[2], dest.as_os_str());
+        assert_eq!(args[3], src[0].as_os_str());
+        // No path can be read as an option.
+        assert!(
+            args[2..]
+                .iter()
+                .all(|a| !a.to_string_lossy().starts_with('-'))
+        );
+
+        assert!(
+            finder_args(false, &src, Path::new("-e")).is_err(),
+            "a relative destination"
+        );
+        assert!(
+            finder_args(false, &[PathBuf::from("-e")], &dest).is_err(),
+            "a relative source"
+        );
+    }
 
     #[test]
     fn a_path_becomes_a_file_uri_with_its_odd_bytes_escaped() {
