@@ -436,11 +436,32 @@ fn open_repository_blocking(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
+
+    // The runs the app starts elevated do their one job before anything
+    // else: no panic hook writing reports, no portable folder made, no
+    // user settings read as Administrator, where a junction planted in a
+    // user folder could redirect what an elevated process writes
+    // (Gemini's review, S-14).
+    match cli::parse_args(argv.clone()) {
+        // Other apps' copy takeovers, removed.
+        Ok(CliAction::RemoveCopyHandlers(clsids)) => {
+            std::process::exit(rival_handlers::run_remove_elevated(&clsids));
+        }
+        Ok(CliAction::TrustShellPackage) => {
+            std::process::exit(shell_package::run_trust_elevated());
+        }
+        // Windows' long paths turned on.
+        Ok(CliAction::EnableLongPaths) => {
+            std::process::exit(long_paths::run_enable_elevated());
+        }
+        _ => {}
+    }
+
     // Opt-in bug reporting: the hook only writes a scrubbed file to
     // disk. Nothing is transmitted, and the next launch asks the user
     // before anything leaves the machine.
     bugreport::install_panic_hook();
-    let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
 
     // FFM-M21 — decide portable mode *first*. `freally_settings::portable`
     // caches its answer the first time anything asks for a path, and
@@ -515,17 +536,7 @@ pub fn run() {
             explorer_hook::run_resident();
             return;
         }
-        // Elevated by the app itself: other apps' copy takeovers, removed.
-        CliAction::RemoveCopyHandlers(clsids) => {
-            std::process::exit(rival_handlers::run_remove_elevated(clsids));
-        }
-        CliAction::TrustShellPackage => {
-            std::process::exit(shell_package::run_trust_elevated());
-        }
-        // Elevated by the app itself: Windows' long paths turned on.
-        CliAction::EnableLongPaths => {
-            std::process::exit(long_paths::run_enable_elevated());
-        }
+        // The elevated runs were dispatched at the top of `run`.
         _ => {}
     }
 
