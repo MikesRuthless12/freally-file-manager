@@ -213,14 +213,27 @@ mod windows_impl {
     }
 
     /// The DLL a class loads (the account's entry first, as Explorer reads).
-    fn class_dll(clsid: &str) -> String {
-        [
-            format!(r"HKCU\Software\Classes\CLSID\{clsid}\InprocServer32"),
-            format!(r"HKLM\Software\Classes\CLSID\{clsid}\InprocServer32"),
-        ]
-        .iter()
-        .find_map(|k| read_sz(k, "").filter(|d| !d.is_empty()))
-        .unwrap_or_default()
+    fn class_dll(clsid: &str, machine: bool) -> String {
+        class_keys(clsid, machine)
+            .iter()
+            .find_map(|k| read_sz(k, "").filter(|d| !d.is_empty()))
+            .unwrap_or_default()
+    }
+
+    /// Where a class's DLL is read, in order. For an entry for every
+    /// account (`machine`), only the machine's class: the account's is the
+    /// user's to write, and a class planted there must not decide what
+    /// the elevated removal deletes for everyone (Gemini's review, S-13).
+    fn class_keys(clsid: &str, machine: bool) -> Vec<String> {
+        let machine_key = format!(r"HKLM\Software\Classes\CLSID\{clsid}\InprocServer32");
+        if machine {
+            vec![machine_key]
+        } else {
+            vec![
+                format!(r"HKCU\Software\Classes\CLSID\{clsid}\InprocServer32"),
+                machine_key,
+            ]
+        }
     }
 
     /// Each takeover found, with every handler-list entry naming it
@@ -239,7 +252,8 @@ mod windows_impl {
                         } else {
                             name.clone()
                         };
-                        if !clsid.starts_with('{') {
+                        // A class id and nothing else goes into a key path.
+                        if !is_clsid(&clsid) {
                             continue;
                         }
                         if let Some((rival, entries)) = found
@@ -250,7 +264,7 @@ mod windows_impl {
                             entries.push(entry);
                             continue;
                         }
-                        let dll = class_dll(&clsid);
+                        let dll = class_dll(&clsid, prefix == "HKLM");
                         let Some(app) = known_name(&name, &dll) else {
                             continue;
                         };
@@ -379,6 +393,18 @@ mod windows_impl {
             ));
             assert!(!super::is_clsid("C2175ABC-D15D-4828-AA36-10C662E32999"));
             assert!(!super::is_clsid("{..\\..\\HKLM}"));
+        }
+
+        /// S-13 (Gemini, 2026-12-01): the account's classes are the user's
+        /// to write. A machine-wide entry's class read there first let a
+        /// planted class make the elevated removal delete any handler for
+        /// every account.
+        #[test]
+        fn a_machine_wide_entry_is_identified_by_the_machine_class_only() {
+            let id = "{C2175ABC-D15D-4828-AA36-10C662E32999}";
+            let keys = super::class_keys(id, true);
+            assert!(keys.iter().all(|k| k.starts_with(r"HKLM\")), "{keys:?}");
+            assert!(super::class_keys(id, false)[0].starts_with(r"HKCU\"));
         }
     }
 }
