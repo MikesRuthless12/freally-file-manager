@@ -2033,7 +2033,14 @@ fn rel_dst(path: &str, strip_prefix: Option<&str>) -> Option<PathBuf> {
     if path.contains('\0') {
         return None;
     }
-    let stripped: &str = match strip_prefix {
+    // Both sides with `/` before the prefix is stripped: the prefix is built
+    // that way, a Windows snapshot's paths keep `\`, and stripped first they
+    // never matched, so the whole original tree was recreated under the
+    // restore folder (Gemini's review, B-33).
+    let path = path.replace('\\', "/");
+    let path = path.as_str();
+    let prefix = strip_prefix.map(|prefix| prefix.replace('\\', "/"));
+    let stripped: &str = match prefix.as_deref() {
         Some(prefix) if !prefix.is_empty() => match path.strip_prefix(prefix) {
             // Only strip on a path-component boundary, so a prefix that is a
             // partial segment of a sibling (prefix `photos`, path
@@ -2115,6 +2122,32 @@ fn link_under(root: &Path, rel: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-33 (Gemini, 2026-12-01): the restore prefix is built with `/`
+    /// separators, but a Windows snapshot's paths keep `\`; the prefix was
+    /// stripped before the path was normalised, never matched, and the
+    /// whole original tree was recreated under the restore folder.
+    #[test]
+    fn a_windows_path_loses_its_restore_prefix() {
+        assert_eq!(
+            rel_dst(r"C:\Users\mike\Docs\a.txt", Some("C:/Users/mike/Docs")),
+            Some(PathBuf::from("a.txt"))
+        );
+        assert_eq!(
+            rel_dst(r"C:\Users\mike\Docs\sub\b.txt", Some("C:/Users/mike/Docs")),
+            Some(PathBuf::from("sub").join("b.txt"))
+        );
+        // Still only on a component boundary.
+        assert_eq!(
+            rel_dst(r"C:\Users\mike\Docs2\c.txt", Some("C:/Users/mike/Docs")),
+            Some(
+                PathBuf::from("Users")
+                    .join("mike")
+                    .join("Docs2")
+                    .join("c.txt")
+            )
+        );
+    }
 
     /// S-35 (Gemini, 2026-12-01): "keep both" never becomes an overwrite.
     /// When every numbered name was taken, the original name came back.
