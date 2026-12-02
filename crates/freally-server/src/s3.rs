@@ -565,8 +565,8 @@ async fn put_object(State(st): State<S3State>, req: Request) -> Response {
     // destroyed the object that was already there: `File::create`
     // truncates, and a digest mismatch then deleted it outright. Real S3
     // leaves the previous object intact.
-    let staging = path.with_extension(format!("freally-part-{}", std::process::id()));
-    let file = match tokio::fs::File::create(&staging).await {
+    let staging = staging_path(&path);
+    let file = match create_staging(&staging).await {
         Ok(f) => f,
         Err(e) => {
             st.metrics.record_error();
@@ -608,6 +608,39 @@ async fn put_object(State(st): State<S3State>, req: Request) -> Response {
         [(header::ETAG, content_etag(outcome.bytes, modified))],
     )
         .into_response()
+}
+
+/// A staging name for an upload to `path` that no other upload uses: the
+/// key's whole file name, this process and a counter. The name replaced the
+/// extension and used only the process id, so two uploads to one key, or to
+/// `foo.txt` and `foo.png`, truncated, interleaved and deleted each other's
+/// staging file (Gemini's review, B-36).
+fn staging_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    path.with_file_name(format!("{name}.freally-part-{}", unique_suffix()))
+}
+
+/// `<pid>-<n>`, never the same twice in this process.
+fn unique_suffix() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// Create a staging file that must not exist yet: never someone else's.
+async fn create_staging(path: &Path) -> std::io::Result<tokio::fs::File> {
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .await
 }
 
 /// `DELETE /{bucket}/{*key}` — DeleteObject. Removes the file and returns
@@ -1281,8 +1314,10 @@ async fn complete_multipart(st: S3State, req: Request, upload_id: &str) -> Respo
 
     // Assemble into a staging file and rename, so a failure part-way
     // through never replaces a good object with a truncated one.
-    let staging = dir.join("assembled");
-    let mut out = match tokio::fs::File::create(&staging).await {
+    // Its own name: a CompleteMultipartUpload sent twice assembled both
+    // into one `assembled` file (B-36).
+    let staging = dir.join(format!("assembled-{}", unique_suffix()));
+    let mut out = match create_staging(&staging).await {
         Ok(f) => f,
         Err(e) => {
             st.metrics.record_error();
@@ -1812,6 +1847,18 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 
 #[cfg(test)]
 mod tests {
+    /// B-36 (Gemini, 2026-12-01): staging names replaced the extension and
+    /// used only the process id, so two uploads to one key, or to `foo.txt`
+    /// and `foo.png`, truncated, interleaved and deleted each other's file.
+    #[test]
+    fn every_upload_stages_under_its_own_name() {
+        let txt = super::staging_path(std::path::Path::new("bucket/foo.txt"));
+        let png = super::staging_path(std::path::Path::new("bucket/foo.png"));
+        let again = super::staging_path(std::path::Path::new("bucket/foo.txt"));
+        assert_ne!(txt, png, "keys sharing a stem");
+        assert_ne!(txt, again, "two uploads to one key");
+        assert!(txt.to_string_lossy().contains("foo.txt"), "{txt:?}");
+    }
     use super::*;
 
     /// Feed a body through the decoder in one shot.
