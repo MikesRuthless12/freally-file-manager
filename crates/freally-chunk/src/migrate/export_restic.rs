@@ -123,7 +123,22 @@ fn random_master_key() -> ResticKey {
     let mut mac_r = [0u8; 16];
     fill_random(&mut encrypt);
     fill_random(&mut mac_k);
-    fill_random(&mut mac_r);
+    // `r` with the Poly1305 clamp applied and never all-zero, as restic's
+    // own key generation stores it. The MAC is the same either way (the
+    // Poly1305 code clamps `r` itself), but a key restic made would never
+    // look like the raw bytes this stored (Gemini's review, B-46).
+    loop {
+        fill_random(&mut mac_r);
+        for i in [3, 7, 11, 15] {
+            mac_r[i] &= 0x0f;
+        }
+        for i in [4, 8, 12] {
+            mac_r[i] &= 0xfc;
+        }
+        if mac_r.iter().any(|&b| b != 0) {
+            break;
+        }
+    }
     ResticKey {
         encrypt,
         mac_k,
@@ -637,4 +652,26 @@ pub(super) fn export_restic(
 
     exporter.finish()?;
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B-46 (Gemini, 2026-12-01): `mac.r` was stored as raw random bytes.
+    /// restic's own key generation stores it with the Poly1305 clamp applied
+    /// (and non-zero); an exported key now looks the same.
+    #[test]
+    fn an_exported_mac_r_is_clamped_like_restics_own() {
+        for _ in 0..64 {
+            let r = random_master_key().mac_r;
+            for i in [3, 7, 11, 15] {
+                assert_eq!(r[i] & 0xf0, 0, "r[{i}] = {:#04x}", r[i]);
+            }
+            for i in [4, 8, 12] {
+                assert_eq!(r[i] & 0x03, 0, "r[{i}] = {:#04x}", r[i]);
+            }
+            assert!(r.iter().any(|&b| b != 0));
+        }
+    }
 }
