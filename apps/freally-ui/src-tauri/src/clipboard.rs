@@ -37,30 +37,6 @@ pub enum ClipboardError {
     ReadFailed(String),
 }
 
-/// Minimal percent-decoder good enough for `file://` URIs, which only
-/// need to round-trip the reserved set (`%20`, `%2F`, …). Keeps the
-/// dep list short — a full URL crate isn't worth adding for this one
-/// path. Shared between the Linux and macOS clipboard back-ends.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn percent_decode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hex = &s[i + 1..i + 3];
-            if let Ok(byte) = u8::from_str_radix(hex, 16) {
-                out.push(byte as char);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i] as char);
-        i += 1;
-    }
-    out
-}
-
 /// Read every absolute file path currently on the OS clipboard.
 ///
 /// Returns an empty `Vec` (not an error) when the clipboard holds
@@ -269,7 +245,7 @@ mod windows_impl {
 
 #[cfg(target_os = "macos")]
 mod macos_impl {
-    use super::{ClipboardError, PathBuf, percent_decode};
+    use super::{ClipboardError, PathBuf, path_from_bytes, percent_decode_bytes};
 
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
 
@@ -333,11 +309,11 @@ mod macos_impl {
         } else {
             format!("/{after_auth}")
         };
-        let decoded = percent_decode(&path);
+        let decoded = percent_decode_bytes(&path);
         if decoded.is_empty() {
             None
         } else {
-            Some(PathBuf::from(decoded))
+            Some(path_from_bytes(decoded))
         }
     }
 }
@@ -348,7 +324,7 @@ mod macos_impl {
 
 #[cfg(target_os = "linux")]
 mod linux_impl {
-    use super::{ClipboardError, PathBuf, percent_decode};
+    use super::{ClipboardError, PathBuf, path_from_bytes, percent_decode_bytes};
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
 
@@ -404,8 +380,8 @@ mod linux_impl {
                 // Percent-decode plus drop a potential authority
                 // component (`file:///absolute` → `/absolute`).
                 let path_part = rest.strip_prefix('/').map(|s| format!("/{s}"));
-                let decoded = percent_decode(path_part.as_deref().unwrap_or(rest));
-                out.push(PathBuf::from(decoded));
+                let decoded = percent_decode_bytes(path_part.as_deref().unwrap_or(rest));
+                out.push(path_from_bytes(decoded));
             } else if line.starts_with('/') {
                 // Some apps (older GTK) write raw absolute paths when
                 // nothing else is available. Accept them.
@@ -464,6 +440,67 @@ mod linux_impl {
             let paths = parse_uri_list(txt);
             assert_eq!(paths.len(), 1);
         }
+    }
+}
+
+/// The bytes `s` percent-decodes to: `%XX` is one byte, anything else is
+/// kept as it is. Decoded by byte, so a UTF-8 name comes back as itself; the
+/// old decoder pushed each byte as a char (é became Ã©) and sliced the
+/// string by byte index, which panicked on a `%` before a multi-byte
+/// character (Gemini's review, B-22).
+#[cfg_attr(windows, allow(dead_code))]
+fn percent_decode_bytes(s: &str) -> Vec<u8> {
+    let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let (Some(&hi), Some(&lo)) = (bytes.get(i + 1), bytes.get(i + 2))
+            && let (Some(hi), Some(lo)) = (hex(hi), hex(lo))
+        {
+            out.push(hi << 4 | lo);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    out
+}
+
+/// A path from percent-decoded bytes: a Unix path is bytes, UTF-8 or not.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    PathBuf::from(std::ffi::OsString::from_vec(bytes))
+}
+
+#[cfg(test)]
+mod decode_tests {
+    use super::percent_decode_bytes;
+
+    /// B-22 (Gemini, 2026-12-01): each decoded byte was pushed as a char,
+    /// so every non-ASCII name copied from Finder, Nautilus or Dolphin came
+    /// back as mojibake (é as Ã©).
+    #[test]
+    fn utf8_escapes_decode_to_their_bytes() {
+        assert_eq!(
+            percent_decode_bytes("/tmp/caf%C3%A9"),
+            "/tmp/café".as_bytes()
+        );
+        assert_eq!(percent_decode_bytes("/tmp/café"), "/tmp/café".as_bytes());
+        assert_eq!(percent_decode_bytes("/tmp/a%20b%20"), b"/tmp/a b ");
+    }
+
+    /// B-22: a `%` before a multi-byte character sliced the string inside
+    /// that character and panicked.
+    #[test]
+    fn a_stray_percent_is_kept_as_is() {
+        assert_eq!(percent_decode_bytes("/tmp/%é"), "/tmp/%é".as_bytes());
+        assert_eq!(percent_decode_bytes("/tmp/100%"), b"/tmp/100%");
+        assert_eq!(percent_decode_bytes("/tmp/%2"), b"/tmp/%2");
+        assert_eq!(percent_decode_bytes("/tmp/%zz"), b"/tmp/%zz");
     }
 }
 
