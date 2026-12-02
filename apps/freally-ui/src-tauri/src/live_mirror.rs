@@ -21,7 +21,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use freally_sync::{SyncControl, SyncEvent, SyncMode, SyncOptions, SyncPair, sync};
@@ -39,6 +39,9 @@ use crate::state::AppState;
 /// wait this long for additional events before kicking off a re-sync.
 /// Keeps a burst of N files from triggering N syncs.
 const COALESCE_WINDOW: Duration = Duration::from_millis(300);
+
+/// How often a waiting mirror looks at its stop flag.
+const STOP_POLL: Duration = Duration::from_millis(500);
 
 /// One running live-mirror.
 #[derive(Clone)]
@@ -182,14 +185,13 @@ async fn run_loop(
 
     // Open the watcher before the first sync so events that happen
     // during that sync are buffered rather than missed.
-    let watcher = match Watcher::with_options(&left, WatcherOptions::default()) {
+    let mut watcher = match Watcher::with_options(&left, WatcherOptions::default()) {
         Ok(w) => w,
         Err(e) => {
             eprintln!("[live-mirror] watcher open failed for pair {pair_id}: {e}");
             return;
         }
     };
-    let watcher = Arc::new(Mutex::new(watcher));
 
     let mode = match cfg.mode {
         freally_settings::SyncModeChoice::TwoWay => SyncMode::TwoWay,
@@ -208,48 +210,37 @@ async fn run_loop(
             break;
         }
 
-        // Wait for a pulse from the watcher.
-        let watcher_for_wait = Arc::clone(&watcher);
-        let maybe_event = tokio::task::spawn_blocking(move || {
-            let mut w = watcher_for_wait.lock().unwrap();
-            w.next()
-        })
-        .await
-        .ok()
-        .flatten();
+        // Wait for a pulse from the watcher, looking at `stop` twice a
+        // second. The loop owns the watcher and awaits it: a blocking drain
+        // on a pool thread, holding a mutex the next round needed, blocked
+        // forever once a burst ended, so the mirror handled one burst and
+        // then nothing, and its threads and watcher outlived Stop (Gemini's
+        // review, B-7).
+        let evt = match tokio::time::timeout(STOP_POLL, watcher.next_async()).await {
+            Err(_) => continue,
+            Ok(None) => break, // the watcher closed
+            Ok(Some(evt)) => evt,
+        };
 
         if stop.load(Ordering::Acquire) {
             break;
         }
 
-        if let Some(evt) = maybe_event {
-            let _ = app.emit(
-                EVENT_LIVE_MIRROR_EVENT,
-                LiveMirrorEventDto {
-                    pair_id: pair_id.clone(),
-                    subject: evt.subject().to_string_lossy().into_owned(),
-                },
-            );
-        } else {
-            // Watcher closed — nothing more to do.
-            break;
-        }
+        let _ = app.emit(
+            EVENT_LIVE_MIRROR_EVENT,
+            LiveMirrorEventDto {
+                pair_id: pair_id.clone(),
+                subject: evt.subject().to_string_lossy().into_owned(),
+            },
+        );
 
         // Coalesce: drain any additional events that arrive within
         // `COALESCE_WINDOW` before kicking off the sync. Prevents a
         // burst of 100 files from triggering 100 back-to-back syncs.
-        let watcher_for_drain = Arc::clone(&watcher);
-        let _ = tokio::time::timeout(COALESCE_WINDOW, async {
-            tokio::task::spawn_blocking(move || {
-                let mut w = watcher_for_drain.lock().unwrap();
-                while w.next().is_some() {
-                    // Drain — every extra event coalesces into the
-                    // upcoming sync round.
-                }
-            })
-            .await
-        })
-        .await;
+        let deadline = tokio::time::Instant::now() + COALESCE_WINDOW;
+        while let Ok(Some(_)) = tokio::time::timeout_at(deadline, watcher.next_async()).await {
+            // every extra event coalesces into the upcoming sync round
+        }
 
         if stop.load(Ordering::Acquire) {
             break;
