@@ -101,7 +101,7 @@ impl SanitizeHelper for MacosSanitizeHelper {
         // No `--` separator: diskutil's argument parser does NOT
         // honour `--` as end-of-options (it's a positional CLI),
         // so the path validation above is the only defence.
-        let output = Command::new("diskutil")
+        let output = Command::new(DISKUTIL)
             .args(["secureErase", "freespace", "0"])
             .arg(device)
             .output()
@@ -123,6 +123,10 @@ impl SanitizeHelper for MacosSanitizeHelper {
 /// Phase 44.1 post-review (Vuln 1) — same gate as the Linux helper:
 /// reject device paths that don't look like real device nodes
 /// (`/dev/...` on macOS) or that contain relative components.
+/// diskutil by its full path: this helper runs as root, and a bare name
+/// went through whatever PATH it was given (Gemini's review, S-43).
+const DISKUTIL: &str = "/usr/sbin/diskutil";
+
 fn validate_device_path(device: &Path) -> Result<(), String> {
     let s = device.to_string_lossy();
     if !s.starts_with("/dev/") {
@@ -142,6 +146,19 @@ fn validate_device_path(device: &Path) -> Result<(), String> {
             }
         }
     }
+    // The path names a device node itself: not a symlink, not a plain
+    // file. The check was lexical only, so this root helper wiped whatever
+    // a `/dev/` path led to (a symlink in /dev/shm to any file, say;
+    // Gemini's review, S-43).
+    use std::os::unix::fs::FileTypeExt;
+    let kind = std::fs::symlink_metadata(device)
+        .map_err(|e| format!("device path {device:?}: {e}"))?
+        .file_type();
+    if !(kind.is_block_device() || kind.is_char_device()) {
+        return Err(format!(
+            "device path {device:?} is not a device node (a symlink or a plain file); refused"
+        ));
+    }
     Ok(())
 }
 
@@ -149,7 +166,7 @@ fn validate_device_path(device: &Path) -> Result<(), String> {
 /// Falls back to the BSD device name if the parse fails.
 fn probe_model(device: &Path) -> Result<String, String> {
     validate_device_path(device)?;
-    let output = Command::new("diskutil")
+    let output = Command::new(DISKUTIL)
         .arg("info")
         .arg(device)
         .output()
@@ -184,7 +201,7 @@ fn probe_is_apfs(device: &Path) -> bool {
     if validate_device_path(device).is_err() {
         return false;
     }
-    let Ok(output) = Command::new("diskutil").arg("info").arg(device).output() else {
+    let Ok(output) = Command::new(DISKUTIL).arg("info").arg(device).output() else {
         return false;
     };
     if !output.status.success() {
@@ -193,15 +210,15 @@ fn probe_is_apfs(device: &Path) -> bool {
     let stdout = String::from_utf8_lossy(&output.stdout);
     for line in stdout.lines() {
         let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("Type (Bundle):") {
-            if rest.trim().eq_ignore_ascii_case("apfs") {
-                return true;
-            }
+        if let Some(rest) = trimmed.strip_prefix("Type (Bundle):")
+            && rest.trim().eq_ignore_ascii_case("apfs")
+        {
+            return true;
         }
-        if let Some(rest) = trimmed.strip_prefix("File System Personality:") {
-            if rest.trim().to_ascii_lowercase().contains("apfs") {
-                return true;
-            }
+        if let Some(rest) = trimmed.strip_prefix("File System Personality:")
+            && rest.trim().to_ascii_lowercase().contains("apfs")
+        {
+            return true;
         }
     }
     false

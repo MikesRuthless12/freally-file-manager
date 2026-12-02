@@ -253,11 +253,11 @@ impl SanitizeHelper for LinuxSanitizeHelper {
         validate_device_path(device)?;
         let trimmed_psid = psid.trim();
         validate_opal_psid(trimmed_psid)?;
-        let mut cmd = Command::new("sedutil-cli");
-        cmd.arg("--PSIDrevert")
-            .arg(trimmed_psid)
-            .arg("--")
-            .arg(device);
+        let mut cmd = Command::new(system_tool("sedutil-cli"));
+        // No `--`: sedutil-cli's own parser refuses it (it is not getopt),
+        // and the device path cannot pass for an option: it begins `/dev/`
+        // (S-43).
+        cmd.arg("--PSIDrevert").arg(trimmed_psid).arg(device);
         // Phase 44.3a — close the PSID argv-leak by marking the
         // child non-dumpable before execve. After this hook fires
         // in the child, `/proc/<pid>/cmdline` is no longer readable
@@ -314,6 +314,25 @@ pub(crate) fn validate_opal_psid(psid: &str) -> Result<(), String> {
 /// argument-injection vector via the `SanitizeHelper::run_*` API
 /// surface — the trait contract says "device is a &Path", but the
 /// caller's input could be attacker-controlled (Tauri IPC arg).
+/// Where a system tool is run from: the first of the system's own
+/// folders that holds it, never through PATH. This helper runs as root,
+/// and a bare name went through whatever PATH it was given (Gemini's
+/// review, S-43). Without it, the usual place, which fails cleanly.
+fn system_tool(name: &str) -> std::path::PathBuf {
+    const DIRS: [&str; 6] = [
+        "/usr/sbin",
+        "/sbin",
+        "/usr/bin",
+        "/bin",
+        "/usr/local/sbin",
+        "/usr/local/bin",
+    ];
+    DIRS.iter()
+        .map(|dir| std::path::Path::new(dir).join(name))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| std::path::Path::new("/usr/sbin").join(name))
+}
+
 fn validate_device_path(device: &Path) -> Result<(), String> {
     let s = device.to_string_lossy();
     if !s.starts_with("/dev/") {
@@ -333,6 +352,19 @@ fn validate_device_path(device: &Path) -> Result<(), String> {
             }
         }
     }
+    // The path names a device node itself: not a symlink, not a plain
+    // file. The check was lexical only, so this root helper wiped whatever
+    // a `/dev/` path led to (a symlink in /dev/shm to any file, say;
+    // Gemini's review, S-43).
+    use std::os::unix::fs::FileTypeExt;
+    let kind = std::fs::symlink_metadata(device)
+        .map_err(|e| format!("device path {device:?}: {e}"))?
+        .file_type();
+    if !(kind.is_block_device() || kind.is_char_device()) {
+        return Err(format!(
+            "device path {device:?} is not a device node (a symlink or a plain file); refused"
+        ));
+    }
     Ok(())
 }
 
@@ -345,7 +377,7 @@ fn validate_device_path(device: &Path) -> Result<(), String> {
 /// closes that argument-injection vector.
 fn run_command(cmd: &str, args: &[&str], device: &Path) -> Result<(), String> {
     validate_device_path(device)?;
-    let output = Command::new(cmd)
+    let output = Command::new(system_tool(cmd))
         .args(args)
         .arg("--")
         .arg(device)
@@ -375,7 +407,7 @@ fn run_command(cmd: &str, args: &[&str], device: &Path) -> Result<(), String> {
 /// `parse_decimal_or_hex` helper handles either.
 fn nvme_id_ctrl(device: &Path) -> Result<u32, String> {
     validate_device_path(device)?;
-    let output = Command::new("nvme")
+    let output = Command::new(system_tool("nvme"))
         .arg("id-ctrl")
         .arg("--output-format=json")
         .arg("--")
@@ -434,7 +466,7 @@ fn parse_decimal_or_hex(s: &str) -> Option<u32> {
 /// indefinitely on a wedged drive.
 fn nvme_sanitize_log_percent(device: &Path) -> Result<u8, String> {
     validate_device_path(device)?;
-    let mut child = Command::new("nvme")
+    let mut child = Command::new(system_tool("nvme"))
         .arg("sanitize-log")
         .arg("--output-format=json")
         .arg("--")
@@ -529,7 +561,7 @@ fn hdparm_security_supported(device: &Path) -> Result<bool, String> {
     if validate_device_path(device).is_err() {
         return Ok(false);
     }
-    let output = Command::new("hdparm")
+    let output = Command::new(system_tool("hdparm"))
         .arg("-I")
         .arg("--")
         .arg(device)
@@ -545,6 +577,38 @@ fn hdparm_security_supported(device: &Path) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-43 (Gemini, 2026-12-01): the path check was lexical only, so the
+    /// root helper wiped whatever a `/dev/` path led to: a symlink in
+    /// `/dev/shm` to any file, or a plain file there.
+    #[test]
+    fn only_a_device_node_is_wiped() {
+        let dir =
+            std::path::Path::new("/dev/shm").join(format!("freally-s43-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("plain");
+        std::fs::write(&file, b"not a disk").unwrap();
+        let link = dir.join("link");
+        let _ = std::os::unix::fs::symlink("/dev/null", &link);
+        assert!(validate_device_path(&file).is_err(), "a plain file");
+        assert!(validate_device_path(&link).is_err(), "a symlink");
+        assert!(
+            validate_device_path(std::path::Path::new("/dev/null")).is_ok(),
+            "a device node"
+        );
+        let _ = std::fs::remove_file(&link);
+        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    /// S-43: the root helper ran `nvme`, `hdparm` and `sedutil-cli` by bare
+    /// name, through whatever PATH it was given.
+    #[test]
+    fn the_tools_are_named_by_absolute_path() {
+        for tool in ["nvme", "hdparm", "sedutil-cli"] {
+            assert!(system_tool(tool).is_absolute(), "{tool}");
+        }
+    }
 
     #[test]
     fn validate_opal_psid_accepts_32_alphanumeric() {
