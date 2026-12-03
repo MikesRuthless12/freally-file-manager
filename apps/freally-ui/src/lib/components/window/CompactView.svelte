@@ -13,6 +13,7 @@
   import { formatBytes, formatEta, formatRate, progressRatio, formatCount } from "../../format";
   import { t } from "../../i18n";
   import { cancelAll, pauseAll, resumeAll } from "../../ipc";
+  import { orToast } from "../../or-toast";
   import { conflictBatch, dropped, errorQueue, fileActivity, globals, jobs, pasteChooser } from "../../stores";
   import { unattended } from "../../job-extras";
   import { compactView, inFlight, middlePath } from "../../window-selection";
@@ -41,7 +42,7 @@
       $dropped.length > 0,
   );
   $effect(() => {
-    if (asking) void expand();
+    if (asking) orToast(expand());
   });
 </script>
 
@@ -112,20 +113,20 @@
 
   <div class="row">
     {#if $globals.pausedJobs > 0}
-      <button type="button" class="round" onclick={() => resumeAll()} aria-label={t("action-resume-all")} title={t("action-resume-all")}>
+      <button type="button" class="round" onclick={() => orToast(resumeAll())} aria-label={t("action-resume-all")} title={t("action-resume-all")}>
         <Icon name="running" size={15} />
       </button>
     {:else}
-      <button type="button" class="round" onclick={() => pauseAll()} disabled={!job} aria-label={t("action-pause-all")} title={t("action-pause-all")}>
+      <button type="button" class="round" onclick={() => orToast(pauseAll())} disabled={!job} aria-label={t("action-pause-all")} title={t("action-pause-all")}>
         <Icon name="pause" size={15} />
       </button>
     {/if}
-    <button type="button" class="round" onclick={() => cancelAll()} disabled={!job} aria-label={t("action-cancel-all")} title={t("action-cancel-all")}>
+    <button type="button" class="round" onclick={() => orToast(cancelAll())} disabled={!job} aria-label={t("action-cancel-all")} title={t("action-cancel-all")}>
       <Icon name="stop" size={15} />
     </button>
     <span class="grow"></span>
     <span class="mono">{job ? `${formatBytes(job.bytesDone)} / ${formatBytes(job.bytesTotal)}` : ""}</span>
-    <button type="button" class="round plain" onclick={expand} aria-label={t("window-compact-expand")} title={t("window-compact-expand")} data-testid="compact-expand">
+    <button type="button" class="round plain" onclick={() => orToast(expand())} aria-label={t("window-compact-expand")} title={t("window-compact-expand")} data-testid="compact-expand">
       <Icon name="expand" size={15} />
     </button>
   </div>

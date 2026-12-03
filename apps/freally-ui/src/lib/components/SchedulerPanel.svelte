@@ -10,6 +10,7 @@
   import { onMount } from "svelte";
 
   import { errorText } from "../errors";
+  import { orToast } from "../or-toast";
   import { t } from "../i18n";
   import { askConfirm } from "../ask";
   import {
@@ -198,7 +199,7 @@
       <div class="row">
         <span class="label">{t("settings-schedule-manifest")}</span>
         <input type="text" bind:value={draft.filesFrom} />
-        <button type="button" onclick={browseManifest}>
+        <button type="button" onclick={() => orToast(browseManifest())}>
           {t("action-browse")}
         </button>
       </div>
@@ -206,7 +207,7 @@
       <div class="row">
         <span class="label">{t("settings-schedule-destination")}</span>
         <input type="text" bind:value={draft.destination} />
-        <button type="button" onclick={browseDestination}>
+        <button type="button" onclick={() => orToast(browseDestination())}>
           {t("action-browse")}
         </button>
       </div>

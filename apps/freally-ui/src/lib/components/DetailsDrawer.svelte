@@ -17,6 +17,7 @@
     formatCount,
   } from "../format";
   import { revealInFolder } from "../ipc";
+  import { orToast } from "../or-toast";
   import type { JobDto } from "../types";
 
   interface Props {
@@ -77,7 +78,7 @@
         <button
           class="inline"
           type="button"
-          onclick={() => revealInFolder(job.dst!)}
+          onclick={() => orToast(revealInFolder(job.dst!))}
           aria-label={t("action-reveal")}
         >
           <Icon name="external-link" size={12} />

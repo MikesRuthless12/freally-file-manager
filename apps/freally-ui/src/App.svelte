@@ -92,6 +92,8 @@
     undoLastCandidate,
   } from "./lib/ipc";
   import { type Boost, boostOutlived } from "./lib/boost";
+  // A menu item's failure is shown, not dropped (B-114).
+  import { orToast } from "./lib/or-toast";
   import type { ContextMenuItem, EulaStatus, JobDto, PendingResumeDto, SettingsDto } from "./lib/types";
 
   let detailsJob: JobDto | null = $state(null);
@@ -362,28 +364,28 @@
       label: t("menu-pause"),
       icon: "pause",
       disabled: !isRunning,
-      onClick: () => void pauseJob(job.id),
+      onClick: () => orToast(pauseJob(job.id)),
     });
     items.push({
       id: "resume",
       label: t("menu-resume"),
       icon: "play",
       disabled: !isPaused,
-      onClick: () => void resumeJob(job.id),
+      onClick: () => orToast(resumeJob(job.id)),
     });
     items.push({
       id: "cancel",
       label: t("menu-cancel"),
       icon: "x",
       disabled: !isActive,
-      onClick: () => void cancelJob(job.id),
+      onClick: () => orToast(cancelJob(job.id)),
       tone: "danger",
     });
     items.push({
       id: "remove",
       label: t("menu-remove"),
       icon: "trash",
-      onClick: () => void removeJob(job.id),
+      onClick: () => orToast(removeJob(job.id)),
       tone: "danger",
     });
     // FFM-M19 — per-job priority. The boost pauses running siblings so
@@ -406,7 +408,7 @@
       id: "reveal-src",
       label: t("menu-reveal-source"),
       icon: "external-link",
-      onClick: () => void revealInFolder(job.src),
+      onClick: () => orToast(revealInFolder(job.src)),
     });
     items.push({
       id: "trash-src",
@@ -419,7 +421,7 @@
         id: "reveal-dst",
         label: t("menu-reveal-destination"),
         icon: "external-link",
-        onClick: () => void revealInFolder(job.dst!),
+        onClick: () => orToast(revealInFolder(job.dst!)),
       });
       items.push({
         id: "eject-dst",

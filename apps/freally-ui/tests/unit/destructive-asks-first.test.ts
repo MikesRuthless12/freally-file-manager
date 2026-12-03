@@ -41,7 +41,8 @@ describe("an action that cannot be undone asks first", () => {
 
   it("Don't resume goes through the asking handler (discard itself stays quiet for the automatic path)", () => {
     const src = readFileSync(join(UI, "ResumePromptModal.svelte"), "utf8");
-    expect(src).toMatch(/onclick=\{\(\) => void confirmDiscard\(row\)\}/);
-    expect(src).not.toMatch(/onclick=\{\(\) => void discard\(row\)\}/);
+    // Through orToast since B-114, so a failure is shown.
+    expect(src).toMatch(/onclick=\{\(\) => (void |orToast\()confirmDiscard\(row\)\)?\}/);
+    expect(src).not.toMatch(/onclick=\{\(\) => (void |orToast\()discard\(row\)/);
   });
 });

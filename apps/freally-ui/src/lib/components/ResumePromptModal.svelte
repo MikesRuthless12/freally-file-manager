@@ -25,6 +25,9 @@
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
   import { askConfirm } from "../ask";
+  import { errorText } from "../errors";
+  import { orToast } from "../or-toast";
+  import { pushToast } from "../stores";
 
   let { rows, autoResume = false, onClose }: {
     rows: PendingResumeDto[];
@@ -44,7 +47,7 @@
   $effect(() => {
     if (autoResume && rows.length > 0 && !autoStarted) {
       autoStarted = true;
-      void resumeAll();
+      orToast(resumeAll());
     }
   });
 
@@ -96,6 +99,9 @@
       if (rows.length === 0) onClose();
     } catch (err) {
       console.error("[resume]", err);
+      // Shown too: in the console alone, a resume that failed looked like
+      // one that did nothing (B-114).
+      pushToast("error", errorText(err));
     }
   }
 
@@ -152,10 +158,10 @@
         <h2 id="resume-title">{t("resume-prompt-title")}</h2>
         <p class="hint">{t("resume-prompt-body", { count: rows.length })}</p>
         <div class="bulk">
-          <button type="button" onclick={() => void resumeAll()}>
+          <button type="button" onclick={() => orToast(resumeAll())}>
             {t("resume-prompt-resume-all")}
           </button>
-          <button type="button" class="danger" onclick={() => void discardAll()}>
+          <button type="button" class="danger" onclick={() => orToast(discardAll())}>
             {t("resume-discard-all")}
           </button>
         </div>
@@ -179,10 +185,10 @@
               <span class="age">{fmtAge(row.lastCheckpointAtMs)}</span>
             </div>
             <div class="actions">
-              <button type="button" onclick={() => void resume(row)}>
+              <button type="button" onclick={() => orToast(resume(row))}>
                 {t("resume-prompt-resume")}
               </button>
-              <button type="button" class="danger" onclick={() => void confirmDiscard(row)}>
+              <button type="button" class="danger" onclick={() => orToast(confirmDiscard(row))}>
                 {t("resume-discard-one")}
               </button>
             </div>

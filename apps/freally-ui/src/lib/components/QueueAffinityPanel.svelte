@@ -12,6 +12,7 @@
   // Settings rule; found 2026-11-18: every edit was saved as it was made).
   import { t } from "../i18n";
   import { pickFolders } from "../ipc";
+  import { orToast } from "../or-toast";
   import type { AffinityGroupDto } from "../types";
   import Icon from "../icons/Icon.svelte";
 
@@ -92,7 +93,7 @@
             </li>
           {/each}
         </ul>
-        <button type="button" onclick={() => addPath(gi)}>
+        <button type="button" onclick={() => orToast(addPath(gi))}>
           {t("settings-affinity-path-add")}
         </button>
       </li>

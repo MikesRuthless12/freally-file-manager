@@ -13,6 +13,7 @@
   import WindowIcon from "./window/Icon.svelte";
   import { enterCompact } from "./window/CompactView.svelte";
   import { railOpen } from "../window-selection";
+  import { orToast } from "../or-toast";
   import StateBadge from "./StateBadge.svelte";
   import { i18nVersion, t } from "../i18n";
   import {
@@ -375,7 +376,7 @@
         aria-label={t("action-pause-all")}
         title={t("action-pause-all")}
         disabled={!hasWork || cloudActive > 0}
-        onclick={() => pauseAll()}
+        onclick={() => orToast(pauseAll())}
       >
         <Icon name="pause" size={18} />
       </button>
@@ -385,7 +386,7 @@
         aria-label={t("action-resume-all")}
         title={t("action-resume-all")}
         disabled={g.pausedJobs === 0 || cloudActive > 0}
-        onclick={() => resumeAll()}
+        onclick={() => orToast(resumeAll())}
       >
         <Icon name="play" size={18} />
       </button>
@@ -395,7 +396,7 @@
         aria-label={t("action-cancel-all")}
         title={t("action-cancel-all")}
         disabled={!hasWork}
-        onclick={() => cancelAll()}
+        onclick={() => orToast(cancelAll())}
       >
         <Icon name="x" size={18} />
       </button>
