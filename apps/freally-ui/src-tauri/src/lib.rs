@@ -1155,6 +1155,12 @@ pub fn run() {
             // per OnceLock; calling once at startup is correct.
             freally_secure_delete::set_cow_probe(freally_platform::is_cow_filesystem);
 
+            // The thumbnail cache's month-old entries, once a start, off the
+            // window's thread (the owner's yes, 2026-12-03).
+            std::thread::spawn(|| {
+                crate::thumbnail::sweep_cache(crate::thumbnail::THUMB_MAX_AGE_MS)
+            });
+
             // FFM-M18 — push the persisted queue-affinity overrides into
             // the live registry. Without this a restart silently drops
             // every override until the user reopens the Queue pane, and

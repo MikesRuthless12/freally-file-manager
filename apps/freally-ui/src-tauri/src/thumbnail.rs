@@ -30,9 +30,8 @@
 //! OS thumbnailer bridge (Windows `IThumbnailProvider` / macOS
 //! `QLThumbnailGenerator` / Linux `thumbnailer`).
 //!
-//! The cache directory is pruned elsewhere — this module only
-//! writes. Lifetime management + GC happen in Phase 23's
-//! `thumb-cache` sweeper (tracked in docs/ROADMAP.md).
+//! The cache directory is pruned once a start by [`sweep_cache`]: the
+//! cache's own thumbnails unused for a month, nothing else.
 
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -185,27 +184,45 @@ fn icon_fallback(path: &Path) -> ThumbnailDto {
     }
 }
 
-/// Best-effort age-based cache sweep. Deletes any `*.png` older
-/// than `max_age_ms`. Called from Phase 23's periodic sweeper.
-/// Never errors — a locked / missing cache dir is a no-op.
-#[allow(dead_code)]
+/// How long a thumbnail is kept unused: a month. One older is made again
+/// the next time its file is shown.
+pub const THUMB_MAX_AGE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+
+/// Best-effort age-based cache sweep, once at start (the owner's yes,
+/// 2026-12-03: "thumbnail sweep only"). Never errors — a locked /
+/// missing cache dir is a no-op.
 pub fn sweep_cache(max_age_ms: u64) {
     let Some(dir) = cache_dir_for_thumbs() else {
-        return;
-    };
-    let Ok(entries) = fs::read_dir(&dir) else {
         return;
     };
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
+    sweep_dir(&dir, max_age_ms, now_ms);
+}
+
+/// Deletes the thumbnails in `dir` older than `max_age_ms` at `now_ms`:
+/// only files named as the cache names them (`cache_key_for`: sixteen
+/// hex digits, `.png`), never another file, never a folder, never below.
+fn sweep_dir(dir: &Path, max_age_ms: u64, now_ms: u64) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let own = |name: &str| {
+        name.len() == 20
+            && name.ends_with(".png")
+            && name[..16].bytes().all(|b| b.is_ascii_hexdigit())
+    };
     for entry in entries.flatten() {
         let p = entry.path();
-        if p.extension().and_then(|s| s.to_str()) != Some("png") {
+        if !entry.file_name().to_str().is_some_and(own) {
             continue;
         }
         let Ok(meta) = entry.metadata() else { continue };
+        if !meta.is_file() {
+            continue;
+        }
         let modified_ms = meta
             .modified()
             .ok()
@@ -293,5 +310,42 @@ mod tests {
         let tmp = tempdir().unwrap();
         let dto = thumbnail_for(tmp.path(), 64);
         assert_eq!(dto.kind, "icon");
+    }
+
+    /// The sweep (the owner's yes, 2026-12-03: "thumbnail sweep only"): the
+    /// app's own old thumbnails go, and nothing else, whatever its age.
+    #[test]
+    fn the_sweep_takes_only_the_caches_own_old_thumbnails() {
+        let tmp = tempdir().unwrap();
+        let dir = tmp.path();
+        let own = dir.join(cache_key_for(Path::new("C:/a.jpg"), 1, 2, 64));
+        std::fs::write(&own, b"png").unwrap();
+        let not_ours = dir.join("holiday.png");
+        std::fs::write(&not_ours, b"png").unwrap();
+        let other = dir.join("notes.txt");
+        std::fs::write(&other, b"text").unwrap();
+        let sub = dir.join("0123456789abcdef.png");
+        std::fs::create_dir(&sub).unwrap();
+        let mtime = |p: &Path| {
+            std::fs::metadata(p)
+                .unwrap()
+                .modified()
+                .unwrap()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as u64
+        };
+        let day = 24 * 60 * 60 * 1000;
+
+        // Not old enough yet: kept.
+        sweep_dir(dir, 30 * day, mtime(&own) + day);
+        assert!(own.exists(), "a recent thumbnail stays");
+
+        // Old: the cache's own thumbnail goes; nothing else, however old.
+        sweep_dir(dir, 30 * day, mtime(&own) + 31 * day);
+        assert!(!own.exists(), "an old thumbnail is swept");
+        assert!(not_ours.exists(), "a PNG the cache did not name stays");
+        assert!(other.exists(), "anything else stays");
+        assert!(sub.is_dir(), "a folder stays, whatever its name");
     }
 }
