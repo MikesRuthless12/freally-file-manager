@@ -14,7 +14,8 @@
 //! throughput signal.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use freally_diag::{Bottleneck, DiagSnapshot, DiskBusy, SystemSampler, classify_snapshot};
 use freally_platform::DiskBusySampler;
@@ -57,73 +58,99 @@ fn throughput_from_delta(prev: Option<u64>, now: u64, secs: f64) -> f64 {
     }
 }
 
-/// Spawn the diagnostics sampler. The returned handle is kept by the
-/// caller so the Tauri runtime keeps the task alive for the app's
-/// lifetime (the same pattern as the power poller / subscriber).
+/// Spawn the diagnostics sampler, on a thread of its own: it ran on a Tokio
+/// worker, where its PDH, /proc and sysinfo reads blocked the worker
+/// (Gemini's review, O-12). `None` if the thread can't start.
 pub fn spawn_diag_sampler(
     state: AppState,
     app: AppHandle,
     thermal: Arc<dyn ThermalProbe>,
-) -> tauri::async_runtime::JoinHandle<()> {
-    tauri::async_runtime::spawn(async move {
-        let mut sampler = SystemSampler::new();
-        // Per-OS disk-busy sampler (`None` on unsupported targets / when the
-        // perf source can't open — the disk fields then stay unset and the
-        // classifier falls back to CPU / thermal / network signals).
-        let mut disk_sampler = DiskBusySampler::new();
-        let mut prev_bytes: Option<u64> = None;
-        let mut peak_rate: f64 = 0.0;
-        loop {
-            tokio::time::sleep(DIAG_INTERVAL).await;
-            // Keep the disk-busy rate-counter baseline fresh even while idle,
-            // so the first sample of a new copy differences io_ticks / PDH
-            // `% Disk Time` over ~1 s rather than the whole idle interval.
-            if let Some(ds) = disk_sampler.as_mut() {
-                ds.tick();
+) -> Option<std::thread::JoinHandle<()>> {
+    let spawned = std::thread::Builder::new()
+        .name("freally-diag".to_owned())
+        .spawn(move || {
+            let mut sampler = SystemSampler::new();
+            // Per-OS disk-busy sampler (`None` on unsupported targets / when the
+            // perf source can't open — the disk fields then stay unset and the
+            // classifier falls back to CPU / thermal / network signals).
+            let mut disk_sampler = DiskBusySampler::new();
+            let mut prev_bytes: Option<u64> = None;
+            let mut peak_rate: f64 = 0.0;
+            // Set while nothing runs: the next copy's first round only takes the
+            // disk counters' baseline, so its first sample differences them
+            // over ~1 s rather than the whole idle stretch.
+            let mut resting = true;
+            let mut last_at = Instant::now();
+            loop {
+                std::thread::sleep(DIAG_INTERVAL);
+                // Nothing while no runner lives: it refreshed the disk counters
+                // and cloned every queue each second to learn nothing ran (O-12).
+                if state.live_runners.load(Ordering::Acquire) == 0 {
+                    resting = true;
+                    continue;
+                }
+                if let Some(ds) = disk_sampler.as_mut() {
+                    ds.tick();
+                }
+                let now = Instant::now();
+                let elapsed = now.duration_since(last_at).as_secs_f64();
+                last_at = now;
+                if std::mem::take(&mut resting) {
+                    prev_bytes = None;
+                    peak_rate = 0.0;
+                    continue;
+                }
+                let g = build_globals_for_state(&state);
+                if g.active_jobs == 0 {
+                    // No copy running — reset the throughput baseline so the
+                    // next copy starts clean, and don't emit.
+                    prev_bytes = None;
+                    peak_rate = 0.0;
+                    continue;
+                }
+                // Over the time that really went by: a fixed second overstated
+                // the rate whenever a round ran late (O-12).
+                let throughput = throughput_from_delta(prev_bytes, g.bytes_done, elapsed);
+                prev_bytes = Some(g.bytes_done);
+                if throughput > peak_rate {
+                    peak_rate = throughput;
+                }
+                // Live thermal signal from the shared Phase 31 probe (the same
+                // `Arc<dyn ThermalProbe>` the power poller reads). Sampling it
+                // here means a thermal throttle is attributed as the bottleneck
+                // even when the power *policy* is disabled — the diagnostic is
+                // independent of whether we act on it.
+                let throttling = thermal.is_throttling().0;
+                // Per-volume disk-busy %, attributed only when exactly ONE job is
+                // running — otherwise the global throughput and a single job's
+                // disk readings would refer to different work and mislabel the
+                // bottleneck. UNC / network paths return `None` (handled via the
+                // network signal).
+                let disks = match (disk_sampler.as_ref(), sole_running_job_paths(&state)) {
+                    (Some(ds), Some((src, dst))) => DiskBusy {
+                        src_pct: ds.busy_pct_for_path(&src),
+                        dst_pct: dst.as_deref().and_then(|d| ds.busy_pct_for_path(d)),
+                    },
+                    _ => DiskBusy::default(),
+                };
+                let snapshot = sampler.snapshot(throughput, throttling, disks);
+                let bottleneck = classify_snapshot(&snapshot, peak_rate);
+                let dto = DiagDto {
+                    snapshot,
+                    bottleneck,
+                    cause_emoji: bottleneck.cause_emoji(),
+                    cause_label: bottleneck.label(),
+                };
+                let _ = app.emit(EVENT_JOB_DIAG, dto);
             }
-            let g = build_globals_for_state(&state);
-            if g.active_jobs == 0 {
-                // No copy running — reset the throughput baseline so the
-                // next copy starts clean, and don't emit.
-                prev_bytes = None;
-                peak_rate = 0.0;
-                continue;
-            }
-            let throughput =
-                throughput_from_delta(prev_bytes, g.bytes_done, DIAG_INTERVAL.as_secs_f64());
-            prev_bytes = Some(g.bytes_done);
-            if throughput > peak_rate {
-                peak_rate = throughput;
-            }
-            // Live thermal signal from the shared Phase 31 probe (the same
-            // `Arc<dyn ThermalProbe>` the power poller reads). Sampling it
-            // here means a thermal throttle is attributed as the bottleneck
-            // even when the power *policy* is disabled — the diagnostic is
-            // independent of whether we act on it.
-            let throttling = thermal.is_throttling().0;
-            // Per-volume disk-busy %, attributed only when exactly ONE job is
-            // running — otherwise the global throughput and a single job's
-            // disk readings would refer to different work and mislabel the
-            // bottleneck. UNC / network paths return `None` (handled via the
-            // network signal).
-            let disks = match (disk_sampler.as_ref(), sole_running_job_paths(&state)) {
-                (Some(ds), Some((src, dst))) => DiskBusy {
-                    src_pct: ds.busy_pct_for_path(&src),
-                    dst_pct: dst.as_deref().and_then(|d| ds.busy_pct_for_path(d)),
-                },
-                _ => DiskBusy::default(),
-            };
-            let snapshot = sampler.snapshot(throughput, throttling, disks);
-            let bottleneck = classify_snapshot(&snapshot, peak_rate);
-            let dto = DiagDto {
-                snapshot,
-                bottleneck,
-                cause_emoji: bottleneck.cause_emoji(),
-                cause_label: bottleneck.label(),
-            };
-            let _ = app.emit(EVENT_JOB_DIAG, dto);
+        });
+    match spawned {
+        Ok(handle) => Some(handle),
+        Err(e) => {
+            eprintln!("[diag] could not start: {e}");
+            None
         }
-    })
+    }
 }
 
 #[cfg(test)]
@@ -140,5 +167,32 @@ mod tests {
         assert_eq!(throughput_from_delta(Some(5_000), 1_000, 1.0), 0.0);
         // Zero elapsed → 0 (no divide-by-zero).
         assert_eq!(throughput_from_delta(Some(0), 1_000, 0.0), 0.0);
+    }
+    /// O-12 (Gemini, 2026-12-01): the sampler ran on a Tokio worker every
+    /// second for good: its PDH, /proc and sysinfo reads blocked the worker,
+    /// it refreshed the disk counters and cloned every queue while nothing
+    /// ran, and it divided the bytes moved by a fixed second. It runs on a
+    /// thread of its own, does nothing while no runner lives, and divides
+    /// by the time that really went by.
+    #[test]
+    fn the_sampler_runs_on_its_own_thread_and_rests_while_idle() {
+        let src = include_str!("diag_sampler.rs");
+        let body = &src[src.find("pub fn spawn_diag_sampler(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        assert!(body.contains("std::thread::Builder::new()"));
+        assert!(!body.contains("async_runtime::spawn"));
+        let idle = body.find("live_runners.load(").expect("an idle check");
+        assert!(
+            idle < body.find("ds.tick()").unwrap(),
+            "idle before any disk read"
+        );
+        assert!(
+            idle < body.find("build_globals_for_state(").unwrap(),
+            "idle before the queues"
+        );
+        assert!(
+            !body.contains("DIAG_INTERVAL.as_secs_f64()"),
+            "the elapsed time measured"
+        );
     }
 }
