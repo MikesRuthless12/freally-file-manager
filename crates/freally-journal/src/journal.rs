@@ -99,10 +99,15 @@ impl Journal {
     /// construction.
     pub fn begin_job(&self, mut record: JobRecord) -> Result<JobRowId> {
         record.status = JobStatus::Running;
-        let id = self.allocate_row_id()?;
         let json = serde_json::to_string(&record)?;
+        // The row id and the job in one transaction: they were two, two
+        // fsyncs for one job (Gemini's review, O-16).
         let txn = self.inner.begin_write()?;
+        let id;
         {
+            let mut seq = txn.open_table(SEQ)?;
+            id = seq.get(SEQ_KEY_NEXT_ROW_ID)?.map_or(1, |v| v.value());
+            seq.insert(SEQ_KEY_NEXT_ROW_ID, id + 1)?;
             let mut t = txn.open_table(JOBS)?;
             t.insert(id, json.as_str())?;
         }
@@ -126,44 +131,52 @@ impl Journal {
         expected_total: u64,
         hash_so_far: [u8; 32],
     ) -> Result<CheckpointId> {
-        let key = (job.0, file_idx);
         let txn = self.inner.begin_write()?;
-        let next_seq;
-        {
+        let id = {
             let mut t = txn.open_table(FILES)?;
-            // Read previous checkpoint (if any) so we increment the
-            // per-file `last_checkpoint` counter monotonically.
-            let prev: Option<FileCheckpoint> = match t.get(key)? {
-                Some(v) => Some(serde_json::from_str(v.value())?),
-                None => None,
-            };
-            // A finished file stays finished. The sink commits a drained
-            // checkpoint after releasing its lock, so one can land after the
-            // file's finish, and it turned the file back to "in flight": a
-            // finished file resumed or recopied (Gemini's review, B-58).
-            if let Some(prev) = &prev
-                && prev.status == FileStatus::Finished
-            {
-                return Ok(CheckpointId(prev.last_checkpoint));
-            }
-            let prev_seq = prev.map_or(0, |prev| prev.last_checkpoint);
-            next_seq = prev_seq + 1;
-            let cp = FileCheckpoint {
+            put_checkpoint(
+                &mut t,
+                job,
                 file_idx,
+                dst_path,
                 bytes_done,
                 expected_total,
                 hash_so_far,
-                final_hash: None,
-                status: FileStatus::InFlight,
-                last_checkpoint: next_seq,
-                last_checkpoint_at_ms: now_ms(),
-                dst_path: dst_path.to_path_buf(),
-            };
-            let json = serde_json::to_string(&cp)?;
-            t.insert(key, json.as_str())?;
+            )?
+        };
+        txn.commit()?;
+        Ok(id)
+    }
+
+    /// Persist several files' checkpoints in one transaction, each as
+    /// [`Self::checkpoint`] would: the sink's flush committed one per file,
+    /// an fsync each (Gemini's review, O-16). Each entry is
+    /// `(file_idx, dst_path, bytes_done, expected_total, hash_so_far)`.
+    pub fn checkpoint_many(
+        &self,
+        job: JobRowId,
+        checkpoints: &[(u64, &Path, u64, u64, [u8; 32])],
+    ) -> Result<()> {
+        if checkpoints.is_empty() {
+            return Ok(());
+        }
+        let txn = self.inner.begin_write()?;
+        {
+            let mut t = txn.open_table(FILES)?;
+            for &(file_idx, dst_path, bytes_done, expected_total, hash_so_far) in checkpoints {
+                put_checkpoint(
+                    &mut t,
+                    job,
+                    file_idx,
+                    dst_path,
+                    bytes_done,
+                    expected_total,
+                    hash_so_far,
+                )?;
+            }
         }
         txn.commit()?;
-        Ok(CheckpointId(next_seq))
+        Ok(())
     }
 
     /// Mark a file as finished and capture its `final_hash`. The
@@ -371,19 +384,47 @@ impl Journal {
         txn.commit()?;
         Ok(())
     }
+}
 
-    fn allocate_row_id(&self) -> Result<u64> {
-        let txn = self.inner.begin_write()?;
-        let id;
-        {
-            let mut t = txn.open_table(SEQ)?;
-            let next = t.get(SEQ_KEY_NEXT_ROW_ID)?.map(|v| v.value()).unwrap_or(1);
-            id = next;
-            t.insert(SEQ_KEY_NEXT_ROW_ID, next + 1)?;
-        }
-        txn.commit()?;
-        Ok(id)
+/// Write one file's checkpoint into `t`, the per-file `last_checkpoint`
+/// counter one past the last. A finished file stays finished: the sink
+/// commits a drained checkpoint after releasing its lock, so one can land
+/// after the file's finish, and it turned the file back to "in flight": a
+/// finished file resumed or recopied (Gemini's review, B-58).
+fn put_checkpoint(
+    t: &mut redb::Table<'_, (u64, u64), &'static str>,
+    job: JobRowId,
+    file_idx: u64,
+    dst_path: &Path,
+    bytes_done: u64,
+    expected_total: u64,
+    hash_so_far: [u8; 32],
+) -> Result<CheckpointId> {
+    let key = (job.0, file_idx);
+    let prev: Option<FileCheckpoint> = match t.get(key)? {
+        Some(v) => Some(serde_json::from_str(v.value())?),
+        None => None,
+    };
+    if let Some(prev) = &prev
+        && prev.status == FileStatus::Finished
+    {
+        return Ok(CheckpointId(prev.last_checkpoint));
     }
+    let next_seq = prev.map_or(0, |prev| prev.last_checkpoint) + 1;
+    let cp = FileCheckpoint {
+        file_idx,
+        bytes_done,
+        expected_total,
+        hash_so_far,
+        final_hash: None,
+        status: FileStatus::InFlight,
+        last_checkpoint: next_seq,
+        last_checkpoint_at_ms: now_ms(),
+        dst_path: dst_path.to_path_buf(),
+    };
+    let json = serde_json::to_string(&cp)?;
+    t.insert(key, json.as_str())?;
+    Ok(CheckpointId(next_seq))
 }
 
 #[cfg(test)]
@@ -415,6 +456,45 @@ mod tests {
         let unfinished = j2.unfinished().unwrap();
         assert_eq!(unfinished.len(), 1);
         assert_eq!(unfinished[0].row_id.as_u64(), 1);
+    }
+
+    /// O-16 (Gemini, 2026-12-01): `begin_job` committed twice, the row
+    /// id and then the job, two fsyncs for one job.
+    #[test]
+    fn begin_job_is_one_transaction() {
+        let src = include_str!("journal.rs");
+        let start = src.find("pub fn begin_job(").unwrap();
+        let body = &src[start..start + src[start..].find("\n    }\n").unwrap()];
+        assert_eq!(body.matches("begin_write()").count(), 1);
+        assert_eq!(body.matches(".commit()").count(), 1);
+    }
+
+    /// O-16: several files' checkpoints land in one call, each as
+    /// `checkpoint` would have written it, and a finished file stays
+    /// finished.
+    #[test]
+    fn checkpoint_many_writes_each_file() {
+        let (j, _d) = fresh_journal();
+        let id = j.begin_job(dummy_record()).unwrap();
+        let (a, b) = (Path::new("/dst/a"), Path::new("/dst/b"));
+        j.checkpoint(id, 0, a, 5, 100, [1; 32]).unwrap();
+        j.finish_file(id, 1, b, 50, [3; 32]).unwrap();
+        j.checkpoint_many(id, &[(0, a, 20, 100, [4; 32]), (1, b, 10, 50, [5; 32])])
+            .unwrap();
+        match j.resume_plan(id, 0).unwrap() {
+            ResumePlan::Resume {
+                offset,
+                src_hash_at_offset,
+            } => {
+                assert_eq!(offset, 20);
+                assert_eq!(src_hash_at_offset, [4; 32]);
+            }
+            other => panic!("expected Resume, got {other:?}"),
+        }
+        assert!(matches!(
+            j.resume_plan(id, 1).unwrap(),
+            ResumePlan::AlreadyComplete { .. }
+        ));
     }
 
     #[test]

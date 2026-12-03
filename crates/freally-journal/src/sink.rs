@@ -120,16 +120,26 @@ impl FreallyJournalSink {
             let mut s = self.state.lock().expect("journal sink mutex");
             s.pending.drain().collect()
         };
-        for (file_idx, p) in drained {
-            let _ = self.journal.checkpoint(
-                self.job,
-                file_idx,
-                &p.dst,
-                p.bytes_done,
-                p.expected_total,
-                p.hash_so_far,
-            );
-        }
+        self.write_through(&drained);
+    }
+
+    /// Write drained checkpoints in one transaction: one per file was an
+    /// fsync each (Gemini's review, O-16). Best-effort, as every write
+    /// here is.
+    fn write_through(&self, drained: &[(u64, PendingCheckpoint)]) {
+        let checkpoints: Vec<(u64, &Path, u64, u64, [u8; 32])> = drained
+            .iter()
+            .map(|(idx, p)| {
+                (
+                    *idx,
+                    p.dst.as_path(),
+                    p.bytes_done,
+                    p.expected_total,
+                    p.hash_so_far,
+                )
+            })
+            .collect();
+        let _ = self.journal.checkpoint_many(self.job, &checkpoints);
     }
 }
 
@@ -172,16 +182,7 @@ impl JournalSink for FreallyJournalSink {
             }
         };
         if let Some(drained) = to_flush {
-            for (idx, p) in drained {
-                let _ = self.journal.checkpoint(
-                    self.job,
-                    idx,
-                    &p.dst,
-                    p.bytes_done,
-                    p.expected_total,
-                    p.hash_so_far,
-                );
-            }
+            self.write_through(&drained);
         }
     }
 
@@ -193,6 +194,12 @@ impl JournalSink for FreallyJournalSink {
         let _ = self
             .journal
             .finish_file(self.job, file_idx, dst, total, final_hash);
+        // Done with it: the set kept every file of the job (O-16).
+        self.state
+            .lock()
+            .expect("journal sink mutex")
+            .seen_on_disk
+            .remove(&file_idx);
     }
 
     fn resume_plan(&self, file_idx: u64) -> CoreResumePlan {
@@ -234,5 +241,52 @@ impl JournalSink for FreallyJournalSink {
     fn finish_job_cancelled(&self) {
         self.flush_all();
         let _ = self.journal.finish_job(self.job, JobStatus::Cancelled);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::JobRecord;
+    use tempfile::tempdir;
+
+    fn sink() -> (FreallyJournalSink, tempfile::TempDir) {
+        let d = tempdir().unwrap();
+        let journal = Journal::open(&d.path().join("j.redb")).unwrap();
+        let job = journal
+            .begin_job(JobRecord::new("copy", "/src", Some(PathBuf::from("/dst"))))
+            .unwrap();
+        (FreallyJournalSink::new(journal, job), d)
+    }
+
+    /// O-16 (Gemini, 2026-12-01): `seen_on_disk` kept every file of the
+    /// job, a million entries on a million-file copy. A finished file is
+    /// forgotten.
+    #[test]
+    fn a_finished_file_is_forgotten() {
+        let (sink, _d) = sink();
+        let dst = Path::new("/dst/f0");
+        sink.checkpoint(0, dst, 10, 100, [1; 32]);
+        sink.finish_file(0, dst, 100, [2; 32]);
+        let s = sink.state.lock().unwrap();
+        assert!(s.seen_on_disk.is_empty());
+        assert!(s.pending.is_empty());
+    }
+
+    /// O-16: each drained file was its own transaction, one fsync each;
+    /// a flush is one transaction for all of them.
+    #[test]
+    fn a_flush_is_one_transaction() {
+        let src = include_str!("sink.rs");
+        let body = |name: &str| {
+            let start = src.find(&format!("fn {name}(")).unwrap();
+            &src[start..start + src[start..].find("\n    }\n").unwrap()]
+        };
+        for name in ["flush_all", "checkpoint"] {
+            let b = body(name);
+            assert!(b.contains("write_through("), "{name}");
+            assert!(!b.contains("journal.checkpoint("), "{name}");
+        }
+        assert!(body("write_through").contains("checkpoint_many("));
     }
 }
