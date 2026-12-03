@@ -252,7 +252,7 @@ pub struct AuditVerifyDto {
 }
 
 #[tauri::command]
-pub fn audit_verify(
+pub async fn audit_verify(
     state: tauri::State<'_, crate::state::AppState>,
 ) -> Result<AuditVerifyDto, String> {
     let settings = state.settings_snapshot();
@@ -262,7 +262,14 @@ pub fn audit_verify(
     } else {
         PathBuf::from(&settings.audit.file_path)
     };
-    let report = freally_audit::verify_chain(&path, format).map_err(|e| e.to_string())?;
+    // The whole log read and its chain re-hashed: off the main thread
+    // (Gemini's review, O-21).
+    crate::ipc_safety::off_main(move || verify_dto(&path, format)).await
+}
+
+/// The chain check of the log at `path`, as the page shows it.
+fn verify_dto(path: &std::path::Path, format: AuditFormat) -> Result<AuditVerifyDto, String> {
+    let report = freally_audit::verify_chain(path, format).map_err(|e| e.to_string())?;
     Ok(AuditVerifyDto {
         total: report.total,
         matches: report.matches,
@@ -275,19 +282,12 @@ pub fn audit_verify(
 /// Verify an arbitrary log file. Used by the Phase 36 CLI where the
 /// log path isn't the one in Settings.
 #[tauri::command]
-pub fn audit_verify_file(path: String, format: String) -> Result<AuditVerifyDto, String> {
+pub async fn audit_verify_file(path: String, format: String) -> Result<AuditVerifyDto, String> {
     // Phase 17e — every other path-typed Tauri command runs through
     // this gate; audit verification was the lone exception.
     let p = validate_ipc_path(&path).map_err(err_string)?;
     let fmt = AuditFormat::parse(&format).unwrap_or_default();
-    let report = freally_audit::verify_chain(&p, fmt).map_err(|e| e.to_string())?;
-    Ok(AuditVerifyDto {
-        total: report.total,
-        matches: report.matches,
-        mismatches: report.mismatches,
-        missing: report.missing,
-        failed_lines: report.failed_lines,
-    })
+    crate::ipc_safety::off_main(move || verify_dto(&p, fmt)).await
 }
 
 // ---------------------------------------------------------------------

@@ -129,9 +129,13 @@ pub struct SanitizeProgressEvent {
 /// candidate block-device paths the user might pick. Empty list
 /// when enumeration isn't implemented for the platform.
 #[tauri::command]
-pub fn sanitize_list_devices() -> Result<Vec<String>, String> {
-    let helper = sanitize_helper();
-    list_devices_via_helper(&*helper)
+pub async fn sanitize_list_devices() -> Result<Vec<String>, String> {
+    // The helper is a process: off the main thread (Gemini's review, O-21).
+    crate::ipc_safety::off_main(|| {
+        let helper = sanitize_helper();
+        list_devices_via_helper(&*helper)
+    })
+    .await
 }
 
 #[cfg(target_os = "linux")]
@@ -210,12 +214,16 @@ fn list_devices_via_helper(_helper: &dyn SanitizeHelper) -> Result<Vec<String>, 
 /// [`freally_secure_delete::sanitize_capabilities`] and translates
 /// to the JSON-friendly DTO.
 #[tauri::command]
-pub fn sanitize_capabilities_cmd(device: String) -> Result<SanitizeCapabilitiesDto, String> {
-    let path = PathBuf::from(&device);
-    let helper = sanitize_helper();
-    let caps = sanitize_capabilities(&*helper, &path)
-        .map_err(|e| format!("sanitize_capabilities: {e}"))?;
-    Ok(SanitizeCapabilitiesDto::from(caps))
+pub async fn sanitize_capabilities_cmd(device: String) -> Result<SanitizeCapabilitiesDto, String> {
+    // The helper is a process: off the main thread (O-21).
+    crate::ipc_safety::off_main(move || {
+        let path = PathBuf::from(&device);
+        let helper = sanitize_helper();
+        let caps = sanitize_capabilities(&*helper, &path)
+            .map_err(|e| format!("sanitize_capabilities: {e}"))?;
+        Ok(SanitizeCapabilitiesDto::from(caps))
+    })
+    .await
 }
 
 /// Parse a wire-name string back into [`SsdSanitizeMode`].

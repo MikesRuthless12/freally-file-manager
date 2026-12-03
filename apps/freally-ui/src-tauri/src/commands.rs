@@ -1077,7 +1077,7 @@ pub fn clear_error_log(state: State<'_, AppState>) -> Result<(), String> {
 /// preference switch can pick the default. Writes atomically via
 /// `write_then_rename`.
 #[tauri::command]
-pub fn error_log_export(
+pub async fn error_log_export(
     format: String,
     path: String,
     state: State<'_, AppState>,
@@ -1085,14 +1085,19 @@ pub fn error_log_export(
     // Phase 17e — gate the destination path before opening it.
     let dst = validate_ipc_path(&path).map_err(err_string)?;
     let entries = state.errors.log();
-    let body = match format.as_str() {
-        "csv" => crate::errors::export_csv(&entries),
-        "txt" => crate::errors::export_txt(&entries),
-        other => return Err(format!("unknown export format: {other}")),
-    };
-    let bytes = body.len() as u64;
-    std::fs::write(&dst, body).map_err(|e| format!("export write failed: {e}"))?;
-    Ok(bytes)
+    // Up to 10,000 entries formatted and written: off the main thread
+    // (Gemini's review, O-21).
+    crate::ipc_safety::off_main(move || {
+        let body = match format.as_str() {
+            "csv" => crate::errors::export_csv(&entries),
+            "txt" => crate::errors::export_txt(&entries),
+            other => return Err(format!("unknown export format: {other}")),
+        };
+        let bytes = body.len() as u64;
+        std::fs::write(&dst, body).map_err(|e| format!("export write failed: {e}"))?;
+        Ok(bytes)
+    })
+    .await
 }
 
 /// Phase 8 follow-up + Phase 17d wiring — "Retry with elevated

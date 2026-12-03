@@ -164,9 +164,63 @@ pub fn err_string(e: IpcError) -> String {
     e.localized_key().to_string()
 }
 
+/// `work` on the blocking pool. A Tauri command without `async` runs on the
+/// main thread, so one that reads, decodes or writes a whole file, or runs
+/// a process, froze the window until it was done (Gemini's review, O-21).
+pub async fn off_main<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O-21 (Gemini, 2026-12-01): a command without `async` runs on the
+    /// main thread; these read, seal, verify or write whole files, or run
+    /// a helper process, and the window froze until they were done.
+    #[test]
+    fn heavy_commands_run_off_the_main_thread() {
+        let files: [(&str, &str, &[&str]); 5] = [
+            (
+                "collab_commands.rs",
+                include_str!("collab_commands.rs"),
+                &["collab_encrypt", "collab_decrypt"],
+            ),
+            (
+                "commands.rs",
+                include_str!("commands.rs"),
+                &["error_log_export"],
+            ),
+            (
+                "audit_commands.rs",
+                include_str!("audit_commands.rs"),
+                &["audit_verify", "audit_verify_file"],
+            ),
+            (
+                "sync_commands.rs",
+                include_str!("sync_commands.rs"),
+                &["sync_resolve_conflict"],
+            ),
+            (
+                "sanitize_commands.rs",
+                include_str!("sanitize_commands.rs"),
+                &["sanitize_list_devices", "sanitize_capabilities_cmd"],
+            ),
+        ];
+        for (file, code, names) in files {
+            for name in names {
+                let start = code
+                    .find(&format!("pub async fn {name}("))
+                    .unwrap_or_else(|| panic!("{file}: {name} is not async"));
+                let body = &code[start..start + code[start..].find("\n}\n").unwrap()];
+                assert!(body.contains("off_main("), "{file}: {name}");
+            }
+        }
+    }
 
     #[test]
     fn rejects_traversal() {

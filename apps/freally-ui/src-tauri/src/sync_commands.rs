@@ -463,7 +463,7 @@ pub fn cancel_sync(pair_id: String, state: tauri::State<'_, AppState>) -> Result
 /// `"both"`. See `freally_sync::settle` for what each does on disk; the
 /// kept copy must be the pair's own conflict copy, beside the file.
 #[tauri::command]
-pub fn sync_resolve_conflict(
+pub async fn sync_resolve_conflict(
     pair_id: String,
     relpath: String,
     preservation_path: String,
@@ -491,14 +491,14 @@ pub fn sync_resolve_conflict(
         .find(|p| p.id == pair_id)
         .cloned()
         .ok_or_else(|| format!("unknown pair id: {pair_id}"))?;
-    freally_sync::settle::settle_conflict(
-        &PathBuf::from(&cfg.left),
-        &PathBuf::from(&cfg.right),
-        &relpath,
-        &kept_copy,
-        keep,
-    )
-    .map_err(|e| e.to_string())
+    let (left, right) = (PathBuf::from(&cfg.left), PathBuf::from(&cfg.right));
+    // Renames, copies or moves on disk: off the main thread (Gemini's
+    // review, O-21).
+    crate::ipc_safety::off_main(move || {
+        freally_sync::settle::settle_conflict(&left, &right, &relpath, &kept_copy, keep)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 // ---------------------------------------------------------------------

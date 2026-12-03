@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use base64::Engine as _;
 use serde::Serialize;
 
-use crate::ipc_safety::validate_ipc_path;
+use crate::ipc_safety::{off_main, validate_ipc_path};
 use crate::state::AppState;
 
 /// Upper bound on the waveform bucket count a caller may ask for.
@@ -55,17 +55,6 @@ fn ext_of(p: &std::path::Path) -> Option<String> {
 /// asks about every clashing file it shows: a 20 GB clip must not be read
 /// whole to be compared (RC review, 2026-11-18). Past it, no Compare.
 const MAX_PREVIEW_BYTES: u64 = 256 * 1024 * 1024;
-
-/// `work` on the blocking pool. A command without `async` runs on the
-/// main thread, and these read up to 512 MiB, decode it or start ffmpeg:
-/// the window froze until they were done (Gemini's review, O-21).
-async fn off_main<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|e| e.to_string())?
-}
 
 /// A gated path, read whole only when it is at most `cap` bytes.
 fn read_capped(path: &str, cap: u64) -> Result<(PathBuf, Vec<u8>), String> {

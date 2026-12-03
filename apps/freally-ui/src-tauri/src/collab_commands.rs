@@ -316,7 +316,7 @@ fn read_for_team(src: &std::path::Path, cap: u64) -> Result<Vec<u8>, String> {
 
 /// `collab_encrypt(path, dst)` — encrypt a file to every member.
 #[tauri::command]
-pub fn collab_encrypt(
+pub async fn collab_encrypt(
     state: tauri::State<'_, AppState>,
     path: String,
     dst: String,
@@ -324,19 +324,29 @@ pub fn collab_encrypt(
     let src = crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let out = crate::ipc_safety::validate_ipc_path(&dst).map_err(|e| e.to_string())?;
     let roster = load_roster(&state)?.ok_or("collab-no-roster")?;
-    let plaintext = read_for_team(&src, TEAM_FILE_CAP)?;
-    let sealed = freally_collab::encrypt_for(&roster, &plaintext).map_err(|e| e.to_string())?;
-    std::fs::write(&out, sealed).map_err(|e| format!("write {}: {e}", out.display()))
+    // Up to 256 MiB read, sealed and written: off the main thread
+    // (Gemini's review, O-21).
+    crate::ipc_safety::off_main(move || {
+        let plaintext = read_for_team(&src, TEAM_FILE_CAP)?;
+        let sealed = freally_collab::encrypt_for(&roster, &plaintext).map_err(|e| e.to_string())?;
+        std::fs::write(&out, sealed).map_err(|e| format!("write {}: {e}", out.display()))
+    })
+    .await
 }
 
 /// `collab_decrypt(path, dst, secret)` — decrypt with your own identity.
 #[tauri::command]
-pub fn collab_decrypt(path: String, dst: String, secret: String) -> Result<(), String> {
+pub async fn collab_decrypt(path: String, dst: String, secret: String) -> Result<(), String> {
     let src = crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let out = crate::ipc_safety::validate_ipc_path(&dst).map_err(|e| e.to_string())?;
-    let sealed = read_for_team(&src, TEAM_FILE_CAP)?;
-    let plaintext = freally_collab::decrypt_with(&secret, &sealed).map_err(|e| e.to_string())?;
-    std::fs::write(&out, plaintext).map_err(|e| format!("write {}: {e}", out.display()))
+    // Up to 256 MiB read, opened and written: off the main thread (O-21).
+    crate::ipc_safety::off_main(move || {
+        let sealed = read_for_team(&src, TEAM_FILE_CAP)?;
+        let plaintext =
+            freally_collab::decrypt_with(&secret, &sealed).map_err(|e| e.to_string())?;
+        std::fs::write(&out, plaintext).map_err(|e| format!("write {}: {e}", out.display()))
+    })
+    .await
 }
 
 #[cfg(test)]
