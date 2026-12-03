@@ -8,7 +8,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
 
-  import { applyDesktopLocale } from "../i18n";
   import { getOrMintPhoneIdentity } from "../identity";
   import type { PeerLink } from "../peer";
   import type {
@@ -117,17 +116,10 @@
         phone_pubkey_hex: phonePubkeyHex,
         device_label: deviceLabel,
       });
-      // Phase 38 — pull the desktop's selected locale so the PWA
-      // mirrors it. Fire-and-forget; on error we keep the
-      // browser-detected locale.
-      try {
-        const locResp = await link.send({ kind: "get_locale" });
-        if (locResp.kind === "locale") {
-          applyDesktopLocale(locResp.bcp47);
-        }
-      } catch (e) {
-        console.warn("get_locale", e);
-      }
+      // The desktop's language isn't asked for: no screen reads the
+      // translations yet (every bundle but English is empty), and the ask
+      // cost a round trip on every connect (Gemini's review, B-116).
+      // i18n.ts keeps applyDesktopLocale for when they're written.
     } catch (e) {
       console.error("hello", e);
     }

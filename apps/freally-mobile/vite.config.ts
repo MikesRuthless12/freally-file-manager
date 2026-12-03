@@ -25,6 +25,7 @@ export default defineConfig({
         "icons/icon-32.png",
         "icons/icon-64.png",
         "icons/icon-128.png",
+        "icons/icon-192.png",
         "icons/icon-512.png",
       ],
       manifest: {
@@ -53,11 +54,20 @@ export default defineConfig({
             sizes: "128x128",
             type: "image/png",
           },
+          // Chromium installs a PWA with a 192 icon, and there was none
+          // (Gemini's review, B-116).
+          {
+            src: "icons/icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+          },
+          // Not maskable: the art runs to the edge, and a mask would cut
+          // its border and its lock. It was declared "any maskable" (B-116).
           {
             src: "icons/icon-512.png",
             sizes: "512x512",
             type: "image/png",
-            purpose: "any maskable",
+            purpose: "any",
           },
         ],
       },
