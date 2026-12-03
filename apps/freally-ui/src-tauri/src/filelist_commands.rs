@@ -190,15 +190,32 @@ pub fn plan_import(paths: &[PathBuf], relative_root: Option<&Path>) -> Vec<(Stri
     let mut groups: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
     for path in paths {
         let rel_dir = relative_root
-            .and_then(|root| {
-                path.parent()
-                    .and_then(|parent| parent.strip_prefix(root).ok())
-            })
+            .and_then(|root| path.parent().and_then(|parent| strip_root(parent, root)))
             .map(|rel| rel.to_string_lossy().replace('\\', "/"))
             .unwrap_or_default();
         groups.entry(rel_dir).or_default().push(path.clone());
     }
     groups.into_iter().collect()
+}
+
+/// `path` with `root` taken off its front, compared whole component by
+/// whole component, and on Windows in any case: `C:\Photos` holds
+/// `c:\photos\a.jpg` but not `C:\Photos2026` (Gemini's review, B-84).
+/// `None` when `path` is not under `root`.
+fn strip_root(path: &Path, root: &Path) -> Option<PathBuf> {
+    fn same(a: std::path::Component<'_>, b: std::path::Component<'_>) -> bool {
+        a == b
+            || (cfg!(windows)
+                && a.as_os_str().to_string_lossy().to_lowercase()
+                    == b.as_os_str().to_string_lossy().to_lowercase())
+    }
+    let mut rest = path.components();
+    for want in root.components() {
+        if !same(rest.next()?, want) {
+            return None;
+        }
+    }
+    Some(rest.as_path().to_path_buf())
 }
 
 /// The deepest directory that contains every listed path — the default
@@ -211,15 +228,9 @@ pub fn common_root(paths: &[PathBuf]) -> Option<PathBuf> {
     // `starts_with` would treat them as unrelated and pop the shared
     // root all the way back to the drive, seeding "preserve structure"
     // with a root that rebuilds the whole tree under the destination.
+    // Whole components only (B-84).
     fn contains(root: &Path, candidate: &Path) -> bool {
-        if candidate.starts_with(root) {
-            return true;
-        }
-        cfg!(windows)
-            && candidate
-                .to_string_lossy()
-                .to_lowercase()
-                .starts_with(&root.to_string_lossy().to_lowercase())
+        strip_root(candidate, root).is_some()
     }
 
     let mut iter = paths
@@ -342,6 +353,34 @@ pub fn filelist_prepare_dirs(destination: String, rel_dirs: Vec<String>) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-84 (Gemini, 2026-12-01): on Windows `common_root` matched a raw
+    /// string prefix, so a `Photos` folder "contained" `Photos2026`.
+    #[test]
+    fn a_root_contains_whole_folders_only() {
+        let paths = [
+            PathBuf::from("/data/Photos/a.jpg"),
+            PathBuf::from("/data/Photos2026/b.jpg"),
+        ];
+        assert_eq!(common_root(&paths), Some(PathBuf::from("/data")));
+    }
+
+    /// `plan_import` matched the root case-sensitively, so on Windows a
+    /// differently cased path fell into the flat group (B-84).
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_case_doesnt_part_a_file_from_its_root() {
+        let a = PathBuf::from(r"C:\Users\Me\Pics\a.jpg");
+        let b = PathBuf::from(r"c:\users\me\pics\sub\b.jpg");
+        let groups = plan_import(
+            &[a.clone(), b.clone()],
+            Some(Path::new(r"C:\Users\Me\Pics")),
+        );
+        assert_eq!(
+            groups,
+            vec![(String::new(), vec![a]), ("sub".to_string(), vec![b])]
+        );
+    }
 
     #[test]
     fn an_import_that_keeps_its_folders_has_them_made_under_the_destination() {
