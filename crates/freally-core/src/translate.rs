@@ -365,16 +365,29 @@ fn to_lf(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn to_crlf(bytes: &[u8]) -> Vec<u8> {
-    // First normalize to LF, then expand every LF to CRLF. Two-pass
-    // so a mixed-ending source ends up uniform.
-    let lf_form = to_lf(bytes);
-    let mut out = Vec::with_capacity(lf_form.len() + lf_form.len() / 32);
-    for b in lf_form {
-        if b == b'\n' {
-            out.push(b'\r');
-            out.push(b'\n');
-        } else {
-            out.push(b);
+    // One pass: CRLF, a lone CR and a lone LF each become CRLF, so a
+    // mixed-ending source ends up uniform. It normalized to LF into a whole
+    // copy first, then expanded that into a second (Gemini's review, O-29).
+    let mut out = Vec::with_capacity(bytes.len() + bytes.len() / 32);
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\r' => {
+                out.extend_from_slice(b"\r\n");
+                i += if bytes.get(i + 1) == Some(&b'\n') {
+                    2
+                } else {
+                    1
+                };
+            }
+            b'\n' => {
+                out.extend_from_slice(b"\r\n");
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
         }
     }
     out
@@ -895,6 +908,43 @@ mod tests {
         let lf = b"a\nb\nc";
         let out = translate_content_line_endings(lf, LineEndingMode::Crlf);
         assert_eq!(out, b"a\r\nb\r\nc");
+    }
+
+    /// O-29 (Gemini, 2026-12-01): CRLF translation normalized to LF into a
+    /// whole copy of the file, then expanded that into a second. It is one
+    /// pass, with the same result: CRLF, a lone CR and a lone LF each
+    /// become CRLF.
+    #[test]
+    fn crlf_translation_is_one_pass_with_the_same_result() {
+        let two_pass = |bytes: &[u8]| -> Vec<u8> {
+            let mut out = Vec::new();
+            for b in to_lf(bytes) {
+                if b == b'\n' {
+                    out.extend_from_slice(b"\r\n");
+                } else {
+                    out.push(b);
+                }
+            }
+            out
+        };
+        for input in [
+            &b""[..],
+            b"\r",
+            b"\n",
+            b"\r\n",
+            b"\r\r\n",
+            b"\n\r",
+            b"a\r\nb\nc\rd\r",
+            b"\r\n\r\n\n\r\r",
+            b"no endings at all",
+        ] {
+            assert_eq!(to_crlf(input), two_pass(input), "{input:?}");
+        }
+        let all = include_str!("translate.rs");
+        let code = &all[..all.find("mod tests {").unwrap()];
+        let start = code.find("fn to_crlf(").unwrap();
+        let body = &code[start..start + code[start..].find("\n}\n").unwrap()];
+        assert!(!body.contains("to_lf("), "one pass, no LF copy first");
     }
 
     #[test]
