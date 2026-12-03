@@ -8,6 +8,7 @@ state-copying = جارٍ النسخ
 state-verifying = جارٍ التحقق
 job-copying-percent = النسخ { $percent }
 job-verifying-percent = التحقق { $percent }
+job-items-from = { $folder } — العناصر: { $count }
 state-paused = متوقف مؤقتًا
 state-error = خطأ
 

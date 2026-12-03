@@ -36,6 +36,9 @@ test("one job: several items started together are one job, one history row, ever
   expect(job.state, job.lastError ?? "").toBe("succeeded");
   expect((await jobs(page)).length - before, "one job in the list").toBe(1);
   expect(job.items ?? [], "the job carries its items").toHaveLength(3);
+  // The rail names it by its items (owner, 2026-12-02), not only the folder they share.
+  const title = page.locator(`.pri[title="${job.src.replace(/\\/g, "\\\\")}"]`).first();
+  await expect(title, "the rail's title").toHaveText("3 items from from");
   expect([job.filesDone, job.filesTotal], "one count over every file").toEqual([3, 3]);
   expect([job.bytesDone, job.bytesTotal], "one bar over every byte").toEqual([4500, 4500]);
   expect(readFileSync(join(out, "a.bin"), "utf8")).toHaveLength(1000);

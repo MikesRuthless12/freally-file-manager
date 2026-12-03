@@ -22,6 +22,7 @@
   } from "../format";
   import { currentCopyDirs } from "../stores";
   import { jobRatio } from "../job-progress";
+  import { jobTitle } from "../job-title";
   import type { FileIconDto, JobDto } from "../types";
 
   interface Props {
@@ -129,7 +130,7 @@
   {#key $i18nVersion}
     <div
       class="cell ring"
-      aria-label={`${job.name} — ${t(`state-${job.state}`)} — ${percentDisplay}`}
+      aria-label={`${jobTitle(job, t)} — ${t(`state-${job.state}`)} — ${percentDisplay}`}
     >
       <CircularProgress
         {ratio}
@@ -144,7 +145,7 @@
       <FileKindIcon info={iconInfo} size={20} />
     </div>
     <div class="cell name" role="cell">
-      <div class="pri" title={job.src}>{job.name}</div>
+      <div class="pri" title={job.src}>{jobTitle(job, t)}</div>
       <div class="paths">
         <span class="path src" title={srcPath}>{srcDisplay}</span>
         {#if dstPath}

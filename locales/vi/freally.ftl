@@ -8,6 +8,7 @@ state-copying = Đang sao chép
 state-verifying = Đang xác minh
 job-copying-percent = Đang sao chép { $percent }
 job-verifying-percent = Đang xác minh { $percent }
+job-items-from = { $count } mục từ { $folder }
 state-paused = Tạm dừng
 state-error = Lỗi
 

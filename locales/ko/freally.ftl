@@ -8,6 +8,7 @@ state-copying = 복사 중
 state-verifying = 검증 중
 job-copying-percent = 복사 { $percent }
 job-verifying-percent = 검증 { $percent }
+job-items-from = { $folder }의 항목 { $count }개
 state-paused = 일시 중지됨
 state-error = 오류
 

@@ -8,6 +8,7 @@ state-copying = 复制中
 state-verifying = 校验中
 job-copying-percent = 复制 { $percent }
 job-verifying-percent = 校验 { $percent }
+job-items-from = 来自 { $folder } 的 { $count } 个项目
 state-paused = 已暂停
 state-error = 错误
 

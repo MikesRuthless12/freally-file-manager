@@ -8,6 +8,7 @@ state-copying = Kopyalanıyor
 state-verifying = Doğrulanıyor
 job-copying-percent = Kopyalanıyor { $percent }
 job-verifying-percent = Doğrulanıyor { $percent }
+job-items-from = { $folder } içinden { $count } öğe
 state-paused = Duraklatıldı
 state-error = Hata
 

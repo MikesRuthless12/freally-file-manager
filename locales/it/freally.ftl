@@ -8,6 +8,7 @@ state-copying = Copia in corso
 state-verifying = Verifica in corso
 job-copying-percent = Copia { $percent }
 job-verifying-percent = Verifica { $percent }
+job-items-from = { $count } elementi da { $folder }
 state-paused = In pausa
 state-error = Errore
 

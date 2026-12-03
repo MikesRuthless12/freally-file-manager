@@ -8,6 +8,7 @@ state-copying = कॉपी हो रहा है
 state-verifying = सत्यापित हो रहा है
 job-copying-percent = कॉपी हो रहा है { $percent }
 job-verifying-percent = जाँच हो रही है { $percent }
+job-items-from = { $folder } से { $count } आइटम
 state-paused = रोका गया
 state-error = त्रुटि
 

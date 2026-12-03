@@ -8,6 +8,7 @@ state-copying = コピー中
 state-verifying = 検証中
 job-copying-percent = コピー { $percent }
 job-verifying-percent = 検証 { $percent }
+job-items-from = { $folder } の { $count } 個の項目
 state-paused = 一時停止中
 state-error = エラー
 

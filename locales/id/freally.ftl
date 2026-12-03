@@ -8,6 +8,7 @@ state-copying = Menyalin
 state-verifying = Memverifikasi
 job-copying-percent = Menyalin { $percent }
 job-verifying-percent = Memverifikasi { $percent }
+job-items-from = { $count } item dari { $folder }
 state-paused = Dijeda
 state-error = Galat
 
