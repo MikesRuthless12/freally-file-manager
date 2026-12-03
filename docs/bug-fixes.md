@@ -8,9 +8,19 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-316 fixes, the newest on 2026-12-03.
+317 fixes, the newest on 2026-12-03.
 
 ## 2026-12
+
+### Report a bug: issues where anyone can file them, a picture of the window on send, the crash simulator for the developer only (the owner, 2026-12-03)
+
+`47221d8`, 2026-12-03
+
+The owner, 2026-12-03: reports with no server, the issue and the email the same,
+"the same image on both", the picture copied automatically; developer tools and
+test doors "only ... me using it myself for testing purposes".
+
+(the rest: `git show 47221d8`)
 
 ### Tree copy: the walk runs ahead of the copy again, so a job's totals are whole early (the app leg's copy.verify-progress red)
 
