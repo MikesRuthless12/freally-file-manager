@@ -85,7 +85,7 @@ pub use format::{
 };
 pub use layer::AuditLayer;
 pub use verify::{VerifyOutcome, VerifyReport, verify_chain};
-pub use worm::{WormMode, apply_worm, is_worm_supported};
+pub use worm::{WormMode, apply_worm, apply_worm_to, is_worm_supported};
 
 /// The set of wire formats [`AuditSink`] can serialize to. Enterprise
 /// customers typically pick one of Syslog / CEF / LEEF to match the
@@ -520,7 +520,15 @@ impl AuditSink {
         // Apply WORM only after the header write so the open
         // succeeded, matching the brief's "deny-write-after-create"
         // semantics.
-        apply_worm(&sink.path, worm).map_err(|e| match e {
+        let applied = {
+            let guard = sink
+                .writer
+                .lock()
+                .expect("audit sink writer mutex poisoned");
+            // On the sink's own open file (B-96).
+            worm::apply_worm_to(&guard.file, &sink.path, worm)
+        };
+        applied.map_err(|e| match e {
             worm::WormError::Unsupported => AuditError::WormUnsupported,
             worm::WormError::Apply(reason) => AuditError::WormApply(reason),
         })?;
@@ -643,6 +651,8 @@ impl AuditSink {
             guard.bytes_written = header.len() as u64;
         }
 
+        // On the new file's own handle (B-96).
+        let applied = worm::apply_worm_to(&guard.file, &self.path, self.worm);
         drop(guard);
         // Re-apply WORM to the freshly-created file (the old one
         // retains its own WORM attribute across the rename). If
@@ -651,7 +661,7 @@ impl AuditSink {
         // a Windows file already marked read-only by an earlier
         // rotation — treat it as success: the post-condition is
         // "WORM is on", not "we changed something".
-        match apply_worm(&self.path, self.worm) {
+        match applied {
             Ok(()) => {}
             Err(worm::WormError::Unsupported) => return Err(AuditError::WormUnsupported),
             Err(worm::WormError::Apply(reason)) => {
@@ -842,6 +852,34 @@ fn read_tail_state(path: &Path, format: AuditFormat) -> io::Result<([u8; 32], u6
 mod tests {
     use super::*;
     use chrono::TimeZone;
+
+    /// B-96 (Gemini, 2026-12-01): on Windows the write-once guard was the
+    /// read-only attribute, and the next start's append open failed on it
+    /// with access denied, so the log could never be reopened. The guard
+    /// denies writing over what's there, not appending, and still refuses
+    /// a truncation.
+    #[cfg(windows)]
+    #[test]
+    fn a_write_once_log_reopens_and_appends_but_never_truncates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("audit.jsonl");
+        {
+            let sink = AuditSink::open(&path, AuditFormat::JsonLines, WormMode::On)
+                .expect("open with the guard");
+            sink.record(&sample_job_started()).unwrap();
+        }
+        let sink = AuditSink::open(&path, AuditFormat::JsonLines, WormMode::On)
+            .expect("reopened after a restart");
+        sink.record(&sample_job_started()).expect("appended");
+        drop(sink);
+        let lines = std::fs::read_to_string(&path).unwrap().lines().count();
+        assert_eq!(lines, 2);
+        let truncate = std::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(&path);
+        assert!(truncate.is_err(), "writing over the log is refused");
+    }
 
     fn sample_job_started() -> AuditEvent {
         AuditEvent::JobStarted {

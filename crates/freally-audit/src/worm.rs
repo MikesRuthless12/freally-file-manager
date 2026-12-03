@@ -108,6 +108,41 @@ pub fn apply_worm(path: &Path, mode: WormMode) -> std::result::Result<(), WormEr
     }
 }
 
+/// [`apply_worm`] on a file already open: on Linux and macOS the flag is
+/// set through `file`'s own descriptor, so a path swapped for a link
+/// between the open and this call can't send it elsewhere, and no path is
+/// re-read lossily (Gemini's review, B-96). On Windows `path` names the
+/// file whose access list is changed.
+pub fn apply_worm_to(
+    file: &std::fs::File,
+    path: &Path,
+    mode: WormMode,
+) -> std::result::Result<(), WormError> {
+    if !mode.is_on() {
+        return Ok(());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = path;
+        linux::set_append_only_on(file)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = path;
+        macos::set_append_only_on(file)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = file;
+        windows::set_append_only(path)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        let _ = (file, path);
+        Err(WormError::Unsupported)
+    }
+}
+
 // ---------------------------------------------------------------------
 // Linux — ext4 / xfs / btrfs FS_APPEND_FL via FS_IOC_SETFLAGS
 // ---------------------------------------------------------------------
@@ -153,8 +188,13 @@ mod linux {
             .read(true)
             .open(path)
             .map_err(|e| WormError::Apply(format!("open for FS_IOC_GETFLAGS: {e}")))?;
+        set_append_only_on(&file)
+    }
+
+    /// The append-only flag set through `file`'s own descriptor.
+    pub fn set_append_only_on(file: &std::fs::File) -> Result<(), WormError> {
         let fd = file.as_raw_fd();
-        let current = flags_of(&file)?;
+        let current = flags_of(file)?;
         let next = current | FS_APPEND_FL;
         if next == current {
             return Ok(());
@@ -175,7 +215,6 @@ mod linux {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use std::ffi::CString;
     use std::path::Path;
 
     use super::WormError;
@@ -184,19 +223,24 @@ mod macos {
     const UF_APPEND: libc::c_uint = 0x0000_0004;
 
     pub fn set_append_only(path: &Path) -> Result<(), WormError> {
-        let raw = path.to_string_lossy();
-        let c = CString::new(raw.as_bytes())
-            .map_err(|e| WormError::Apply(format!("path contains NUL: {e}")))?;
+        let file = std::fs::File::open(path)
+            .map_err(|e| WormError::Apply(format!("open for fchflags: {e}")))?;
+        set_append_only_on(&file)
+    }
 
-        // Read existing flags, OR UF_APPEND, write back. stat-based
-        // so a second call is idempotent.
+    /// UF_APPEND set through `file`'s own descriptor (`fstat` +
+    /// `fchflags`): no path is read again, lossily or otherwise.
+    pub fn set_append_only_on(file: &std::fs::File) -> Result<(), WormError> {
+        use std::os::fd::AsRawFd;
+        let fd = file.as_raw_fd();
+        // Read existing flags, OR UF_APPEND, write back, so a second call
+        // is idempotent.
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
-        // SAFETY: `c.as_ptr()` points to a valid NUL-terminated C
-        // string; `&mut st` is a writable stat struct.
-        let rc = unsafe { libc::stat(c.as_ptr(), &mut st) };
+        // SAFETY: a valid open descriptor and a writable stat struct.
+        let rc = unsafe { libc::fstat(fd, &mut st) };
         if rc != 0 {
             return Err(WormError::Apply(format!(
-                "stat: {}",
+                "fstat: {}",
                 std::io::Error::last_os_error()
             )));
         }
@@ -204,13 +248,11 @@ mod macos {
         if next == st.st_flags {
             return Ok(());
         }
-        // SAFETY: `c.as_ptr()` is a valid C string. `libc::chflags`
-        // takes a u32 flag mask; casting through `c_uint` is the
-        // libc convention on macOS.
-        let rc = unsafe { libc::chflags(c.as_ptr(), next) };
+        // SAFETY: a valid open descriptor and a u32 flag mask.
+        let rc = unsafe { libc::fchflags(fd, next) };
         if rc != 0 {
             return Err(WormError::Apply(format!(
-                "chflags(UF_APPEND): {}",
+                "fchflags(UF_APPEND): {}",
                 std::io::Error::last_os_error()
             )));
         }
@@ -227,42 +269,132 @@ mod windows {
     use std::iter::once;
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
+    use std::ptr::null_mut;
 
+    use windows_sys::Win32::Foundation::{ERROR_SUCCESS, LocalFree};
+    use windows_sys::Win32::Security::Authorization::{
+        DENY_ACCESS, EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT,
+        SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_WELL_KNOWN_GROUP,
+        TRUSTEE_W,
+    };
+    use windows_sys::Win32::Security::{
+        ACL, CreateWellKnownSid, DACL_SECURITY_INFORMATION, NO_INHERITANCE, PSECURITY_DESCRIPTOR,
+        SECURITY_MAX_SID_SIZE, WinWorldSid,
+    };
     use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_READONLY, GetFileAttributesW, SetFileAttributesW,
+        FILE_ATTRIBUTE_READONLY, FILE_WRITE_DATA, GetFileAttributesW, SetFileAttributesW,
     };
 
     use super::WormError;
 
+    fn failed(what: &str, code: u32) -> WormError {
+        WormError::Apply(format!(
+            "{what}: {}",
+            std::io::Error::from_raw_os_error(code as i32)
+        ))
+    }
+
+    /// Deny everyone writing over the log's bytes. Appending
+    /// (`FILE_APPEND_DATA`) and the rename rotation needs stay allowed, so
+    /// the log reopens and grows; a truncation or an overwrite is refused
+    /// until the owner removes the entry. The read-only attribute served
+    /// before, and it refused the append that reopens the log too: the next
+    /// start could never open it (Gemini's review, B-96). An attribute an
+    /// earlier version set is cleared.
     pub fn set_append_only(path: &Path) -> Result<(), WormError> {
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain(once(0)).collect();
         // SAFETY: `wide` is a valid NUL-terminated wide string.
-        // `GetFileAttributesW` reads the attribute bitmask via a
-        // `const PCWSTR`; the return value signals errors with
-        // `INVALID_FILE_ATTRIBUTES` (u32::MAX).
-        let current = unsafe { GetFileAttributesW(wide.as_ptr()) };
-        if current == u32::MAX {
+        let attrs = unsafe { GetFileAttributesW(wide.as_ptr()) };
+        if attrs == u32::MAX {
             return Err(WormError::Apply(format!(
                 "GetFileAttributesW: {}",
                 std::io::Error::last_os_error()
             )));
         }
-        let next = current | FILE_ATTRIBUTE_READONLY;
-        // SAFETY: wide pointer still valid; `SetFileAttributesW`
-        // takes the same `const PCWSTR` + new attribute mask.
-        let ok = unsafe { SetFileAttributesW(wide.as_ptr(), next) };
-        if ok == 0 {
+        if attrs & FILE_ATTRIBUTE_READONLY != 0 {
+            // SAFETY: the same string, and the mask without the bit.
+            if unsafe { SetFileAttributesW(wide.as_ptr(), attrs & !FILE_ATTRIBUTE_READONLY) } == 0 {
+                return Err(WormError::Apply(format!(
+                    "SetFileAttributesW: {}",
+                    std::io::Error::last_os_error()
+                )));
+            }
+        }
+
+        let mut sid = [0u8; SECURITY_MAX_SID_SIZE as usize];
+        let mut sid_len = sid.len() as u32;
+        // SAFETY: `sid` is writable for `sid_len` bytes.
+        if unsafe {
+            CreateWellKnownSid(
+                WinWorldSid,
+                null_mut(),
+                sid.as_mut_ptr().cast(),
+                &mut sid_len,
+            )
+        } == 0
+        {
             return Err(WormError::Apply(format!(
-                "SetFileAttributesW: {}",
+                "CreateWellKnownSid: {}",
                 std::io::Error::last_os_error()
             )));
         }
-        // Note: FILE_ATTRIBUTE_READONLY is the portable fallback;
-        // a proper deny-write ACE via SetNamedSecurityInfoW is the
-        // richer primitive but requires an ACE composition step we
-        // punt on until Phase 36 CLI wires the verify command.
-        // Users get the attribute-level guard today which is enough
-        // to prevent accidental `echo > log` overwrite.
+
+        let mut dacl: *mut ACL = null_mut();
+        let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+        // SAFETY: out-pointers to locals; the descriptor is freed below.
+        let rc = unsafe {
+            GetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                &mut dacl,
+                null_mut(),
+                &mut descriptor,
+            )
+        };
+        if rc != ERROR_SUCCESS {
+            return Err(failed("GetNamedSecurityInfoW", rc));
+        }
+        let deny = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: FILE_WRITE_DATA,
+            grfAccessMode: DENY_ACCESS,
+            grfInheritance: NO_INHERITANCE,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_WELL_KNOWN_GROUP,
+                ptstrName: sid.as_mut_ptr().cast(),
+            },
+        };
+        let mut merged: *mut ACL = null_mut();
+        // SAFETY: one entry, the file's own list (owned by `descriptor`,
+        // alive here), and an out-pointer freed below.
+        let rc = unsafe { SetEntriesInAclW(1, &deny, dacl, &mut merged) };
+        // SAFETY: allocated by GetNamedSecurityInfoW; nothing reads it now.
+        unsafe { LocalFree(descriptor) };
+        if rc != ERROR_SUCCESS {
+            return Err(failed("SetEntriesInAclW", rc));
+        }
+        // SAFETY: the string and the merged list, which is freed after.
+        let rc = unsafe {
+            SetNamedSecurityInfoW(
+                wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                merged,
+                null_mut(),
+            )
+        };
+        // SAFETY: allocated by SetEntriesInAclW.
+        unsafe { LocalFree(merged.cast()) };
+        if rc != ERROR_SUCCESS {
+            return Err(failed("SetNamedSecurityInfoW", rc));
+        }
         Ok(())
     }
 }
@@ -285,6 +417,38 @@ mod tests {
         let file = std::fs::File::open(&path).unwrap();
         let flags = linux::flags_of(&file);
         assert!(flags.is_ok(), "{flags:?}");
+    }
+
+    /// B-96: the guard is applied again at every start and rotation; the
+    /// access list must not grow an entry each time.
+    #[cfg(windows)]
+    #[test]
+    fn applying_the_guard_again_adds_nothing() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, GetFileSecurityW};
+        let size = |path: &std::path::Path| {
+            let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+            let mut needed = 0u32;
+            // SAFETY: asks only for the size the descriptor needs.
+            unsafe {
+                GetFileSecurityW(
+                    wide.as_ptr(),
+                    DACL_SECURITY_INFORMATION,
+                    std::ptr::null_mut(),
+                    0,
+                    &mut needed,
+                )
+            };
+            needed
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("log.txt");
+        std::fs::write(&path, b"x").unwrap();
+        apply_worm(&path, WormMode::On).unwrap();
+        let once = size(&path);
+        apply_worm(&path, WormMode::On).unwrap();
+        apply_worm(&path, WormMode::On).unwrap();
+        assert_eq!(size(&path), once);
     }
 
     #[test]
