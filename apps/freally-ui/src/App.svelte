@@ -91,6 +91,7 @@
     trashDelete,
     undoLastCandidate,
   } from "./lib/ipc";
+  import { type Boost, boostOutlived } from "./lib/boost";
   import type { ContextMenuItem, EulaStatus, JobDto, PendingResumeDto, SettingsDto } from "./lib/types";
 
   let detailsJob: JobDto | null = $state(null);
@@ -312,7 +313,19 @@
   // that list belongs to. `clear_boost` resolves the ids inside the
   // queue it is handed, so clearing a boost taken in queue A against
   // queue B silently resumes nothing and strands A's siblings paused.
-  let boost = $state<{ queueId: number; jobId: number; paused: number[] } | null>(null);
+  let boost = $state<Boost | null>(null);
+
+  // A boost whose job ended or left the list is cleared, its siblings let
+  // go: Clear Boost is offered only while the job is active, so they stayed
+  // paused for good (Gemini's review, B-106).
+  $effect(() => {
+    if (!boostOutlived(boost, $jobs) || boost === null) return;
+    const done = boost;
+    boost = null;
+    queueClearBoost(done.queueId, done.paused).catch((e) =>
+      pushToast("error", e instanceof Error ? e.message : String(e)),
+    );
+  });
 
   async function toggleBoost(job: JobDto): Promise<void> {
     try {
@@ -325,6 +338,9 @@
       // behind a second one.
       if (boost !== null) {
         await queueClearBoost(boost.queueId, boost.paused);
+        // Cleared now, whatever the new boost does: kept, a failed boost
+        // left it standing to be cleared again (B-106).
+        boost = null;
       }
       boost = {
         queueId: job.queueId,
