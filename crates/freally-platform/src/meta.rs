@@ -536,6 +536,16 @@ fn capture_ntfs_streams(path: &Path) -> io::Result<Vec<NtfsStream>> {
         return Err(last);
     }
 
+    // Closed on every way out, a panic's included (B-92).
+    struct Search(windows_sys::Win32::Foundation::HANDLE);
+    impl Drop for Search {
+        fn drop(&mut self) {
+            // SAFETY: a live handle from FindFirstStreamW, closed once.
+            unsafe { FindClose(self.0) };
+        }
+    }
+    let _search = Search(handle);
+
     let mut out: Vec<NtfsStream> = Vec::new();
     let mut iter_data = data;
     loop {
@@ -556,8 +566,6 @@ fn capture_ntfs_streams(path: &Path) -> io::Result<Vec<NtfsStream>> {
         let ok = unsafe { FindNextStreamW(handle, &mut next as *mut _ as *mut _) };
         if ok == 0 {
             let err = io::Error::last_os_error();
-            // SAFETY: `handle` was valid; we're done with iteration.
-            unsafe { FindClose(handle) };
             if err.raw_os_error() == Some(ERROR_HANDLE_EOF as i32)
                 || err.raw_os_error() == Some(ERROR_NO_MORE_FILES as i32)
             {
@@ -672,7 +680,14 @@ fn write_appledouble_sidecar(path: &Path, streams: &[ForeignStream]) -> io::Resu
     //   u16 num_entries (BE)
     //   for each entry: u32 id, u32 offset, u32 length  (BE)
     //   ... payloads ...
-    let entry_count = streams.len() as u16;
+    // The header counts its entries in a u16: more would wrap it and name
+    // fewer than follow (Gemini's review, B-92).
+    let entry_count = u16::try_from(streams.len()).map_err(|_| {
+        io::Error::other(format!(
+            "appledouble: {} streams, more than a sidecar can count",
+            streams.len()
+        ))
+    })?;
     let header_fixed = 4u64 + 4 + 16 + 2;
     let entry_descriptor = 4u64 + 4 + 4;
     // Run offset arithmetic in u64 so a >4 GiB total payload is
@@ -809,6 +824,27 @@ fn next_free_entry_id(start: u32, used: &std::collections::HashSet<u32>) -> u32 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-92 (Gemini, 2026-12-01): the sidecar's entry count is a u16, and
+    /// `streams.len() as u16` wrapped past 65 535, writing a header that
+    /// named fewer entries than followed it. More than fit is refused.
+    #[test]
+    fn more_streams_than_a_sidecar_counts_are_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dst = tmp.path().join("file.bin");
+        std::fs::write(&dst, b"primary content").unwrap();
+        let foreign: Vec<ForeignStream> = (0..=u32::from(u16::MAX))
+            .map(|i| ForeignStream {
+                name: format!("user.n{i}"),
+                payload: Vec::new(),
+            })
+            .collect();
+        assert!(write_appledouble_sidecar(&dst, &foreign).is_err());
+        assert!(
+            !tmp.path().join("._file.bin").exists(),
+            "no sidecar written"
+        );
+    }
 
     #[test]
     fn appledouble_sidecar_roundtrips_minimum_header() {

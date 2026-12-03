@@ -584,6 +584,54 @@ pub(crate) async fn try_native_copy(
         );
     }
 
+    let mut flags: u32 = if total >= no_buffering_threshold(&dst_topo) {
+        COPY_FILE_NO_BUFFERING
+    } else {
+        0
+    };
+    // Phase 42 — opportunistic SMB traffic compression on UNC dests.
+    // Always-satisfied on the Win11+ baseline (introduced in
+    // Win10 1903); on local dests the kernel ignores the flag.
+    //
+    // Phase 40 — when the flag is engaged, fire a one-shot
+    // `SmbCompressionActive` event so the UI can render the header
+    // badge + post-completion "Saved over the network" toast. The
+    // negotiated chained-compression algorithm is server-decided in
+    // the SMB 3.1.1 handshake and is not surfaced through any public
+    // user-mode API today, so we report `"unknown"` as the wire
+    // string. A future kernel-mode probe can fill this in without
+    // breaking the wire format.
+    if crate::topology::is_unc_path(&dst) {
+        flags |= COPY_FILE_REQUEST_COMPRESSED_TRAFFIC;
+        let _ = events
+            .send(CopyEvent::SmbCompressionActive { algo: "unknown" })
+            .await;
+    }
+
+    // Before `Started` and the progress watch: CopyFile2's path sends its
+    // own of both, and sending them here first sent `Started` twice
+    // (Gemini's review, B-92).
+    //
+    // Phase 42 — sparse sources on Win11 22H2+ benefit from
+    // CopyFile2's `COPY_FILE_ENABLE_SPARSE_COPY` flag, which
+    // preserves unallocated zero ranges natively. Route through the
+    // CopyFile2 wrapper instead of CopyFileExW. Falls back to
+    // CopyFileExW on older Win11 builds (21H2 → manual sparse
+    // pathway in `engine.rs`).
+    if src_attrs.is_sparse && crate::os::is_win11_22h2_plus() {
+        return try_copy_file_2(
+            src.clone(),
+            dst.clone(),
+            total,
+            ctrl.clone(),
+            events.clone(),
+            flags,
+            true, // enable_sparse_copy
+            disable_callback,
+        )
+        .await;
+    }
+
     super::emit_started(&src, &dst, total, &events).await;
 
     let ctx = Arc::new(CallbackCtx {
@@ -620,55 +668,9 @@ pub(crate) async fn try_native_copy(
         Some(0u16),
         "dst wide buffer must be NUL-terminated for CopyFileExW"
     );
-    // CopyFileExW with total == 0 is well-defined (creates an empty
-    // dst), but the dispatcher sizes its NO_BUFFERING decision off
-    // `total` and our progress / event story expects a positive byte
-    // count. Treat zero as a contract violation in debug.
-    debug_assert!(total > 0, "CopyFileExW path expects total > 0");
-
-    let mut flags: u32 = if total >= no_buffering_threshold(&dst_topo) {
-        COPY_FILE_NO_BUFFERING
-    } else {
-        0
-    };
-    // Phase 42 — opportunistic SMB traffic compression on UNC dests.
-    // Always-satisfied on the Win11+ baseline (introduced in
-    // Win10 1903); on local dests the kernel ignores the flag.
-    //
-    // Phase 40 — when the flag is engaged, fire a one-shot
-    // `SmbCompressionActive` event so the UI can render the header
-    // badge + post-completion "Saved over the network" toast. The
-    // negotiated chained-compression algorithm is server-decided in
-    // the SMB 3.1.1 handshake and is not surfaced through any public
-    // user-mode API today, so we report `"unknown"` as the wire
-    // string. A future kernel-mode probe can fill this in without
-    // breaking the wire format.
-    if crate::topology::is_unc_path(&dst) {
-        flags |= COPY_FILE_REQUEST_COMPRESSED_TRAFFIC;
-        let _ = events
-            .send(CopyEvent::SmbCompressionActive { algo: "unknown" })
-            .await;
-    }
-
-    // Phase 42 — sparse sources on Win11 22H2+ benefit from
-    // CopyFile2's `COPY_FILE_ENABLE_SPARSE_COPY` flag, which
-    // preserves unallocated zero ranges natively. Route through the
-    // CopyFile2 wrapper instead of CopyFileExW. Falls back to
-    // CopyFileExW on older Win11 builds (21H2 → manual sparse
-    // pathway in `engine.rs`).
-    if src_attrs.is_sparse && crate::os::is_win11_22h2_plus() {
-        return try_copy_file_2(
-            src.clone(),
-            dst.clone(),
-            total,
-            ctrl.clone(),
-            events.clone(),
-            flags,
-            true, // enable_sparse_copy
-            disable_callback,
-        )
-        .await;
-    }
+    // An empty file is copied like any other (CopyFileExW makes an empty
+    // destination); asserting it had bytes panicked a debug build on one
+    // (Gemini's review, B-92).
 
     let ctx_for_block = ctx.clone();
     // Phase 43 — when the caller opted out of progress events

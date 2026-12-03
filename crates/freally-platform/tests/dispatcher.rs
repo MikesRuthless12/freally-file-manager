@@ -298,3 +298,48 @@ fn recommend_concurrency_clamps_for_unknown_paths() {
     // On hosts where the probe answers Some(false) (rotational), we get 1.
     assert!(n == 1 || n == 8, "unexpected concurrency: {n}");
 }
+
+/// B-92 (Gemini, 2026-12-01): the Windows native copy asserted that a file
+/// has bytes (`debug_assert!(total > 0)`), so an empty file panicked a
+/// debug build; an empty file is copied like any other.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_empty_file_is_copied_like_any_other() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("empty.bin");
+    let dst = dir.path().join("copy.bin");
+    std::fs::write(&src, b"").unwrap();
+    let (tx, rx) = mpsc::channel::<CopyEvent>(1024);
+    let outcome = fast_copy(&src, &dst, CopyOptions::default(), CopyControl::new(), tx)
+        .await
+        .expect("an empty file copies");
+    let _ = drain(rx).await;
+    assert_eq!(outcome.bytes, 0);
+    assert_eq!(std::fs::read(&dst).unwrap(), b"");
+}
+
+/// B-92 (Gemini, 2026-12-01): a sparse source on Windows 11 22H2+ goes
+/// through CopyFile2, which sends its own `Started`, after the caller had
+/// already sent one: every sparse file started twice.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sparse_file_starts_once() {
+    use freally_core::sparse::SparseOps;
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("sparse.bin");
+    let dst = dir.path().join("copy.bin");
+    std::fs::write(&src, b"").unwrap();
+    freally_platform::PlatformSparseOps
+        .make_destination_sparse(&src)
+        .expect("mark the source sparse");
+    seeded(&src, SMALL, 0x51);
+    let (tx, rx) = mpsc::channel::<CopyEvent>(1024);
+    fast_copy(&src, &dst, CopyOptions::default(), CopyControl::new(), tx)
+        .await
+        .expect("the sparse copy");
+    let events = drain(rx).await;
+    let started = events
+        .iter()
+        .filter(|e| matches!(e, CopyEvent::Started { .. }))
+        .count();
+    assert_eq!(started, 1, "{events:?}");
+}

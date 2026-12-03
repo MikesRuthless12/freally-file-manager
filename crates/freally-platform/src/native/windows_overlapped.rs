@@ -1509,11 +1509,14 @@ mod tests {
     }
 }
 
+/// Room for a volume root: `MAX_PATH` UTF-16 units and its NUL.
+const MAX_PATH_UNITS: usize = 261;
+
 /// Probe the destination volume's physical sector size via
 /// `GetDiskFreeSpaceW`. Returns `None` on any failure — the caller
 /// then falls back to 4096 (matches every modern NVMe + SATA SSD).
 pub(crate) fn sector_size_for(path: &Path) -> Option<u32> {
-    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceW;
+    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceW, GetVolumePathNameW};
 
     // Walk up to find an existing ancestor (the dst file may not
     // exist yet).
@@ -1521,11 +1524,19 @@ pub(crate) fn sector_size_for(path: &Path) -> Option<u32> {
     while !probe.exists() {
         probe = probe.parent()?;
     }
-    let root = probe.ancestors().last()?;
-    let wide: Vec<u16> = OsStr::new(root)
-        .encode_wide()
-        .chain(Some(0))
-        .collect::<Vec<_>>();
+    // The volume the path is on, found as Windows finds it: a volume
+    // mounted in a folder answers for itself, and a relative path has one.
+    // The drive root (`ancestors().last()`) answered for the drive a mount
+    // sits on, and for a relative path for nothing (Gemini's review, B-92).
+    let probe_w: Vec<u16> = OsStr::new(probe).encode_wide().chain(Some(0)).collect();
+    let mut wide = vec![0u16; probe_w.len().max(MAX_PATH_UNITS)];
+    // SAFETY: `probe_w` is NUL-terminated; `wide` is writable for the
+    // length given, which GetVolumePathNameW NUL-terminates within.
+    let found =
+        unsafe { GetVolumePathNameW(probe_w.as_ptr(), wide.as_mut_ptr(), wide.len() as u32) };
+    if found == 0 {
+        return None;
+    }
     let mut sectors_per_cluster: u32 = 0;
     let mut bytes_per_sector: u32 = 0;
     let mut free_clusters: u32 = 0;
@@ -1548,4 +1559,22 @@ pub(crate) fn sector_size_for(path: &Path) -> Option<u32> {
         return None;
     }
     Some(bytes_per_sector)
+}
+
+#[cfg(test)]
+mod sector_size_tests {
+    use super::sector_size_for;
+    use std::path::Path;
+
+    /// B-92 (Gemini, 2026-12-01): the sector size was asked of the path's
+    /// drive root, `ancestors().last()`: a relative path had no root to ask
+    /// (and a volume mounted in a folder answered for the drive it sits on).
+    /// The volume is found the way Windows finds it.
+    #[test]
+    fn a_relative_path_finds_its_volume() {
+        let here = sector_size_for(Path::new("Cargo.toml"));
+        assert!(here.is_some_and(|n| n.is_power_of_two()), "{here:?}");
+        let absolute = std::env::current_dir().unwrap().join("Cargo.toml");
+        assert_eq!(sector_size_for(&absolute), here);
+    }
 }
