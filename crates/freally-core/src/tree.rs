@@ -703,10 +703,39 @@ async fn copy_tree_inner(
             .into_iter()
             .filter(|e| e.kind != EntryKind::Dir)
         {
+            // Reap what has finished, so an error or an Abort stops the
+            // walk now rather than after it (Gemini's review, O-2).
+            while let Some(joined) = set.try_join_next() {
+                absorb(
+                    joined,
+                    &mut aborted,
+                    &mut first_error,
+                    &ctrl,
+                    &src_root,
+                    &dst_root,
+                );
+            }
             if ctrl.is_cancelled() {
                 break;
             }
-            let permit_owner = semaphore.clone();
+            // A permit before the task, so no more tasks are alive than
+            // run: every file the walk found got a task first, all of them
+            // waiting, and a million-file tree held a million (O-2). The
+            // wait holds the walker back through its two-chunk channel.
+            let Ok(permit) = semaphore.clone().acquire_owned().await else {
+                first_error.get_or_insert_with(|| CopyError {
+                    kind: CopyErrorKind::IoOther,
+                    src: entry.src.clone(),
+                    dst: dst_root.join(&entry.rel),
+                    raw_os_error: None,
+                    message: "tree copy semaphore closed".to_string(),
+                });
+                ctrl.cancel();
+                break;
+            };
+            if ctrl.is_cancelled() {
+                break;
+            }
             let ctrl_task = ctrl.clone();
             let events_task = events.clone();
             let mut opts_file = opts.file.clone();
@@ -731,14 +760,6 @@ async fn copy_tree_inner(
             let on_error_task = on_error;
 
             set.spawn(async move {
-                let permit = permit_owner.acquire_owned().await.map_err(|_| CopyError {
-                    kind: CopyErrorKind::IoOther,
-                    src: entry.src.clone(),
-                    dst: dst_root_task.join(&entry.rel),
-                    raw_os_error: None,
-                    message: "tree copy semaphore closed".to_string(),
-                })?;
-
                 let dst_initial =
                     crate::engine::fit_destination(dst_root_task.join(&entry.rel), &opts_file);
                 let decision = match resume_since {
@@ -850,31 +871,14 @@ async fn copy_tree_inner(
     // Walker has closed the channel (or dispatcher cancelled).
     // Drain the remaining copy tasks.
     while let Some(joined) = set.join_next().await {
-        match joined {
-            Ok(Ok(FileOutcome::Aborted)) => {
-                aborted = true;
-                ctrl.cancel();
-            }
-            Ok(Ok(_)) => {}
-            Ok(Err(err)) => {
-                if first_error.is_none() {
-                    first_error = Some(err);
-                }
-                ctrl.cancel();
-            }
-            Err(_join_err) => {
-                if first_error.is_none() {
-                    first_error = Some(CopyError {
-                        kind: CopyErrorKind::IoOther,
-                        src: src_root.clone(),
-                        dst: dst_root.clone(),
-                        raw_os_error: None,
-                        message: "tree copy task panicked".to_string(),
-                    });
-                }
-                ctrl.cancel();
-            }
-        }
+        absorb(
+            joined,
+            &mut aborted,
+            &mut first_error,
+            &ctrl,
+            &src_root,
+            &dst_root,
+        );
     }
 
     // Close the channel before joining. Every `break` above leaves the
@@ -1018,6 +1022,39 @@ struct TreeTallies<'a> {
     errored: &'a Arc<AtomicU64>,
     /// Files the FFM-M23 guard saw change underneath the copy.
     source_changed: &'a Arc<AtomicU64>,
+}
+
+/// What a finished file task means for the tree: an Abort, an error or a
+/// panic cancels it, and the first error is the tree's.
+fn absorb(
+    joined: Result<Result<FileOutcome, CopyError>, tokio::task::JoinError>,
+    aborted: &mut bool,
+    first_error: &mut Option<CopyError>,
+    ctrl: &CopyControl,
+    src_root: &Path,
+    dst_root: &Path,
+) {
+    match joined {
+        Ok(Ok(FileOutcome::Aborted)) => {
+            *aborted = true;
+            ctrl.cancel();
+        }
+        Ok(Ok(_)) => {}
+        Ok(Err(err)) => {
+            first_error.get_or_insert(err);
+            ctrl.cancel();
+        }
+        Err(_join_err) => {
+            first_error.get_or_insert_with(|| CopyError {
+                kind: CopyErrorKind::IoOther,
+                src: src_root.to_path_buf(),
+                dst: dst_root.to_path_buf(),
+                raw_os_error: None,
+                message: "tree copy task panicked".to_string(),
+            });
+            ctrl.cancel();
+        }
+    }
 }
 
 /// Drive per-file copy with retry / ask / skip / abort semantics.
