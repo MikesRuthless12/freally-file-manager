@@ -106,6 +106,12 @@ async fn shred_tree_inner(
     let passes = method.passes().len();
     let mut per_file_bytes: u64 = 0;
 
+    // The drive's media, said once for the whole tree: each file probed
+    // and said it again (Gemini's review, O-13).
+    if files.iter().any(|f| !f.is_symlink) {
+        crate::engine::media_advisory(root, events).await;
+    }
+
     for file_entry in &files {
         if ctrl.is_cancelled() {
             return Err(ShredError::cancelled(root));
@@ -130,7 +136,15 @@ async fn shred_tree_inner(
             continue;
         }
 
-        match shred_file(&file_entry.path, method, ctrl.clone(), events.clone()).await {
+        match crate::engine::shred_file_advising(
+            &file_entry.path,
+            method,
+            ctrl.clone(),
+            events.clone(),
+            false,
+        )
+        .await
+        {
             Ok(report) => {
                 files_done += 1;
                 bytes_done = bytes_done.saturating_add(report.bytes_per_pass);

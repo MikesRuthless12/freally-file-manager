@@ -59,10 +59,22 @@ pub async fn shred_file(
     ctrl: CopyControl,
     events: mpsc::Sender<ShredEvent>,
 ) -> Result<ShredReport, ShredError> {
+    shred_file_advising(path, method, ctrl, events, true).await
+}
+
+/// [`shred_file`], saying the drive's media first only when `advise`: a tree
+/// says it once for all its files (Gemini's review, O-13).
+pub(crate) async fn shred_file_advising(
+    path: &Path,
+    method: ShredMethod,
+    ctrl: CopyControl,
+    events: mpsc::Sender<ShredEvent>,
+    advise: bool,
+) -> Result<ShredReport, ShredError> {
     let path_buf = path.to_path_buf();
     let started_at = Instant::now();
 
-    match shred_file_inner(&path_buf, method, ctrl, &events, started_at).await {
+    match shred_file_inner(&path_buf, method, ctrl, &events, started_at, advise).await {
         Ok(report) => Ok(report),
         Err(err) => {
             let _ = events.send(ShredEvent::Failed { err: err.clone() }).await;
@@ -77,6 +89,7 @@ async fn shred_file_inner(
     ctrl: CopyControl,
     events: &mpsc::Sender<ShredEvent>,
     started_at: Instant,
+    advise: bool,
 ) -> Result<ShredReport, ShredError> {
     // Nist80088Purge is a special case: the per-file API can't honor
     // it. Refuse early with a message that points at the safe
@@ -138,28 +151,8 @@ async fn shred_file_inner(
         .await;
 
     // SSD advisory — emitted once per operation, before the first pass.
-    // Three-state: Some(true) = definitely SSD (advisory fires), Some(false)
-    // = definitely HDD (no event), None = probe failed (Unknown event so
-    // the UI can say "could not determine media type" rather than treat
-    // silence as "no advisory needed").
-    match ssd::is_ssd(path) {
-        Some(true) => {
-            let _ = events
-                .send(ShredEvent::SsdAdvisory {
-                    path: path.to_path_buf(),
-                    localized_key: SSD_ADVISORY_KEY,
-                })
-                .await;
-        }
-        None => {
-            let _ = events
-                .send(ShredEvent::SsdAdvisoryUnknown {
-                    path: path.to_path_buf(),
-                    localized_key: SSD_ADVISORY_UNKNOWN_KEY,
-                })
-                .await;
-        }
-        Some(false) => {}
+    if advise {
+        media_advisory(path, events).await;
     }
 
     // Open for write, re-used across passes. On Unix we could push
@@ -171,6 +164,9 @@ async fn shred_file_inner(
     let mut file = open_for_rewrite(path, &meta).await?;
 
     let mut was_paused = false;
+    // One buffer for every pass: each pass allocated its own megabyte,
+    // thirty-five times over for Gutmann (O-13).
+    let mut buffer = vec![0u8; CHUNK_SIZE];
 
     for (idx, pass) in passes.iter().enumerate() {
         // Cooperative check before rewinding: if cancelled between
@@ -209,6 +205,7 @@ async fn shred_file_inner(
 
         write_pass(
             &mut file,
+            &mut buffer,
             pass,
             file_size,
             pass_index,
@@ -356,9 +353,44 @@ fn same_file(_checked: &std::fs::Metadata, _opened: &std::fs::Metadata) -> bool 
     true
 }
 
+/// Say what the drive under `path` is, once per operation (O-13: it was
+/// once per file of a tree), the probe run on the blocking pool: on Windows
+/// it's a PowerShell run of up to two seconds, which held the async worker.
+///
+/// Three-state: Some(true) = definitely SSD (advisory fires), Some(false)
+/// = definitely HDD (no event), None = probe failed (Unknown event so the
+/// UI can say "could not determine media type" rather than treat silence
+/// as "no advisory needed").
+pub(crate) async fn media_advisory(path: &Path, events: &mpsc::Sender<ShredEvent>) {
+    let probed = path.to_path_buf();
+    let media = tokio::task::spawn_blocking(move || ssd::is_ssd(&probed))
+        .await
+        .unwrap_or(None);
+    match media {
+        Some(true) => {
+            let _ = events
+                .send(ShredEvent::SsdAdvisory {
+                    path: path.to_path_buf(),
+                    localized_key: SSD_ADVISORY_KEY,
+                })
+                .await;
+        }
+        None => {
+            let _ = events
+                .send(ShredEvent::SsdAdvisoryUnknown {
+                    path: path.to_path_buf(),
+                    localized_key: SSD_ADVISORY_UNKNOWN_KEY,
+                })
+                .await;
+        }
+        Some(false) => {}
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn write_pass(
     file: &mut File,
+    buffer: &mut [u8],
     pass: &PassPattern,
     file_size: u64,
     pass_index: usize,
@@ -368,8 +400,11 @@ async fn write_pass(
     path: &Path,
     was_paused: &mut bool,
 ) -> Result<(), ShredError> {
-    let mut buffer = vec![0u8; CHUNK_SIZE];
-    fill_pattern(&mut buffer, pass);
+    // A random pass fills each chunk as it goes; filled here too, its first
+    // megabyte of OS randomness was thrown away at once (O-13).
+    if !matches!(pass, PassPattern::Random { .. }) {
+        fill_pattern(buffer, pass);
+    }
 
     let mut written: u64 = 0;
     let started_at = Instant::now();
@@ -455,11 +490,16 @@ async fn verify_pass(
         .map_err(|e| ShredError::from_io(path, e))?;
 
     let mut read_buf = vec![0u8; CHUNK_SIZE];
-    let mut reference = vec![0u8; CHUNK_SIZE];
     let is_random = matches!(pass, PassPattern::Random { .. });
-    if !is_random {
+    // The pattern to compare with; a random pass has none (O-13: it got
+    // a megabyte all the same).
+    let reference = if is_random {
+        Vec::new()
+    } else {
+        let mut reference = vec![0u8; CHUNK_SIZE];
         fill_pattern(&mut reference, pass);
-    }
+        reference
+    };
 
     let mut read_total: u64 = 0;
     let mut saw_nonzero = false;

@@ -128,3 +128,34 @@ async fn shred_tree_handles_empty_directory() {
     assert_eq!(report.files, 0);
     assert!(!empty.exists());
 }
+
+/// O-13 (Gemini, 2026-12-01): every file of a tree probed its drive for the
+/// SSD advisory (on Windows a PowerShell run of up to two seconds, on the
+/// async worker) and said it again. The tree's drive is probed once, on the
+/// blocking pool, and said at most once. (A spinning disk says nothing.)
+#[tokio::test]
+async fn a_tree_says_its_media_once() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("target");
+    std::fs::create_dir(&root).unwrap();
+    let files = seed_tree(&root);
+
+    let (tx, mut rx) = mpsc::channel::<ShredEvent>(4096);
+    let report = shred_tree(&root, ShredMethod::Zero, CopyControl::new(), tx)
+        .await
+        .expect("tree shred");
+    assert_eq!(report.files, files.len() as u64);
+    let mut advisories = 0;
+    while let Ok(ev) = rx.try_recv() {
+        if matches!(
+            ev,
+            ShredEvent::SsdAdvisory { .. } | ShredEvent::SsdAdvisoryUnknown { .. }
+        ) {
+            advisories += 1;
+        }
+    }
+    assert!(
+        advisories <= 1,
+        "{advisories} media advisories for one tree"
+    );
+}
