@@ -172,16 +172,14 @@ pub async fn mount_snapshot(
     // Sanity-check the job row exists before we open a handle.
     // Returning a clear error up front saves an orphan unmount if
     // the user picked a non-existent row from a stale history.
+    // The one row asked for: it read every row of the history to learn
+    // whether this one existed (Gemini's review, O-22).
     if let Some(history) = state.history.as_ref() {
-        let filter = HistoryFilter {
-            limit: None,
-            ..Default::default()
-        };
-        let jobs = history
-            .search(filter)
+        let row = history
+            .get(freally_history::JobRowId(job_row_id))
             .await
             .map_err(|e| format!("history search failed: {e}"))?;
-        if !jobs.iter().any(|j| j.row_id == job_row_id) {
+        if row.is_none() {
             return Err(format!("history row {job_row_id} not found"));
         }
     }
@@ -356,6 +354,18 @@ pub async fn mount_latest_on_launch(state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O-22 (Gemini, 2026-12-01): mounting a snapshot read every row of
+    /// the history to learn whether one existed. It asks for that row.
+    #[test]
+    fn a_mount_asks_for_its_one_history_row() {
+        let all = include_str!("mount_commands.rs");
+        let code = &all[..all.find("mod tests {").unwrap()];
+        let start = code.find("pub async fn mount_snapshot(").unwrap();
+        let body = &code[start..start + code[start..].find("\n}\n").unwrap()];
+        let flat: String = body.split_whitespace().collect();
+        assert!(flat.contains("history.get(") && !flat.contains("limit:None"));
+    }
     use freally_mount::{MountBackend, NoopBackend};
 
     #[test]

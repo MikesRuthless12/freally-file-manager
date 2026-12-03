@@ -343,6 +343,24 @@ impl DropStackRegistry {
         Ok(removed)
     }
 
+    /// Remove every entry matching one of `paths`, saved once: removing
+    /// them one by one rewrote the whole file for each (Gemini's review,
+    /// O-22). Returns how many went.
+    pub fn remove_many(&self, paths: &[&Path]) -> Result<usize, DropStackError> {
+        let removed = {
+            let mut guard = self.inner.write().map_err(|_| DropStackError::Poisoned)?;
+            let before = guard.entries.len();
+            guard
+                .entries
+                .retain(|e| !paths.iter().any(|p| paths_match(&e.path, p)));
+            before - guard.entries.len()
+        };
+        if removed > 0 {
+            self.save()?;
+        }
+        Ok(removed)
+    }
+
     /// Drop every entry. Always persists (so the JSON file reflects
     /// the cleared state even if it was already empty — harmless).
     pub fn clear(&self) -> Result<(), DropStackError> {
@@ -373,7 +391,14 @@ impl DropStackRegistry {
             path: (*self.path).clone(),
             message: e.to_string(),
         })?;
-        let tmp = self.path.with_extension("json.tmp");
+        // A temporary file of its own: two saves at once shared one name,
+        // and one could rename the other's half-written file into place
+        // (Gemini's review, O-22).
+        static SAVES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = SAVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = self
+            .path
+            .with_extension(format!("json.{}.{seq}.tmp", std::process::id()));
         std::fs::write(&tmp, json).map_err(|e| DropStackError::Io {
             path: tmp.clone(),
             source: e,
@@ -631,10 +656,16 @@ async fn dispatch_all(
     // dragged onto the Drop Stack window while the enqueue was in
     // flight was silently deleted without ever being enqueued — and
     // the returned `paths` never mentioned it.
+    // All in one removal and one save, on the blocking pool: one by one,
+    // each rewrote the whole file, on this async worker (Gemini's review,
+    // O-22).
     if !ids.is_empty() {
-        for entry in &snap {
-            let _ = state.dropstack.remove(&entry.path);
-        }
+        let registry = state.dropstack.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            let gone: Vec<&Path> = snap.iter().map(|e| e.path.as_path()).collect();
+            registry.remove_many(&gone)
+        })
+        .await;
         emit_changed(&app, &state.dropstack);
     }
     Ok(paths)
@@ -725,6 +756,35 @@ mod tests {
         assert_eq!(first, 1);
         assert_eq!(second, 0);
         assert_eq!(reg.len(), 1);
+    }
+
+    /// O-22 (Gemini, 2026-12-01): a dispatch removed its entries one at a
+    /// time, and each removal rewrote the whole file: 2,000 rewrites for a
+    /// full stack, on the async worker. They go in one removal and one save,
+    /// on the blocking pool, and each save has a temporary file of its own.
+    #[test]
+    fn a_dispatch_removes_its_entries_in_one_save() {
+        let tmp = tempfile::tempdir().unwrap();
+        let reg = DropStackRegistry::new(tmp.path().join("ds.json"));
+        let paths: Vec<PathBuf> = (0..5)
+            .map(|i| PathBuf::from(format!("/tmp/virt/{i}")))
+            .collect();
+        reg.add(paths.clone()).unwrap();
+        let gone: Vec<&Path> = paths[..3].iter().map(PathBuf::as_path).collect();
+        assert_eq!(reg.remove_many(&gone).unwrap(), 3);
+        assert_eq!(reg.len(), 2);
+        assert_eq!(reg.remove_many(&gone).unwrap(), 0, "idempotent");
+
+        let all = include_str!("dropstack.rs");
+        let code = &all[..all.find("mod tests {").unwrap()];
+        let body = |sig: &str| {
+            let start = code.find(sig).unwrap();
+            &code[start..start + code[start..].find("\n}\n").unwrap()]
+        };
+        let dispatch = body("async fn dispatch_all(");
+        assert!(dispatch.contains("remove_many(") && dispatch.contains("spawn_blocking("));
+        assert!(!dispatch.contains(".remove(&entry.path)"));
+        assert!(!code.contains("with_extension(\"json.tmp\")"));
     }
 
     #[test]
