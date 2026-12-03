@@ -3,12 +3,13 @@
 //! One [`LiveMirrorHandle`] per active sync pair in live mode.
 //! Each instance owns:
 //!
-//! - A [`freally_watch::Watcher`] rooted at the pair's left side,
-//!   whose debounced events act as "something changed" pulses.
+//! - A [`freally_watch::Watcher`] on each side the pair's changes come
+//!   from ([`watched_sides`]), whose debounced events act as "something
+//!   changed" pulses.
 //! - A tokio task that loops: (1) run a full `freally_sync::sync`
-//!   on the pair, (2) park on `watcher.next_async()` until an event
-//!   arrives, (3) coalesce any further events that arrive in the
-//!   next short window, (4) go back to step 1.
+//!   on the pair, (2) park on the watchers until an event arrives,
+//!   (3) coalesce any further events that arrive in the next short
+//!   window, (4) go back to step 1.
 //! - A stop flag (`AtomicBool`) the frontend flips via
 //!   `stop_live_mirror` to terminate the loop cleanly between
 //!   iterations.
@@ -25,7 +26,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use freally_sync::{SyncControl, SyncEvent, SyncMode, SyncOptions, SyncPair, sync};
-use freally_watch::{Watcher, WatcherOptions};
+use freally_watch::{FsEvent, Watcher, WatcherOptions};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
@@ -42,6 +43,9 @@ const COALESCE_WINDOW: Duration = Duration::from_millis(300);
 
 /// How often a waiting mirror looks at its stop flag.
 const STOP_POLL: Duration = Duration::from_millis(500);
+
+/// How often a round waiting for a manual sync of its pair looks again.
+const CLAIM_POLL: Duration = Duration::from_millis(100);
 
 /// One running live-mirror.
 #[derive(Clone)]
@@ -60,25 +64,44 @@ impl LiveMirrorRegistry {
         Self::default()
     }
 
-    fn insert(&self, pair_id: String, handle: LiveMirrorHandle) {
-        self.inner
-            .write()
-            .expect("live mirror registry poisoned")
-            .insert(pair_id, handle);
+    /// Claim `pair_id` for a new mirror stopped by `stop`, or report that
+    /// one runs already, under one lock: a check and an insert apart let
+    /// two starts through (Gemini's review, B-78).
+    fn try_claim(&self, pair_id: String, stop: Arc<AtomicBool>) -> bool {
+        let mut guard = self.inner.write().expect("live mirror registry poisoned");
+        if guard.contains_key(&pair_id) {
+            return false;
+        }
+        guard.insert(pair_id, LiveMirrorHandle { stop });
+        true
     }
 
-    fn remove(&self, pair_id: &str) -> Option<LiveMirrorHandle> {
-        self.inner
+    /// Stop the pair's mirror and forget it; false when none ran.
+    pub(crate) fn stop(&self, pair_id: &str) -> bool {
+        let handle = self
+            .inner
             .write()
             .expect("live mirror registry poisoned")
-            .remove(pair_id)
+            .remove(pair_id);
+        handle.is_some_and(|h| {
+            h.stop.store(true, Ordering::Release);
+            true
+        })
     }
 
-    fn contains(&self, pair_id: &str) -> bool {
-        self.inner
-            .read()
-            .expect("live mirror registry poisoned")
-            .contains_key(pair_id)
+    /// A loop's exit: forget the pair only while it's still the mirror
+    /// `stop` belongs to, so a loop ending late can't remove the mirror
+    /// started after it (B-78). False when a newer mirror holds the pair.
+    fn release(&self, pair_id: &str, stop: &Arc<AtomicBool>) -> bool {
+        let mut guard = self.inner.write().expect("live mirror registry poisoned");
+        match guard.get(pair_id) {
+            Some(h) if Arc::ptr_eq(&h.stop, stop) => {
+                guard.remove(pair_id);
+                true
+            }
+            Some(_) => false,
+            None => true,
+        }
     }
 
     pub fn active_ids(&self) -> Vec<String> {
@@ -101,10 +124,6 @@ pub async fn start_live_mirror(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
-    if state.live_mirrors.contains(&pair_id) {
-        return Err(format!("pair {pair_id} is already in live mode"));
-    }
-
     // Take a cheap snapshot of the pair config so the runner task
     // doesn't hold a lock across its lifetime.
     let (cfg, host_label_override) = {
@@ -120,12 +139,12 @@ pub async fn start_live_mirror(
     };
 
     let stop = Arc::new(AtomicBool::new(false));
-    state.live_mirrors.insert(
-        pair_id.clone(),
-        LiveMirrorHandle {
-            stop: Arc::clone(&stop),
-        },
-    );
+    if !state
+        .live_mirrors
+        .try_claim(pair_id.clone(), Arc::clone(&stop))
+    {
+        return Err(format!("pair {pair_id} is already in live mode"));
+    }
 
     let _ = app.emit(
         EVENT_LIVE_MIRROR_STARTED,
@@ -135,7 +154,7 @@ pub async fn start_live_mirror(
         },
     );
 
-    let registry = state.live_mirrors.clone();
+    let state_for_task = state.inner().clone();
     let pair_id_for_task = pair_id.clone();
     let app_for_task = app;
     tokio::spawn(async move {
@@ -143,18 +162,25 @@ pub async fn start_live_mirror(
             pair_id_for_task.clone(),
             cfg,
             host_label_override,
-            stop,
+            Arc::clone(&stop),
+            &state_for_task,
             app_for_task.clone(),
         )
         .await;
-        registry.remove(&pair_id_for_task);
-        let _ = app_for_task.emit(
-            EVENT_LIVE_MIRROR_STOPPED,
-            LiveMirrorDto {
-                pair_id: pair_id_for_task,
-                left: String::new(),
-            },
-        );
+        // A newer mirror of the pair keeps its entry, and the window
+        // keeps showing it live.
+        if state_for_task
+            .live_mirrors
+            .release(&pair_id_for_task, &stop)
+        {
+            let _ = app_for_task.emit(
+                EVENT_LIVE_MIRROR_STOPPED,
+                LiveMirrorDto {
+                    pair_id: pair_id_for_task,
+                    left: String::new(),
+                },
+            );
+        }
     });
 
     Ok(pair_id)
@@ -164,12 +190,33 @@ pub async fn start_live_mirror(
 /// already-stopped or never-started pair is a no-op-ish Err.
 #[tauri::command]
 pub fn stop_live_mirror(pair_id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    match state.live_mirrors.remove(&pair_id) {
-        Some(h) => {
-            h.stop.store(true, Ordering::Release);
-            Ok(())
-        }
-        None => Err(format!("pair {pair_id} is not in live mode")),
+    if state.live_mirrors.stop(&pair_id) {
+        Ok(())
+    } else {
+        Err(format!("pair {pair_id} is not in live mode"))
+    }
+}
+
+/// Which sides a mirror in `mode` watches, `(left, right)`: the sides its
+/// changes come from. Only the left was watched, so a two-way pair missed
+/// every edit on the right (Gemini's review, B-78).
+fn watched_sides(mode: SyncMode) -> (bool, bool) {
+    match mode {
+        SyncMode::TwoWay => (true, true),
+        SyncMode::MirrorRightToLeft => (false, true),
+        SyncMode::MirrorLeftToRight | SyncMode::ContributeLeftToRight => (true, false),
+    }
+}
+
+/// The next event from either watched side; `None` once a watcher closes.
+async fn next_event(left: &mut Option<Watcher>, right: &mut Option<Watcher>) -> Option<FsEvent> {
+    match (left.as_mut(), right.as_mut()) {
+        (Some(l), Some(r)) => tokio::select! {
+            evt = l.next_async() => evt,
+            evt = r.next_async() => evt,
+        },
+        (Some(w), None) | (None, Some(w)) => w.next_async().await,
+        (None, None) => None,
     }
 }
 
@@ -178,20 +225,11 @@ async fn run_loop(
     cfg: freally_settings::SyncPairConfig,
     host_label_override: String,
     stop: Arc<AtomicBool>,
+    state: &AppState,
     app: AppHandle,
 ) {
     let left = PathBuf::from(&cfg.left);
     let right = PathBuf::from(&cfg.right);
-
-    // Open the watcher before the first sync so events that happen
-    // during that sync are buffered rather than missed.
-    let mut watcher = match Watcher::with_options(&left, WatcherOptions::default()) {
-        Ok(w) => w,
-        Err(e) => {
-            eprintln!("[live-mirror] watcher open failed for pair {pair_id}: {e}");
-            return;
-        }
-    };
 
     let mode = match cfg.mode {
         freally_settings::SyncModeChoice::TwoWay => SyncMode::TwoWay,
@@ -200,10 +238,42 @@ async fn run_loop(
         freally_settings::SyncModeChoice::ContributeLeftToRight => SyncMode::ContributeLeftToRight,
     };
 
+    // Open the watchers before the first sync so events that happen
+    // during that sync are buffered rather than missed.
+    let open = |side: &PathBuf| match Watcher::with_options(side, WatcherOptions::default()) {
+        Ok(w) => Some(w),
+        Err(e) => {
+            eprintln!("[live-mirror] watcher open failed for pair {pair_id}: {e}");
+            None
+        }
+    };
+    let (watch_left, watch_right) = watched_sides(mode);
+    let mut left_watcher = None;
+    let mut right_watcher = None;
+    if watch_left {
+        let Some(w) = open(&left) else { return };
+        left_watcher = Some(w);
+    }
+    if watch_right {
+        let Some(w) = open(&right) else { return };
+        right_watcher = Some(w);
+    }
+
+    let round = Round {
+        pair_id: &pair_id,
+        cfg: &cfg,
+        host_label_override: &host_label_override,
+        left: &left,
+        right: &right,
+        mode,
+        state,
+        stop: &stop,
+    };
+
     // First sync: run once unconditionally so the pair starts from
     // a reconciled baseline. Subsequent syncs only fire when the
     // watcher pulses.
-    run_one_sync(&pair_id, &cfg, &host_label_override, &left, &right, mode).await;
+    round.run().await;
 
     loop {
         if stop.load(Ordering::Acquire) {
@@ -216,7 +286,8 @@ async fn run_loop(
         // forever once a burst ended, so the mirror handled one burst and
         // then nothing, and its threads and watcher outlived Stop (Gemini's
         // review, B-7).
-        let evt = match tokio::time::timeout(STOP_POLL, watcher.next_async()).await {
+        let next = next_event(&mut left_watcher, &mut right_watcher);
+        let evt = match tokio::time::timeout(STOP_POLL, next).await {
             Err(_) => continue,
             Ok(None) => break, // the watcher closed
             Ok(Some(evt)) => evt,
@@ -238,7 +309,10 @@ async fn run_loop(
         // `COALESCE_WINDOW` before kicking off the sync. Prevents a
         // burst of 100 files from triggering 100 back-to-back syncs.
         let deadline = tokio::time::Instant::now() + COALESCE_WINDOW;
-        while let Ok(Some(_)) = tokio::time::timeout_at(deadline, watcher.next_async()).await {
+        while let Ok(Some(_)) =
+            tokio::time::timeout_at(deadline, next_event(&mut left_watcher, &mut right_watcher))
+                .await
+        {
             // every extra event coalesces into the upcoming sync round
         }
 
@@ -246,37 +320,151 @@ async fn run_loop(
             break;
         }
 
-        run_one_sync(&pair_id, &cfg, &host_label_override, &left, &right, mode).await;
+        round.run().await;
     }
 }
 
-async fn run_one_sync(
+/// Wait until `pair_id` can be claimed in the sync registry, so a round
+/// never runs beside a manual sync of its pair; false once `stop` is set
+/// (Gemini's review, B-78).
+async fn claim_round(
+    syncs: &crate::sync_commands::SyncRegistry,
     pair_id: &str,
-    cfg: &freally_settings::SyncPairConfig,
-    host_label_override: &str,
-    left: &PathBuf,
-    right: &PathBuf,
+    ctrl: &SyncControl,
+    label: &str,
+    stop: &AtomicBool,
+) -> bool {
+    loop {
+        if stop.load(Ordering::Acquire) {
+            return false;
+        }
+        if syncs.claim(pair_id, ctrl.clone(), label) {
+            return true;
+        }
+        tokio::time::sleep(CLAIM_POLL).await;
+    }
+}
+
+/// One mirror's sync round, as its loop runs it.
+struct Round<'a> {
+    pair_id: &'a str,
+    cfg: &'a freally_settings::SyncPairConfig,
+    host_label_override: &'a str,
+    left: &'a PathBuf,
+    right: &'a PathBuf,
     mode: SyncMode,
-) {
-    let mut pair_builder = SyncPair::new(cfg.label.clone(), left, right);
-    if !cfg.db_path_override.is_empty() {
-        pair_builder = pair_builder.with_db_path(cfg.db_path_override.clone());
-    }
-    if !host_label_override.is_empty() {
-        pair_builder = pair_builder.with_host_label(host_label_override);
-    }
-    let pair = pair_builder;
-    let ctrl = SyncControl::new();
-    let (tx, mut rx) = mpsc::channel::<SyncEvent>(256);
+    state: &'a AppState,
+    stop: &'a AtomicBool,
+}
 
-    // Drain sync events without forwarding — live mirror uses its
-    // own event stream (`live-mirror-event`). The detailed sync-*
-    // events would overwhelm the UI if fired on every watcher pulse.
-    let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+impl Round<'_> {
+    async fn run(&self) {
+        let ctrl = SyncControl::new();
+        if !claim_round(
+            &self.state.syncs,
+            self.pair_id,
+            &ctrl,
+            &self.cfg.label,
+            self.stop,
+        )
+        .await
+        {
+            return;
+        }
+        let mut pair = SyncPair::new(self.cfg.label.clone(), self.left, self.right);
+        if !self.cfg.db_path_override.is_empty() {
+            pair = pair.with_db_path(self.cfg.db_path_override.clone());
+        }
+        if !self.host_label_override.is_empty() {
+            pair = pair.with_host_label(self.host_label_override);
+        }
+        let (tx, mut rx) = mpsc::channel::<SyncEvent>(256);
 
-    let opts = SyncOptions::default();
-    if let Err(e) = sync(&pair, mode, opts, ctrl, tx).await {
-        eprintln!("[live-mirror] sync round failed for pair {pair_id}: {e}");
+        // Drain sync events without forwarding — live mirror uses its
+        // own event stream (`live-mirror-event`). The detailed sync-*
+        // events would overwhelm the UI if fired on every watcher pulse.
+        let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+
+        // The decision engine Settings name, as a manual sync takes it
+        // (B-78).
+        let opts = SyncOptions {
+            tri_tree: self.state.settings_snapshot().sync.tri_tree,
+            ..SyncOptions::default()
+        };
+        if let Err(e) = sync(&pair, self.mode, opts, ctrl, tx).await {
+            eprintln!(
+                "[live-mirror] sync round failed for pair {}: {e}",
+                self.pair_id
+            );
+        }
+        let _ = drain.await;
+        self.state.syncs.release(self.pair_id);
     }
-    let _ = drain.await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flag() -> Arc<AtomicBool> {
+        Arc::new(AtomicBool::new(false))
+    }
+
+    /// B-78 (Gemini, 2026-12-01): two starts both passed `contains` before
+    /// either inserted, and a stopped loop, ending late, removed the mirror
+    /// started after it.
+    #[test]
+    fn a_pair_has_one_mirror_and_an_old_one_cant_remove_a_new_one() {
+        let reg = LiveMirrorRegistry::new();
+        let first = flag();
+        assert!(reg.try_claim("p".into(), first.clone()));
+        assert!(!reg.try_claim("p".into(), flag()), "one mirror a pair");
+        assert!(reg.stop("p"));
+        assert!(first.load(Ordering::Acquire));
+        assert!(!reg.stop("p"), "stopped once");
+
+        let second = flag();
+        assert!(reg.try_claim("p".into(), second.clone()));
+        // The first loop, ending late, leaves the second alone.
+        assert!(!reg.release("p", &first));
+        assert_eq!(reg.active_ids(), vec!["p".to_string()]);
+        assert!(reg.release("p", &second));
+        assert!(reg.active_ids().is_empty());
+    }
+
+    /// Only the left side was watched, so a two-way pair missed every edit
+    /// on the right and a right-to-left mirror watched the wrong side (B-78).
+    #[test]
+    fn each_mode_watches_the_sides_its_changes_come_from() {
+        assert_eq!(watched_sides(SyncMode::TwoWay), (true, true));
+        assert_eq!(watched_sides(SyncMode::MirrorLeftToRight), (true, false));
+        assert_eq!(
+            watched_sides(SyncMode::ContributeLeftToRight),
+            (true, false)
+        );
+        assert_eq!(watched_sides(SyncMode::MirrorRightToLeft), (false, true));
+    }
+
+    /// A live round ran beside a manual sync of the same pair, both over
+    /// its one database; it now waits its turn, and Stop ends the wait (B-78).
+    #[tokio::test]
+    async fn a_round_waits_for_a_manual_sync_of_its_pair() {
+        let syncs = crate::sync_commands::SyncRegistry::new();
+        assert!(syncs.claim("p", SyncControl::new(), "manual"));
+        let held = syncs.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            held.release("p");
+        });
+        let stop = flag();
+        let started = std::time::Instant::now();
+        assert!(claim_round(&syncs, "p", &SyncControl::new(), "live", &stop).await);
+        assert!(started.elapsed() >= Duration::from_millis(100), "it waited");
+
+        stop.store(true, Ordering::Release);
+        assert!(
+            !claim_round(&syncs, "p", &SyncControl::new(), "live", &stop).await,
+            "held by the round itself; Stop ends the wait"
+        );
+    }
 }

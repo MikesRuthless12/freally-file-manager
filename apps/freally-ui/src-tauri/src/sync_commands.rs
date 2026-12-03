@@ -74,6 +74,24 @@ impl SyncRegistry {
             .remove(pair_id);
     }
 
+    /// [`Self::try_claim`] for a pass run outside `start_sync`: a live
+    /// mirror's round claims its pair the same way, so it never runs beside
+    /// a manual sync over the pair's one database (B-78).
+    pub(crate) fn claim(&self, pair_id: &str, ctrl: SyncControl, label: &str) -> bool {
+        self.try_claim(
+            pair_id.to_string(),
+            SyncHandle {
+                ctrl,
+                label: label.to_string(),
+            },
+        )
+    }
+
+    /// Give back a pair [`Self::claim`] took.
+    pub(crate) fn release(&self, pair_id: &str) {
+        self.remove(pair_id);
+    }
+
     fn get(&self, pair_id: &str) -> Option<SyncHandle> {
         self.inner
             .read()
@@ -169,6 +187,9 @@ pub fn remove_sync_pair(pair_id: String, state: tauri::State<'_, AppState>) -> R
         h.ctrl.cancel();
         state.syncs.remove(&pair_id);
     }
+    // ...and its live mirror, which went on watching and syncing a pair
+    // that no longer existed (Gemini's review, B-78).
+    state.live_mirrors.stop(&pair_id);
     let mut guard = state.settings.write().map_err(|e| e.to_string())?;
     let before = guard.sync.pairs.len();
     guard.sync.pairs.retain(|p| p.id != pair_id);
