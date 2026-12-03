@@ -125,6 +125,38 @@ The owner again, the same night: *"you can even look through each app's github h
 
 **The same task for every other app:** each app's handoff carries its own TASK-DOCS1, with that app's list of missing docs. Havoc Software's fleet handoff lists which apps miss what.
 
+## ⛔⛔ HOSTED CI — LINUX AND macOS ON GITHUB ON EVERY PUSH, WINDOWS ON THE OWNER'S LAPTOP, THE LOCAL RUNNERS ALWAYS KEPT (owner, 2026-12-02/03; every Freally app)
+
+The owner, verbatim:
+- *"all the closeouts should be about the same with the reviewers, cdp, local ci runners, but i will keep all my local ci runner code and always up date it"*
+- *"i just want to ensure that i keep the code for Linux/Winodws local runners in case github goes down again"*
+- *"since i literally only have a Windows laptop now, that i use the Linux and macOS on github if you recommend that, and i can do all the cdp testing and my own testing for Windows 11 because that is what i use"* (recommended, so taken)
+- *"i can always do my cdp/playwright on Windows no matter what"*
+- *"ensure these rules go to all other roadmaps as well right now that exist"*
+
+The rule in full is in `~/.claude/CLAUDE.md` › *The local CI runner stays, always*. Where an older section of this roadmap says otherwise (the WebKit leg only in the local container; `ci:linux` at every closeout), **this section governs**.
+
+- **On every push, hosted on GitHub:**
+  - **Linux** (`ubuntu-latest`): the build, the tests, the WebKit leg;
+  - **macOS** (`macos-latest`): the build and every test macOS can run.
+
+  These are real machines (a full Ubuntu machine, real Apple hardware). Never claim a pass that did not run there.
+- **Windows stays on the owner's laptop:** `ci:local`, the CDP/Playwright app leg on the release build, and his own Windows 11 testing. A hosted Windows workflow runs only by hand (`workflow_dispatch`) or on a tag (a release's installers), never on push.
+- **The local Linux runner (`ci:linux`, Docker) is kept, complete and up to date, as the fallback.** A gate added to the hosted Linux run is added to it the same day. It runs when GitHub is down, and once at each RC mark to prove it still works; *THE WEBKIT LEG*'s RC runs may use either, and say which.
+- **`[skip ci]`** skips every workflow, the hosted ones included. A repo keeps it until it is switched over (below); then its commits stop carrying it, and its commit hook stops demanding it.
+- **Closeouts are the same in every app:**
+  - the reviews in slices;
+  - `ci:local` and the CDP/Playwright app leg on the laptop;
+  - the hosted Linux and macOS runs, read and reported;
+  - every run reported gate by gate.
+- **Free:** every repo goes public under GPL-3.0, and GitHub's standard runners cost nothing on public repositories. Until then, the runs use the account's monthly allowance with the budget at $0: never charged; the runs just stop when the allowance is used up.
+
+- [ ] **TASK-CI1 — switch this repo over** (once this app has its repo). The steps are in `Havoc Software\HANDOFF.md` › *TASK-CI1*:
+  1. the Linux and macOS workflow on push, proved with one push;
+  2. hosted Windows by hand or on a tag only;
+  3. the local `ci:linux` kept in step;
+  4. then no more `[skip ci]`.
+
 ---
 
 # Roadmap
