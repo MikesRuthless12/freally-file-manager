@@ -123,8 +123,9 @@ pub enum ResumePlan {
 /// Bridge contract for the durable resume journal.
 ///
 /// Implemented by `freally_journal::FreallyJournalSink`. The
-/// engine calls `checkpoint` every `PROGRESS_MIN_INTERVAL` (50 ms)
-/// with the running BLAKE3 of the source bytes already read; on
+/// engine calls `checkpoint` with a file's first progress event and then
+/// every `CHECKPOINT_MIN_INTERVAL` (2 s; it was every 50 ms, Gemini's
+/// review, O-1) with the running BLAKE3 of the source bytes already read; on
 /// finish it calls `finish_file` with the final hash, and at job
 /// teardown the runner calls one of the three `finish_job_*`
 /// terminators.
@@ -136,7 +137,7 @@ pub enum ResumePlan {
 pub trait JournalSink: Send + Sync + std::fmt::Debug {
     /// Persist the running progress for `(file_idx, dst)`. Called
     /// from the engine's progress-throttle path so the on-disk row
-    /// updates at most once per `PROGRESS_MIN_INTERVAL`.
+    /// updates at most once per `CHECKPOINT_MIN_INTERVAL`.
     fn checkpoint(
         &self,
         file_idx: u64,

@@ -27,6 +27,12 @@ use crate::verify::Hasher;
 
 const PROGRESS_MIN_BYTES: u64 = 16 * 1024;
 const PROGRESS_MIN_INTERVAL: Duration = Duration::from_millis(50);
+/// How often a journaled copy checkpoints, after its first. Each one
+/// flushes, fdatasyncs the destination and commits a journal transaction:
+/// on the progress event's 50 ms that was twenty a second per file, and it
+/// cut a disk's sequential speed (Gemini's review, O-1). A crash loses at
+/// most this much of the copy.
+const CHECKPOINT_MIN_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Whether the job refuses `dst` as longer than a Windows program that
 /// does not read long paths can open (`CopyOptions::long_paths`). Windows
@@ -887,6 +893,9 @@ async fn copy_file_once(
     // resume probe on the next launch would fall back to a full
     // restart for no reason.
     let mut first_progress_emitted = false;
+    // The first checkpoint goes with the first progress event; the rest
+    // every `CHECKPOINT_MIN_INTERVAL` (O-1).
+    let mut last_checkpoint_at: Option<Instant> = None;
 
     let loop_result: Result<(), CopyError> = loop {
         if ctrl.is_cancelled() {
@@ -959,15 +968,23 @@ async fn copy_file_once(
             last_emit_at = now;
             last_emit_bytes = copied;
 
-            // Phase 20 — checkpoint to the journal on the same
-            // cadence as the progress event. Best-effort: a journal
+            // Phase 20 — checkpoint to the journal with the first
+            // progress event, then every `CHECKPOINT_MIN_INTERVAL` (O-1:
+            // it was every progress event). Best-effort: a journal
             // write failure is logged inside the sink but never
             // aborts the copy. fdatasync the dst first so the
             // bytes_done we report is bounded above by what's
             // actually durable on disk — a SIGKILL after the
             // checkpoint can lose unwritten dst bytes but never
             // record bytes that were never written.
-            if let (Some(journal), Some(h)) = (opts.journal.as_ref(), journal_hasher.as_ref()) {
+            let checkpoint_due = last_checkpoint_at
+                .is_none_or(|at| now.duration_since(at) >= CHECKPOINT_MIN_INTERVAL);
+            if let (true, Some(journal), Some(h)) = (
+                checkpoint_due,
+                opts.journal.as_ref(),
+                journal_hasher.as_ref(),
+            ) {
+                last_checkpoint_at = Some(now);
                 let _ = writer.flush().await;
                 if let Err(e) = writer.get_mut().sync_data().await {
                     // Sync failure is informational — journal will
