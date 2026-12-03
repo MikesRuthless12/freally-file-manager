@@ -30,7 +30,7 @@ pub struct TrashReport {
 /// results paired with the input so callers can record history.
 pub(crate) async fn trash_paths(
     paths: Vec<std::path::PathBuf>,
-) -> Vec<(std::path::PathBuf, Result<(), String>)> {
+) -> Result<Vec<(std::path::PathBuf, Result<(), String>)>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         paths
             .into_iter()
@@ -41,7 +41,18 @@ pub(crate) async fn trash_paths(
             .collect()
     })
     .await
-    .unwrap_or_default()
+    // A trash thread that died is said, not read as an empty batch
+    // (Gemini's review, B-82).
+    .map_err(|e| format!("trash: {e}"))
+}
+
+/// The batch's count: every outcome, history or none (B-82).
+fn tally(results: &[(std::path::PathBuf, Result<(), String>)]) -> TrashReport {
+    let trashed = results.iter().filter(|(_, r)| r.is_ok()).count() as u64;
+    TrashReport {
+        trashed,
+        failed: results.len() as u64 - trashed,
+    }
 }
 
 /// Delete a selection to the OS trash and record it in history.
@@ -61,10 +72,14 @@ pub async fn trash_delete(
         return Ok(TrashReport::default());
     }
 
-    let results = trash_paths(validated).await;
+    let results = trash_paths(validated).await?;
+
+    // Counted before history is touched: with history on but its start
+    // record failing, the batch was never counted and reported 0 trashed
+    // (Gemini's review, B-82).
+    let report = tally(&results);
 
     // Record the whole batch as one `delete` history job.
-    let mut report = TrashReport::default();
     if let Some(history) = state.history.clone() {
         let common = common_parent(results.iter().map(|(p, _)| p.as_path()));
         if let Ok(row) = history
@@ -79,14 +94,8 @@ pub async fn trash_delete(
         {
             for (path, outcome) in &results {
                 let (status, error_msg) = match outcome {
-                    Ok(()) => {
-                        report.trashed += 1;
-                        ("ok", None)
-                    }
-                    Err(e) => {
-                        report.failed += 1;
-                        ("failed", Some(e.clone()))
-                    }
+                    Ok(()) => ("ok", None),
+                    Err(e) => ("failed", Some(e.clone())),
                 };
                 let _ = history
                     .record_item(&ItemRow {
@@ -110,13 +119,6 @@ pub async fn trash_delete(
             let _ = history
                 .record_finish(row, final_status, 0, report.trashed, report.failed)
                 .await;
-        }
-    } else {
-        for (_, outcome) in &results {
-            match outcome {
-                Ok(()) => report.trashed += 1,
-                Err(_) => report.failed += 1,
-            }
         }
     }
     Ok(report)
@@ -151,7 +153,7 @@ fn shared_prefix(a: &std::path::Path, b: &std::path::Path) -> std::path::PathBuf
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn shared_prefix_finds_common_root() {
@@ -166,6 +168,19 @@ mod tests {
         assert_eq!(common_parent(paths.iter().copied()), Path::new("/data"));
     }
 
+    /// B-82 (Gemini, 2026-12-01): with history on but its start record
+    /// failing, the batch was never counted and reported 0 trashed.
+    #[test]
+    fn every_outcome_is_counted() {
+        let results = vec![
+            (PathBuf::from("a"), Ok(())),
+            (PathBuf::from("b"), Err("busy".to_string())),
+            (PathBuf::from("c"), Ok(())),
+        ];
+        let report = tally(&results);
+        assert_eq!((report.trashed, report.failed), (2, 1));
+    }
+
     #[tokio::test]
     async fn trash_paths_reports_per_path_results() {
         let dir = tempfile::tempdir().unwrap();
@@ -178,7 +193,9 @@ mod tests {
         // headless CI runner may lack a Trash/Recycle Bin), so we don't
         // assert its success — only that a nonexistent path is a clean
         // per-path error rather than a crash.
-        let results = trash_paths(vec![real.clone(), missing.clone()]).await;
+        let results = trash_paths(vec![real.clone(), missing.clone()])
+            .await
+            .unwrap();
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].0, real);
         assert_eq!(results[1].0, missing);

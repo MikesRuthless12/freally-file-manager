@@ -189,39 +189,80 @@ pub async fn undo_plan(job_id: i64, state: State<'_, AppState>) -> Result<UndoPl
     build_plan(state.inner(), job_id).await
 }
 
-/// The newest succeeded copy/move job — the Ctrl+Z target — with its
-/// plan, or `None` when history holds nothing undoable.
+/// How many of the newest copies and of the newest moves Ctrl+Z looks
+/// through for one not yet undone.
+const UNDO_CANDIDATES: u32 = 50;
+
+/// What an undo job records in `options_json`: the job it undid.
+fn undo_marker(job_id: i64) -> String {
+    serde_json::json!({ "undoes": job_id }).to_string()
+}
+
+/// The job an undo row undid, from its marker.
+fn undone_job(undo: &JobSummary) -> Option<i64> {
+    let marker: serde_json::Value = serde_json::from_str(undo.options_json.as_deref()?).ok()?;
+    marker.get("undoes")?.as_i64()
+}
+
+/// The newest of `candidates` that no succeeded undo in `undos` names.
+/// Ctrl+Z offered the newest copy or move again once it was undone, with
+/// nothing left ready, so no older job could be reached (Gemini's review,
+/// B-82).
+fn newest_not_undone(candidates: Vec<JobSummary>, undos: &[JobSummary]) -> Option<JobSummary> {
+    let undone: std::collections::HashSet<i64> = undos
+        .iter()
+        .filter(|u| u.status == "succeeded")
+        .filter_map(undone_job)
+        .collect();
+    candidates
+        .into_iter()
+        .filter(|job| !undone.contains(&job.row_id))
+        .max_by_key(|job| job.started_at_ms)
+}
+
+/// The newest succeeded copy/move job not yet undone — the Ctrl+Z target —
+/// with its plan, or `None` when history holds nothing undoable.
 #[tauri::command]
 pub async fn undo_last_candidate(
     state: State<'_, AppState>,
 ) -> Result<Option<UndoPlanDto>, String> {
     let history = state.history.clone().ok_or("history is disabled")?;
-    let mut newest: Option<JobSummary> = None;
-    for kind in ["copy", "move"] {
-        let filter = HistoryFilter {
+    let search = |kind: &str, limit: Option<u32>| {
+        history.search(HistoryFilter {
             kind: Some(kind.to_string()),
             status: Some("succeeded".to_string()),
-            limit: Some(1),
+            limit,
             ..Default::default()
-        };
-        if let Some(job) = history
-            .search(filter)
-            .await
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .next()
-        {
-            let newer = newest
-                .as_ref()
-                .is_none_or(|n| job.started_at_ms > n.started_at_ms);
-            if newer {
-                newest = Some(job);
-            }
-        }
+        })
+    };
+    let mut candidates = Vec::new();
+    let mut undos = Vec::new();
+    for kind in ["copy", "move"] {
+        candidates.extend(
+            search(kind, Some(UNDO_CANDIDATES))
+                .await
+                .map_err(|e| e.to_string())?,
+        );
+        undos.extend(
+            search(&format!("undo-{kind}"), None)
+                .await
+                .map_err(|e| e.to_string())?,
+        );
     }
-    match newest {
+    match newest_not_undone(candidates, &undos) {
         Some(job) => Ok(Some(build_plan(state.inner(), job.row_id).await?)),
         None => Ok(None),
+    }
+}
+
+/// Where an undo's item row says a file went: an undone copy's file to the
+/// trash, an undone move's back to where it came from. The copy's row
+/// named the original file (B-82).
+fn undo_item_destination(kind: &str, original_src: &str) -> std::path::PathBuf {
+    if kind == "copy" {
+        std::path::PathBuf::from("(trash)")
+    } else {
+        std::path::PathBuf::from(original_src)
     }
 }
 
@@ -252,6 +293,8 @@ pub async fn undo_apply(job_id: i64, state: State<'_, AppState>) -> Result<UndoR
             // (a start of 0 is "not given").
             src_root: original.dst_root.clone(),
             dst_root: original.src_root.clone(),
+            // Names the job it undoes, so Ctrl+Z passes over that job.
+            options_json: Some(undo_marker(job_id)),
             ..Default::default()
         })
         .await
@@ -277,12 +320,12 @@ pub async fn undo_apply(job_id: i64, state: State<'_, AppState>) -> Result<UndoR
             }
         };
         // Item rows describe the undo's own direction (what moved
-        // where): trash-dst rows have no meaningful destination.
+        // where): an undone copy's file went to the trash.
         let _ = history
             .record_item(&ItemRow {
                 job_row_id: undo_row.0,
                 src: row.dst.clone().into(),
-                dst: row.src.clone().into(),
+                dst: undo_item_destination(&plan.kind, &row.src),
                 size: row.size,
                 status: status.to_string(),
                 hash_hex: None,
@@ -353,6 +396,51 @@ async fn apply_row(kind: &str, row: &UndoRowDto) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-82 (Gemini, 2026-12-01): Ctrl+Z offered the newest copy or move
+    /// again once it was undone, with nothing left ready, so no older job
+    /// could be reached.
+    #[test]
+    fn ctrl_z_passes_over_a_job_already_undone() {
+        let job = |row_id, started_at_ms| JobSummary {
+            row_id,
+            kind: "copy".into(),
+            status: "succeeded".into(),
+            started_at_ms,
+            ..Default::default()
+        };
+        let undo = |id| JobSummary {
+            kind: "undo-copy".into(),
+            status: "succeeded".into(),
+            options_json: Some(undo_marker(id)),
+            ..Default::default()
+        };
+        let candidates = vec![job(1, 100), job(3, 300), job(2, 200)];
+        let pick =
+            |undos: &[JobSummary]| newest_not_undone(candidates.clone(), undos).map(|j| j.row_id);
+        assert_eq!(pick(&[]), Some(3));
+        assert_eq!(pick(&[undo(3)]), Some(2));
+        assert_eq!(pick(&[undo(3), undo(2), undo(1)]), None);
+        let unmarked = JobSummary {
+            options_json: None,
+            ..undo(3)
+        };
+        assert_eq!(pick(&[unmarked]), Some(3), "only a marked undo counts");
+    }
+
+    /// The undo of a copy sends the copy to the trash; its record named the
+    /// original file as where it went (B-82).
+    #[test]
+    fn an_undone_copy_goes_to_the_trash_in_its_record() {
+        assert_eq!(
+            undo_item_destination("copy", "C:/src/a.txt"),
+            std::path::PathBuf::from("(trash)")
+        );
+        assert_eq!(
+            undo_item_destination("move", "C:/src/a.txt"),
+            std::path::PathBuf::from("C:/src/a.txt")
+        );
+    }
 
     #[test]
     fn copy_undo_classification_table() {
