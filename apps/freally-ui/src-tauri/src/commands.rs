@@ -3212,7 +3212,11 @@ mod reveal_tests {
     /// and its look at the path blocks for seconds on a share that's gone.
     #[tokio::test]
     async fn reveal_runs_off_the_main_thread() {
-        assert!(reveal_in_folder("no-such-file-freally-b110".into()).await.is_err());
+        assert!(
+            reveal_in_folder("no-such-file-freally-b110".into())
+                .await
+                .is_err()
+        );
     }
 }
 
