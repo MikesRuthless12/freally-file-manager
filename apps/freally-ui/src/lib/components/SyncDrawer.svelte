@@ -21,7 +21,8 @@
   import { panelIn, panelOut } from "../fx/transitions";
   import { onMount, onDestroy } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+  import { listen } from "@tauri-apps/api/event";
+  import { Holder } from "../held";
   import { escapeToClose } from "../a11y";
   import { mergeDetect } from "../ipc";
   import MergeCompare from "./MergeCompare.svelte";
@@ -68,13 +69,15 @@
   // Focused pair for the conflict detail view.
   let focusedPairId: string | null = $state(null);
 
-  let unlistenFns: UnlistenFn[] = [];
+  // Held until the drawer goes, a listener arriving after included
+  // (Gemini's review, B-105).
+  const held = new Holder();
 
   onMount(() => {
     void refresh();
-    (async () => {
-      unlistenFns.push(
-        await listen<SyncStartedDto>("sync-started", (evt) => {
+    {
+      held.hold(() =>
+        listen<SyncStartedDto>("sync-started", (evt) => {
           const id = evt.payload.pairId;
           pairs = pairs.map((p) => (p.id === id ? { ...p, running: true } : p));
           paused = { ...paused, [id]: false };
@@ -83,14 +86,14 @@
           conflictsByPair = { ...conflictsByPair, [id]: [] };
         }),
       );
-      unlistenFns.push(
-        await listen<SyncProgressDto>("sync-progress", (evt) => {
+      held.hold(() =>
+        listen<SyncProgressDto>("sync-progress", (evt) => {
           const { pairId, done, total } = evt.payload;
           progress = { ...progress, [pairId]: { done, total } };
         }),
       );
-      unlistenFns.push(
-        await listen<SyncConflictDto>("sync-conflict", (evt) => {
+      held.hold(() =>
+        listen<SyncConflictDto>("sync-conflict", (evt) => {
           const c = evt.payload;
           const existing = conflictsByPair[c.pairId] ?? [];
           conflictsByPair = {
@@ -99,8 +102,8 @@
           };
         }),
       );
-      unlistenFns.push(
-        await listen<SyncCompletedDto>("sync-completed", (evt) => {
+      held.hold(() =>
+        listen<SyncCompletedDto>("sync-completed", (evt) => {
           const payload = evt.payload;
           paused = { ...paused, [payload.pairId]: false };
           forgetProgress(payload.pairId);
@@ -116,48 +119,37 @@
           );
         }),
       );
-      unlistenFns.push(
-        await listen<SyncFailedDto>("sync-failed", (evt) => {
+      held.hold(() =>
+        listen<SyncFailedDto>("sync-failed", (evt) => {
           const id = evt.payload.pairId;
           pairs = pairs.map((p) => (p.id === id ? { ...p, running: false } : p));
           forgetProgress(id);
           error = `${t("sync-error-prefix")}: ${evt.payload.message}`;
         }),
       );
-      unlistenFns.push(
-        await listen<SyncFailedDto>("sync-cancelled", (evt) => {
+      held.hold(() =>
+        listen<SyncFailedDto>("sync-cancelled", (evt) => {
           const id = evt.payload.pairId;
           pairs = pairs.map((p) => (p.id === id ? { ...p, running: false } : p));
           forgetProgress(id);
         }),
       );
-      unlistenFns.push(
-        await listen<{ pairId: string }>("live-mirror-started", (evt) => {
+      held.hold(() =>
+        listen<{ pairId: string }>("live-mirror-started", (evt) => {
           const id = evt.payload.pairId;
           pairs = pairs.map((p) => (p.id === id ? { ...p, liveMirror: true } : p));
         }),
       );
-      unlistenFns.push(
-        await listen<{ pairId: string }>("live-mirror-stopped", (evt) => {
+      held.hold(() =>
+        listen<{ pairId: string }>("live-mirror-stopped", (evt) => {
           const id = evt.payload.pairId;
           pairs = pairs.map((p) => (p.id === id ? { ...p, liveMirror: false } : p));
         }),
       );
-    })().catch((e) => {
-      console.error("[sync-listen]", e);
-    });
+    }
   });
 
-  onDestroy(() => {
-    for (const f of unlistenFns) {
-      try {
-        f();
-      } catch {
-        // Unlisten errors are best-effort; swallow.
-      }
-    }
-    unlistenFns = [];
-  });
+  onDestroy(() => held.release());
 
   async function refresh() {
     loading = true;

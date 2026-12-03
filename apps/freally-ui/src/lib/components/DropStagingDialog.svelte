@@ -19,6 +19,7 @@
   import { i18nVersion, t } from "../i18n";
   import { onEvent, pathMetadata, startCopy, startMove } from "../ipc";
   import { formatBytes, formatCount } from "../format";
+  import { held } from "../held";
   import {
     clearDropped,
     discardPreseededFor,
@@ -303,15 +304,16 @@
     // Subscribe to the streaming enumerator's progress events for
     // the duration of this confirm() — we unlisten in the finally
     // block so the subscription doesn't outlive the dialog.
-    let unlisten: (() => void) | null = null;
-    try {
-      unlisten = await onEvent<{
+    const unlisten = held(() =>
+      onEvent<{
         count: number;
         done: boolean;
         overflow: boolean;
       }>("enumeration-progress", (p) => {
         enumerationCount = p.count;
-      });
+      }),
+    );
+    try {
       if (destroyed) return;
       // Phase 14 preflight — pause here until PreflightModal resolves
       // (or resolves auto-immediately when everything fits). The
@@ -370,7 +372,7 @@
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
     } finally {
-      unlisten?.();
+      unlisten();
       busy = false;
       busyLabel = null;
       enumerationCount = 0;

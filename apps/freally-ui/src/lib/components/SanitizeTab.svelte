@@ -21,7 +21,8 @@
 -->
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+  import { listen } from "@tauri-apps/api/event";
+  import { Holder } from "../held";
   import { onDestroy, onMount, untrack } from "svelte";
   import { t } from "../i18n";
   import ProgressRun from "./ProgressRun.svelte";
@@ -115,18 +116,12 @@
     "opal-crypto-erase": "sanitize-mode-opal-crypto-erase",
   };
 
-  // Track active event listeners so we can clean up on unmount.
-  let unlistenProgress: UnlistenFn | null = null;
-  let unlistenCompleted: UnlistenFn | null = null;
-  let unlistenFailed: UnlistenFn | null = null;
+  // The tab's listeners, held until it goes: a tab switched away from
+  // while they were still starting kept them for good (Gemini's review,
+  // B-105).
+  const held = new Holder();
 
   onMount(async () => {
-    try {
-      availableDevices = await invoke<string[]>("sanitize_list_devices");
-    } catch (e) {
-      // Empty list is fine — the user types the path manually.
-      availableDevices = [];
-    }
     // Phase 44.2 post-review (C1) — listener stale-event guard.
     // SettingsModal mounts/unmounts SanitizeTab on tab switches; a
     // sanitize that completes between unmount and re-mount can
@@ -134,32 +129,40 @@
     // run. Filter on `evt.payload.device === devicePath` AND
     // `running` so stale-but-matching events from a prior run
     // can't trigger a misleading toast.
-    unlistenProgress = await listen<ProgressEvt>("sanitize-progress", (evt) => {
-      if (running && evt.payload.device === devicePath.trim()) {
-        progressPercent = evt.payload.percent;
-      }
-    });
-    unlistenCompleted = await listen<ReportDto>("sanitize-completed", (evt) => {
-      if (running && evt.payload.device === devicePath.trim()) {
-        running = false;
-        progressPercent = 100;
-        pushToast("success", `sanitize completed (${evt.payload.mode})`);
-      }
-    });
-    unlistenFailed = await listen<string>("sanitize-failed", (evt) => {
-      if (running) {
-        running = false;
-        progressPercent = null;
-        pushToast("error", evt.payload || "sanitize failed");
-      }
-    });
+    held.hold(() =>
+      listen<ProgressEvt>("sanitize-progress", (evt) => {
+        if (running && evt.payload.device === devicePath.trim()) {
+          progressPercent = evt.payload.percent;
+        }
+      }),
+    );
+    held.hold(() =>
+      listen<ReportDto>("sanitize-completed", (evt) => {
+        if (running && evt.payload.device === devicePath.trim()) {
+          running = false;
+          progressPercent = 100;
+          pushToast("success", `sanitize completed (${evt.payload.mode})`);
+        }
+      }),
+    );
+    held.hold(() =>
+      listen<string>("sanitize-failed", (evt) => {
+        if (running) {
+          running = false;
+          progressPercent = null;
+          pushToast("error", evt.payload || "sanitize failed");
+        }
+      }),
+    );
+    try {
+      availableDevices = await invoke<string[]>("sanitize_list_devices");
+    } catch (e) {
+      // Empty list is fine — the user types the path manually.
+      availableDevices = [];
+    }
   });
 
-  onDestroy(() => {
-    unlistenProgress?.();
-    unlistenCompleted?.();
-    unlistenFailed?.();
-  });
+  onDestroy(() => held.release());
 
   async function onProbeCapabilities() {
     const probed = devicePath.trim();

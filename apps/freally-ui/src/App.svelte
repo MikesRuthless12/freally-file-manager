@@ -202,10 +202,25 @@
 
   // Everything that boots the main UI — stores, listeners, hotkeys,
   // resume prompts — runs only after the EULA gate clears.
+  // Set when the main UI goes. A stop that arrives after an await from
+  // then on is used at once: onDestroy had already run, so the stores'
+  // and the tasks' listeners stayed for good (Gemini's review, B-105).
+  let appGone = false;
+
   async function bootMain() {
-    storesCleanup = await initStores();
+    const stores = await initStores();
+    if (appGone) {
+      stores();
+      return;
+    }
+    storesCleanup = stores;
     jobExtrasCleanup = watchJobExtras();
-    taskListenersCleanup = await initTaskListeners();
+    const tasks = await initTaskListeners();
+    if (appGone) {
+      tasks();
+      return;
+    }
+    taskListenersCleanup = tasks;
     void refreshRepos();
     window.addEventListener("keydown", onF2Keydown);
     window.addEventListener("keydown", onUndoKeydown);
@@ -224,6 +239,7 @@
       // Phase 37 follow-up #2 — show the mobile-companion
       // onboarding modal once. Skip if the user already paired a
       // phone or has explicitly dismissed.
+      if (appGone) return;
       const dismissed = settings.general.mobileOnboardingDismissed === true;
       const hasPairings =
         Array.isArray(settings.mobile?.pairings) &&
@@ -252,6 +268,7 @@
   }
 
   onDestroy(() => {
+    appGone = true;
     stopMobileTransport();
     storesCleanup?.();
     jobExtrasCleanup?.();

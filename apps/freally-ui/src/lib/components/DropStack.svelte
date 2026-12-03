@@ -24,20 +24,25 @@
   import { askConfirm } from "../ask";
   import { onDestroy, onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+  import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { i18nVersion, initI18n, t } from "../i18n";
   import type { DropStackEntryDto, DropStackPathMissingDto } from "../types";
   import { applyDragThumbnail } from "../dragThumbnail";
+  import { Holder } from "../held";
 
   let entries: DropStackEntryDto[] = $state([]);
-  let toasts: string[] = $state([]);
+  // Keyed by a number of their own: two toasts of the same words within
+  // their 4.5 s shared a key, which Svelte 5 refuses (Gemini's review,
+  // B-105).
+  let toasts: { id: number; msg: string }[] = $state([]);
+  let nextToast = 0;
   let loading: boolean = $state(true);
   let busy: boolean = $state(false);
   let error: string | null = $state(null);
 
-  const unlistenFns: UnlistenFn[] = [];
+  const held = new Holder();
 
   function basename(p: string): string {
     const m = p.match(/[^\\/]+$/);
@@ -96,9 +101,10 @@
   }
 
   function pushToast(message: string) {
-    toasts = [...toasts, message];
+    const id = nextToast++;
+    toasts = [...toasts, { id, msg: message }];
     setTimeout(() => {
-      toasts = toasts.slice(1);
+      toasts = toasts.filter((toast) => toast.id !== id);
     }, 4500);
   }
 
@@ -107,50 +113,36 @@
     // showed every message as its key (found 2026-11-18 by the WebKit leg).
     void initI18n();
     void refresh();
-    (async () => {
-      unlistenFns.push(
-        await listen<DropStackEntryDto[]>("dropstack-changed", (evt) => {
-          entries = evt.payload ?? [];
-        }),
-      );
-      unlistenFns.push(
-        await listen<DropStackPathMissingDto>(
-          "dropstack-path-missing",
-          (evt) => {
-            pushToast(
-              t("dropstack-path-missing-toast", { path: evt.payload.path }),
-            );
-          },
-        ),
-      );
-
-      // Tauri 2 surfaces drag-drop events on the window itself;
-      // `drag-drop` fires with the list of absolute paths once the
-      // user lets go. We push them into the registry; the
-      // `dropstack-changed` listener above does the rest.
-      unlistenFns.push(
-        await getCurrentWindow().onDragDropEvent((evt) => {
-          const payload = evt.payload as unknown as {
-            type: string;
-            paths?: string[];
-          };
-          if (payload.type === "drop" && Array.isArray(payload.paths)) {
-            void invoke("dropstack_add", { paths: payload.paths });
-          }
-        }),
-      );
-    })();
+    // Held until the window goes, a listener arriving after included
+    // (B-105).
+    held.hold(() =>
+      listen<DropStackEntryDto[]>("dropstack-changed", (evt) => {
+        entries = evt.payload ?? [];
+      }),
+    );
+    held.hold(() =>
+      listen<DropStackPathMissingDto>("dropstack-path-missing", (evt) => {
+        pushToast(t("dropstack-path-missing-toast", { path: evt.payload.path }));
+      }),
+    );
+    // Tauri 2 surfaces drag-drop events on the window itself;
+    // `drag-drop` fires with the list of absolute paths once the
+    // user lets go. We push them into the registry; the
+    // `dropstack-changed` listener above does the rest.
+    held.hold(() =>
+      getCurrentWindow().onDragDropEvent((evt) => {
+        const payload = evt.payload as unknown as {
+          type: string;
+          paths?: string[];
+        };
+        if (payload.type === "drop" && Array.isArray(payload.paths)) {
+          void invoke("dropstack_add", { paths: payload.paths });
+        }
+      }),
+    );
   });
 
-  onDestroy(() => {
-    for (const un of unlistenFns) {
-      try {
-        un();
-      } catch {
-        /* ignore */
-      }
-    }
-  });
+  onDestroy(() => held.release());
 </script>
 
 {#key $i18nVersion}
@@ -232,8 +224,8 @@
   {/if}
 
   <div class="toast-host" aria-live="polite">
-    {#each toasts as msg (msg)}
-      <div class="toast">{msg}</div>
+    {#each toasts as toast (toast.id)}
+      <div class="toast">{toast.msg}</div>
     {/each}
   </div>
 </main>

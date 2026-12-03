@@ -10,7 +10,8 @@
 -->
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
-  import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+  import { listen } from "@tauri-apps/api/event";
+  import { Holder } from "../held";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { askConfirm } from "../ask";
   import { t } from "../i18n";
@@ -45,7 +46,7 @@
   let newSkipHidden = $state(false);
   let notifyOnSuccess = $state(false);
   let notifyOnFailure = $state(false);
-  let unlistenFns: UnlistenFn[] = [];
+  const held = new Holder();
 
   async function reload() {
     try {
@@ -65,57 +66,46 @@
   onMount(() => {
     void reload();
     void loadNotifications();
-    (async () => {
-      unlistenFns.push(
-        await listen<{ id: string; filesDone: number; filesTotal: number }>(
-          "backup-progress",
-          (evt) => {
-            progress = {
-              ...progress,
-              [evt.payload.id]: {
-                filesDone: evt.payload.filesDone,
-                filesTotal: evt.payload.filesTotal,
-              },
-            };
-          },
-        ),
-      );
-      unlistenFns.push(
-        await listen<{ id: string; files: number }>(
-          "backup-completed",
-          (evt) => {
-            clearProgress(evt.payload.id);
-            pushToast(
-              "success",
-              t("backup-toast-completed", {
-                label: labelOf(evt.payload.id),
-                files: evt.payload.files,
-              }),
-            );
-            void reload();
-            void refresh();
-          },
-        ),
-      );
-      // Failures clear the progress bar here; the user-facing toast is
-      // raised by `runBackup`'s catch so there is exactly one per failure.
-      unlistenFns.push(
-        await listen<{ id: string }>("backup-failed", (evt) => {
-          clearProgress(evt.payload.id);
-        }),
-      );
-    })().catch((e) => console.error("[backup-listen]", e));
+    // Held until the view goes, a listener arriving after included
+    // (Gemini's review, B-105).
+    held.hold(() =>
+      listen<{ id: string; filesDone: number; filesTotal: number }>(
+        "backup-progress",
+        (evt) => {
+          progress = {
+            ...progress,
+            [evt.payload.id]: {
+              filesDone: evt.payload.filesDone,
+              filesTotal: evt.payload.filesTotal,
+            },
+          };
+        },
+      ),
+    );
+    held.hold(() =>
+      listen<{ id: string; files: number }>("backup-completed", (evt) => {
+        clearProgress(evt.payload.id);
+        pushToast(
+          "success",
+          t("backup-toast-completed", {
+            label: labelOf(evt.payload.id),
+            files: evt.payload.files,
+          }),
+        );
+        void reload();
+        void refresh();
+      }),
+    );
+    // Failures clear the progress bar here; the user-facing toast is
+    // raised by `runBackup`'s catch so there is exactly one per failure.
+    held.hold(() =>
+      listen<{ id: string }>("backup-failed", (evt) => {
+        clearProgress(evt.payload.id);
+      }),
+    );
   });
 
-  onDestroy(() => {
-    for (const f of unlistenFns) {
-      try {
-        f();
-      } catch {
-        // Unlisten errors are best-effort; swallow.
-      }
-    }
-  });
+  onDestroy(() => held.release());
 
   function labelOf(id: string): string {
     return sources.find((s) => s.id === id)?.label ?? id;

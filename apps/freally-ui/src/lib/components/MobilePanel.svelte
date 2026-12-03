@@ -93,6 +93,11 @@
   let installQr = $state<MobileOnboardingDto | null>(null);
   let busy = $state(false);
   let pollHandle: ReturnType<typeof setInterval> | null = null;
+  /** Set when the panel goes: a status, a clock or a subscription that
+   *  arrives after an await from then on is not started, where a poll
+   *  started after `onDestroy` ran every 2 s for good (Gemini's review,
+   *  B-105). */
+  let gone = false;
 
   /** Live state of the broker connection this desktop holds open. */
   let unsubscribeTransport: (() => void) | null = null;
@@ -109,6 +114,7 @@
   const WAIT_BEFORE_SUGGESTING_INSTALL = 40;
 
   function beginWaitClock() {
+    if (gone) return;
     waitingSeconds = 0;
     if (waitTimer != null) clearInterval(waitTimer);
     waitTimer = setInterval(() => (waitingSeconds += 1), 1000);
@@ -160,6 +166,7 @@
   }
 
   onDestroy(() => {
+    gone = true;
     stopPolling();
     stopWaitClock();
     // Drop this pane's subscription, but leave the registration up. It
@@ -184,7 +191,7 @@
   }
 
   function ensurePolling() {
-    if (pollHandle != null) return;
+    if (gone || pollHandle != null) return;
     pollHandle = setInterval(() => {
       void refreshStatus();
     }, 2000);
@@ -207,6 +214,7 @@
       // pairing-token URL the phone scans.
       await commit?.();
       status = (await invoke("mobile_pair_start")) as MobilePairStatus;
+      if (gone) return;
       ensurePolling();
       // Minting the token is only half of it — without this the peer-id
       // in the QR is registered with nothing, and the phone dials a

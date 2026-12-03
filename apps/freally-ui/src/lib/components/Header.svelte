@@ -40,6 +40,7 @@
     pickFolders,
   } from "../ipc";
   import { formatEta, formatRate } from "../format";
+  import { held } from "../held";
   import type { DiagDto, PowerActionDto, ShapeRateDto } from "../types";
 
   let g = $derived($globals);
@@ -111,100 +112,58 @@
     }
   });
 
-  $effect(() => {
-    let unlistenFn: (() => void) | undefined;
-    void (async () => {
+  // Each header listener is held until its effect ends, even when the
+  // end comes before the listener is in place: one that arrived after it
+  // stayed for good (Gemini's review, B-105). Registration is best-effort;
+  // a badge stays on its last-known value if the event bus rejects us.
+  $effect(() =>
+    held(async () => {
       try {
         shapeRate = await currentShapeRate();
       } catch {
         shapeRate = null;
       }
-      try {
-        unlistenFn = await onEvent<ShapeRateDto>(
-          "shape-rate-changed",
-          (payload) => {
-            shapeRate = payload;
-          },
-        );
-      } catch {
-        // Listener registration is best-effort; the badge stays on the
-        // last-known value if the event bus rejects us.
-      }
-    })();
-    return () => {
-      if (unlistenFn) unlistenFn();
-    };
-  });
+      return onEvent<ShapeRateDto>("shape-rate-changed", (payload) => {
+        shapeRate = payload;
+      });
+    }),
+  );
 
   // Phase 31b — render the power directive the subscriber announces.
-  $effect(() => {
-    let unlistenFn: (() => void) | undefined;
-    void (async () => {
-      try {
-        unlistenFn = await onEvent<PowerActionDto>(
-          "power-action-changed",
-          (payload) => {
-            powerAction = payload;
-          },
-        );
-      } catch {
-        // Best-effort, same as the shape badge: without the listener
-        // the badge simply never appears.
-      }
-    })();
-    return () => {
-      if (unlistenFn) unlistenFn();
-    };
-  });
+  $effect(() =>
+    held(() =>
+      onEvent<PowerActionDto>("power-action-changed", (payload) => {
+        powerAction = payload;
+      }),
+    ),
+  );
 
   // Phase 31b — track in-flight cloud transfers so Pause-all / Resume-all
   // disable while one runs (cloud streams cancel, they don't pause).
-  $effect(() => {
-    let unlistenFn: (() => void) | undefined;
-    void (async () => {
+  $effect(() =>
+    held(async () => {
       try {
         cloudActive = await activeCloudTransferCount();
       } catch {
         cloudActive = 0;
       }
-      try {
-        unlistenFn = await onEvent<number>(
-          "cloud-transfers-changed",
-          (count) => {
-            cloudActive = count;
-          },
-        );
-      } catch {
-        // Best-effort; the buttons fall back to the last-known count.
-      }
-    })();
-    return () => {
-      if (unlistenFn) unlistenFn();
-    };
-  });
+      return onEvent<number>("cloud-transfers-changed", (count) => {
+        cloudActive = count;
+      });
+    }),
+  );
 
   // Phase 40 Part B — listen for `smb-compression-active`. Updates
   // `smbAlgo` so the badge appears while a UNC-destination copy is
   // running. The runner fires this event per-file at the start of
   // the copy; we hold the value for the lifetime of the global run.
-  $effect(() => {
-    let unlistenFn: (() => void) | undefined;
-    void (async () => {
-      try {
-        unlistenFn = await onEvent<{ jobId: number; algo: string }>(
-          "smb-compression-active",
-          (payload) => {
-            smbAlgo = payload.algo;
-          },
-        );
-      } catch {
-        // Best-effort — same pattern as the shape-rate listener.
-      }
-    })();
-    return () => {
-      if (unlistenFn) unlistenFn();
-    };
-  });
+  $effect(() =>
+    held(() =>
+      onEvent<{ jobId: number; algo: string }>("smb-compression-active", (payload) => {
+        smbAlgo = payload.algo;
+      }),
+    ),
+  );
 
   // Reset the SMB badge when the global state returns to idle so
   // the badge clears between runs. `g.state` updates whenever the
@@ -232,25 +191,16 @@
   const DIAG_HISTORY = 60;
   let diagHistory = $state<number[]>([]);
 
-  $effect(() => {
-    let unlistenFn: (() => void) | undefined;
-    void (async () => {
-      try {
-        unlistenFn = await onEvent<DiagDto>("job-diag", (payload) => {
-          diag = payload;
-          diagHistory = [
-            ...diagHistory,
-            payload.snapshot.instant_throughput,
-          ].slice(-DIAG_HISTORY);
-        });
-      } catch {
-        // Best-effort — same pattern as the other header listeners.
-      }
-    })();
-    return () => {
-      if (unlistenFn) unlistenFn();
-    };
-  });
+  $effect(() =>
+    held(() =>
+      onEvent<DiagDto>("job-diag", (payload) => {
+        diag = payload;
+        diagHistory = [...diagHistory, payload.snapshot.instant_throughput].slice(
+          -DIAG_HISTORY,
+        );
+      }),
+    ),
+  );
 
   // Clear the diagnostics readout when the queue goes idle.
   $effect(() => {

@@ -7,7 +7,8 @@
   // OS keychain via `add_backend` / `update_backend`; they never
   // round-trip back on `list_backends`.
   import { onDestroy, onMount } from "svelte";
-  import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+  import { listen } from "@tauri-apps/api/event";
+  import { held } from "../held";
   import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { formatBytes } from "../format";
   import { pushToast } from "../stores";
@@ -256,16 +257,17 @@
   // Actions: they run at once; Cancel stops every transfer in flight.
   let keyFor = $state<Record<string, string>>({});
   let transfers = $state(0);
-  let unlistenTransfers: UnlistenFn | null = null;
+  // Held until the tab goes, even when that comes before the listener is
+  // in place (Gemini's review, B-105).
+  const stopTransfers = held(() =>
+    listen<number>("cloud-transfers-changed", (e) => (transfers = e.payload)),
+  );
   onMount(() => {
     activeCloudTransferCount()
       .then((n) => (transfers = n))
       .catch(() => {});
-    listen<number>("cloud-transfers-changed", (e) => (transfers = e.payload))
-      .then((un) => (unlistenTransfers = un))
-      .catch(() => {});
   });
-  onDestroy(() => unlistenTransfers?.());
+  onDestroy(stopTransfers);
 
   async function onUpload(name: string) {
     const picked = await openDialog({ multiple: false, directory: false, title: t("remote-upload") });

@@ -10,6 +10,7 @@
 
   import { i18nVersion, initI18n, t } from "../i18n";
   import { onEvent, pasteChoiceRequest, pasteChoose } from "../ipc";
+  import { held } from "../held";
   import type { ShellEnqueueDto } from "../types";
   import EngineChoice from "./EngineChoice.svelte";
 
@@ -31,15 +32,15 @@
     }
   }
 
-  onMount(() => {
-    let un: (() => void) | undefined;
-    void (async () => {
+  // Held until the window goes, even when that comes before the
+  // listener is in place (Gemini's review, B-105).
+  onMount(() =>
+    held(async () => {
       await initI18n();
       await load();
-      un = await onEvent<unknown>("paste-choice-changed", () => void load());
-    })();
-    return () => un?.();
-  });
+      return onEvent<unknown>("paste-choice-changed", () => void load());
+    }),
+  );
 
   const folder = $derived(paste?.destination ?? "");
   const count = $derived(paste?.paths.length ?? 0);
