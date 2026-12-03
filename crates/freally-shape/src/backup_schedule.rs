@@ -145,7 +145,14 @@ impl BackupSchedule {
         match self {
             Self::Manual => None,
             Self::Hourly => {
-                let trunc = t.with_minute(0)?.with_second(0)?.with_nanosecond(0)?;
+                // The top of the hour, taken off the instant: `with_minute`
+                // re-resolves the local time and gives up in a fall-back
+                // hour, when that hour happens twice, so `@hourly` was
+                // never due for it (Gemini's review, B-91).
+                let trunc = t
+                    - Duration::minutes(i64::from(t.minute()))
+                    - Duration::seconds(i64::from(t.second()))
+                    - Duration::nanoseconds(i64::from(t.nanosecond()));
                 Some(if trunc >= t {
                     trunc
                 } else {
@@ -205,6 +212,33 @@ mod tests {
 
     fn at(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Local> {
         Local.with_ymd_and_hms(y, m, d, h, min, 0).single().unwrap()
+    }
+
+    /// B-91 (Gemini, 2026-12-01): in the hour a DST fall-back repeats, the
+    /// hourly schedule's `with_minute` found two answers and gave none, so
+    /// `@hourly` was never due for that hour. Checked in this machine's own
+    /// zone, at every repeated hour of 2026 (a zone without DST has none).
+    #[test]
+    fn hourly_runs_through_a_repeated_fall_back_hour() {
+        use chrono::LocalResult;
+        let start = NaiveDate::from_ymd_opt(2026, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 30, 0)
+            .unwrap();
+        for h in 0..(366 * 24) {
+            let naive = start + Duration::hours(h);
+            if let LocalResult::Ambiguous(first, second) = Local.from_local_datetime(&naive) {
+                for t in [first, second] {
+                    let next = BackupSchedule::Hourly
+                        .next_after(t)
+                        .expect("an hourly fire in a repeated hour");
+                    assert!(next > t.timestamp_millis());
+                    assert!(next - t.timestamp_millis() <= 3_600_000);
+                    let last_run = (t - Duration::hours(2)).timestamp_millis();
+                    assert!(BackupSchedule::Hourly.is_due(last_run, t));
+                }
+            }
+        }
     }
 
     #[test]
