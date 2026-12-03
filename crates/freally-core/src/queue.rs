@@ -145,6 +145,13 @@ pub enum JobState {
     Failed,
 }
 
+impl JobState {
+    /// Whether the job has ended: cancelled, succeeded or failed.
+    pub const fn is_terminal(self) -> bool {
+        matches!(self, Self::Cancelled | Self::Succeeded | Self::Failed)
+    }
+}
+
 /// Snapshot of a job. Mutable fields (`state`, `bytes_done`,
 /// `bytes_total`, `started_at`, `finished_at`) are refreshed every
 /// time `Queue::snapshot` or `Queue::get` is called.
@@ -627,14 +634,16 @@ impl Queue {
         }
     }
 
-    /// Move the job to terminal `Succeeded`. Idempotent.
+    /// Move the job to terminal `Succeeded`, unless it has already ended:
+    /// the first end stands, so a cancel that raced the last write is not
+    /// reported as a success (Gemini's review, B-87).
     pub fn mark_completed(&self, id: JobId) {
         let changed = {
             let mut guard = self.inner.lock().unwrap_or_else(|p| p.into_inner());
             let Some(entry) = guard.entries.iter_mut().find(|e| e.job.id == id) else {
                 return;
             };
-            if entry.job.state != JobState::Succeeded {
+            if !entry.job.state.is_terminal() {
                 entry.job.state = JobState::Succeeded;
                 entry.job.finished_at = Some(Instant::now());
                 if entry.job.bytes_total > 0 {
@@ -650,15 +659,16 @@ impl Queue {
         }
     }
 
-    /// Move the job to terminal `Failed`. Idempotent — only the first
-    /// call records the error; subsequent calls are no-ops.
+    /// Move the job to terminal `Failed`, unless it has already ended (as
+    /// `mark_completed`): only the first end records; later calls are
+    /// no-ops (B-87).
     pub fn mark_failed(&self, id: JobId, err: CopyError) {
         let emit = {
             let mut guard = self.inner.lock().unwrap_or_else(|p| p.into_inner());
             let Some(entry) = guard.entries.iter_mut().find(|e| e.job.id == id) else {
                 return;
             };
-            if entry.job.state != JobState::Failed {
+            if !entry.job.state.is_terminal() {
                 entry.job.state = JobState::Failed;
                 entry.job.finished_at = Some(Instant::now());
                 entry.job.last_error = Some(err.clone());
@@ -1159,12 +1169,15 @@ impl QueueRegistry {
             ),
         };
 
-        // 3. Find or spawn the target queue under a single critical
-        //    section so racing routes don't double-create.
-        let (queue, just_created) = {
+        // 3. Find or spawn the target queue, and add the job to it, under
+        //    one critical section: racing routes don't double-create, and
+        //    a prune can't drop the queue between the find and the add,
+        //    which left the job in a queue nothing listed (Gemini's
+        //    review, B-87). Registry → queue, the one lock order.
+        let (queue, just_created, job_id, control) = {
             let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
             let pos = inner.entries.iter().position(|e| e.drive_id == dst_drive);
-            if let Some(idx) = pos {
+            let (queue, just_created) = if let Some(idx) = pos {
                 (inner.entries[idx].queue.clone(), false)
             } else {
                 let new_qid_value = self.next_queue_id.fetch_add(1, Ordering::Relaxed);
@@ -1189,7 +1202,9 @@ impl QueueRegistry {
                     drive_id: dst_drive,
                 });
                 (queue, true)
-            }
+            };
+            let (job_id, control) = queue.add(kind, src, dst);
+            (queue, just_created, job_id, control)
         };
 
         if just_created {
@@ -1200,7 +1215,6 @@ impl QueueRegistry {
         }
 
         let qid = queue.id();
-        let (job_id, control) = queue.add(kind, src, dst);
         let _ = self.tx.send(QueueRegistryEvent::JobRouted {
             queue_id: qid,
             job_id,
@@ -1216,7 +1230,9 @@ impl QueueRegistry {
     /// also assert the source queue would let a stale tab index move a
     /// job the user never touched.
     pub fn move_job_to_queue(&self, job: JobId, dst: QueueId) -> Result<(), QueueMergeError> {
-        let (src_queue, dst_queue) = {
+        // The registry held through the transfer, so a prune can't drop
+        // the destination before the job lands in it (B-87).
+        {
             let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
             let dst_queue = inner
                 .entries
@@ -1230,13 +1246,12 @@ impl QueueRegistry {
                 .find(|e| e.queue.get(job).is_some())
                 .map(|e| e.queue.clone())
                 .ok_or(QueueMergeError::UnknownJob(job))?;
-            (src_queue, dst_queue)
-        };
-        if src_queue.id() == dst {
-            return Ok(());
-        }
-        if !src_queue.transfer_job_to(job, &dst_queue) {
-            return Err(QueueMergeError::UnknownSrc(src_queue.id()));
+            if src_queue.id() == dst {
+                return Ok(());
+            }
+            if !src_queue.transfer_job_to(job, &dst_queue) {
+                return Err(QueueMergeError::UnknownSrc(src_queue.id()));
+            }
         }
         let _ = self.tx.send(QueueRegistryEvent::JobRouted {
             queue_id: dst,
@@ -1298,16 +1313,16 @@ impl QueueRegistry {
             // `Queue::is_empty` takes the queue's own mutex, which we
             // acquire while holding the registry mutex. Same ordering
             // route() / merge_into() already use; no deadlock.
-            let drained: Vec<_> = inner
-                .entries
-                .iter()
-                .filter(|e| e.queue.is_empty())
-                .map(|e| e.queue.id())
-                .collect();
-            if drained.is_empty() {
-                return Vec::new();
-            }
-            inner.entries.retain(|e| !e.queue.is_empty());
+            // One pass: each queue judged once, the one it's kept or
+            // dropped by (B-87).
+            let mut drained = Vec::new();
+            inner.entries.retain(|e| {
+                let empty = e.queue.is_empty();
+                if empty {
+                    drained.push(e.queue.id());
+                }
+                !empty
+            });
             drained
         };
         for id in &removed {

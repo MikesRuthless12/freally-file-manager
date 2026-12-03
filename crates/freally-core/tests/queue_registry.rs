@@ -233,3 +233,37 @@ fn prune_empty_on_empty_registry_is_noop() {
     assert!(reg.prune_empty().is_empty());
     assert_eq!(reg.len(), 0);
 }
+
+/// B-87 (Gemini, 2026-12-01): `route` let go of the registry before
+/// adding the job, so a prune in between saw the queue empty and dropped
+/// it, and the job went into a queue nothing listed. Every routed job is
+/// found in a listed queue, however hard a prune runs beside it.
+#[test]
+fn a_routed_job_is_never_left_in_a_pruned_queue() {
+    let reg = Arc::new(QueueRegistry::new());
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let pruner = {
+        let (reg, stop) = (reg.clone(), stop.clone());
+        std::thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                reg.prune_empty();
+            }
+        })
+    };
+    let mut lost = 0;
+    for i in 0..20_000 {
+        let (_, job, _) = reg.route(
+            JobKind::Copy,
+            PathBuf::from(format!("/src/{i}")),
+            Some(PathBuf::from("/dst")),
+        );
+        let home = reg.queues().into_iter().find(|q| q.get(job).is_some());
+        match home {
+            Some(queue) => queue.remove(job),
+            None => lost += 1,
+        }
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    pruner.join().unwrap();
+    assert_eq!(lost, 0, "jobs routed into a queue the registry had dropped");
+}

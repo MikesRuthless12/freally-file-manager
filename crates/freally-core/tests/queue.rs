@@ -139,3 +139,33 @@ async fn remove_cancels_then_drops() {
     assert!(q.get(id).is_none());
     assert!(q.is_empty());
 }
+
+/// B-87 (Gemini, 2026-12-01): a job's end overwrote another end, so a
+/// cancel that raced the last write was reported as a success, and a
+/// failure after a success replaced it. The first end stands.
+#[test]
+fn a_jobs_first_end_stands() {
+    let err = || CopyError {
+        kind: CopyErrorKind::PermissionDenied,
+        src: src(1),
+        dst: dst(1),
+        raw_os_error: Some(5),
+        message: "nope".into(),
+    };
+    let q = Queue::new();
+    let (cancelled, _) = q.add(JobKind::Copy, src(1), Some(dst(1)));
+    q.cancel_job(cancelled);
+    q.mark_completed(cancelled);
+    q.mark_failed(cancelled, err());
+    assert_eq!(q.get(cancelled).unwrap().state, JobState::Cancelled);
+
+    let (done, _) = q.add(JobKind::Copy, src(2), Some(dst(2)));
+    q.mark_completed(done);
+    q.mark_failed(done, err());
+    assert_eq!(q.get(done).unwrap().state, JobState::Succeeded);
+
+    let (failed, _) = q.add(JobKind::Copy, src(3), Some(dst(3)));
+    q.mark_failed(failed, err());
+    q.mark_completed(failed);
+    assert_eq!(q.get(failed).unwrap().state, JobState::Failed);
+}
