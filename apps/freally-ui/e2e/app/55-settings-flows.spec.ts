@@ -114,8 +114,9 @@ test("settings: a profile saved, exported, loaded, imported and deleted @setting
     await row.getByRole("button", { name: "Load" }).click();
     await expect(toast(page, "Profile loaded")).toBeVisible();
 
-    // Import: the file from the picker, its name asked by the page.
-    page.once("dialog", (d) => void d.accept("leg-imported"));
+    // Import: the file from the picker, named from the name field, as Save
+    // is (no browser prompt since Gemini's review, B-69).
+    await modal.getByPlaceholder("Profile name").fill("leg-imported");
     await pickers.answer(file);
     await modal.getByRole("button", { name: "Import…" }).click();
     await expect(toast(page, "Profile imported")).toBeVisible();

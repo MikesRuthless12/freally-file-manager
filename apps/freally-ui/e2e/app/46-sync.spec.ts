@@ -120,7 +120,10 @@ test("sync: conflicts settled from the conflict view: Keep left, Keep right, Kee
   await expect(view).toContainText("Conflicts (3)");
   const kept = (n: string) => readdirSync(left).filter((f) => f.startsWith(n.replace(".txt", ".sync-conflict-")));
   for (const n of NAMES) expect(kept(n), `${n}: the left's edit kept beside it`).toHaveLength(1);
-  const row = (n: string) => view.getByRole("listitem").filter({ hasText: n });
+  // A row by its own name exactly: every row also shows its loser's path,
+  // `<stem>.sync-conflict-<time>-device-<hex>.txt`, and a device id ending
+  // in "a" put "a.txt" in all three (the full leg's red, 2026-12-03).
+  const row = (n: string) => view.getByRole("listitem").filter({ has: page.getByText(n, { exact: true }) });
 
   // a.txt: Keep left (the loser): its edit back on both sides, the copy gone.
   await row("a.txt").getByRole("button", { name: "Keep left" }).click();
