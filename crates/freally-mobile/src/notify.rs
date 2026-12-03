@@ -258,7 +258,7 @@ impl NotifyDispatcher for HttpDispatcher {
             .map_err(|source| PushSendError::Http { provider, source })?;
         let status = resp.status().as_u16();
         if !resp.status().is_success() {
-            let body = resp.text().await.unwrap_or_default();
+            let body = bounded_body(resp).await;
             return Err(PushSendError::BadStatus {
                 provider,
                 status,
@@ -328,6 +328,9 @@ pub struct ApnsSigner {
     /// can be created from the keychain without round-tripping
     /// through `String`.
     pub p8_pem: Vec<u8>,
+    /// The token most recently signed, and until when it serves; shared
+    /// by clones, so every push of this signer uses it (B-97).
+    cached: Arc<std::sync::Mutex<Option<CachedToken>>>,
 }
 
 impl ApnsSigner {
@@ -352,9 +355,33 @@ impl ApnsSigner {
             key_id: key_id.into(),
             bundle_id,
             p8_pem,
+            cached: Arc::default(),
         })
     }
 }
+
+/// The most of an error body kept for its message: a server could make
+/// one as large as it liked, and it was read whole (Gemini's review, B-97).
+const ERROR_BODY_MOST: usize = 16 * 1024;
+
+/// `resp`'s body, up to [`ERROR_BODY_MOST`] bytes of it.
+async fn bounded_body(mut resp: reqwest::Response) -> String {
+    let mut kept = Vec::new();
+    while let Ok(Some(chunk)) = resp.chunk().await {
+        let room = ERROR_BODY_MOST - kept.len();
+        kept.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        if kept.len() >= ERROR_BODY_MOST {
+            break;
+        }
+    }
+    String::from_utf8_lossy(&kept).into_owned()
+}
+
+/// How long one APNs token serves. Apple refuses a provider that mints a
+/// new one more often than every 20 minutes (429,
+/// TooManyProviderTokenUpdates) and one older than 60; a new one was
+/// signed for every push (B-97).
+const APNS_TOKEN_REUSE_SECS: u64 = 45 * 60;
 
 #[derive(Debug, Serialize)]
 struct ApnsClaims<'a> {
@@ -372,16 +399,30 @@ impl PushSigner for ApnsSigner {
     /// APNs takes the signed JWT directly — no exchange — so this is
     /// async only to satisfy the shared trait.
     async fn bearer(&self, _client: &reqwest::Client) -> Result<String, String> {
+        let now = unix_now();
+        if let Ok(guard) = self.cached.lock()
+            && let Some(token) = guard.as_ref()
+            && token.expires_at > now
+        {
+            return Ok(token.value.clone());
+        }
         let key = EncodingKey::from_ec_pem(&self.p8_pem).map_err(|e| format!("apns p8: {e}"))?;
         let mut header = Header::new(Algorithm::ES256);
         header.kid = Some(self.key_id.clone());
-        let now = unix_now();
         let claims = ApnsClaims {
             iss: &self.team_id,
             iat: now,
             exp: now + 60 * 60, // 1 hour — APNs caps tokens at ~1h.
         };
-        jsonwebtoken::encode(&header, &claims, &key).map_err(|e| format!("apns sign: {e}"))
+        let value =
+            jsonwebtoken::encode(&header, &claims, &key).map_err(|e| format!("apns sign: {e}"))?;
+        if let Ok(mut guard) = self.cached.lock() {
+            *guard = Some(CachedToken {
+                value: value.clone(),
+                expires_at: now + APNS_TOKEN_REUSE_SECS,
+            });
+        }
+        Ok(value)
     }
 }
 
@@ -745,6 +786,63 @@ mod tests {
         let request = seen.join().unwrap();
         assert!(request.starts_with("POST /p"), "{request}");
         assert!(!request.contains("LIVE-PUSH-TOKEN"), "{request}");
+    }
+
+    /// B-97 (Gemini, 2026-12-01): APNs refuses a provider that mints a
+    /// new token more often than every 20 minutes (429,
+    /// TooManyProviderTokenUpdates), and a new one was signed for every
+    /// push. One token serves its pushes until it nears its age.
+    #[tokio::test]
+    async fn apns_signs_one_token_for_many_pushes() {
+        let (priv_pem, _) = make_p256_pem_pair();
+        let signer = ApnsSigner::new("ABCDE12345", "KEY1234567", "com.freally.app", priv_pem)
+            .expect("apns signer");
+        let client = reqwest::Client::new();
+        let first = signer.bearer(&client).await.unwrap();
+        // A second later would sign a different `iat`; the cache answers.
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        assert_eq!(signer.bearer(&client).await.unwrap(), first);
+        assert_eq!(
+            signer.clone().bearer(&client).await.unwrap(),
+            first,
+            "clones share it"
+        );
+    }
+
+    /// B-97: an error status's body was read whole, however large a
+    /// server made it.
+    #[tokio::test]
+    async fn an_error_body_is_read_only_so_far() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = vec![0u8; 16 * 1024];
+            let _ = stream.read(&mut buf);
+            let big = 4 * 1024 * 1024;
+            let _ = stream.write_all(
+                format!("HTTP/1.1 500 Oops\r\nContent-Length: {big}\r\n\r\n").as_bytes(),
+            );
+            let _ = stream.write_all(&vec![b'x'; big]);
+        });
+        let dispatcher = HttpDispatcher::new();
+        let target = PushTarget::StubEndpoint {
+            url: format!("http://127.0.0.1:{port}/p"),
+        };
+        let payload = PushPayload {
+            title: "t".into(),
+            body: "b".into(),
+            icon: None,
+            deep_link: None,
+        };
+        match dispatcher.send(&target, &payload).await {
+            Err(PushSendError::BadStatus { status, body, .. }) => {
+                assert_eq!(status, 500);
+                assert!(body.len() <= ERROR_BODY_MOST, "{} bytes kept", body.len());
+            }
+            other => panic!("a refused push: {other:?}"),
+        }
     }
 
     #[tokio::test]

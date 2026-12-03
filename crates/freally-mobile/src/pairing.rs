@@ -305,6 +305,15 @@ pub fn generate_qr_png(url: &str, scale: u32) -> Result<Vec<u8>, PairingError> {
     use qrcodegen::{QrCode, QrCodeEcc};
     let qr =
         QrCode::encode_text(url, QrCodeEcc::Medium).map_err(|e| PairingError::Qr(e.to_string()))?;
+    // A scale past what any screen needs is refused: `size * scale` and
+    // `dim * dim * 4` were unchecked, so a large one overflowed or asked
+    // for a vast buffer (Gemini's review, B-97). The callers use 4 to 8.
+    const SCALE_MOST: u32 = 16;
+    if scale > SCALE_MOST {
+        return Err(PairingError::Qr(format!(
+            "a QR scale of {scale} is past {SCALE_MOST}"
+        )));
+    }
     let scale = scale.max(1);
     let size = qr.size() as u32;
     let pixel = scale;
@@ -455,6 +464,16 @@ pub fn mint_desktop_keypair() -> Result<([u8; 32], [u8; 32]), PairingError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-97 (Gemini, 2026-12-01): `size * scale` and `dim * dim * 4` were
+    /// unchecked, so a large scale overflowed (or asked for a vast
+    /// buffer). A scale past what any screen needs is refused.
+    #[test]
+    fn a_qr_scale_past_reason_is_refused() {
+        assert!(generate_qr_png("https://example.org/p", 8).is_ok());
+        assert!(generate_qr_png("https://example.org/p", u32::MAX).is_err());
+        assert!(generate_qr_png("https://example.org/p", 100_000).is_err());
+    }
 
     #[test]
     fn token_round_trips_through_url() {
