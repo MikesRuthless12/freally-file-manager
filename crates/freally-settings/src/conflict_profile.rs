@@ -27,7 +27,8 @@
 //! free of platform `PathBuf` / separator concerns (the IPC
 //! boundary hands us forward-slash-normalised strings already).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -128,7 +129,12 @@ impl ConflictProfile {
         rel_path: &str,
     ) -> Option<ConflictMatch<'_>> {
         for (idx, rule) in self.rules.iter().enumerate() {
-            if glob_matches(&rule.pattern, basename) || glob_matches(&rule.pattern, rel_path) {
+            // An unparseable pattern never matches, so a bad rule can't
+            // wedge a job.
+            let Some(glob) = compiled(&rule.pattern) else {
+                continue;
+            };
+            if glob.is_match(basename) || glob.is_match(rel_path) {
                 return Some(ConflictMatch {
                     index: idx,
                     pattern: &rule.pattern,
@@ -214,11 +220,27 @@ impl ConflictProfileSettings {
 /// Returns `false` on any compile error — the UI validates at save
 /// time, so a runtime match against a malformed rule is a
 /// "shouldn't happen" path that still must not crash the runner.
-fn glob_matches(pattern: &str, subject: &str) -> bool {
-    match globset::Glob::new(pattern) {
-        Ok(g) => g.compile_matcher().is_match(subject),
-        Err(_) => false,
+/// Compiled globs by pattern: every collision built a regex for each rule
+/// twice, once for the name and once for the path (Gemini's review, O-19).
+/// Rules are typed by people, so the set is small; it is emptied if it ever
+/// passes [`GLOB_CACHE_CAP`]. `None` keeps a pattern that doesn't parse.
+static GLOB_CACHE: LazyLock<Mutex<HashMap<String, Option<Arc<globset::GlobMatcher>>>>> =
+    LazyLock::new(Mutex::default);
+const GLOB_CACHE_CAP: usize = 256;
+
+fn compiled(pattern: &str) -> Option<Arc<globset::GlobMatcher>> {
+    let mut cache = GLOB_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(kept) = cache.get(pattern) {
+        return kept.clone();
     }
+    let glob = globset::Glob::new(pattern)
+        .ok()
+        .map(|g| Arc::new(g.compile_matcher()));
+    if cache.len() >= GLOB_CACHE_CAP {
+        cache.clear();
+    }
+    cache.insert(pattern.to_string(), glob.clone());
+    glob
 }
 
 #[cfg(test)]
@@ -230,6 +252,22 @@ mod tests {
             pattern: pattern.to_string(),
             resolution,
         }
+    }
+
+    /// O-19 (Gemini, 2026-12-01): every collision compiled each rule's
+    /// glob into a regex twice, once for the name and once for the path. A
+    /// pattern is compiled once and kept: a matcher kept under a pattern
+    /// that isn't its own answers for that pattern.
+    #[test]
+    fn a_rule_is_compiled_once_and_kept() {
+        let stand_in = globset::Glob::new("*.o19").unwrap().compile_matcher();
+        GLOB_CACHE
+            .lock()
+            .unwrap()
+            .insert("o19-kept".to_string(), Some(Arc::new(stand_in)));
+        let profile =
+            ConflictProfile::with_rules(vec![rule("o19-kept", ConflictRuleResolution::Skip)]);
+        assert!(profile.match_basename_or_path("a.o19", "x/a.o19").is_some());
     }
 
     #[test]
