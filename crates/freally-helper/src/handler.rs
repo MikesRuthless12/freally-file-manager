@@ -146,10 +146,8 @@ fn handle_elevated_retry(src: &std::path::Path, dst: &std::path::Path) -> Respon
 /// `C:\Windows\System32\drivers\etc\hosts`). The src side closes the
 /// equivalent read-redirect race.
 ///
-/// Today the helper runs in-process at the unprivileged caller's
-/// privilege level — but the per-OS spawn helper (Phase 17d body
-/// fill) will activate this trust boundary, and the no-follow flag
-/// must already be there when it does.
+/// The helper runs elevated, so this is a privilege boundary: no link
+/// anywhere on either path, not only at its last part (S-4).
 fn copy_no_follow(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<u64> {
     use std::io::{Read, Write};
 
@@ -157,12 +155,16 @@ fn copy_no_follow(src: &std::path::Path, dst: &std::path::Path) -> std::io::Resu
     let mut src_opts = std::fs::OpenOptions::new();
     src_opts.read(true);
     let mut dst_opts = std::fs::OpenOptions::new();
-    dst_opts.write(true).create(true).truncate(true);
+    // ⛔ Never truncated at the open: a redirected open would already have
+    // emptied the file it reached. Emptied only once it is confirmed (S-4).
+    dst_opts.write(true).create(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         src_opts.custom_flags(flags as i32);
         dst_opts.custom_flags(flags as i32);
+        // A new copy is the owner's alone, never the umask's 0644 (S-4).
+        dst_opts.mode(0o600);
     }
     #[cfg(windows)]
     {
@@ -170,8 +172,17 @@ fn copy_no_follow(src: &std::path::Path, dst: &std::path::Path) -> std::io::Resu
         src_opts.custom_flags(flags);
         dst_opts.custom_flags(flags);
     }
+    // ⛔ S-4 (Gemini's review; critical): the no-follow flag guards only the
+    // last part of a path. No part above it may be a link either: refused
+    // before anything is opened, and each open handle checked after, so a
+    // link swapped in between is caught too.
+    refuse_links_above(src)?;
+    refuse_links_above(dst)?;
     let mut sf = src_opts.open(src)?;
+    confirm_opened(&sf, src)?;
     let mut df = dst_opts.open(dst)?;
+    confirm_opened(&df, dst)?;
+    df.set_len(0)?;
     let mut buf = [0u8; 64 * 1024];
     let mut total: u64 = 0;
     loop {
@@ -184,6 +195,67 @@ fn copy_no_follow(src: &std::path::Path, dst: &std::path::Path) -> std::io::Resu
     }
     df.flush()?;
     Ok(total)
+}
+
+/// The error a refused link is reported as: the no-follow rejection
+/// (`err-path-escape`), as the open's own flag reports one.
+fn link_refused() -> std::io::Error {
+    #[cfg(windows)]
+    return std::io::Error::from_raw_os_error(1920); // ERROR_CANT_ACCESS_FILE
+    #[cfg(target_os = "linux")]
+    return std::io::Error::from_raw_os_error(40); // ELOOP
+    #[cfg(not(any(windows, target_os = "linux")))]
+    return std::io::Error::from_raw_os_error(62); // ELOOP on Apple and the BSDs
+}
+
+/// Refuses `path` when any folder above it is a link: a symlink, or on
+/// Windows a junction (`is_symlink` is true for both there, and false for a
+/// reparse point that redirects nowhere, a cloud file's placeholder). A
+/// folder that does not exist yet is passed over: the open reports it.
+fn refuse_links_above(path: &std::path::Path) -> std::io::Result<()> {
+    for folder in path.ancestors().skip(1) {
+        if folder.as_os_str().is_empty() {
+            break;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(folder) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            return Err(link_refused());
+        }
+    }
+    Ok(())
+}
+
+/// Confirms an open file is the one asked for: not itself a link, and, on
+/// Windows, at exactly the path asked for once every link was followed (a
+/// junction swapped in above it after `refuse_links_above` is caught here).
+fn confirm_opened(file: &std::fs::File, asked: &std::path::Path) -> std::io::Result<()> {
+    if file.metadata()?.file_type().is_symlink() {
+        return Err(link_refused());
+    }
+    #[cfg(windows)]
+    {
+        let real = freally_platform::final_path::final_path_of(file)?;
+        let asked = std::path::absolute(asked)?;
+        // Compared plain: `\\?\` (a long path's form) and `\\?\UNC\` off,
+        // one kind of slash, one case (NTFS's own names are not case-kept).
+        let plain = |p: &std::path::Path| {
+            let s = p.to_string_lossy().replace('/', "\\");
+            let s = match (s.strip_prefix(r"\\?\UNC\"), s.strip_prefix(r"\\?\")) {
+                (Some(unc), _) => format!(r"\\{unc}"),
+                (None, Some(local)) => local.to_string(),
+                (None, None) => s,
+            };
+            s.to_lowercase()
+        };
+        if plain(&real) != plain(&asked) {
+            return Err(link_refused());
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = asked;
+    Ok(())
 }
 
 fn handle_install_shell_extension(target: ShellExtensionKind) -> Response {
@@ -254,6 +326,53 @@ fn session_id() -> Result<String, std::io::Error> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    /// ⛔ S-4 (Gemini's review, 2026-12-01; critical): the elevated copy
+    /// refused a link only at the path's last part, so a junction above it
+    /// redirected an elevated read or write anywhere on the disk.
+    #[cfg(windows)]
+    #[test]
+    fn the_elevated_copy_refuses_a_junction_above_either_end() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        std::fs::write(real.join("victim.txt"), b"keep me").unwrap();
+        let link = tmp.path().join("link");
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&real)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "the test's junction was made");
+        let src = tmp.path().join("src.txt");
+        std::fs::write(&src, b"new bytes").unwrap();
+
+        // A write through the junction: refused, the victim untouched, nothing new made there.
+        let err = copy_no_follow(&src, &link.join("victim.txt")).unwrap_err();
+        assert!(freally_core::safety::is_no_follow_rejection(&err), "{err}");
+        assert_eq!(std::fs::read(real.join("victim.txt")).unwrap(), b"keep me");
+        let err = copy_no_follow(&src, &link.join("planted.txt")).unwrap_err();
+        assert!(freally_core::safety::is_no_follow_rejection(&err), "{err}");
+        assert!(
+            !real.join("planted.txt").exists(),
+            "no file made through the junction"
+        );
+        // A read through the junction: refused.
+        let err =
+            copy_no_follow(&link.join("victim.txt"), &tmp.path().join("out.txt")).unwrap_err();
+        assert!(freally_core::safety::is_no_follow_rejection(&err), "{err}");
+        // A plain copy still works, over an existing file too.
+        let plain = tmp.path().join("plain.txt");
+        assert_eq!(copy_no_follow(&src, &plain).unwrap(), 9);
+        std::fs::write(&plain, b"a longer old file").unwrap();
+        assert_eq!(copy_no_follow(&src, &plain).unwrap(), 9);
+        assert_eq!(std::fs::read(&plain).unwrap(), b"new bytes");
+        // A long-path form of the same path (`\\?\C:\…`, as the app's long
+        // paths pass them) is the same file, not a redirect.
+        let verbatim = PathBuf::from(format!(r"\\?\{}", plain.display()));
+        assert_eq!(copy_no_follow(&src, &verbatim).unwrap(), 9);
+    }
 
     fn all_caps() -> Vec<Capability> {
         vec![

@@ -41,6 +41,12 @@ getrandom = "0.3"
 # the workspace via Phase 32 cloud verify.
 hex = "0.4"
 
+# The elevated copy confirms each open file's final path (Gemini's review,
+# S-4); the one unsafe call it needs lives in freally-platform, so this
+# crate stays #![forbid(unsafe_code)].
+[target.'cfg(windows)'.dependencies]
+freally-platform = { path = "../freally-platform", version = "1.0" }
+
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "io-util", "fs", "net", "time", "sync"] }

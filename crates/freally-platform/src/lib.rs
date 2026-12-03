@@ -84,6 +84,7 @@ pub mod dedup;
 pub mod disk;
 mod dispatcher;
 pub mod drives;
+pub mod final_path;
 pub mod hardlink_set;
 mod helpers;
 mod hook;
