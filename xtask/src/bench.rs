@@ -78,7 +78,8 @@ pub fn run_vs_with(secure_cleanup: bool) -> Result<(), String> {
         .ok()
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(256);
-    let size_bytes = size_mb * 1024 * 1024;
+    let size_bytes = bench_size_bytes(size_mb)
+        .ok_or_else(|| format!("FREALLY_BENCH_VS_SIZE_MB={size_mb} is too large"))?;
 
     // Blow away lingering bench artefacts from previous runs
     // across C:, D:, E: so every measurement sees a cold
@@ -242,15 +243,25 @@ fn purge_bench_residue() {
 /// pattern — same shape as the Criterion bench's helper, so a
 /// compressing filesystem (ZFS, APFS, some Btrfs configs) can't
 /// silently inflate our numbers by skipping the write pass.
+/// `size_mb` in bytes, or `None` past what a `usize` holds: the
+/// multiplication was unchecked (Gemini's review, O-27).
+fn bench_size_bytes(size_mb: usize) -> Option<usize> {
+    size_mb.checked_mul(1024 * 1024)
+}
+
 fn write_synthetic(path: &Path, size: usize) -> Result<(), String> {
     use std::io::Write;
-    let pattern: [u8; 256] = std::array::from_fn(|i| i as u8);
+    // The 0..=255 pattern, a mebibyte of it per write: one 256-byte write
+    // per call was about a million calls for 256 MiB (Gemini's review,
+    // O-27). A mebibyte is a whole number of patterns, so the bytes are
+    // the same.
+    let block: Vec<u8> = (0..1024 * 1024).map(|i| i as u8).collect();
     let mut f =
         std::fs::File::create(path).map_err(|e| format!("create {}: {e}", path.display()))?;
     let mut remaining = size;
     while remaining > 0 {
-        let n = remaining.min(pattern.len());
-        f.write_all(&pattern[..n])
+        let n = remaining.min(block.len());
+        f.write_all(&block[..n])
             .map_err(|e| format!("write: {e}"))?;
         remaining -= n;
     }
@@ -681,6 +692,32 @@ fn print_markdown(rows: &[Row], size_bytes: usize) {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    /// O-27 (Gemini, 2026-12-01): the synthetic source was written 256
+    /// bytes per call to an unbuffered file, about a million calls for
+    /// 256 MiB and 42 million for 10 GiB. It is written a mebibyte at a
+    /// time, with the same bytes; and the size in MB no longer overflows.
+    #[test]
+    fn the_synthetic_source_is_written_in_big_pieces() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("src.bin");
+        let size = 3 * 1024 * 1024 + 300;
+        write_synthetic(&path, size).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes.len(), size);
+        assert!(bytes.iter().enumerate().all(|(i, &b)| b == i as u8));
+
+        let all = include_str!("bench.rs");
+        let code = &all[..all.find("mod tests {").unwrap()];
+        let start = code.find("fn write_synthetic(").unwrap();
+        let body = &code[start..start + code[start..].find("\n}\n").unwrap()];
+        assert!(
+            !body.contains("pattern[..n]"),
+            "one 256-byte write per call"
+        );
+        assert_eq!(bench_size_bytes(usize::MAX), None);
+        assert_eq!(bench_size_bytes(2), Some(2 * 1024 * 1024));
+    }
 
     #[test]
     fn substitute_fills_every_placeholder() {
