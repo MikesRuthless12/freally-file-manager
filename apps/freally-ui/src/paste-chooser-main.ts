@@ -8,7 +8,8 @@ import "./styles/toggles.css";
 
 import { mountCursor } from "./cursor-kit/cursor.js";
 import PasteChooserWindow from "./lib/components/PasteChooserWindow.svelte";
-import { applyTheme } from "./lib/theme";
+import { getSettings } from "./lib/ipc";
+import { applyTheme, followSavedTheme } from "./lib/theme";
 
 const target = document.getElementById("app");
 if (!target) {
@@ -16,6 +17,8 @@ if (!target) {
 }
 
 applyTheme();
+// The theme chosen in Settings, and the OS's while it's Auto (B-113).
+followSavedTheme(getSettings);
 // Before the first render: the system's arrow and hand never show.
 mountCursor();
 

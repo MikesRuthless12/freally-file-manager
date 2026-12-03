@@ -48,6 +48,27 @@ export function initTheme(): () => void {
   return () => media.removeEventListener("change", handler);
 }
 
+/** A window other than the main one: the theme chosen in Settings, read at
+ *  its start and again whenever it comes forward, and the OS's changes
+ *  while that is Auto. It took the OS's theme once and kept it: never the
+ *  one chosen, never a change (Gemini's review, B-113). */
+export function followSavedTheme(
+  read: () => Promise<{ general: { theme?: string } }>,
+): () => void {
+  const stopOs = initTheme();
+  const reread = () => {
+    void read()
+      .then((s) => setThemePreference(s.general.theme))
+      .catch(() => {});
+  };
+  reread();
+  window.addEventListener("focus", reread);
+  return () => {
+    stopOs();
+    window.removeEventListener("focus", reread);
+  };
+}
+
 /** The theme's ground as the page computed it, `rgb(r, g, b)`. */
 export function groundColour(): string {
   const probe = document.createElement("span");

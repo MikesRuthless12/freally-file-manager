@@ -251,22 +251,22 @@
     color: var(--fg, #222);
     background: var(--bg, #fff);
   }
-  @media (prefers-color-scheme: dark) {
-    .dropstack {
-      color: #eaeaea;
-      background: #1e1e1e;
-    }
-    .parent {
-      color: #a0a0a0;
-    }
-    button {
-      background: #2b2b2b;
-      color: #eaeaea;
-      border-color: #3a3a3a;
-    }
-    button:disabled {
-      color: #666;
-    }
+  /* The app's dark, not the OS's: on a light app over a dark desktop the
+     stack was dark, and the other way round (Gemini's review, B-113). */
+  :global(html[data-theme="dark"]) .dropstack {
+    color: #eaeaea;
+    background: #1e1e1e;
+  }
+  :global(html[data-theme="dark"]) .parent {
+    color: #a0a0a0;
+  }
+  :global(html[data-theme="dark"]) button {
+    background: #2b2b2b;
+    color: #eaeaea;
+    border-color: #3a3a3a;
+  }
+  :global(html[data-theme="dark"]) button:disabled {
+    color: #666;
   }
   header {
     display: flex;
@@ -324,10 +324,8 @@
   .entries li:hover {
     background: rgba(0, 0, 0, 0.05);
   }
-  @media (prefers-color-scheme: dark) {
-    .entries li:hover {
-      background: rgba(255, 255, 255, 0.06);
-    }
+  :global(html[data-theme="dark"]) .entries li:hover {
+    background: rgba(255, 255, 255, 0.06);
   }
   .row {
     min-width: 0;

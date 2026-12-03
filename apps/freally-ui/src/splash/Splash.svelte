@@ -25,10 +25,11 @@
   let leaving = $state(false);
   let done = false;
   let hold: ReturnType<typeof setTimeout> | undefined;
+  let leave: ReturnType<typeof setTimeout> | undefined;
 
   function finish() {
     leaving = true;
-    setTimeout(() => {
+    leave = setTimeout(() => {
       if (done) return;
       done = true;
       void invoke("splash_finished", { playedThrough: true });
@@ -40,7 +41,11 @@
     hold = setTimeout(finish, STILL_MS);
   });
 
-  onDestroy(() => clearTimeout(hold));
+  // Both timers, the fade's too (Gemini's review, B-113).
+  onDestroy(() => {
+    clearTimeout(hold);
+    clearTimeout(leave);
+  });
 </script>
 
 <div class="splash-stage" data-playing={playing} data-leaving={leaving}>
