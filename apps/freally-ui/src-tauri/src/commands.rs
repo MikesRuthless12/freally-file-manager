@@ -920,9 +920,13 @@ pub fn file_icon(path: String) -> FileIconDto {
 /// the platform-specific reveal handler, so a `..`-laden input
 /// can't escape the user's intended folder.
 #[tauri::command]
-pub fn reveal_in_folder(path: String) -> Result<(), String> {
+pub async fn reveal_in_folder(path: String) -> Result<(), String> {
     let p = validate_ipc_path(&path).map_err(err_string)?;
-    crate::reveal::reveal(&p)
+    // Off the main thread: its look at the path blocks for seconds on a
+    // share that's gone, and the window froze (Gemini's review, B-110).
+    tokio::task::spawn_blocking(move || crate::reveal::reveal(&p))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Return all translations for one locale. Falls back to `en` if
@@ -3197,6 +3201,18 @@ mod rerun_plan_tests {
             options.error_policy,
             freally_core::ErrorPolicy::Abort
         ));
+    }
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::*;
+
+    /// B-110 (Gemini, 2026-12-01): "Show in folder" ran on the main thread,
+    /// and its look at the path blocks for seconds on a share that's gone.
+    #[tokio::test]
+    async fn reveal_runs_off_the_main_thread() {
+        assert!(reveal_in_folder("no-such-file-freally-b110".into()).await.is_err());
     }
 }
 

@@ -11,10 +11,14 @@ use std::path::Path;
 use std::process::Command;
 
 pub fn reveal(path: &Path) -> Result<(), String> {
+    // Made whole first: a bare name's parent is "", which xdg-open can't
+    // open, and a name starting with '-' reads to `open` as an option
+    // (Gemini's review, B-110).
+    let path = std::path::absolute(path).map_err(|e| e.to_string())?;
     if !path.exists() {
         return Err(format!("path does not exist: {}", path.display()));
     }
-    platform_reveal(path)
+    platform_reveal(&path)
 }
 
 #[cfg(target_os = "windows")]
@@ -42,7 +46,14 @@ fn explorer_select_arg(path: &Path) -> Result<String, String> {
     if shown.contains('"') {
         return Err(format!("not a Windows path: {shown}"));
     }
-    Ok(format!("/select,\"{shown}\""))
+    // A trailing backslash escaped the closing quote, and explorer opened
+    // the wrong folder (B-110). Trailing separators go; a drive root keeps
+    // its one and is written unquoted, which it can be: it holds no space.
+    let trimmed = shown.trim_end_matches(['\\', '/']);
+    if trimmed.len() == 2 && trimmed.ends_with(':') {
+        return Ok(format!("/select,{trimmed}\\"));
+    }
+    Ok(format!("/select,\"{trimmed}\""))
 }
 
 #[cfg(target_os = "macos")]
@@ -83,5 +94,27 @@ mod tests {
             r#"/select,"C:\Users\me\a.txt""#
         );
         assert!(explorer_select_arg(Path::new(r#"C:\x" C:\Windows\notepad.exe"#)).is_err());
+    }
+
+    /// B-110 (Gemini, 2026-12-01): a trailing backslash escaped the closing
+    /// quote, and explorer opened the wrong folder. Trailing separators go;
+    /// a drive root keeps its one, unquoted (it holds no space).
+    #[test]
+    fn a_trailing_backslash_never_escapes_the_quote() {
+        assert_eq!(
+            explorer_select_arg(Path::new(r"C:\Users\me\")).unwrap(),
+            r#"/select,"C:\Users\me""#
+        );
+        assert_eq!(explorer_select_arg(Path::new(r"D:\")).unwrap(), r"/select,D:\");
+    }
+
+    /// B-110: a bare name's parent is "", which xdg-open can't open, and a
+    /// name starting with '-' reads to `open` as an option. The path is
+    /// made whole first.
+    #[test]
+    fn a_relative_path_is_made_whole() {
+        let err = reveal(Path::new("no-such-file-freally-b110")).unwrap_err();
+        let whole = std::env::current_dir().unwrap().join("no-such-file-freally-b110");
+        assert!(err.contains(&whole.display().to_string()), "{err}");
     }
 }
