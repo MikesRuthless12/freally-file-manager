@@ -154,9 +154,27 @@ fn truncate_keeping_extension(name: &str) -> String {
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let budget = MAX_COMPONENT_LEN.saturating_sub(ext.chars().count());
-    let kept: String = stem.chars().take(budget).collect();
+    // Counted in UTF-16 units, as Windows counts the limit: an emoji is
+    // two. An extension that leaves no room for the stem is cut with it
+    // (Gemini's review, B-83).
+    let ext_len = ext.encode_utf16().count();
+    if ext_len >= MAX_COMPONENT_LEN {
+        return take_utf16(name, MAX_COMPONENT_LEN);
+    }
+    let kept = take_utf16(&stem, MAX_COMPONENT_LEN - ext_len);
     format!("{kept}{ext}")
+}
+
+/// The longest prefix of `s` within `budget` UTF-16 units, whole
+/// characters only.
+fn take_utf16(s: &str, budget: usize) -> String {
+    let mut used = 0;
+    s.chars()
+        .take_while(|c| {
+            used += c.len_utf16();
+            used <= budget
+        })
+        .collect()
 }
 
 /// One flagged file.
@@ -246,6 +264,37 @@ pub(crate) fn build_plan(rels: &[PathBuf], dst_root: &Path, target: Target) -> V
             issues,
             suggested,
         });
+    }
+    rows.extend(folder_rows(rels, target));
+    rows
+}
+
+/// One row for each folder on the way whose own name the target can't
+/// hold: `CON/a.txt` can't land on Windows however the file is named, and
+/// only the file's name was judged (Gemini's review, B-83). A folder is
+/// renamed as a file is; [`apply_renames`] takes the files inside first.
+fn folder_rows(rels: &[PathBuf], target: Target) -> Vec<DoctorRowDto> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut rows = Vec::new();
+    for rel in rels {
+        let mut folder = PathBuf::new();
+        for part in rel.parent().into_iter().flat_map(Path::components) {
+            folder.push(part);
+            if !seen.insert(folder.clone()) {
+                continue;
+            }
+            let name = part.as_os_str().to_string_lossy();
+            let issues = issues_for(&name, target);
+            if issues.is_empty() {
+                continue;
+            }
+            let candidate = sanitize(&name, target);
+            rows.push(DoctorRowDto {
+                rel: rel_display(&folder),
+                issues,
+                suggested: (candidate != name).then_some(candidate),
+            });
+        }
     }
     rows
 }
@@ -346,6 +395,11 @@ fn apply_renames(
 ) -> (DoctorApplyReport, Vec<(PathBuf, PathBuf)>) {
     let mut report = DoctorApplyReport::default();
     let mut applied: Vec<(PathBuf, PathBuf)> = Vec::new();
+
+    // Deepest first: a folder's own rename would leave the paths of the
+    // files inside it pointing nowhere (B-83).
+    let mut renames: Vec<&(String, String)> = renames.iter().collect();
+    renames.sort_by_key(|(rel, _)| std::cmp::Reverse(Path::new(rel).components().count()));
 
     for (rel, new_name) in renames {
         // `rel` must be genuinely *relative*. `Path::join` discards its
@@ -497,6 +551,62 @@ mod tests {
     fn plan(names: &[&str], target: Target) -> Vec<DoctorRowDto> {
         let rels: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();
         build_plan(&rels, Path::new(r"D:\dst"), target)
+    }
+
+    /// B-83 (Gemini, 2026-12-01): an over-long name was cut to 255
+    /// characters, not 255 UTF-16 units, so a name of emoji stayed too long,
+    /// and an extension past the limit was kept whole.
+    #[test]
+    fn a_long_name_is_cut_to_255_utf16_units() {
+        let emoji = format!("{}.txt", "\u{1F600}".repeat(200));
+        let long_ext = format!("a.{}", "b".repeat(300));
+        for name in [emoji.as_str(), long_ext.as_str()] {
+            let out = sanitize(name, Target::Windows);
+            assert!(
+                path_utf16_len(Path::new(&out)) <= MAX_COMPONENT_LEN,
+                "{} units",
+                path_utf16_len(Path::new(&out))
+            );
+            assert!(!out.is_empty());
+        }
+        assert!(sanitize(&emoji, Target::Windows).ends_with(".txt"));
+    }
+
+    /// `CON/a.txt` can't land on Windows however the file is named; only
+    /// the file's own name was judged (B-83). The folder is one row of its
+    /// own, renamed as a file is.
+    #[test]
+    fn a_folder_on_the_way_is_judged_once() {
+        let rows = plan(&["CON/a.txt", "CON/b.txt", "ok/c?.txt"], Target::Windows);
+        let folder: Vec<_> = rows.iter().filter(|r| r.rel == "CON").collect();
+        assert_eq!(folder.len(), 1, "{rows:?}");
+        assert!(folder[0].issues.contains(&"reserved-name"));
+        assert_eq!(folder[0].suggested.as_deref(), Some("CON_"));
+        assert!(rows.iter().any(|r| r.rel == "ok/c?.txt"));
+        assert!(
+            !rows.iter().any(|r| r.rel == "ok"),
+            "a fine folder is not a row"
+        );
+    }
+
+    /// A folder's rename and a file's inside it apply in either order (B-83).
+    #[test]
+    fn the_files_inside_a_folder_are_renamed_before_it() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("dir")).unwrap();
+        std::fs::write(root.path().join("dir").join("f.txt"), b"x").unwrap();
+        let renames = vec![
+            ("dir".to_string(), "dir2".to_string()),
+            ("dir/f.txt".to_string(), "g.txt".to_string()),
+        ];
+        let (report, _) = apply_renames(root.path(), &renames);
+        assert_eq!(
+            (report.renamed, report.failed),
+            (2, 0),
+            "{:?}",
+            report.problems
+        );
+        assert!(root.path().join("dir2").join("g.txt").exists());
     }
 
     #[test]
