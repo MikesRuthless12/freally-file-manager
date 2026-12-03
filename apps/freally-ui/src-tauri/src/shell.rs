@@ -617,7 +617,10 @@ mod tests {
             ("dropstack.rs", include_str!("dropstack.rs")),
             ("runner.rs", include_str!("runner.rs")),
         ] {
-            assert!(!src.contains("run_job(run)"), "{name} runs a job of its own");
+            assert!(
+                !src.contains("run_job(run)"),
+                "{name} runs a job of its own"
+            );
         }
     }
 
