@@ -424,6 +424,7 @@ collab-no-roster = Non c'è ancora un elenco di persone. Aggiungi qualcuno prima
 collab-admin-key-corrupt = Non è stato possibile leggere la chiave di amministratore salvata. Potrebbe essere danneggiata.
 
 bugreport-intro = Le segnalazioni sono anonime e non vengono mai inviate automaticamente. Scegli tu cosa inviare e premi Invia — non gestiamo alcun server.
+bugreport-picture-ready = Un'immagine di questa finestra è negli appunti. Quando la issue o l'e-mail è aperta, premi Ctrl+V (Cmd+V su un Mac) nel testo per aggiungerla.
 bugreport-pending = È in attesa un rapporto di arresto anomalo da un’esecuzione precedente.
 bugreport-description-label = Che cosa è successo?
 bugreport-include-crash = Includi il rapporto di arresto anomalo

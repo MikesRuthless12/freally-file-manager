@@ -424,6 +424,7 @@ collab-no-roster = Ainda não há uma lista de pessoas. Adicione alguém antes d
 collab-admin-key-corrupt = Não foi possível ler a chave de administrador salva. Ela pode estar danificada.
 
 bugreport-intro = Os relatórios são anônimos e nunca são enviados automaticamente. Você escolhe o que enviar e clica em Enviar — não mantemos nenhum servidor.
+bugreport-picture-ready = Uma imagem desta janela está na sua área de transferência. Depois de abrir a issue ou o e-mail, pressione Ctrl+V (Cmd+V no Mac) no texto para adicioná-la.
 bugreport-pending = Há um relatório de falha de uma execução anterior aguardando.
 bugreport-description-label = O que aconteceu?
 bugreport-include-crash = Incluir o relatório de falha

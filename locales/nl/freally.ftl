@@ -424,6 +424,7 @@ collab-no-roster = Er is nog geen lijst met personen. Voeg iemand toe voordat u 
 collab-admin-key-corrupt = De opgeslagen beheerderssleutel kon niet worden gelezen. Mogelijk is deze beschadigd.
 
 bugreport-intro = Meldingen zijn anoniem en worden nooit automatisch verzonden. U kiest wat u verstuurt en drukt zelf op Verzenden — wij draaien geen server.
+bugreport-picture-ready = Een afbeelding van dit venster staat op je klembord. Zodra de issue of de e-mail open is, druk je in de tekst op Ctrl+V (Cmd+V op een Mac) om hem toe te voegen.
 bugreport-pending = Er staat nog een crashrapport van een eerdere sessie klaar.
 bugreport-description-label = Wat gebeurde er?
 bugreport-include-crash = Crashrapport meesturen

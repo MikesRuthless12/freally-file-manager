@@ -424,6 +424,7 @@ collab-no-roster = Chưa có danh sách người nào. Hãy thêm một người
 collab-admin-key-corrupt = Không thể đọc khoá quản trị đã lưu. Khoá có thể đã hỏng.
 
 bugreport-intro = Báo cáo là ẩn danh và không bao giờ tự động gửi. Bạn chọn nội dung và tự bấm Gửi — chúng tôi không vận hành máy chủ nào.
+bugreport-picture-ready = Ảnh của cửa sổ này đang ở trong bộ nhớ tạm của bạn. Khi issue hoặc email đã mở, nhấn Ctrl+V (Cmd+V trên Mac) trong nội dung để thêm vào.
 bugreport-pending = Có một báo cáo sự cố từ lần chạy trước đang chờ.
 bugreport-description-label = Chuyện gì đã xảy ra?
 bugreport-include-crash = Kèm báo cáo sự cố

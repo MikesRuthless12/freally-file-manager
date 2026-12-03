@@ -973,6 +973,7 @@ pub fn run() {
             bugreport::bug_report_context,
             bugreport::bug_report_preview,
             bugreport::bug_report_submit,
+            bugreport::bug_report_picture,
             bugreport::bug_report_clear_crash,
             bugreport::bug_report_simulate,
             mergeview_commands::merge_detect,

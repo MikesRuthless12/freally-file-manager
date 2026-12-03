@@ -2209,6 +2209,7 @@
   ],
   "notDriven": {
     "autostart_set": "never: writes the machine's own login items (HKCU Run), outside the scratch profile; a Live-To-Do row",
+    "bug_report_picture": "never: replaces the clipboard of the machine the leg runs on; the dialog's words and the window's picture are the owner's guided pass (2026-12-03)",
     "bug_report_submit": "never: sends the bug report off the machine; the preview and the simulated crash stay local and are driven apart from it",
     "compute_tree_diff": "never in the app leg: for the owner (2026-11-18): no window loads its component, never since it was written (TreeDiffPreview.svelte, the Phase 41 pre-copy preview): wire it into the drop dialog, or remove it",
     "discard_all_resumes": "the resume prompt shows only at a launch with \"Resume interrupted copies\" off; the restart pass keeps it on (the default) and proves the copy resumes by itself (@relaunch.resume). Its Discard buttons are worked in the WebKit leg (relaunch.resume)",

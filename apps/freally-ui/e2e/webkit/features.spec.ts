@@ -1394,8 +1394,10 @@ feature("settings.bugreport", async ({ page, tauri }) => {
   await tauri.handle("bug_report_simulate", () => null);
   await tauri.handle("bug_report_clear_crash", () => null);
   await tauri.handle("bug_report_preview", () => "the leg's own report\n--- crash ---");
+  // the crash simulator is the developer's alone: the leg's build offers it (2026-12-03)
+  await tauri.handle("bug_report_context", () => ({ pendingCrash: null, canSimulate: true }));
   const sheet = await openSettings(page, /^\s*Report a bug\s*$/);
-  await tauri.handle("bug_report_context", new Function(`return () => (${JSON.stringify({ pendingCrash: "panic at leg.rs:1" })})`)() as () => unknown);
+  await tauri.handle("bug_report_context", new Function(`return () => (${JSON.stringify({ pendingCrash: "panic at leg.rs:1", canSimulate: true })})`)() as () => unknown);
   await sheet.getByRole("button", { name: "Simulate a crash report" }).click();
   await tauri.waitForCall("bug_report_simulate");
   await expect(sheet.getByText("A crash report from a previous run is waiting.")).toBeVisible();
@@ -1403,7 +1405,7 @@ feature("settings.bugreport", async ({ page, tauri }) => {
   await sheet.getByRole("button", { name: "Show exactly what will be sent" }).click();
   expect((await tauri.waitForCall("bug_report_preview")).args).toMatchObject({ description: "the leg's own report" });
   await expect(sheet.locator("pre.bug-preview")).toContainText("the leg's own report");
-  await tauri.handle("bug_report_context", () => ({ pendingCrash: null }));
+  await tauri.handle("bug_report_context", () => ({ pendingCrash: null, canSimulate: true }));
   await sheet.getByRole("button", { name: "Discard the crash report" }).click();
   await tauri.waitForCall("bug_report_clear_crash");
   await expect(sheet.getByText("A crash report from a previous run is waiting.")).toBeHidden();

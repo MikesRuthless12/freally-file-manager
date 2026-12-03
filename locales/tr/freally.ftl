@@ -424,6 +424,7 @@ collab-no-roster = Henüz bir kişi listesi yok. Dosya paylaşmadan önce birini
 collab-admin-key-corrupt = Kayıtlı yönetici anahtarı okunamadı. Bozulmuş olabilir.
 
 bugreport-intro = Bildirimler anonimdir ve asla otomatik gönderilmez. Ne göndereceğinizi siz seçer ve Gönder’e siz basarsınız — bizim işlettiğimiz bir sunucu yok.
+bugreport-picture-ready = Bu pencerenin bir görüntüsü panonuzda. Sorun ya da e-posta açılınca metninde Ctrl+V'ye (Mac'te Cmd+V) basarak ekleyin.
 bugreport-pending = Önceki çalışmadan bir çökme raporu bekliyor.
 bugreport-description-label = Ne oldu?
 bugreport-include-crash = Çökme raporunu ekle

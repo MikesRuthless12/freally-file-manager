@@ -23,6 +23,7 @@
 -->
 <script lang="ts">
   import { askConfirm } from "../ask";
+  import { withWindowPicture } from "../bugPicture";
   import { modalIn, modalOut } from "../fx/transitions";
   import { setInterfaceSounds } from "../fx/sound";
   import { setThemePreference } from "../theme";
@@ -83,6 +84,7 @@
     bugReportPreview,
     bugReportSubmit,
     bugReportClearCrash,
+    bugReportPicture,
     bugReportSimulate,
     type BugReportContextDto,
   } from "../ipc";
@@ -1262,6 +1264,10 @@
   let bugDescription = $state("");
   let bugIncludeCrash = $state(true);
   let bugPreview = $state("");
+  // ⛔ The picture (the owner, 2026-12-03): Settings steps aside while the app's
+  // window is put on the clipboard, then says it is waiting to be pasted.
+  let bugHidden = $state(false);
+  let bugPictured = $state(false);
 
   $effect(() => {
     if (activeTab !== "bugreport" || bugCtx !== null) return;
@@ -1286,6 +1292,7 @@
   }
 
   async function sendBug(channel: "github" | "gmail" | "email"): Promise<void> {
+    bugPictured = await withWindowPicture((hidden) => (bugHidden = hidden), bugReportPicture);
     try {
       await bugReportSubmit(
         bugDescription,
@@ -1323,7 +1330,14 @@
        registered at the window level by `use:escapeToClose` on the
        dialog below, so it fires wherever focus happens to be — which
        an `onkeydown` on this element could not do. -->
-  <div in:modalIn out:modalOut class="backdrop" role="presentation" onclick={cancel}>
+  <div
+    in:modalIn
+    out:modalOut
+    class="backdrop"
+    role="presentation"
+    onclick={cancel}
+    style:visibility={bugHidden ? "hidden" : undefined}
+  >
     {#key $i18nVersion}
     <div
       class="modal"
@@ -2815,15 +2829,20 @@
                   {t("bugreport-send-email")}
                 </button>
               </div>
+              {#if bugPictured}
+                <p class="hint">{t("bugreport-picture-ready")}</p>
+              {/if}
 
               {#if bugCtx?.pendingCrash}
                 <button type="button" onclick={() => void dismissCrash()}>
                   {t("bugreport-dismiss-crash")}
                 </button>
               {/if}
-              <button type="button" onclick={() => void simulateCrash()}>
-                {t("bugreport-simulate")}
-              </button>
+              {#if bugCtx?.canSimulate}
+                <button type="button" onclick={() => void simulateCrash()}>
+                  {t("bugreport-simulate")}
+                </button>
+              {/if}
             {:else if activeTab === "power"}
               <p class="hint">{t("settings-power-hint")}</p>
 

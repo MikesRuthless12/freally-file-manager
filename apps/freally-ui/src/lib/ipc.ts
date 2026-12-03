@@ -1063,6 +1063,8 @@ export async function repositoryDisconnect(id: string): Promise<void> {
 export type BugReportContextDto = {
   diagnostics: string;
   pendingCrash: string | null;
+  /** "Simulate a crash report" is offered: the developer's alone (2026-12-03). */
+  canSimulate: boolean;
 };
 
 /** Anonymous system line + any pending (already scrubbed) crash report. */
@@ -1089,6 +1091,12 @@ export async function bugReportSubmit(
 }
 
 /** Discard the pending crash report. */
+/** A picture of this window on the clipboard, for the report (the owner,
+ * 2026-12-03); `true` when it is there. Windows only. */
+export async function bugReportPicture(): Promise<boolean> {
+  return invoke<boolean>("bug_report_picture");
+}
+
 export async function bugReportClearCrash(): Promise<void> {
   await invoke("bug_report_clear_crash");
 }

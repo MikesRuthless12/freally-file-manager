@@ -35,7 +35,11 @@ use serde::Serialize;
 /// instantly attributable to the right Havoc app.
 const APP_NAME: &str = "Freally File Manager";
 /// Pre-filled issue URL. The user submits it while signed in — no token.
-const GITHUB_NEW_ISSUE: &str = "https://github.com/MikesRuthless12/freally-file-manager/issues/new";
+/// ⛔ The fleet's public inbox while this app's repository is private (the owner,
+/// 2026-12-03): nobody else can file an issue in a private repository. The day it
+/// goes public, this becomes its own `…/issues/new` again.
+pub const ISSUES: &str = "https://github.com/MikesRuthless12/freally-bugs/issues";
+const GITHUB_NEW_ISSUE: &str = "https://github.com/MikesRuthless12/freally-bugs/issues/new";
 /// Where an emailed report goes — sent by the user's own mail client.
 const REPORT_EMAIL: &str = "freallyproducts@gmail.com";
 /// Gmail web compose. Plain https, no API key; nothing sends until the
@@ -447,6 +451,8 @@ pub struct BugReportContextDto {
     pub diagnostics: String,
     /// The scrubbed crash excerpt awaiting a decision, if any.
     pub pending_crash: Option<String>,
+    /// Whether "Simulate a crash report" is offered: the developer's alone.
+    pub can_simulate: bool,
 }
 
 /// `bug_report_context()` — diagnostics + any pending crash.
@@ -455,6 +461,7 @@ pub fn bug_report_context() -> BugReportContextDto {
     BugReportContextDto {
         diagnostics: diagnostics(),
         pending_crash: pending_crash(),
+        can_simulate: this_build_has_test_doors(),
     }
 }
 
@@ -497,9 +504,45 @@ pub fn bug_report_submit(
 }
 
 /// `bug_report_clear_crash()` — the user dismissed the pending crash.
+/// ⛔ **A picture of this app's own window on the clipboard** (the owner,
+/// 2026-12-03: the same image in the issue and the email). Taken when the person
+/// sends a report, with Settings stepped aside; `true` when it is there. Never the
+/// screen, never another program's window. Windows only: elsewhere `false`, and
+/// the clipboard is untouched.
+#[tauri::command]
+pub fn bug_report_picture(window: tauri::WebviewWindow) -> bool {
+    #[cfg(windows)]
+    {
+        window
+            .hwnd()
+            .is_ok_and(|hwnd| freally_window_picture::copy_window(hwnd.0 as isize))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        false
+    }
+}
+
 #[tauri::command]
 pub fn bug_report_clear_crash() {
     clear_crashes();
+}
+
+/// Whether this build offers the developer's test doors (the crash simulator):
+/// `debug` is a debug build, `variable` is `FREALLY_DEVTOOLS` at launch.
+///
+/// ⛔ **The developer's alone** (the owner, 2026-12-03: *"i do not want my end
+/// users to be able to do bug fixing or anything within my app when they just
+/// run the .exe"*): never in the release build a user runs; in a debug build, or
+/// when the app leg's harness starts the release app with `FREALLY_DEVTOOLS`.
+fn test_doors(debug: bool, variable: Option<std::ffi::OsString>) -> bool {
+    debug || variable.is_some_and(|v| !v.is_empty())
+}
+
+/// [`test_doors`] for this build and this launch.
+fn this_build_has_test_doors() -> bool {
+    test_doors(cfg!(debug_assertions), std::env::var_os("FREALLY_DEVTOOLS"))
 }
 
 /// `bug_report_simulate()` — write a synthetic crash report without
@@ -510,6 +553,9 @@ pub fn bug_report_clear_crash() {
 /// the crash-notice helper.
 #[tauri::command]
 pub fn bug_report_simulate() {
+    if !this_build_has_test_doors() {
+        return;
+    }
     write_crash(&scrub(
         "Panic at simulated\nMessage: simulated crash report (no crash occurred)\n",
     ));
@@ -518,6 +564,30 @@ pub fn bug_report_simulate() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ⛔ The owner, 2026-12-03 (developer tools are his alone, never a user's):
+    /// "Simulate a crash report" is a test door. The release build a user runs has
+    /// none; a debug build has it, and so does the release app leg, whose harness
+    /// sets `FREALLY_DEVTOOLS` when it starts the app.
+    #[test]
+    fn the_crash_simulator_is_only_for_the_developer() {
+        assert!(!test_doors(false, None), "a user's release build");
+        assert!(test_doors(false, Some("1".into())), "the app leg");
+        assert!(test_doors(true, None), "a debug build");
+    }
+
+    /// ⛔ The owner, 2026-12-03: this app's repository is private, so nobody but its
+    /// owner can file an issue there (a 404 for everyone else). A report goes to the
+    /// fleet's public inbox, `freally-bugs`, until the repository goes public; the
+    /// app's name leads the title, so the inbox tells the apps apart.
+    #[test]
+    fn a_report_goes_to_an_inbox_anyone_can_file_in() {
+        let gh = github_url("t", "b");
+        assert!(
+            gh.starts_with("https://github.com/MikesRuthless12/freally-bugs/issues/new?"),
+            "{gh}"
+        );
+    }
 
     #[test]
     fn scrub_removes_home_and_username() {

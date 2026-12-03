@@ -424,6 +424,7 @@ collab-no-roster = 还没有任何人员名单。请先添加成员，再共享�
 collab-admin-key-corrupt = 无法读取已保存的管理员密钥，它可能已损坏。
 
 bugreport-intro = 报告是匿名的，绝不会自动发送。发送内容由你决定，也由你点击发送——我们不运行任何服务器。
+bugreport-picture-ready = 此窗口的图片已在你的剪贴板中。打开议题或邮件后，在正文中按 Ctrl+V（Mac 上按 Cmd+V）即可添加。
 bugreport-pending = 上次运行的崩溃报告仍在等待处理。
 bugreport-description-label = 发生了什么？
 bugreport-include-crash = 包含崩溃报告

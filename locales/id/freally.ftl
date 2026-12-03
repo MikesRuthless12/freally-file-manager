@@ -424,6 +424,7 @@ collab-no-roster = Belum ada daftar orang. Tambahkan seseorang sebelum berbagi b
 collab-admin-key-corrupt = Kunci administrator yang tersimpan tidak dapat dibaca. Mungkin rusak.
 
 bugreport-intro = Laporan bersifat anonim dan tidak pernah dikirim otomatis. Anda memilih isinya dan menekan Kirim sendiri — kami tidak menjalankan server apa pun.
+bugreport-picture-ready = Gambar jendela ini ada di papan klip Anda. Setelah issue atau email terbuka, tekan Ctrl+V (Cmd+V di Mac) di teksnya untuk menambahkannya.
 bugreport-pending = Ada laporan kerusakan dari sesi sebelumnya yang menunggu.
 bugreport-description-label = Apa yang terjadi?
 bugreport-include-crash = Sertakan laporan kerusakan

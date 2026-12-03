@@ -424,6 +424,7 @@ collab-no-roster = まだ相手の一覧がありません。ファイルを共�
 collab-admin-key-corrupt = 保存された管理者キーを読み取れませんでした。壊れている可能性があります。
 
 bugreport-intro = レポートは匿名で、自動送信されることはありません。送る内容はあなたが選び、送信もあなたが行います — 当方のサーバーはありません。
+bugreport-picture-ready = このウィンドウの画像がクリップボードにあります。Issue またはメールを開いたら、本文で Ctrl+V（Mac では Cmd+V）を押して追加してください。
 bugreport-pending = 前回の実行のクラッシュレポートが残っています。
 bugreport-description-label = 何が起きましたか？
 bugreport-include-crash = クラッシュレポートを含める

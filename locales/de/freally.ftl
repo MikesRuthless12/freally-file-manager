@@ -424,6 +424,7 @@ collab-no-roster = Es gibt noch keine Personenliste. Fügen Sie jemanden hinzu, 
 collab-admin-key-corrupt = Der gespeicherte Administratorschlüssel konnte nicht gelesen werden. Er ist möglicherweise beschädigt.
 
 bugreport-intro = Berichte sind anonym und werden nie automatisch gesendet. Sie wählen den Inhalt und senden selbst — wir betreiben keinen Server.
+bugreport-picture-ready = Ein Bild dieses Fensters liegt in deiner Zwischenablage. Sobald das Issue oder die E-Mail offen ist, drücke im Text Strg+V (auf einem Mac Cmd+V), um es einzufügen.
 bugreport-pending = Ein Absturzbericht aus einem früheren Lauf wartet.
 bugreport-description-label = Was ist passiert?
 bugreport-include-crash = Absturzbericht einschließen

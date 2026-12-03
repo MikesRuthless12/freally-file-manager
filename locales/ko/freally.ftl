@@ -424,6 +424,7 @@ collab-no-roster = 아직 사람 목록이 없습니다. 파일을 공유하기 
 collab-admin-key-corrupt = 저장된 관리자 키를 읽을 수 없습니다. 손상되었을 수 있습니다.
 
 bugreport-intro = 신고는 익명이며 자동으로 전송되지 않습니다. 보낼 내용을 직접 고르고 직접 보내기를 누릅니다 — 저희가 운영하는 서버는 없습니다.
+bugreport-picture-ready = 이 창의 사진이 클립보드에 있습니다. 이슈나 이메일이 열리면 본문에서 Ctrl+V(Mac에서는 Cmd+V)를 눌러 넣으세요.
 bugreport-pending = 이전 실행의 크래시 보고서가 대기 중입니다.
 bugreport-description-label = 무슨 일이 있었나요?
 bugreport-include-crash = 크래시 보고서 포함

@@ -424,6 +424,7 @@ collab-no-roster = Il n'y a pas encore de liste de personnes. Ajoutez quelqu'un 
 collab-admin-key-corrupt = La clé d'administrateur enregistrée n'a pas pu être lue. Elle est peut-être endommagée.
 
 bugreport-intro = Les rapports sont anonymes et ne sont jamais envoyés automatiquement. Vous choisissez le contenu et cliquez sur Envoyer — nous n’hébergeons aucun serveur.
+bugreport-picture-ready = Une image de cette fenêtre est dans votre presse-papiers. Une fois l'issue ou l'e-mail ouvert, appuyez sur Ctrl+V (Cmd+V sur un Mac) dans son texte pour l'ajouter.
 bugreport-pending = Un rapport de plantage d’une exécution précédente est en attente.
 bugreport-description-label = Que s’est-il passé ?
 bugreport-include-crash = Inclure le rapport de plantage

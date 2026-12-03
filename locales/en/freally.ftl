@@ -419,6 +419,7 @@ collab-no-roster = There is no list of people yet. Add someone before sharing fi
 collab-admin-key-corrupt = The stored administrator key could not be read. It may be damaged.
 
 bugreport-intro = Reports are anonymous and never sent automatically. You choose what to send and press Send yourself — there is no server we run.
+bugreport-picture-ready = A picture of this window is on your clipboard. Once the issue or the email is open, press Ctrl+V (Cmd+V on a Mac) in its text to add it.
 bugreport-pending = A crash report from a previous run is waiting.
 bugreport-description-label = What happened?
 bugreport-include-crash = Include the crash report

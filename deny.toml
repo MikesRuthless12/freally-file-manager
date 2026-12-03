@@ -109,7 +109,8 @@ skip-tree = []
 unknown-registry = "deny"
 unknown-git      = "deny"
 allow-registry   = ["https://github.com/rust-lang/crates.io-index"]
-allow-git        = []
+# the owner's public Freally Bugs repository: freally-window-picture (2026-12-03)
+allow-git        = ["https://github.com/MikesRuthless12/freally-bugs"]
 
 # ----- Advisories -------------------------------------------------------------
 #

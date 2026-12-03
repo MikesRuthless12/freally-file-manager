@@ -167,6 +167,8 @@ export async function startApp({ tool, exe = appExe(), args = [], env = {}, keep
         ...env,
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
         WEBVIEW2_USER_DATA_FOLDER: join(home, 'webview'),
+        // the developer's test doors (the crash simulator), never a user's (2026-12-03)
+        FREALLY_DEVTOOLS: '1',
       },
       stdio: ['ignore', 'inherit', 'inherit'],
     });

@@ -3665,6 +3665,7 @@ dependencies = [
  "freally-snapshot",
  "freally-sync",
  "freally-watch",
+ "freally-window-picture",
  "gethostname",
  "getrandom 0.2.17",
  "globset",
@@ -3710,6 +3711,11 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "freally-window-picture"
+version = "1.0.0"
+source = "git+https://github.com/MikesRuthless12/freally-bugs?tag=window-picture-v1#8953980c3926266964b8d3fdae9e35cc013d50d5"
 
 [[package]]
 name = "fs_extra"
