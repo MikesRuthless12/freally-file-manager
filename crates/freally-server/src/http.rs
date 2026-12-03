@@ -29,7 +29,7 @@ use dav_server::localfs::LocalFs;
 use dav_server::{DavHandler, DavMethodSet};
 use http_body::{Body as HttpBody, Frame};
 
-use crate::{AuthMode, MetricsRegistry, Protocol, ServerConfig};
+use crate::{AuthMode, MetricsRegistry, Protocol, ServerConfig, ServerError};
 
 /// State shared with every request handler.
 #[derive(Clone)]
@@ -42,7 +42,10 @@ struct HttpState {
 }
 
 /// Build the axum router for the file-serving protocols.
-pub(crate) fn build_router(config: &ServerConfig, metrics: Arc<MetricsRegistry>) -> Router {
+pub(crate) fn build_router(
+    config: &ServerConfig,
+    metrics: Arc<MetricsRegistry>,
+) -> Result<Router, ServerError> {
     // WebDAV and plain HTTP expose the same local filesystem (HTTP GET/PUT
     // is a subset of WebDAV), so one dav-backed handler serves both. S3 and
     // SFTP are rejected earlier in `serve()`, never reaching here.
@@ -50,7 +53,21 @@ pub(crate) fn build_router(config: &ServerConfig, metrics: Arc<MetricsRegistry>)
         .protocols
         .iter()
         .any(|p| matches!(p, Protocol::WebDav | Protocol::Http));
-    let dav = serves_files.then(|| Arc::new(build_dav(&config.root, config.readonly)));
+    // A root that isn't a folder is refused at the start, as S3's is: it
+    // started a server that answered every request "not found" (Gemini's
+    // review, B-112).
+    if serves_files && !config.root.is_dir() {
+        return Err(ServerError::Bind {
+            addr: config.bind_addr.clone(),
+            message: format!("served root {:?} is not a folder", config.root),
+        });
+    }
+    let dav = serves_files.then(|| {
+        Arc::new(build_dav(
+            &config.root,
+            dav_methods(&config.protocols, config.readonly),
+        ))
+    });
 
     let state = HttpState {
         metrics,
@@ -59,30 +76,37 @@ pub(crate) fn build_router(config: &ServerConfig, metrics: Arc<MetricsRegistry>)
         dav,
     };
 
-    Router::new()
+    Ok(Router::new()
         .route("/metrics", get(metrics_handler))
         .fallback(dav_fallback)
-        .with_state(state)
+        .with_state(state))
+}
+
+/// The verbs the file handler answers. WebDAV's when it is chosen, plain
+/// HTTP's (GET, HEAD, OPTIONS, and PUT unless read-only) when only HTTP
+/// is: plain HTTP alone answered every WebDAV verb too, PROPFIND, MKCOL,
+/// MOVE, LOCK and the rest (Gemini's review, B-112).
+///
+/// When `readonly`, the handler's own method set is read-only as well as
+/// the caller-side check in `dav_fallback`: two independent gates, so one
+/// of them missing a verb is no longer a write primitive.
+fn dav_methods(protocols: &[Protocol], readonly: bool) -> DavMethodSet {
+    match (protocols.contains(&Protocol::WebDav), readonly) {
+        (true, false) => DavMethodSet::WEBDAV_RW,
+        (true, true) => DavMethodSet::WEBDAV_RO,
+        (false, false) => DavMethodSet::HTTP_RW,
+        (false, true) => DavMethodSet::HTTP_RO,
+    }
 }
 
 /// A `DavHandler` over the local filesystem rooted at `root`, with a fake
 /// lock system so Windows / macOS WebDAV clients see locking support.
-///
-/// When `readonly`, the handler's own method set is pinned to
-/// `WEBDAV_RO` as well. Leaving `allow` unset means dav-server permits
-/// every method it knows, so the read-only promise rested entirely on
-/// the caller-side check in `dav_fallback`. Two independent gates means
-/// one of them missing a verb is no longer a write primitive.
-fn build_dav(root: &Path, readonly: bool) -> DavHandler {
-    let builder = DavHandler::builder()
+fn build_dav(root: &Path, methods: DavMethodSet) -> DavHandler {
+    DavHandler::builder()
         .filesystem(LocalFs::new(root, false, false, cfg!(target_os = "macos")))
-        .locksystem(FakeLs::new());
-    let builder = if readonly {
-        builder.methods(DavMethodSet::WEBDAV_RO)
-    } else {
-        builder
-    };
-    builder.build_handler()
+        .locksystem(FakeLs::new())
+        .methods(methods)
+        .build_handler()
 }
 
 /// `GET /metrics` — Prometheus text exposition. Intentionally unauthenticated
@@ -261,4 +285,31 @@ fn unauthorized(scheme: &str) -> Response {
 /// differing byte.
 fn ct_eq(a: &str, b: &str) -> bool {
     crate::secret_eq(a, b)
+}
+
+#[cfg(test)]
+mod method_tests {
+    use super::*;
+    use dav_server::DavMethod;
+
+    /// B-112 (Gemini, 2026-12-01): plain HTTP alone answered every WebDAV
+    /// verb (PROPFIND, MKCOL, MOVE, LOCK, ...). It answers HTTP's own.
+    #[test]
+    fn plain_http_answers_only_http_verbs() {
+        let http = dav_methods(&[Protocol::Http], false);
+        assert!(http.contains(DavMethod::Get) && http.contains(DavMethod::Put));
+        for verb in [
+            DavMethod::PropFind,
+            DavMethod::MkCol,
+            DavMethod::Move,
+            DavMethod::Lock,
+        ] {
+            assert!(!http.contains(verb), "{verb:?}");
+        }
+        assert!(!dav_methods(&[Protocol::Http], true).contains(DavMethod::Put));
+        let dav = dav_methods(&[Protocol::Http, Protocol::WebDav], false);
+        assert!(dav.contains(DavMethod::PropFind) && dav.contains(DavMethod::MkCol));
+        let dav_ro = dav_methods(&[Protocol::WebDav], true);
+        assert!(dav_ro.contains(DavMethod::PropFind) && !dav_ro.contains(DavMethod::MkCol));
+    }
 }

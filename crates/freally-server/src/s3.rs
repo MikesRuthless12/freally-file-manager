@@ -906,10 +906,20 @@ fn canonical_headers(headers: &HeaderMap, signed: &[String]) -> Option<(String, 
 
     let mut block = String::new();
     for name in &names {
-        let value = headers.get(name.as_str()).and_then(|v| v.to_str().ok())?;
+        // Every value of a repeated header, comma-joined, each trimmed and
+        // its runs of spaces made one, as SigV4 signs them: only the first
+        // was taken, and such a request never matched (Gemini's review, B-112).
+        let mut values = Vec::new();
+        for value in headers.get_all(name.as_str()) {
+            let value = value.to_str().ok()?;
+            values.push(value.split_whitespace().collect::<Vec<_>>().join(" "));
+        }
+        if values.is_empty() {
+            return None;
+        }
         block.push_str(name);
         block.push(':');
-        block.push_str(value.trim());
+        block.push_str(&values.join(","));
         block.push('\n');
     }
     Some((block, names.join(";")))
@@ -1850,6 +1860,22 @@ mod tests {
     /// B-36 (Gemini, 2026-12-01): staging names replaced the extension and
     /// used only the process id, so two uploads to one key, or to `foo.txt`
     /// and `foo.png`, truncated, interleaved and deleted each other's file.
+    /// B-112 (Gemini, 2026-12-01): SigV4 signs every value of a repeated
+    /// header, comma-joined, with runs of spaces made one; only the first
+    /// was taken, so such a request never matched its signature.
+    #[test]
+    fn a_repeated_signed_header_is_signed_whole() {
+        use axum::http::{HeaderMap, HeaderValue};
+        let mut headers = HeaderMap::new();
+        headers.append("x-amz-meta-a", HeaderValue::from_static("one"));
+        headers.append("x-amz-meta-a", HeaderValue::from_static("  two   words "));
+        headers.append("host", HeaderValue::from_static("h"));
+        let (block, signed) =
+            super::canonical_headers(&headers, &["x-amz-meta-a".into(), "Host".into()]).unwrap();
+        assert_eq!(block, "host:h\nx-amz-meta-a:one,two words\n");
+        assert_eq!(signed, "host;x-amz-meta-a");
+    }
+
     #[test]
     fn every_upload_stages_under_its_own_name() {
         let txt = super::staging_path(std::path::Path::new("bucket/foo.txt"));

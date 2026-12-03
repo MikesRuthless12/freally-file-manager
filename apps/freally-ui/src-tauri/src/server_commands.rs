@@ -119,7 +119,7 @@ fn status_from_handle(handle: &ServerHandle) -> ServerStatusDto {
     let addr = handle.local_addr();
     let http_family = handle.config().protocols.iter().any(|p| p.is_http_family());
     ServerStatusDto {
-        running: true,
+        running: handle.is_running(),
         bound_addr: Some(addr.to_string()),
         metrics_url: http_family.then(|| format!("http://{addr}/metrics")),
     }

@@ -179,6 +179,12 @@ impl ServerHandle {
         &self.config
     }
 
+    /// Whether its task is still serving: one that ended (an error, a
+    /// panic) was reported running for good (Gemini's review, B-112).
+    pub fn is_running(&self) -> bool {
+        !self.task.is_finished()
+    }
+
     /// The socket the HTTP listener actually bound to (reflects an
     /// OS-assigned port when the config used `:0`).
     pub fn local_addr(&self) -> SocketAddr {
@@ -361,7 +367,7 @@ pub async fn serve(config: ServerConfig) -> Result<ServerHandle, ServerError> {
         let router = if wants_s3 {
             s3::build_router(&config, metrics.clone())?
         } else {
-            http::build_router(&config, metrics.clone())
+            http::build_router(&config, metrics.clone())?
         };
         tokio::spawn(async move {
             let server = axum::serve(listener, router.into_make_service()).with_graceful_shutdown(
@@ -589,6 +595,46 @@ mod tests {
         assert!(blank_bearer.secret_missing() && blank_basic.secret_missing());
         assert!(!AuthMode::None.secret_missing());
         assert!(!AuthMode::Bearer { token: "t".into() }.secret_missing());
+    }
+
+    /// B-112 (Gemini, 2026-12-01): a server whose task had ended was still
+    /// reported running.
+    #[tokio::test]
+    async fn a_server_whose_task_ended_is_not_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let handle = serve(ServerConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            protocols: vec![Protocol::Http],
+            auth: AuthMode::None,
+            root: dir.path().to_path_buf(),
+            readonly: true,
+        })
+        .await
+        .unwrap();
+        assert!(handle.is_running());
+        handle.task.abort();
+        for _ in 0..100 {
+            if handle.task.is_finished() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(!handle.is_running());
+    }
+
+    /// B-112: a served root that isn't there started a server that answered
+    /// every request "not found". It's refused at the start, as S3's is.
+    #[tokio::test]
+    async fn a_root_that_is_not_there_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = ServerConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            protocols: vec![Protocol::WebDav],
+            auth: AuthMode::None,
+            root: dir.path().join("not-there"),
+            readonly: true,
+        };
+        assert!(serve(config).await.is_err());
     }
 
     #[test]
