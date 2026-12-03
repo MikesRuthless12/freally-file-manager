@@ -177,6 +177,10 @@ pub struct AppState {
     /// Copy and move runners not yet past their last journal and history
     /// write; an exit that cancels them waits for these (B-76).
     pub live_runners: Arc<std::sync::atomic::AtomicUsize>,
+    /// Wakes the power rules when a job is enqueued or Settings are saved:
+    /// they heard only the hardware, so a job started on battery ran on,
+    /// and a changed rule waited for the next transition (B-79).
+    pub power_nudge: Arc<tokio::sync::Notify>,
     /// Phase 49b — the unified content-addressed
     /// [`Repository`](freally_chunk::Repository) plus its underlying
     /// [`ChunkStore`](freally_chunk::ChunkStore), opened **once** at
@@ -338,6 +342,7 @@ impl AppState {
             // register/deregister their abort handles as transfers run.
             cloud_transfers: Arc::new(crate::cloud_commands::CloudTransfers::default()),
             live_runners: Arc::default(),
+            power_nudge: Arc::default(),
             // Phase 49b — opened once in `lib.rs::run` via
             // `with_repository`; `None` here (and in every test
             // constructor) so the Library tab degrades cleanly to
@@ -459,6 +464,8 @@ impl AppState {
         let answer = change(&mut next)?;
         self.persist_settings(&next)?;
         *live = next.clone();
+        drop(live);
+        self.power_nudge.notify_one();
         Ok((prev, next, answer))
     }
 

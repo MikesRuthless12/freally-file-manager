@@ -310,6 +310,20 @@ pub struct ScopedActions {
 /// runner applies `global` to every job and `network` only to
 /// network-bound transfers. See [`ScopedActions`].
 pub fn compute_scoped_actions(state: &PowerState, policies: &PowerPolicies) -> ScopedActions {
+    compute_scoped_actions_at(state, policies, None)
+}
+
+/// [`compute_scoped_actions`] at transfer rate `rate_bps`, the rate a
+/// thermal [`ThermalPolicy::CapPercent`] takes its percent of. The percent
+/// becomes a real cap before it meets any other rule; with no rate there
+/// is nothing to scale, and the thermal rule caps nothing. A `0` sentinel
+/// stood in for it, which `combine` took as the strictest cap of all
+/// (Gemini's review, B-79).
+pub fn compute_scoped_actions_at(
+    state: &PowerState,
+    policies: &PowerPolicies,
+    rate_bps: Option<u64>,
+) -> ScopedActions {
     let mut global = PowerAction::Continue;
     if state.on_battery {
         global = combine(
@@ -330,12 +344,7 @@ pub fn compute_scoped_actions(state: &PowerState, policies: &PowerPolicies) -> S
         );
     }
     if state.throttling {
-        // Thermal cap is specified as a percent of current; runners
-        // translate `CapPercent` against their live shape state. We
-        // don't know that here — surface a sentinel `0` cap and let
-        // the runner interpret it (documented in Shape::set_rate
-        // docs). `Pause` / `Continue` pass through cleanly.
-        global = combine(global, thermal_to_action(policies.thermal));
+        global = combine(global, thermal_to_action(policies.thermal, rate_bps));
     }
 
     let network = match state.network_class {
@@ -389,18 +398,16 @@ fn fullscreen_to_action(policy: FullscreenPolicy, reason: PowerReason) -> PowerA
     }
 }
 
-fn thermal_to_action(policy: ThermalPolicy) -> PowerAction {
-    match policy {
-        ThermalPolicy::Continue => PowerAction::Continue,
-        ThermalPolicy::Pause => PowerAction::Pause {
+fn thermal_to_action(policy: ThermalPolicy, rate_bps: Option<u64>) -> PowerAction {
+    match (policy, rate_bps) {
+        (ThermalPolicy::Continue, _) | (ThermalPolicy::CapPercent { .. }, None) => {
+            PowerAction::Continue
+        }
+        (ThermalPolicy::Pause, _) => PowerAction::Pause {
             reason: PowerReason::ThermalThrottling,
         },
-        ThermalPolicy::CapPercent { percent: _ } => PowerAction::Cap {
-            // Sentinel — the runner interprets `0` as "consult my
-            // current shape rate and scale by the policy's percent".
-            // Kept out of the pure layer because percent-of-current
-            // needs the runner's shape state.
-            bytes_per_second: 0,
+        (ThermalPolicy::CapPercent { percent }, Some(rate)) => PowerAction::Cap {
+            bytes_per_second: rate.saturating_mul(u64::from(percent.min(100))) / 100,
             reason: PowerReason::ThermalThrottling,
         },
     }
@@ -442,6 +449,56 @@ impl From<NetworkPolicy> for PolicyAction {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-79 (Gemini, 2026-12-01): a thermal percent cap went in as a `0`
+    /// sentinel, and `combine` took that `0` as the strictest cap of all,
+    /// over a stricter battery cap. It is a real cap before it meets another.
+    #[test]
+    fn a_thermal_percent_is_a_real_cap_before_it_meets_another() {
+        let mut s = PowerState::default();
+        apply_event(
+            &mut s,
+            &PowerEvent::BatteryStateChanged {
+                on_battery: true,
+                percent: 50.0,
+            },
+        );
+        apply_event(
+            &mut s,
+            &PowerEvent::ThermalChanged {
+                throttling: true,
+                kind: ThermalKind::Unknown,
+            },
+        );
+        let policies = |battery_cap| PowerPolicies {
+            battery: BatteryPolicy::Cap {
+                bytes_per_second: battery_cap,
+            },
+            thermal: ThermalPolicy::CapPercent { percent: 50 },
+            ..Default::default()
+        };
+        let battery = PowerAction::Cap {
+            bytes_per_second: 300,
+            reason: PowerReason::OnBattery,
+        };
+        assert_eq!(
+            compute_scoped_actions_at(&s, &policies(300), Some(1_000)).global,
+            battery,
+            "the battery's 300 is stricter than half of 1000"
+        );
+        assert_eq!(
+            compute_scoped_actions_at(&s, &policies(800), Some(1_000)).global,
+            PowerAction::Cap {
+                bytes_per_second: 500,
+                reason: PowerReason::ThermalThrottling,
+            }
+        );
+        assert_eq!(
+            compute_scoped_actions_at(&s, &policies(300), None).global,
+            battery,
+            "no rate to take a percent of: the thermal rule caps nothing"
+        );
+    }
 
     fn pause_on_battery() -> PowerPolicies {
         PowerPolicies {

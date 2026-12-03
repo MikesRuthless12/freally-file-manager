@@ -15,11 +15,11 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use freally_core::{Job, JobId};
 use freally_power::{
-    PowerAction, PowerPolicies, PowerReason, PowerState, ScopedActions, apply_event,
-    compute_scoped_actions,
+    PowerAction, PowerPolicies, PowerState, ScopedActions, apply_event, compute_scoped_actions_at,
 };
 use freally_settings::{PowerPoliciesSettings, PowerRuleChoice, ThermalRuleChoice};
 use freally_shape::{ByteRate, Shape};
@@ -190,40 +190,62 @@ pub fn spawn_power_subscriber(state: AppState, app: AppHandle) -> PowerSubscribe
                 network: PowerAction::Continue,
             };
 
+            // Set while a thermal percent cap waits for a rate to take its
+            // percent of: the rules look again every few seconds.
+            let mut awaiting_rate = false;
+
             loop {
                 if stop_for_task.load(Ordering::SeqCst) {
                     break;
                 }
-                let ev = match rx.recv().await {
-                    Ok(ev) => ev,
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        // Lost some intermediate events. No cheap way to
-                        // reconcile without re-sampling the probes; the
-                        // caller (the poller) re-emits on the next state
-                        // change so we'll catch up within one tick.
-                        continue;
-                    }
+                // A bus event, or a nudge: a job enqueued or Settings
+                // saved. The rules heard only the hardware, so a job
+                // started on battery ran on, and a changed rule waited for
+                // the next transition (Gemini's review, B-79).
+                let ev = tokio::select! {
+                    got = rx.recv() => match got {
+                        Ok(ev) => Some(ev),
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            // Lost some intermediate events. No cheap way to
+                            // reconcile without re-sampling the probes; the
+                            // caller (the poller) re-emits on the next state
+                            // change so we'll catch up within one tick.
+                            continue;
+                        }
+                    },
+                    () = state.power_nudge.notified() => None,
+                    () = tokio::time::sleep(RATE_RETRY), if awaiting_rate => None,
                 };
 
-                // Snapshot settings + advance the observed state.
+                // The observed state advances even while the rules are
+                // off, so turning them on acts on the machine as it is.
+                if let Some(ev) = &ev {
+                    let mut ps = power_state.lock().expect("power_state lock");
+                    apply_event(&mut ps, ev);
+                }
                 let snap = state.settings_snapshot();
                 if !snap.power.enabled {
                     // Power policies disabled — release any power-owned
                     // pause/cap and stop processing.
                     release_power_owned(&state, &app, &book, &snap, &mut last_scoped);
+                    awaiting_rate = false;
                     continue;
                 }
                 let policies = policies_from_settings(&snap.power);
-
-                {
-                    let mut ps = power_state.lock().expect("power_state lock");
-                    apply_event(&mut ps, &ev);
-                }
                 let current_state = *power_state.lock().expect("power_state lock");
-                let scoped = compute_scoped_actions(&current_state, &policies);
+                let rate = thermal_rate(&state.every_queue(), &snap, Instant::now());
+                let scoped = compute_scoped_actions_at(&current_state, &policies, rate);
+                awaiting_rate = current_state.throttling
+                    && matches!(
+                        policies.thermal,
+                        freally_power::ThermalPolicy::CapPercent { .. }
+                    )
+                    && rate.is_none();
 
-                if scoped == last_scoped {
+                // A nudge applies even an unchanged answer: the new jobs
+                // are paused by it too.
+                if ev.is_some() && scoped == last_scoped {
                     continue;
                 }
                 apply_scoped(&state, &app, &book, &snap, &scoped);
@@ -272,12 +294,10 @@ fn apply_scoped(
     // Global shape cap (driven by the global/folded action only).
     match global {
         PowerAction::Cap {
-            bytes_per_second,
-            reason,
+            bytes_per_second, ..
         } => {
-            let resolved = resolve_cap_bps(state, snap, bytes_per_second, reason);
-            apply_shape_cap(&state.shape, resolved);
-            b.power_owned_cap = Some(resolved);
+            apply_shape_cap(&state.shape, bytes_per_second);
+            b.power_owned_cap = Some(bytes_per_second);
         }
         PowerAction::Continue | PowerAction::Pause { .. } => {
             if b.power_owned_cap.take().is_some() {
@@ -304,28 +324,38 @@ fn apply_scoped(
     let _ = app.emit(EVENT_POWER_ACTION, dto);
 }
 
-/// Expand a cap's bytes/sec, resolving the thermal `0` sentinel
-/// ("percent of the live shape rate") against the current shape state.
-fn resolve_cap_bps(
-    state: &AppState,
+/// How often the rules look again while a thermal percent cap waits for
+/// a rate to take its percent of.
+const RATE_RETRY: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The rate a thermal percent cap takes its percent of: the user's own
+/// limit, else what the running copies measure now; `None` while nothing
+/// has moved yet. The live shape rate served before: `u64::MAX` with no
+/// limit set, so the cap held nothing back, and the power cap itself once
+/// one held, so each pass shrank it again (Gemini's review, B-79).
+fn thermal_rate(
+    queues: &[freally_core::Queue],
     snap: &freally_settings::Settings,
-    bytes_per_second: u64,
-    reason: PowerReason,
-) -> u64 {
-    if bytes_per_second == 0 && matches!(reason, PowerReason::ThermalThrottling) {
-        let percent = match snap.power.thermal {
-            ThermalRuleChoice::CapPercent { percent } => percent.min(100) as u64,
-            _ => 50,
-        };
-        let current = state
-            .shape
-            .current_rate()
-            .map(|r| r.bytes_per_second())
-            .unwrap_or(u64::MAX);
-        current.saturating_mul(percent) / 100
-    } else {
-        bytes_per_second
-    }
+    now: Instant,
+) -> Option<u64> {
+    crate::state::effective_shape_rate(&snap.network)
+        .map(|r| r.bytes_per_second())
+        .or_else(|| measured_rate(queues, now))
+}
+
+/// The bytes a second every running job has averaged since it started;
+/// `None` when none has moved.
+fn measured_rate(queues: &[freally_core::Queue], now: Instant) -> Option<u64> {
+    let total: f64 = queues
+        .iter()
+        .flat_map(|queue| queue.snapshot())
+        .filter(|job| job.state == freally_core::JobState::Running)
+        .filter_map(|job| {
+            let secs = now.checked_duration_since(job.started_at?)?.as_secs_f64();
+            (secs > 0.0).then(|| job.bytes_done as f64 / secs)
+        })
+        .sum();
+    (total >= 1.0).then_some(total as u64)
 }
 
 /// A queue job is "network-bound" when its source or destination is a
@@ -501,5 +531,50 @@ mod tests {
         assert!(!is_network_path(Path::new("relative/file.bin")));
         assert!(!is_network_path(Path::new(r"C:\Users\me\file.bin")));
         assert!(!is_network_path(Path::new(r"\\?\C:\Users\me\file.bin")));
+    }
+}
+
+#[cfg(test)]
+mod thermal_rate_tests {
+    use super::*;
+    use freally_core::{JobKind, Queue};
+    use std::time::{Duration, Instant};
+
+    /// B-79 (Gemini, 2026-12-01): a thermal percent took its percent of the
+    /// live shape rate: `u64::MAX` with no limit set, a cap of nothing at
+    /// all, and the power cap itself once one held, so each pass shrank it
+    /// again. It takes the user's limit, else what the running copies measure.
+    #[test]
+    fn a_thermal_percent_scales_the_limit_or_the_measured_rate() {
+        let queue = Queue::new();
+        let (id, _) = queue.add(JobKind::Copy, "C:/a".into(), Some("D:/b".into()));
+        let queues = [queue.clone()];
+        assert_eq!(measured_rate(&queues, Instant::now()), None, "nothing runs");
+        queue.start(id);
+        queue.set_progress(id, 4_000, 10_000, 1, 2);
+        let later = Instant::now() + Duration::from_secs(2);
+        let rate = measured_rate(&queues, later).expect("a running copy");
+        assert!((1_900..=2_000).contains(&rate), "{rate}");
+
+        let mut snap = freally_settings::Settings::default();
+        snap.network.mode = freally_settings::BandwidthMode::Fixed;
+        snap.network.fixed_bytes_per_second = 8_000;
+        assert_eq!(
+            thermal_rate(&queues, &snap, later),
+            Some(8_000),
+            "the user's limit first"
+        );
+        snap.network.mode = freally_settings::BandwidthMode::Off;
+        assert_eq!(thermal_rate(&queues, &snap, later), Some(rate));
+    }
+
+    /// A saved setting wakes the rules, which only heard the hardware (B-79).
+    #[tokio::test]
+    async fn a_settings_save_wakes_the_power_rules() {
+        let state = AppState::new();
+        state.update_settings_with(|_| Ok(())).unwrap();
+        let woke =
+            tokio::time::timeout(Duration::from_millis(100), state.power_nudge.notified()).await;
+        assert!(woke.is_ok());
     }
 }

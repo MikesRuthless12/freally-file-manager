@@ -113,6 +113,11 @@ pub fn enqueue_jobs(
         });
         ids.push(id.as_u64());
     }
+    // The power rules see the new jobs: one started on battery or while
+    // too hot ran on until the next transition (Gemini's review, B-79).
+    if !ids.is_empty() {
+        state.power_nudge.notify_one();
+    }
     ids
 }
 

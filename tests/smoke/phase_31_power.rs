@@ -27,7 +27,7 @@ use std::time::Duration;
 use freally_power::{
     BatteryPolicy, NetworkClass, PowerAction, PowerBus, PowerEvent, PowerPolicies, PowerReason,
     PowerState, PresentationPolicy, SyntheticProbes, ThermalKind, ThermalPolicy, apply_event,
-    compute_action,
+    compute_action, compute_scoped_actions_at,
 };
 use freally_settings::{PowerPoliciesSettings, PowerRuleChoice, Settings, ThermalRuleChoice};
 
@@ -129,11 +129,12 @@ fn case3_presentation_pauses_under_default_policy() {
 }
 
 #[test]
-fn case4_thermal_default_surfaces_cap_sentinel() {
-    // Default thermal policy is CapPercent(50); compute_action
-    // encodes that as a `Cap { bytes_per_second: 0, … }` sentinel
-    // so the runner can resolve "percent of current" against its
-    // live shape state. This test locks the sentinel contract.
+fn case4_thermal_default_caps_half_the_rate() {
+    // Default thermal policy is CapPercent(50): half the transfer rate
+    // the runner passes in. It used to surface a `Cap { 0 }` sentinel,
+    // which `combine` took as the strictest cap of all, over a stricter
+    // battery cap (Gemini's review, B-79); with no rate there is
+    // nothing to halve, and the rule caps nothing.
     let policies = PowerPolicies::default();
     assert!(matches!(policies.thermal, ThermalPolicy::CapPercent { .. }));
     let mut s = PowerState::default();
@@ -144,17 +145,14 @@ fn case4_thermal_default_surfaces_cap_sentinel() {
             kind: ThermalKind::X86Cpuid,
         },
     );
-    let action = compute_action(&s, &policies);
-    match action {
+    assert_eq!(
+        compute_scoped_actions_at(&s, &policies, Some(10_000)).global,
         PowerAction::Cap {
-            bytes_per_second,
-            reason,
-        } => {
-            assert_eq!(bytes_per_second, 0, "sentinel cap");
-            assert_eq!(reason, PowerReason::ThermalThrottling);
+            bytes_per_second: 5_000,
+            reason: PowerReason::ThermalThrottling,
         }
-        other => panic!("expected thermal Cap sentinel, got {other:?}"),
-    }
+    );
+    assert_eq!(compute_action(&s, &policies), PowerAction::Continue);
 }
 
 #[test]

@@ -39,7 +39,7 @@ pub use event::{NetworkClass, PowerEvent, ThermalKind};
 pub use policy::{
     BatteryPolicy, FullscreenPolicy, NetworkPolicy, PowerAction, PowerPolicies, PowerReason,
     PowerState, PresentationPolicy, ScopedActions, ThermalPolicy, apply_event, compute_action,
-    compute_scoped_actions,
+    compute_scoped_actions, compute_scoped_actions_at,
 };
 pub use source::{
     BatteryProbe, BatterySnapshot, FullscreenProbe, NullProbes, PresentationProbe, ProbeSet,
