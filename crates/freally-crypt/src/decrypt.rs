@@ -61,19 +61,17 @@ impl Identity {
     }
 
     /// Append an SSH identity from a raw OpenSSH private-key blob
-    /// (plain-text PEM). Encrypted SSH keys surface
-    /// [`CryptError::IdentityLocked`] — Freally File Manager's Settings UI
-    /// prompts the user for the passphrase + decrypts to an
-    /// unencrypted blob before calling this helper. A future
-    /// revision may plumb a passphrase callback through age's
-    /// `EncryptedKey::decrypt` API directly.
+    /// (plain-text PEM). A key locked with a passphrase opens with
+    /// `passphrase` when it is first used (age unlocks it then, so a wrong
+    /// one fails that decryption); without one it surfaces
+    /// [`CryptError::IdentityLocked`].
     pub fn with_ssh(mut self, pem: &str, passphrase: Option<SecretString>) -> Result<Self> {
         self.add_ssh(pem, passphrase)?;
         Ok(self)
     }
 
     /// &mut-form of [`Self::with_ssh`].
-    pub fn add_ssh(&mut self, pem: &str, _passphrase: Option<SecretString>) -> Result<()> {
+    pub fn add_ssh(&mut self, pem: &str, passphrase: Option<SecretString>) -> Result<()> {
         let identity = age::ssh::Identity::from_buffer(pem.as_bytes(), None)
             .map_err(|e| CryptError::InvalidIdentity(format!("ssh: {e}")))?;
         match identity {
@@ -81,7 +79,18 @@ impl Identity {
                 self.entries.push(Box::new(identity));
                 Ok(())
             }
-            age::ssh::Identity::Encrypted(_) => Err(CryptError::IdentityLocked),
+            // The passphrase was taken and thrown away, so a locked key
+            // could never be used (Gemini's review, B-99).
+            age::ssh::Identity::Encrypted(_) => match passphrase {
+                Some(pw) => {
+                    let given = GivenPassphrase(std::sync::Arc::new(
+                        age::secrecy::SecretString::from(pw.expose_secret().to_string()),
+                    ));
+                    self.entries.push(Box::new(identity.with_callbacks(given)));
+                    Ok(())
+                }
+                None => Err(CryptError::IdentityLocked),
+            },
             age::ssh::Identity::Unsupported(_) => Err(CryptError::InvalidIdentity(
                 "SSH key type not supported by age".into(),
             )),
@@ -100,6 +109,30 @@ impl Identity {
     /// Iterate over the stored identities as age trait objects.
     fn iter_age(&self) -> impl Iterator<Item = &(dyn age::Identity + Send + Sync)> {
         self.entries.iter().map(|b| b.as_ref())
+    }
+}
+
+/// The passphrase of one SSH key, handed to age when the key is first
+/// used. Nothing else is asked of the user here.
+#[derive(Clone)]
+struct GivenPassphrase(std::sync::Arc<age::secrecy::SecretString>);
+
+impl age::Callbacks for GivenPassphrase {
+    fn display_message(&self, _: &str) {}
+
+    fn confirm(&self, _: &str, _: &str, _: Option<&str>) -> Option<bool> {
+        None
+    }
+
+    fn request_public_string(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn request_passphrase(&self, _: &str) -> Option<age::secrecy::SecretString> {
+        use age::secrecy::ExposeSecret as _;
+        Some(age::secrecy::SecretString::from(
+            self.0.expose_secret().to_string(),
+        ))
     }
 }
 
@@ -139,10 +172,10 @@ pub fn load_identities_from(dir: &Path) -> io::Result<Identity> {
     /// reading huge attacker files into memory.
     const MAX_IDENTITY_FILE_BYTES: u64 = 64 * 1024;
     /// Allowed identity-file extensions. Anything else is skipped
-    /// silently — pointing the picker at a generic dir like
-    /// `~/Downloads` would otherwise silently slurp every `*.txt`
-    /// the user has, including potentially attacker-planted
-    /// secrets that happen to parse as X25519 / SSH keys.
+    /// silently. `txt` stays: `age-keygen -o key.txt` is how age's own
+    /// documentation writes a key. Every file is only ever parsed as an
+    /// identity, at most [`MAX_IDENTITY_FILE_BYTES`] of it, and one that
+    /// isn't an identity is passed over.
     const IDENTITY_EXTENSIONS: &[&str] = &["age", "key", "txt", "pem", "id_ed25519", "id_rsa"];
 
     let mut id = Identity::new();
@@ -178,7 +211,19 @@ pub fn load_identities_from(dir: &Path) -> io::Result<Identity> {
         if md.len() > MAX_IDENTITY_FILE_BYTES {
             continue;
         }
-        let raw = std::fs::read_to_string(&path)?;
+        // Read to the cap (a file grown past it since is passed over), and
+        // pass over what isn't text: an encrypted `.age` file in the folder
+        // failed `read_to_string`, and the whole import with it (Gemini's
+        // review, B-99).
+        let mut bytes = Vec::new();
+        let read = std::fs::File::open(&path)
+            .and_then(|f| f.take(MAX_IDENTITY_FILE_BYTES + 1).read_to_end(&mut bytes));
+        if read.is_err() || bytes.len() as u64 > MAX_IDENTITY_FILE_BYTES {
+            continue;
+        }
+        let Ok(raw) = String::from_utf8(bytes) else {
+            continue;
+        };
         // Try each parse order: X25519 secret key string, then SSH
         // private key. Failures are non-fatal — we only want to
         // ingest recognisable identities.
@@ -195,6 +240,70 @@ mod tests {
     use super::*;
     use crate::encrypt::encrypted_writer;
     use crate::policy::EncryptionPolicy;
+
+    /// B-99 (Gemini, 2026-12-01): `add_ssh` took a passphrase and threw it
+    /// away, so an SSH key locked with one could never be used. The key
+    /// unlocks with it now. (The key is made here with `ssh-keygen`; none
+    /// is kept in the repository. Skipped where there is no `ssh-keygen`.)
+    #[test]
+    fn a_locked_ssh_key_opens_with_its_passphrase() {
+        use std::io::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let key = dir.path().join("k");
+        let made = std::process::Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "sesame", "-f"])
+            .arg(&key)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("skipping: no ssh-keygen here");
+            return;
+        }
+        let pem = std::fs::read_to_string(&key).unwrap();
+        let public = std::fs::read_to_string(key.with_extension("pub")).unwrap();
+        let recipient = age::ssh::Recipient::from_str(public.trim()).unwrap();
+        let mut sealed = Vec::new();
+        {
+            let encryptor =
+                age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))
+                    .unwrap();
+            let mut w = encryptor.wrap_output(&mut sealed).unwrap();
+            w.write_all(b"the message").unwrap();
+            w.finish().unwrap();
+        }
+        assert!(matches!(
+            Identity::new().with_ssh(&pem, None),
+            Err(CryptError::IdentityLocked)
+        ));
+        let id = Identity::new()
+            .with_ssh(&pem, Some(SecretString::from("sesame".to_string())))
+            .expect("the passphrase is taken");
+        let mut out = String::new();
+        decrypted_reader(std::io::Cursor::new(sealed), &id)
+            .expect("unlocked")
+            .read_to_string(&mut out)
+            .unwrap();
+        assert_eq!(out, "the message");
+    }
+
+    /// B-99: an encrypted `.age` file in the folder (binary, not an
+    /// identity) failed `read_to_string`, and the whole import with it.
+    #[test]
+    fn a_binary_age_file_doesnt_stop_a_folder_import() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("backup.age"),
+            [0xff, 0xfe, 0x00, 0x9f, 0x80],
+        )
+        .unwrap();
+        let secret = age::x25519::Identity::generate();
+        std::fs::write(
+            dir.path().join("key.age"),
+            secret.to_string().expose_secret(),
+        )
+        .unwrap();
+        let id = load_identities_from(dir.path()).expect("the import goes on");
+        assert_eq!(id.len(), 1);
+    }
 
     #[test]
     fn empty_identity_refuses_to_decrypt() {
