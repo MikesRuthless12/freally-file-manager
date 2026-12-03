@@ -889,8 +889,13 @@ impl CopyOptions {
         // than the file can fill). Align up to the minimum buffer
         // size so we never under-shoot the sector-alignment floor
         // the engine assumes downstream.
-        let file_cap = ((file_size as usize).saturating_add(MIN_BUFFER_SIZE - 1))
-            .min(configured.max(MIN_BUFFER_SIZE));
+        // Masked: it added the alignment and never masked, so a 100 KiB
+        // file got a 167,935-byte buffer (Gemini's review, O-14). A
+        // configured size that isn't a whole number of blocks is taken
+        // down to one.
+        let block = !(MIN_BUFFER_SIZE - 1);
+        let file_cap = ((file_size as usize).saturating_add(MIN_BUFFER_SIZE - 1) & block)
+            .min(configured.max(MIN_BUFFER_SIZE) & block);
         let base = file_cap.max(MIN_BUFFER_SIZE);
         // Step 2: for truly huge files, step up above the
         // configured value — amortizes the per-syscall cost over
@@ -1139,6 +1144,25 @@ mod tests {
         };
         let buf = opts.buffer_size_for_file(10 * 1024);
         assert_eq!(buf, MIN_BUFFER_SIZE);
+    }
+
+    /// O-14 (Gemini, 2026-12-01): "align up to the minimum buffer size"
+    /// added the alignment but never masked, so a 100 KiB file got a
+    /// 167,935-byte buffer. It's a whole number of 64 KiB blocks.
+    #[test]
+    fn buffer_size_for_file_is_a_whole_number_of_blocks() {
+        let opts = CopyOptions {
+            buffer_size: 1024 * 1024,
+            ..Default::default()
+        };
+        assert_eq!(opts.buffer_size_for_file(100 * 1024), 128 * 1024);
+        for size in [1u64, 65_535, 65_537, 300_000, 999_999] {
+            assert_eq!(
+                opts.buffer_size_for_file(size) % MIN_BUFFER_SIZE,
+                0,
+                "{size}"
+            );
+        }
     }
 
     #[test]

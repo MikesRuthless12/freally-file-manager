@@ -847,7 +847,16 @@ async fn copy_file_once(
     // Source-side hasher: when verify is enabled we reuse the bytes the
     // copy loop is already reading. Dst-side hashing is a separate
     // post-pass below.
-    let mut src_hasher: Option<Box<dyn Hasher>> = opts.verify.as_ref().map(|v| v.make());
+    //
+    // With BLAKE3 verify and a journal, the journal's hasher serves both:
+    // every byte was hashed twice (Gemini's review, O-14).
+    let shared_blake3 =
+        opts.journal.is_some() && opts.verify.as_ref().is_some_and(|v| v.name() == "blake3");
+    let mut src_hasher: Option<Box<dyn Hasher>> = if shared_blake3 {
+        None
+    } else {
+        opts.verify.as_ref().map(|v| v.make())
+    };
 
     // Phase 20 — running BLAKE3 of the source bytes already
     // consumed. Independent of the verify hasher (which may be a
@@ -869,15 +878,17 @@ async fn copy_file_once(
     // those bytes are the source's first `resume_offset` bytes (the
     // BLAKE3 match in `decide_resume`), and without them both would
     // describe only `[resume_offset..end)`, never the whole file.
-    if matches!(resume_decision, ResumeDecision::Resume { .. }) {
-        prime_from_dst_prefix(
-            &dst_path,
-            resume_offset,
-            journal_hasher.as_mut(),
-            provenance_encoder.as_mut(),
-        )
-        .await
-        .map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?;
+    if let ResumeDecision::Resume { prefix, .. } = resume_decision {
+        // The journal goes on from the prefix `decide_resume` hashed; the
+        // destination is read again only for the provenance encoder (O-14).
+        if journal_hasher.is_some() {
+            journal_hasher = Some(*prefix);
+        }
+        if provenance_encoder.is_some() {
+            prime_from_dst_prefix(&dst_path, resume_offset, None, provenance_encoder.as_mut())
+                .await
+                .map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?;
+        }
     }
 
     let started_at = Instant::now();
@@ -1066,9 +1077,18 @@ async fn copy_file_once(
 
             // Verify pass: re-hash the destination and compare against
             // the source-side hash we built during the write loop.
-            if let (Some(verifier), Some(src_h)) = (opts.verify.as_ref(), src_hasher.take()) {
-                match run_verify_pass(&src_path, &dst_path, &opts, verifier, src_h, &ctrl, &events)
-                    .await
+            let src_digest = match src_hasher.take() {
+                Some(h) => Some(h.finalize()),
+                None if shared_blake3 => journal_hasher
+                    .as_ref()
+                    .map(|h| h.finalize().as_bytes().to_vec()),
+                None => None,
+            };
+            if let (Some(verifier), Some(src_digest)) = (opts.verify.as_ref(), src_digest) {
+                match run_verify_pass(
+                    &src_path, &dst_path, &opts, verifier, src_digest, &ctrl, &events,
+                )
+                .await
                 {
                     Ok(()) => {}
                     Err(err) => {
@@ -1130,11 +1150,10 @@ async fn run_verify_pass(
     dst_path: &Path,
     opts: &CopyOptions,
     verifier: &crate::verify::Verifier,
-    src_hasher: Box<dyn Hasher>,
+    src_digest: Vec<u8>,
     ctrl: &CopyControl,
     events: &mpsc::Sender<CopyEvent>,
 ) -> Result<(), CopyError> {
-    let src_digest = src_hasher.finalize();
     let src_hex = hex_encode(&src_digest);
     let algorithm_name = verifier.name();
 
@@ -1197,7 +1216,9 @@ async fn run_verify_pass(
     let dst_file = File::open(dst_path)
         .await
         .map_err(|e| CopyError::from_io(src_path, dst_path, e))?;
-    let buf_size = opts.clamped_buffer_size();
+    // Sized to the file: the configured size, up to 16 MiB, was taken for
+    // every file however small (O-14).
+    let buf_size = opts.buffer_size_for_file(total);
     let mut reader = BufReader::with_capacity(buf_size, dst_file);
     let mut dst_hasher = verifier.make();
     let started_at = Instant::now();
@@ -1757,7 +1778,13 @@ async fn sparse_copy_body(
             .map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?
         };
         run_verify_pass(
-            &src_path, &dst_path, &opts, verifier, src_full, &ctrl, &events,
+            &src_path,
+            &dst_path,
+            &opts,
+            verifier,
+            src_full.finalize(),
+            &ctrl,
+            &events,
         )
         .await?;
     }
@@ -2123,8 +2150,13 @@ enum ResumeDecision {
     FreshStart,
     /// Journal said `Resume` *and* the prefix re-hash matched. Open
     /// dst without truncate, seek both ends to `offset`, continue
-    /// from there.
-    Resume { offset: u64 },
+    /// from there. `prefix` is the BLAKE3 of those first `offset`
+    /// bytes, for the journal to go on from: they were read and hashed
+    /// a second time to prime it (Gemini's review, O-14).
+    Resume {
+        offset: u64,
+        prefix: Box<blake3::Hasher>,
+    },
     /// Journal said `AlreadyComplete` *and* the destination's full-
     /// file hash matched. Skip the copy loop; the caller short-
     /// circuits to a synthetic `Completed` event. `final_hash` is
@@ -2241,7 +2273,7 @@ async fn decide_resume(
                     .await;
                 return Ok(ResumeDecision::FreshStart);
             }
-            let computed = match hash_dst_prefix(dst_path, offset).await {
+            let dst_prefix = match hash_prefix(dst_path, offset).await {
                 Ok(h) => h,
                 Err(_) => {
                     let _ = events
@@ -2253,6 +2285,7 @@ async fn decide_resume(
                     return Ok(ResumeDecision::FreshStart);
                 }
             };
+            let computed = *dst_prefix.finalize().as_bytes();
             if computed == src_hash_at_offset
                 && hash_dst_prefix(src_path, offset).await.ok() != Some(src_hash_at_offset)
             {
@@ -2267,7 +2300,10 @@ async fn decide_resume(
                     .await;
                 Ok(ResumeDecision::FreshStart)
             } else if computed == src_hash_at_offset {
-                Ok(ResumeDecision::Resume { offset })
+                Ok(ResumeDecision::Resume {
+                    offset,
+                    prefix: Box::new(dst_prefix),
+                })
             } else {
                 let _ = events
                     .send(CopyEvent::ResumeAborted {
@@ -2286,6 +2322,11 @@ async fn decide_resume(
 /// the `BufReader` default and is a safe lower bound on every
 /// supported filesystem.
 async fn hash_dst_prefix(path: &Path, n: u64) -> std::io::Result<[u8; 32]> {
+    Ok(*hash_prefix(path, n).await?.finalize().as_bytes())
+}
+
+/// The BLAKE3 hasher of `path`'s first `n` bytes, to go on from.
+async fn hash_prefix(path: &Path, n: u64) -> std::io::Result<blake3::Hasher> {
     let mut f = tokio::fs::File::open(path).await?;
     let mut hasher = blake3::Hasher::new();
     let mut remaining = n;
@@ -2302,7 +2343,7 @@ async fn hash_dst_prefix(path: &Path, n: u64) -> std::io::Result<[u8; 32]> {
         hasher.update(&buf[..read]);
         remaining -= read as u64;
     }
-    Ok(*hasher.finalize().as_bytes())
+    Ok(hasher)
 }
 
 /// Feed the destination's first `n` bytes to the journal hasher and the
@@ -2688,5 +2729,25 @@ mod tests {
             .await
             .expect_err("a 10-byte destination cannot prime a 20-byte prefix");
         assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+    }
+
+    /// O-14 (Gemini, 2026-12-01): a resume hashed the destination's
+    /// beginning to decide, threw that away, and read it all again to prime
+    /// the journal; with BLAKE3 verify and a journal, every byte was hashed
+    /// twice; the verify pass read with the configured buffer, however
+    /// small the file.
+    #[test]
+    fn the_copy_hashes_each_byte_once_and_reads_the_prefix_once() {
+        let src = include_str!("engine.rs");
+        let body = |name: &str| {
+            let start = src.find(&format!("fn {name}(")).unwrap();
+            &src[start..start + src[start..].find("\n}\n").unwrap()]
+        };
+        let resume = body("decide_resume");
+        assert!(resume.contains("prefix: Box::new(dst_prefix)"));
+        let copy = body("copy_file_once");
+        assert!(copy.contains("let shared_blake3 ="));
+        assert!(copy.contains("prime_from_dst_prefix(&dst_path, resume_offset, None"));
+        assert!(body("run_verify_pass").contains("buffer_size_for_file("));
     }
 }
