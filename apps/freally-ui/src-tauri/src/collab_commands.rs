@@ -19,7 +19,8 @@
 //! had. The UI copy says so, and `freally_collab`'s crate docs explain
 //! why a truthful implementation is impossible.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use freally_collab::{AdminKey, Roster};
 use serde::Serialize;
@@ -41,9 +42,17 @@ fn roster_path(state: &AppState) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("collab-roster.json"))
 }
 
+/// Held from a membership change's read of the roster to its save: two at
+/// once each read it, and the later save dropped the earlier's member
+/// (Gemini's review, B-80).
+static ROSTER_CHANGE: Mutex<()> = Mutex::new(());
+
 fn load_roster(state: &AppState) -> Result<Option<Roster>, String> {
-    let path = roster_path(state);
-    match std::fs::read_to_string(&path) {
+    load_roster_at(&roster_path(state))
+}
+
+fn load_roster_at(path: &Path) -> Result<Option<Roster>, String> {
+    match std::fs::read_to_string(path) {
         Ok(text) => {
             let roster = Roster::from_json(&text).map_err(|e| format!("roster: {e}"))?;
             // This is trusted local state, not authenticated peer input.
@@ -68,8 +77,7 @@ fn load_roster(state: &AppState) -> Result<Option<Roster>, String> {
     }
 }
 
-fn save_roster(state: &AppState, roster: &Roster) -> Result<(), String> {
-    let path = roster_path(state);
+fn save_roster_at(path: &Path, roster: &Roster) -> Result<(), String> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -81,23 +89,40 @@ fn save_roster(state: &AppState, roster: &Roster) -> Result<(), String> {
     // JSON — which would take the whole collaboration panel down with
     // no way back. Matches the tmp+rename in `plugin_commands` and
     // `dropstack`.
-    let tmp = path.with_extension("json.tmp");
+    // A staging name of its own, so another writer's can't be renamed
+    // half-written into place (B-80).
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let tmp = path.with_extension(format!("json.{}.{nanos}.tmp", std::process::id()));
     std::fs::write(&tmp, json).map_err(|e| format!("roster: {e}"))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("roster: {e}"))
+    std::fs::rename(&tmp, path).map_err(|e| format!("roster: {e}"))
 }
 
-/// Load the admin key from the credential store, or mint and store one.
-fn admin_key(state: &AppState) -> Result<AdminKey, String> {
-    let store = crate::cloud_commands::credential_store(state)?;
-    if let Some(hex) = store.load(ADMIN_KEY_ENTRY).map_err(|e| e.to_string())? {
+/// Where the admin signing seed is kept: the credential store, or a
+/// test's memory.
+trait AdminKeyStore {
+    /// The stored key, if there is one; never mints.
+    fn load_key(&self) -> Result<Option<AdminKey>, String>;
+    /// Mint a key and store it.
+    fn mint_key(&self) -> Result<AdminKey, String>;
+}
+
+impl AdminKeyStore for freally_cloud::Credentials {
+    fn load_key(&self) -> Result<Option<AdminKey>, String> {
+        let Some(hex) = self.load(ADMIN_KEY_ENTRY).map_err(|e| e.to_string())? else {
+            return Ok(None);
+        };
         let raw = hex_to_seed(&hex).ok_or("collab-admin-key-corrupt")?;
-        return Ok(AdminKey::from_seed(&raw));
+        Ok(Some(AdminKey::from_seed(&raw)))
     }
-    let key = AdminKey::generate().map_err(|e| e.to_string())?;
-    store
-        .store(ADMIN_KEY_ENTRY, &seed_to_hex(&key.seed()))
-        .map_err(|e| e.to_string())?;
-    Ok(key)
+
+    fn mint_key(&self) -> Result<AdminKey, String> {
+        let key = AdminKey::generate().map_err(|e| e.to_string())?;
+        self.store(ADMIN_KEY_ENTRY, &seed_to_hex(&key.seed()))
+            .map_err(|e| e.to_string())?;
+        Ok(key)
+    }
 }
 
 /// The admin key, checked against the one the roster was created with.
@@ -105,22 +130,61 @@ fn admin_key(state: &AppState) -> Result<AdminKey, String> {
 /// The roster lives beside `settings.toml` while the seed lives in the
 /// credential store, and those two can part company — a restored config
 /// dir, a new machine, or toggling portable mode (which swaps the OS
-/// keychain for the encrypted file). `admin_key` would then mint a
-/// *fresh* key, sign a revocation with it, and save a roster whose
-/// tokens no longer verify against its own `admin_public`; from that
-/// point `load_roster` hard-errors and every collab command, including
-/// read-only `collab_roster`, fails permanently with no way back.
-/// Refusing up front leaves the roster intact.
-fn admin_key_for(state: &AppState, roster: &Roster) -> Result<AdminKey, String> {
-    let key = admin_key(state)?;
-    if seed_to_hex(&key.public()) != roster.admin_public {
-        return Err(
+/// keychain for the encrypted file). A fresh key would sign a revocation
+/// the roster's own `admin_public` can't verify; from that point
+/// `load_roster` hard-errors and every collab command, including read-only
+/// `collab_roster`, fails permanently with no way back. Refusing up front
+/// leaves the roster intact, and nothing is minted for a roster that
+/// already has its key (Gemini's review, B-80).
+fn admin_key_for(store: &impl AdminKeyStore, roster: &Roster) -> Result<AdminKey, String> {
+    match store.load_key()? {
+        Some(key) if seed_to_hex(&key.public()) == roster.admin_public => Ok(key),
+        _ => Err(
             "this install's collaboration admin key does not match the roster's; \
              restore the original key before changing membership"
                 .to_string(),
-        );
+        ),
     }
-    Ok(key)
+}
+
+/// Add `label` to the roster at `path`, creating the roster (and minting
+/// its admin key, unless one is stored) on first use. A roster that exists
+/// takes a change only from its own admin key.
+fn add_member_at(
+    store: &impl AdminKeyStore,
+    path: &Path,
+    label: &str,
+    recipient: &str,
+) -> Result<(), String> {
+    let _change = ROSTER_CHANGE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut roster = match load_roster_at(path)? {
+        Some(roster) => {
+            admin_key_for(store, &roster)?;
+            roster
+        }
+        None => {
+            let admin = match store.load_key()? {
+                Some(key) => key,
+                None => store.mint_key()?,
+            };
+            Roster::new(&admin)
+        }
+    };
+    roster
+        .add_member(label, recipient)
+        .map_err(|e| e.to_string())?;
+    save_roster_at(path, &roster)
+}
+
+/// Revoke `label` from the roster at `path`, signed by its admin key.
+fn remove_member_at(store: &impl AdminKeyStore, path: &Path, label: &str) -> Result<(), String> {
+    let _change = ROSTER_CHANGE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut roster = load_roster_at(path)?.ok_or("collab-no-roster")?;
+    let admin = admin_key_for(store, &roster)?;
+    roster
+        .remove_member(label, &admin)
+        .map_err(|e| e.to_string())?;
+    save_roster_at(path, &roster)
 }
 
 fn seed_to_hex(seed: &[u8; 32]) -> String {
@@ -194,15 +258,8 @@ pub fn collab_add_member(
     label: String,
     recipient: String,
 ) -> Result<(), String> {
-    let admin = admin_key(&state)?;
-    let mut roster = match load_roster(&state)? {
-        Some(r) => r,
-        None => Roster::new(&admin),
-    };
-    roster
-        .add_member(&label, &recipient)
-        .map_err(|e| e.to_string())?;
-    save_roster(&state, &roster)
+    let store = crate::cloud_commands::credential_store(&state)?;
+    add_member_at(&store, &roster_path(&state), &label, &recipient)
 }
 
 /// `collab_remove_member(label)` — revoke a collaborator.
@@ -214,12 +271,8 @@ pub fn collab_remove_member(
     state: tauri::State<'_, AppState>,
     label: String,
 ) -> Result<(), String> {
-    let mut roster = load_roster(&state)?.ok_or("collab-no-roster")?;
-    let admin = admin_key_for(&state, &roster)?;
-    roster
-        .remove_member(&label, &admin)
-        .map_err(|e| e.to_string())?;
-    save_roster(&state, &roster)
+    let store = crate::cloud_commands::credential_store(&state)?;
+    remove_member_at(&store, &roster_path(&state), &label)
 }
 
 /// `collab_generate_identity()` — mint a keypair for a new member.
@@ -289,6 +342,73 @@ pub fn collab_decrypt(path: String, dst: String, secret: String) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An admin-key store in memory: the credential store's file form
+    /// costs seconds a read in a debug build.
+    #[derive(Default)]
+    struct Memory(std::sync::Mutex<Option<[u8; 32]>>);
+
+    impl AdminKeyStore for Memory {
+        fn load_key(&self) -> Result<Option<AdminKey>, String> {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .map(|seed| AdminKey::from_seed(&seed)))
+        }
+        fn mint_key(&self) -> Result<AdminKey, String> {
+            let key = AdminKey::generate().map_err(|e| e.to_string())?;
+            *self.0.lock().unwrap() = Some(key.seed());
+            Ok(key)
+        }
+    }
+
+    /// B-80 (Gemini, 2026-12-01): an add fetched the admin key before it
+    /// read the roster, so an install whose store lacked the roster's key
+    /// minted and stored a new one that could never match it.
+    #[test]
+    fn an_add_to_a_roster_needs_its_admin_key_and_mints_none() {
+        let d = tempfile::tempdir().unwrap();
+        let roster = d.path().join("collab-roster.json");
+        let owner = Memory::default();
+        let (_, alice) = freally_collab::generate_member();
+        add_member_at(&owner, &roster, "alice", &alice).unwrap();
+        assert!(
+            owner.load_key().unwrap().is_some(),
+            "the first add mints it"
+        );
+
+        let other = Memory::default();
+        let (_, bob) = freally_collab::generate_member();
+        assert!(add_member_at(&other, &roster, "bob", &bob).is_err());
+        assert!(other.load_key().unwrap().is_none(), "no key minted for it");
+        add_member_at(&owner, &roster, "bob", &bob).unwrap();
+        assert_eq!(load_roster_at(&roster).unwrap().unwrap().members.len(), 2);
+    }
+
+    /// Two changes at once each read the roster, and the later save
+    /// dropped the earlier's member, both staging through one file (B-80).
+    #[test]
+    fn changes_at_once_keep_every_member() {
+        let d = tempfile::tempdir().unwrap();
+        let roster = std::sync::Arc::new(d.path().join("collab-roster.json"));
+        let owner = std::sync::Arc::new(Memory::default());
+        let (_, first) = freally_collab::generate_member();
+        add_member_at(owner.as_ref(), &roster, "m0", &first).unwrap();
+        let adds: Vec<_> = (1..=8)
+            .map(|i| {
+                let (owner, roster) = (owner.clone(), roster.clone());
+                std::thread::spawn(move || {
+                    let (_, recipient) = freally_collab::generate_member();
+                    add_member_at(owner.as_ref(), &roster, &format!("m{i}"), &recipient)
+                })
+            })
+            .collect();
+        for add in adds {
+            add.join().unwrap().unwrap();
+        }
+        assert_eq!(load_roster_at(&roster).unwrap().unwrap().members.len(), 9);
+    }
 
     #[test]
     fn a_file_past_the_cap_is_refused_whole_before_it_is_read() {
