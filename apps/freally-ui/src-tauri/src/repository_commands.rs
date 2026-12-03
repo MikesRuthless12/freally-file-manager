@@ -328,7 +328,9 @@ pub async fn repository_export_report(
     })
     .await
     .map_err(|e| format!("export task: {e}"))??;
-    std::fs::write(&path, content).map_err(|e| format!("write report: {e}"))
+    tokio::fs::write(&path, content)
+        .await
+        .map_err(|e| format!("write report: {e}"))
 }
 
 // ---------------------------------------------------------------------
@@ -487,60 +489,63 @@ pub fn repository_remote_get(state: tauri::State<'_, AppState>) -> RepoRemoteDto
 /// store's backend is fixed when the store is opened, and swapping it
 /// under a live repository would strand the unsealed active pack.
 #[tauri::command]
-pub fn repository_remote_set(
+pub async fn repository_remote_set(
     state: tauri::State<'_, AppState>,
     remote: RepoRemoteDto,
 ) -> Result<(), String> {
-    // Reject a name that is not a configured remote — otherwise the
-    // setting silently does nothing until someone reads the log.
-    if !remote.backend.is_empty() {
-        let snap = state.settings_snapshot();
-        if !snap
-            .remotes
-            .backends
-            .iter()
-            .any(|b| b.name == remote.backend)
-        {
-            return Err("repo-remote-unknown".to_string());
-        }
+    on_blocking_pool(&state, move |state| {
+        // Reject a name that is not a configured remote — otherwise the
+        // setting silently does nothing until someone reads the log.
+        if !remote.backend.is_empty() {
+            let snap = state.settings_snapshot();
+            if !snap
+                .remotes
+                .backends
+                .iter()
+                .any(|b| b.name == remote.backend)
+            {
+                return Err("repo-remote-unknown".to_string());
+            }
 
-        // Refuse to point a repository that already holds data at an
-        // object store. `ChunkStore::open_with_backend` swaps the
-        // backend after opening and `read_pack_range` only special-cases
-        // the *active* pack, so every previously written local pack
-        // would be fetched from a bucket that has never seen it — every
-        // existing snapshot would fail with `MissingChunk` on the next
-        // launch, and nothing uploads them. Switching an empty
-        // repository is fine, which is the case the wizard actually
-        // creates.
-        let populated = state
-            .repository()
-            .and_then(|repo| repo.stats().ok())
-            .is_some_and(|s| s.chunk_count > 0 || s.snapshot_count > 0);
-        if populated && snap.chunk_store.remote_backend != remote.backend {
-            return Err("repo-remote-not-empty".to_string());
+            // Refuse to point a repository that already holds data at an
+            // object store. `ChunkStore::open_with_backend` swaps the
+            // backend after opening and `read_pack_range` only special-cases
+            // the *active* pack, so every previously written local pack
+            // would be fetched from a bucket that has never seen it — every
+            // existing snapshot would fail with `MissingChunk` on the next
+            // launch, and nothing uploads them. Switching an empty
+            // repository is fine, which is the case the wizard actually
+            // creates.
+            let populated = state
+                .repository()
+                .and_then(|repo| repo.stats().ok())
+                .is_some_and(|s| s.chunk_count > 0 || s.snapshot_count > 0);
+            if populated && snap.chunk_store.remote_backend != remote.backend {
+                return Err("repo-remote-not-empty".to_string());
+            }
         }
-    }
-    // The cache folder through the IPC guard, as every other path
-    // (Gemini's review, S-49).
-    let cache_dir = if remote.cache_dir.trim().is_empty() {
-        String::new()
-    } else {
-        validate_ipc_path(&remote.cache_dir)
-            .map_err(err_string)?
-            .to_string_lossy()
-            .into_owned()
-    };
-    let mut guard = state.settings.write().map_err(|e| e.to_string())?;
-    guard.chunk_store.remote_backend = remote.backend;
-    guard.chunk_store.remote_cache_dir = cache_dir;
-    let path = state.settings_path.as_path();
-    if path.as_os_str().is_empty() {
-        return Ok(());
-    }
-    guard
-        .save_to(path)
-        .map_err(|e| format!("save settings: {e}"))
+        // The cache folder through the IPC guard, as every other path
+        // (Gemini's review, S-49).
+        let cache_dir = if remote.cache_dir.trim().is_empty() {
+            String::new()
+        } else {
+            validate_ipc_path(&remote.cache_dir)
+                .map_err(err_string)?
+                .to_string_lossy()
+                .into_owned()
+        };
+        let mut guard = state.settings.write().map_err(|e| e.to_string())?;
+        guard.chunk_store.remote_backend = remote.backend;
+        guard.chunk_store.remote_cache_dir = cache_dir;
+        let path = state.settings_path.as_path();
+        if path.as_os_str().is_empty() {
+            return Ok(());
+        }
+        guard
+            .save_to(path)
+            .map_err(|e| format!("save settings: {e}"))
+    })
+    .await
 }
 
 /// Phase 49i — full compaction (quick gc + rewrite half-dead packs). Spawns
@@ -632,6 +637,19 @@ fn repo_entry_dto(e: &freally_settings::RepoEntry, active: &str) -> RepoEntryDto
 }
 
 /// Persist `settings` (no-op when the path is empty, e.g. tests).
+/// Run `work` with the app's state on the blocking pool. These commands
+/// ran on Tauri's main thread — scrypt for a second or more, redb, the
+/// disk — and the window froze while they did (Gemini's review, O-7).
+async fn on_blocking_pool<T: Send + 'static>(
+    state: &AppState,
+    work: impl FnOnce(&AppState) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let state = state.clone();
+    tokio::task::spawn_blocking(move || work(&state))
+        .await
+        .map_err(|e| format!("repository task: {e}"))?
+}
+
 fn persist_settings(state: &AppState, settings: &freally_settings::Settings) -> Result<(), String> {
     let path = state.settings_path.as_path();
     if path.as_os_str().is_empty() {
@@ -710,70 +728,79 @@ pub fn repository_list(state: tauri::State<'_, AppState>) -> Vec<RepoEntryDto> {
 
 /// Create a NEW repository at `path`, register it, and make it active.
 #[tauri::command]
-pub fn repository_create(
+pub async fn repository_create(
     state: tauri::State<'_, AppState>,
     name: String,
     path: String,
     password: Option<String>,
 ) -> Result<RepoEntryDto, String> {
-    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
-    // is refused with its NUL, control characters or `..` segments.
-    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
-    let mut repo =
-        freally_chunk::Repository::create(std::path::Path::new(&path), password.as_deref())
-            .map_err(|e| e.to_string())?;
-    // Apply the persisted at-rest compression policy (Phase 49h), matching the
-    // startup path — otherwise a repo created after launch silently defaults to
-    // Off while the UI still reports the configured policy.
-    repo.set_compression(crate::compression_from_settings(
-        &state.settings_snapshot().chunk_store.compression,
-    ));
-    register_and_activate(&state, name, path, std::sync::Arc::new(repo))
+    on_blocking_pool(&state, move |state| {
+        // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+        // is refused with its NUL, control characters or `..` segments.
+        crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
+        let mut repo =
+            freally_chunk::Repository::create(std::path::Path::new(&path), password.as_deref())
+                .map_err(|e| e.to_string())?;
+        // Apply the persisted at-rest compression policy (Phase 49h), matching the
+        // startup path — otherwise a repo created after launch silently defaults to
+        // Off while the UI still reports the configured policy.
+        repo.set_compression(crate::compression_from_settings(
+            &state.settings_snapshot().chunk_store.compression,
+        ));
+        register_and_activate(state, name, path, std::sync::Arc::new(repo))
+    })
+    .await
 }
 
 /// Connect to an EXISTING repository at `path`, register it, make it active.
 #[tauri::command]
-pub fn repository_connect(
+pub async fn repository_connect(
     state: tauri::State<'_, AppState>,
     name: String,
     path: String,
     password: Option<String>,
 ) -> Result<RepoEntryDto, String> {
-    // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
-    // is refused with its NUL, control characters or `..` segments.
-    crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
-    let repo = open_or_reuse(&state, &path, password.as_deref())?;
-    register_and_activate(&state, name, path, repo)
+    on_blocking_pool(&state, move |state| {
+        // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
+        // is refused with its NUL, control characters or `..` segments.
+        crate::ipc_safety::validate_ipc_path(&path).map_err(|e| e.to_string())?;
+        let repo = open_or_reuse(state, &path, password.as_deref())?;
+        register_and_activate(state, name, path, repo)
+    })
+    .await
 }
 
 /// Switch the active repository. `id == ""` restores the startup default.
 #[tauri::command]
-pub fn repository_set_active(
+pub async fn repository_set_active(
     state: tauri::State<'_, AppState>,
     id: String,
     password: Option<String>,
 ) -> Result<Option<RepoEntryDto>, String> {
-    if id.is_empty() {
-        state.set_repository(state.default_repository());
+    on_blocking_pool(&state, move |state| {
+        if id.is_empty() {
+            state.set_repository(state.default_repository());
+            let mut guard = state.settings.write().map_err(|e| e.to_string())?;
+            guard.repository.active = String::new();
+            persist_settings(state, &guard)?;
+            return Ok(None);
+        }
+        let entry = state
+            .settings_snapshot()
+            .repository
+            .repos
+            .iter()
+            .find(|e| e.id == id)
+            .cloned()
+            .ok_or("repository not found")?;
+        let repo = open_or_reuse(state, &entry.path, password.as_deref())?;
+        state.set_repository(Some(repo));
         let mut guard = state.settings.write().map_err(|e| e.to_string())?;
-        guard.repository.active = String::new();
-        persist_settings(&state, &guard)?;
-        return Ok(None);
-    }
-    let entry = state
-        .settings_snapshot()
-        .repository
-        .repos
-        .iter()
-        .find(|e| e.id == id)
-        .cloned()
-        .ok_or("repository not found")?;
-    let repo = open_or_reuse(&state, &entry.path, password.as_deref())?;
-    state.set_repository(Some(repo));
-    let mut guard = state.settings.write().map_err(|e| e.to_string())?;
-    guard.repository.active = id.clone();
-    persist_settings(&state, &guard)?;
-    Ok(Some(repo_entry_dto(&entry, &id)))
+        guard.repository.active = id.clone();
+        persist_settings(state, &guard)?;
+        Ok(Some(repo_entry_dto(&entry, &id)))
+    })
+    .await
 }
 
 /// Remove a repository from the list (data on disk is untouched). If it was
@@ -792,14 +819,17 @@ pub fn repository_disconnect(state: tauri::State<'_, AppState>, id: String) -> R
 
 /// Rotate the active repository's access passphrase (Phase 49k gate).
 #[tauri::command]
-pub fn repository_change_password(
+pub async fn repository_change_password(
     state: tauri::State<'_, AppState>,
     old: Option<String>,
     new: String,
 ) -> Result<(), String> {
-    let repo = state.repository().ok_or("repository-unavailable")?;
-    repo.change_password(old.as_deref(), &new)
-        .map_err(|e| e.to_string())
+    on_blocking_pool(&state, move |state| {
+        let repo = state.repository().ok_or("repository-unavailable")?;
+        repo.change_password(old.as_deref(), &new)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 // ---------------------------------------------------------------------
@@ -823,17 +853,22 @@ pub struct KeySlotDto {
 /// `repository_list_keys()` — slots on the active repository. Empty
 /// when the repository has no passphrase gate at all.
 #[tauri::command]
-pub fn repository_list_keys(state: tauri::State<'_, AppState>) -> Result<Vec<KeySlotDto>, String> {
-    let repo = state.repository().ok_or("repository-unavailable")?;
-    Ok(repo
-        .list_keys()
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .map(|s| KeySlotDto {
-            label: s.label,
-            kind: s.kind,
-        })
-        .collect())
+pub async fn repository_list_keys(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<KeySlotDto>, String> {
+    on_blocking_pool(&state, move |state| {
+        let repo = state.repository().ok_or("repository-unavailable")?;
+        Ok(repo
+            .list_keys()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|s| KeySlotDto {
+                label: s.label,
+                kind: s.kind,
+            })
+            .collect())
+    })
+    .await
 }
 
 /// `repository_add_key(label, password, auth)` — add a credential so
@@ -861,12 +896,15 @@ pub async fn repository_add_key(
 /// refused by the keyfile layer and surfaces here as an error, because
 /// it would leave the repository permanently unopenable.
 #[tauri::command]
-pub fn repository_remove_key(
+pub async fn repository_remove_key(
     state: tauri::State<'_, AppState>,
     label: String,
 ) -> Result<bool, String> {
-    let repo = state.repository().ok_or("repository-unavailable")?;
-    repo.remove_key(&label).map_err(|e| e.to_string())
+    on_blocking_pool(&state, move |state| {
+        let repo = state.repository().ok_or("repository-unavailable")?;
+        repo.remove_key(&label).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// `repository_generate_recovery_key(auth)` — mint a recovery key.
@@ -1438,4 +1476,36 @@ pub async fn repository_gc(state: tauri::State<'_, AppState>) -> Result<GcReport
         packs_removed: report.packs_removed,
         bytes_reclaimed: report.bytes_reclaimed,
     })
+}
+
+#[cfg(test)]
+mod main_thread_tests {
+    /// O-7 (Gemini, 2026-12-01): these commands ran on Tauri's main thread
+    /// — scrypt for a second or more, redb and the disk — and the window
+    /// froze while they did. Each is async and does its work on the
+    /// blocking pool.
+    #[test]
+    fn the_heavy_repository_commands_leave_the_main_thread() {
+        let src = include_str!("repository_commands.rs");
+        for name in [
+            "repository_create",
+            "repository_connect",
+            "repository_set_active",
+            "repository_change_password",
+            "repository_remote_set",
+            "repository_list_keys",
+            "repository_remove_key",
+        ] {
+            assert!(src.contains(&format!("pub async fn {name}(")), "{name}");
+            let start = src.find(&format!("pub async fn {name}(")).unwrap();
+            let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+            assert!(
+                body.contains("on_blocking_pool("),
+                "{name} works off the async worker"
+            );
+        }
+        let export = src.find("pub async fn repository_export_report(").unwrap();
+        let export = &src[export..export + src[export..].find("\n}\n").unwrap()];
+        assert!(!export.contains("std::fs::write("));
+    }
 }
