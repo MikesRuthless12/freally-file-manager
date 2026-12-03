@@ -810,6 +810,7 @@ async fn forward_events(
             since: std::time::Instant::now(),
             in_tree: false,
             queue: queue.clone(),
+            floor: crate::verify_progress::Floor::default(),
         }),
         ..Gathered::default()
     };
@@ -1515,6 +1516,8 @@ struct VerifyState {
     since: std::time::Instant,
     in_tree: bool,
     queue: Queue,
+    /// The figures already shown, so the bar never dips (`Floor`).
+    floor: crate::verify_progress::Floor,
 }
 
 impl Gathered {
@@ -1542,13 +1545,13 @@ impl Gathered {
         if let Some(mut dto) = self.progress.take() {
             // With verify on, the job's progress is its copy and its verify
             // together: one bar of two halves, and the time left for both.
-            if let Some(v) = &self.verify {
-                let work = crate::verify_progress::Work::of(
+            if let Some(v) = &mut self.verify {
+                let work = v.floor.raise(crate::verify_progress::Work::of(
                     v.in_tree,
                     dto.bytes_done,
                     dto.bytes_total,
                     &v.tally,
-                );
+                ));
                 dto.bytes_done = work.copied;
                 dto.bytes_verified = Some(work.verified);
                 dto.eta_seconds = work.eta_seconds(v.since.elapsed());

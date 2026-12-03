@@ -96,6 +96,31 @@ impl Work {
     }
 }
 
+/// The highest copy and verify figures a job has shown. A tree file's
+/// verify ends, and leaves the tally, a moment before the tree counts the
+/// file as done; a flush in that moment saw the file in neither, and the
+/// bar fell by its share (the app leg's `copy.verify-progress`, 2026-12-03:
+/// "86 → 94 → 99 → 34"). The work only ever grows, so neither figure is
+/// shown below its highest.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Floor {
+    copied: u64,
+    verified: u64,
+}
+
+impl Floor {
+    /// `work`, with each figure no lower than it has been.
+    pub fn raise(&mut self, work: Work) -> Work {
+        self.copied = self.copied.max(work.copied).min(work.total);
+        self.verified = self.verified.max(work.verified).min(work.total);
+        Work {
+            copied: self.copied,
+            verified: self.verified,
+            total: work.total,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,6 +188,30 @@ mod tests {
                 total: 1000
             }
         );
+    }
+
+    #[test]
+    fn a_file_leaving_the_verify_before_the_tree_counts_it_never_takes_the_bar_back() {
+        // The tree's order (2026-12-03, the app leg's copy.verify-progress red,
+        // "86 → 94 → 99 → 34"): a file's VerifyCompleted leaves the tally, and
+        // only then does the tree's TreeProgress count it as done. A flush in
+        // between saw the file in neither, and the bar fell by its share.
+        let big = Path::new("C:/d/big");
+        let mut tally = VerifyTally::default();
+        let mut floor = Floor::default();
+        tally.started(big, 600);
+        tally.progress(big, 600);
+        let before = floor.raise(Work::of(true, 300, 1000, &tally));
+        assert_eq!((before.copied, before.verified), (900, 900));
+        tally.completed(big); // the verify is over; the tree has not said so yet
+        let between = floor.raise(Work::of(true, 300, 1000, &tally));
+        assert_eq!(
+            (between.copied, between.verified),
+            (900, 900),
+            "never below what was shown"
+        );
+        let after = floor.raise(Work::of(true, 900, 1000, &tally)); // TreeProgress counted it
+        assert_eq!((after.copied, after.verified), (900, 900));
     }
 
     #[test]
