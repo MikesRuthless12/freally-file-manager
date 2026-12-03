@@ -417,19 +417,37 @@ pub(crate) fn items_paths(items: *mut c_void) -> Option<Vec<OsString>> {
             .ok()
             .filter(|p| !p.is_empty());
     }
-    if let Ok(list) = unknown.cast::<IEnumShellItems>() {
+    if let Ok(caller) = unknown.cast::<IEnumShellItems>() {
+        // Read from a clone: the operation keeps the caller's enumerator
+        // to perform from, and running it to its end left that operation
+        // (when Windows performs it) nothing to copy. One that can't clone
+        // is read, then reset (Gemini's review, B-93).
+        // SAFETY: plain calls on the caller's enumerator.
+        let (list, reset_after) = match unsafe { caller.Clone() } {
+            Ok(copy) => (copy, false),
+            Err(_) => (caller.clone(), true),
+        };
         let mut out = Vec::new();
-        loop {
-            let mut got = [None];
-            let mut fetched = 0u32;
-            // SAFETY: one item at a time into our own slot.
-            let hr = unsafe { list.Next(&mut got, Some(&mut fetched)) };
-            if hr.is_err() || fetched == 0 {
-                break;
+        let read = (|| {
+            loop {
+                let mut got = [None];
+                let mut fetched = 0u32;
+                // SAFETY: one item at a time into our own slot.
+                let hr = unsafe { list.Next(&mut got, Some(&mut fetched)) };
+                if hr.is_err() || fetched == 0 {
+                    return Some(());
+                }
+                let [Some(item)] = got else {
+                    return Some(());
+                };
+                out.push(item_path(&item)?);
             }
-            let [Some(item)] = got else { break };
-            out.push(item_path(&item)?);
+        })();
+        if reset_after {
+            // SAFETY: rewinds the caller's enumerator to its start.
+            let _ = unsafe { caller.Reset() };
         }
+        read?;
         return (!out.is_empty()).then_some(out);
     }
     if let Ok(holder) = unknown.cast::<IPersistIDList>() {
@@ -739,5 +757,39 @@ mod tests {
             plan("freally", &[q(false, &[r"C:\a"], r"C:\ab")]).is_some(),
             "a sibling sharing the name's start is not inside"
         );
+    }
+}
+
+#[cfg(test)]
+mod enumerator_tests {
+    use super::*;
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+    use windows::Win32::UI::Shell::{
+        SHCreateItemFromParsingName, SHCreateShellItemArrayFromShellItem,
+    };
+    use windows::core::HSTRING;
+
+    /// B-93 (Gemini, 2026-12-01): reading a copy's items ran the caller's
+    /// enumerator to its end, and the operation Windows performs from it
+    /// afterwards (when the handler leaves the copy to Windows) found none.
+    #[test]
+    fn reading_a_copys_items_leaves_its_enumerator_whole() {
+        // SAFETY: this thread's own apartment, for the shell calls below.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, b"a").unwrap();
+        let item: IShellItem =
+            unsafe { SHCreateItemFromParsingName(&HSTRING::from(file.as_os_str()), None) }.unwrap();
+        let array: IShellItemArray = unsafe { SHCreateShellItemArrayFromShellItem(&item) }.unwrap();
+        let list: IEnumShellItems = unsafe { array.EnumItems() }.unwrap();
+
+        let paths = items_paths(list.as_raw()).expect("the copy's paths");
+        assert_eq!(paths.len(), 1);
+
+        let mut got = [None];
+        let mut fetched = 0u32;
+        let _ = unsafe { list.Next(&mut got, Some(&mut fetched)) };
+        assert_eq!(fetched, 1, "the operation still has its item");
     }
 }

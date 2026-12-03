@@ -94,11 +94,8 @@ impl IExplorerCommand_Impl for PasteCommand_Impl {
         let Some(folder) = collect_paths(array)?.into_iter().next() else {
             return Ok(());
         };
-        crate::spawn::spawn_paste(&folder).map_err(|e| {
-            windows::core::Error::from_hresult(windows::core::HRESULT::from_win32(
-                e.raw_os_error().unwrap_or(0) as u32,
-            ))
-        })
+        crate::spawn::spawn_paste(&folder)
+            .map_err(|e| windows::core::Error::from_hresult(io_error_hresult(&e)))
     }
 
     fn GetFlags(&self) -> WinResult<u32> {
@@ -260,13 +257,20 @@ fn invoke_with_verb(verb: Verb, array: Ref<'_, IShellItemArray>) -> WinResult<()
         // will simply close the menu.
         return Ok(());
     }
-    spawn_detached(verb, None, &paths).map_err(|e| {
-        // `CreateProcessW` failures surface as `std::io::Error` via
-        // the OsString-arg `Command::spawn`; convert to HRESULT.
-        windows::core::Error::from_hresult(windows::core::HRESULT::from_win32(
-            e.raw_os_error().unwrap_or(0) as u32,
-        ))
-    })
+    // `CreateProcessW` failures surface as `std::io::Error` via the
+    // OsString-arg `Command::spawn`; convert to HRESULT.
+    spawn_detached(verb, None, &paths)
+        .map_err(|e| windows::core::Error::from_hresult(io_error_hresult(&e)))
+}
+
+/// The HRESULT for an `io::Error`: its OS code, or `E_FAIL` when it has
+/// none. `from_win32(0)` is `S_OK`, so an error with no OS code told the
+/// shell the call had worked (Gemini's review, B-93).
+pub(crate) fn io_error_hresult(e: &std::io::Error) -> windows::core::HRESULT {
+    e.raw_os_error()
+        .map_or(windows::Win32::Foundation::E_FAIL, |code| {
+            windows::core::HRESULT::from_win32(code as u32)
+        })
 }
 
 /// Walk an `IShellItemArray`, extracting each item's
@@ -357,4 +361,20 @@ fn alloc_pwstr(s: &str) -> WinResult<PWSTR> {
         std::ptr::copy_nonoverlapping(wide.as_ptr(), dst, wide.len());
     }
     Ok(PWSTR(dst))
+}
+
+#[cfg(test)]
+mod hresult_tests {
+    use super::io_error_hresult;
+
+    /// B-93 (Gemini, 2026-12-01): an error with no OS code became
+    /// `HRESULT::from_win32(0)`, which is `S_OK`: a failed spawn told the
+    /// shell it had worked.
+    #[test]
+    fn an_error_without_an_os_code_is_still_a_failure() {
+        let hr = io_error_hresult(&std::io::Error::other("no OS code"));
+        assert!(hr.is_err(), "{hr:?}");
+        let denied = io_error_hresult(&std::io::Error::from_raw_os_error(5));
+        assert_eq!(denied, windows::core::HRESULT::from_win32(5));
+    }
 }

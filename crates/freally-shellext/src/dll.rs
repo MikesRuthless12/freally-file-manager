@@ -200,20 +200,51 @@ pub fn module_dir() -> std::io::Result<std::path::PathBuf> {
 /// the cached `HINSTANCE` from `DllMain`.
 fn dll_path() -> windows::core::Result<std::path::PathBuf> {
     let hinst = HMODULE(MODULE_HANDLE.load(Ordering::SeqCst) as *mut c_void);
-    let mut buf = [0u16; MAX_PATH as usize];
-    // SAFETY: buf is a stack-allocated Vec<u16> of MAX_PATH — the
-    // syscall writes at most that many code units + NUL.
-    let len = unsafe { GetModuleFileNameW(Some(hinst), &mut buf) };
-    if len == 0 {
-        return Err(windows::core::Error::from_win32());
+    module_file_name(hinst, MAX_PATH as usize)
+}
+
+/// `hinst`'s file, read into a buffer that grows until the whole path
+/// fits: `MAX_PATH` cut an install deeper than 260 units short, and the
+/// cut-off path was registered and searched beside (Gemini's review,
+/// B-93). Kept as UTF-16, so no name is changed by the read.
+fn module_file_name(hinst: HMODULE, first: usize) -> windows::core::Result<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    // The longest path Windows has, and its NUL.
+    const LONGEST: usize = 32_768;
+    let mut size = first.max(1);
+    loop {
+        let mut buf = vec![0u16; size];
+        // SAFETY: `buf` is writable for its length; the call writes at
+        // most that many code units, NUL included.
+        let len = unsafe { GetModuleFileNameW(Some(hinst), &mut buf) } as usize;
+        if len == 0 {
+            return Err(windows::core::Error::from_win32());
+        }
+        // A full buffer means the path was cut to fit it.
+        if len < size {
+            return Ok(std::ffi::OsString::from_wide(&buf[..len]).into());
+        }
+        if size >= LONGEST {
+            return Err(windows::core::Error::from_win32());
+        }
+        size = (size * 2).min(LONGEST);
     }
-    let s = String::from_utf16_lossy(&buf[..len as usize]);
-    Ok(std::path::PathBuf::from(s))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-93 (Gemini, 2026-12-01): the module's path was read into a
+    /// `MAX_PATH` buffer, so an install deeper than 260 units registered
+    /// (and searched beside) a cut-off path. The buffer grows until the
+    /// whole path fits.
+    #[test]
+    fn a_module_path_longer_than_the_first_buffer_comes_back_whole() {
+        let whole = module_file_name(HMODULE::default(), MAX_PATH as usize).unwrap();
+        assert_eq!(module_file_name(HMODULE::default(), 8).unwrap(), whole);
+        assert!(whole.exists(), "{whole:?}");
+    }
 
     /// No object this DLL hands out counts itself (the `#[implement]`
     /// types have no module count), so the DLL cannot tell when it is idle.

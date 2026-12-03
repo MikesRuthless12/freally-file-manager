@@ -127,11 +127,8 @@ impl IContextMenu_Impl for DropMenu_Impl {
             .clone()
             .ok_or_else(|| windows::core::Error::from(E_INVALIDARG))?;
         let paths = self.paths.borrow().clone();
-        spawn_detached(verb, Some(&folder), &paths).map_err(|e| {
-            windows::core::Error::from_hresult(HRESULT::from_win32(
-                e.raw_os_error().unwrap_or(0) as u32
-            ))
-        })
+        spawn_detached(verb, Some(&folder), &paths)
+            .map_err(|e| windows::core::Error::from_hresult(crate::com::io_error_hresult(&e)))
     }
 
     fn GetCommandString(
