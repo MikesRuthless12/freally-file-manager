@@ -8,6 +8,7 @@
   import { formatBytes, formatCount } from "../../format";
   import { t } from "../../i18n";
   import { historyItems } from "../../ipc";
+  import { Newest } from "../../newest";
   import type { HistoryItemDto, HistoryJobDto } from "../../types";
 
   type Props = { row: HistoryJobDto };
@@ -21,15 +22,23 @@
   /** Shown at most; the counts above stay exact. */
   const SHOWN = 2000;
 
+  // An earlier job's ask that answers late neither empties this one's files
+  // nor ends its loading (Gemini's review, B-108).
+  const asks = new Newest();
   $effect(() => {
     const id = row.rowId;
+    const ticket = asks.ask();
     loading = true;
     void historyItems(id)
       .then((list) => {
-        if (row.rowId === id) items = list;
+        if (asks.isNewest(ticket)) items = list;
       })
-      .catch(() => (items = []))
-      .finally(() => (loading = false));
+      .catch(() => {
+        if (asks.isNewest(ticket)) items = [];
+      })
+      .finally(() => {
+        if (asks.isNewest(ticket)) loading = false;
+      });
   });
 
   const kindOf = (i: HistoryItemDto): Filter => (i.status === "ok" ? "ok" : i.status === "skipped" ? "skipped" : "failed");

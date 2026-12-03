@@ -36,12 +36,17 @@
     }
   }
 
+  // Once: a second click while the first was asking opened a second UAC
+  // prompt (Gemini's review, B-108).
   async function elevated() {
     if (!head || busy) return;
+    busy = true;
     try {
       await retryElevated(head.id);
     } catch {
       pushToast("info", "toast-elevated-unavailable");
+    } finally {
+      busy = false;
     }
   }
 </script>

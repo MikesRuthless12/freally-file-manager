@@ -38,6 +38,7 @@
     startCopy,
     startMove,
   } from "../ipc";
+  import { Newest } from "../newest";
   import {
     closeHistoryDetail,
     closeHistoryDrawer,
@@ -68,7 +69,13 @@
   let statusFilter = $state<string>("");
   let textFilter = $state<string>("");
 
+  // Only the newest search's answer is shown: one typed letter after
+  // another asked again before the last had answered, and whichever
+  // answered last won, even the older (Gemini's review, B-108).
+  const searches = new Newest();
+
   async function refresh() {
+    const ticket = searches.ask();
     busy = true;
     loadError = null;
     try {
@@ -76,8 +83,11 @@
       if (kindFilter) filter.kind = kindFilter;
       if (statusFilter) filter.status = statusFilter;
       if (textFilter.trim()) filter.text = textFilter.trim();
-      rows = await historySearch(filter);
+      const found = await historySearch(filter);
+      if (!searches.isNewest(ticket)) return;
+      rows = found;
     } catch (e) {
+      if (!searches.isNewest(ticket)) return;
       const msg = e instanceof Error ? e.message : String(e);
       loadError = msg;
       if (msg === "history-unavailable") {
@@ -87,15 +97,23 @@
         pushToast("error", msg);
       }
     } finally {
-      busy = false;
+      if (searches.isNewest(ticket)) busy = false;
     }
   }
 
-  // Refresh when the drawer opens or any filter changes.
+  // Refresh when the drawer opens or any filter changes; a change to the
+  // text waits until the typing stops, where every letter searched (B-108).
+  const TYPING_WAIT_MS = 200;
+  let searchedText = "";
   $effect(() => {
-    if ($historyDrawerOpen) {
-      void refresh();
-    }
+    if (!$historyDrawerOpen) return;
+    void kindFilter;
+    void statusFilter;
+    const text = textFilter;
+    const wait = text === searchedText ? 0 : TYPING_WAIT_MS;
+    searchedText = text;
+    const timer = setTimeout(() => void refresh(), wait);
+    return () => clearTimeout(timer);
   });
 
   // When detail row changes, fetch its items.
@@ -104,15 +122,21 @@
     if (id !== null) {
       void loadItems(id);
     } else {
+      itemAsks.ask();
       items = [];
     }
   });
 
+  // The open row's items, never an earlier row's that answered late (B-108).
+  const itemAsks = new Newest();
+
   async function loadItems(rowId: number) {
+    const ticket = itemAsks.ask();
     try {
-      items = await historyItems(rowId);
+      const found = await historyItems(rowId);
+      if (itemAsks.isNewest(ticket)) items = found;
     } catch (e) {
-      pushToast("error", e instanceof Error ? e.message : String(e));
+      if (itemAsks.isNewest(ticket)) pushToast("error", e instanceof Error ? e.message : String(e));
     }
   }
 

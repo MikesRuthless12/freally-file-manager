@@ -26,9 +26,14 @@
   }
 
   async function addPath(index: number) {
+    const group = groups[index];
     const picked = await pickFolders();
     if (picked.length === 0) return;
-    groups[index].prefixes = [...groups[index].prefixes, ...picked];
+    // Found again: a group removed while the picker was open moved the next
+    // one into its place, and the folders went to it (Gemini's review, B-108).
+    const at = groups.indexOf(group);
+    if (at < 0) return;
+    groups[at].prefixes = [...groups[at].prefixes, ...picked];
   }
 
   function removePath(groupIndex: number, pathIndex: number) {

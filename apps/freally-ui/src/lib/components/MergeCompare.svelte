@@ -32,6 +32,7 @@
     mergeVideoThumbnails,
     type ImageCompareDto,
   } from "../ipc";
+  import { Newest } from "../newest";
   import { wavePairs } from "../../plot-kit/core/plot.js";
   import { Inks, nextInkPrefix, Plot, Screen, Wave } from "../../plot-kit/svelte/index.js";
 
@@ -71,7 +72,9 @@
   let ffmpegOff = $state(false);
   let pdf = $state<PdfResult | null>(null);
 
-  const inks = nextInkPrefix();
+  // Each wave its own inks: one prefix for both put two sets of the same
+  // gradient ids in the page (Gemini's review, B-108).
+  const inks = { A: nextInkPrefix(), B: nextInkPrefix() };
   const AUDIO_BUCKETS = 480;
 
   $effect(() => {
@@ -96,14 +99,22 @@
     }
   }
 
-  // The blend, drawn again as the slider moves (a short wait, so a drag asks once).
+  // The blend, drawn again as the slider moves (a short wait, so a drag asks
+  // once), and only the newest: a slow earlier blend that answered last was
+  // shown for the slider's new place (B-108).
+  const blends = new Newest();
   $effect(() => {
     if (format !== "image" || view !== "blend") return;
     const share = alpha;
     const timer = setTimeout(() => {
+      const ticket = blends.ask();
       mergeImageBlend(a, b, share)
-        .then((url) => (blended = url))
-        .catch((e) => (error = e instanceof Error ? e.message : String(e)));
+        .then((url) => {
+          if (blends.isNewest(ticket)) blended = url;
+        })
+        .catch((e) => {
+          if (blends.isNewest(ticket)) error = e instanceof Error ? e.message : String(e);
+        });
     }, 120);
     return () => clearTimeout(timer);
   });
@@ -178,8 +189,8 @@
           testId={`merge-wave-${side.toLowerCase()}`}
         >
           <Plot width={WAVE_W} height={WAVE_H}>
-            <Inks {inks} top={4} foot={WAVE_H - 4} centre={WAVE_H / 2} />
-            <Wave highs={drawn.highs} lows={drawn.lows} body={drawn.body} x0={0} width={WAVE_W} mid={WAVE_H / 2} half={WAVE_H / 2 - 4} {inks} />
+            <Inks inks={inks[side]} top={4} foot={WAVE_H - 4} centre={WAVE_H / 2} />
+            <Wave highs={drawn.highs} lows={drawn.lows} body={drawn.body} x0={0} width={WAVE_W} mid={WAVE_H / 2} half={WAVE_H / 2 - 4} inks={inks[side]} />
           </Plot>
         </Screen>
       {/each}

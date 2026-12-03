@@ -28,6 +28,7 @@
     pickFolders,
     type HashRow,
   } from "../ipc";
+  import { Newest } from "../newest";
 
   interface Props {
     /** Selection to seed the panel with; empty for a footer open. */
@@ -60,17 +61,25 @@
     return row.hex === expected;
   }
 
+  // New files handed over while it hashes are hashed too, and the older
+  // report is dropped: refused while busy, the new files were listed with
+  // the old files' digests beside them (Gemini's review, B-108). The
+  // buttons stay off while it hashes, so only new seeds start a second run.
+  const runs = new Newest();
+
   async function run(list: string[]): Promise<void> {
-    if (list.length === 0 || busy) return;
+    if (list.length === 0) return;
+    const ticket = runs.ask();
     busy = true;
     try {
       const report = await hashInspect(list, algo);
+      if (!runs.isNewest(ticket)) return;
       rows = report.rows;
       truncated = report.truncated;
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : String(err));
+      if (runs.isNewest(ticket)) pushToast("error", err instanceof Error ? err.message : String(err));
     } finally {
-      busy = false;
+      if (runs.isNewest(ticket)) busy = false;
     }
   }
 
