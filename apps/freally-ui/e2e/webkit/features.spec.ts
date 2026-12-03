@@ -337,6 +337,21 @@ feature("copy.move-merge", async ({ page, tauri }) => {
   expect(JSON.stringify(call.args)).toMatch(/"skip"/);
 });
 
+feature("copy.one-job", async ({ page, tauri }) => {
+  await boot(page, tauri);
+  await tauri.handle("enumerate_tree_files", () => ({ files: [], overflow: false }));
+  // A job of several items, as one paste of many makes it (owner,
+  // 2026-12-02): shown from the folder its items share, carrying them.
+  const items = ["C:\\Users\\me\\Downloads\\a.zip", "C:\\Users\\me\\Downloads\\b.zip"];
+  await tauri.emit("job-added", {
+    ...job(51, "pending", "Downloads", 0, 4500),
+    src: "C:\\Users\\me\\Downloads",
+    items,
+  });
+  // Its items listed, never every file of the folder they came from.
+  expect((await tauri.waitForCall("enumerate_tree_files")).args).toMatchObject({ paths: items });
+});
+
 feature("copy.single-clash", async ({ page, tauri }) => {
   await boot(page, tauri);
   await startWithPolicy(page, tauri, ["C:\\Users\\me\\note.txt"], "Copy", "keep-both");

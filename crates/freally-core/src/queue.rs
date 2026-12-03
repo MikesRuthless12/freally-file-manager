@@ -185,6 +185,11 @@ pub struct Job {
     pub finished_at: Option<Instant>,
     /// Most recent typed error, when the job is in `Failed`.
     pub last_error: Option<CopyError>,
+    /// A job of several items (a paste or a drop of many): each copied or
+    /// moved into `dst` under its own name, as one job. `src` is then only
+    /// the folder they came from. Empty for a job of one item (owner,
+    /// 2026-12-02).
+    pub items: Vec<PathBuf>,
 }
 
 /// Events fired on the queue's broadcast channel.
@@ -356,6 +361,7 @@ impl Queue {
             started_at: None,
             finished_at: None,
             last_error: None,
+            items: Vec::new(),
         };
         {
             let mut guard = self.inner.lock().unwrap_or_else(|p| p.into_inner());
@@ -622,6 +628,14 @@ impl Queue {
             files_done,
             files_total,
         });
+    }
+
+    /// Name the items of a job of several (see [`Job::items`]).
+    pub fn set_items(&self, id: JobId, items: Vec<PathBuf>) {
+        let mut guard = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(entry) = guard.entries.iter_mut().find(|e| e.job.id == id) {
+            entry.job.items = items;
+        }
     }
 
     /// A verifying job's bytes copied and bytes verified, as its progress

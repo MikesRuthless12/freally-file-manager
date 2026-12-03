@@ -73,6 +73,12 @@ pub struct JobRecord {
     /// Phase 32g follow-up.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote_backend_name: Option<String>,
+    /// The items of a job of several (a paste or a drop of many), each
+    /// copied into `dst_root` under its own name; `src_root` is then only
+    /// the folder they came from, which a resume must never copy whole
+    /// (owner, 2026-12-02). Empty for a job of one item.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<PathBuf>,
 }
 
 impl JobRecord {
@@ -95,6 +101,7 @@ impl JobRecord {
             files_done: 0,
             bytes_done: 0,
             remote_backend_name: None,
+            items: Vec::new(),
         }
     }
 
@@ -120,6 +127,7 @@ impl JobRecord {
             files_done: 0,
             bytes_done: 0,
             remote_backend_name: Some(backend_name.into()),
+            items: Vec::new(),
         }
     }
 
@@ -127,6 +135,15 @@ impl JobRecord {
     /// rather than a local path.
     pub fn is_remote(&self) -> bool {
         self.remote_backend_name.is_some()
+    }
+}
+
+impl JobRecord {
+    /// The record of a job of several items (see [`Self::items`]).
+    #[must_use]
+    pub fn with_items(mut self, items: Vec<PathBuf>) -> Self {
+        self.items = items;
+        self
     }
 }
 
@@ -143,6 +160,7 @@ impl Default for JobRecord {
             files_done: 0,
             bytes_done: 0,
             remote_backend_name: None,
+            items: Vec::new(),
         }
     }
 }
@@ -322,6 +340,7 @@ mod tests {
             files_done: 2,
             bytes_done: 512,
             remote_backend_name: None,
+            items: Vec::new(),
         };
         let s = serde_json::to_string(&before).unwrap();
         let after: JobRecord = serde_json::from_str(&s).unwrap();

@@ -86,7 +86,9 @@
       // files one folder too deep (found by the app leg's restart pass,
       // 2026-11-17).
       await invoke<number[]>(cmd, {
-        sources: [row.srcRoot],
+        // A job of several items resumes its items, never the folder they
+        // came from (owner, 2026-12-02).
+        sources: row.items?.length ? row.items : [row.srcRoot],
         destination: row.destination ?? row.dstRoot,
         // The files the crash left half-made are recopied, not skipped
         // as "already there" (found by the restart pass, 2026-11-17); the

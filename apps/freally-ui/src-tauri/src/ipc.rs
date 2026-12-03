@@ -194,6 +194,9 @@ pub struct JobDto {
     pub started_at_ms: Option<u64>,
     pub finished_at_ms: Option<u64>,
     pub last_error: Option<String>,
+    /// A job of several items: them (see `freally_core::Job::items`).
+    /// Empty for a job of one.
+    pub items: Vec<String>,
 }
 
 impl JobDto {
@@ -239,6 +242,7 @@ impl JobDto {
                 .finished_at
                 .map(|i| now_ms().saturating_sub(i.elapsed().as_millis() as u64)),
             last_error: job.last_error.as_ref().map(|e| e.message.clone()),
+            items: job.items.iter().map(|p| path_to_string(p)).collect(),
         }
     }
 }
@@ -1709,6 +1713,9 @@ pub struct PendingResumeDto {
     /// `start_copy` landed the resumed copy one folder too deep (found by
     /// the app leg's restart pass, 2026-11-17). `null` with `dst_root`.
     pub destination: Option<String>,
+    /// A job of several items: them, to resume, never `src_root` (only the
+    /// folder they came from). Empty for a job of one (owner, 2026-12-02).
+    pub items: Vec<String>,
     /// `"running" | "paused"` (terminal statuses are excluded by
     /// `Journal::unfinished`).
     pub status: String,

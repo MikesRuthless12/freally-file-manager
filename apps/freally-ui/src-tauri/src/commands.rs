@@ -256,6 +256,7 @@ pub(crate) fn rerun_plan(
     kind: &str,
     src_root: &Path,
     job_dst: &Path,
+    items: &[PathBuf],
     settings: &freally_settings::Settings,
     queues: &freally_core::QueueRegistry,
 ) -> Result<RerunPlan, String> {
@@ -267,21 +268,35 @@ pub(crate) fn rerun_plan(
     if job_dst.as_os_str().is_empty() {
         return Err("err-destination-empty".to_string());
     }
-    for path in [src_root, job_dst] {
+    for path in [src_root, job_dst]
+        .into_iter()
+        .chain(items.iter().map(PathBuf::as_path))
+    {
         freally_core::validate_path_no_traversal(path).map_err(|e| {
             crate::ipc_safety::IpcError::from(e)
                 .localized_key()
                 .to_string()
         })?;
     }
-    let dst_root = rerun_destination_root(src_root, job_dst);
+    // A job of several items: its items, into its destination as it is.
+    // `src_root` is then only the folder they came from, and copying it
+    // would take every file in it (owner, 2026-12-02).
+    let dst_root = if items.is_empty() {
+        rerun_destination_root(src_root, job_dst)
+    } else {
+        job_dst.to_path_buf()
+    };
     if !dst_root.is_dir() {
         return Err("err-destination-not-directory".to_string());
     }
     let options = settings_job_options(settings, queues, &dst_root, kind)?;
     Ok(RerunPlan {
         kind,
-        sources: vec![src_root.to_path_buf()],
+        sources: if items.is_empty() {
+            vec![src_root.to_path_buf()]
+        } else {
+            items.to_vec()
+        },
         dst_root,
         options,
     })
@@ -1412,6 +1427,7 @@ pub async fn history_rerun(
         &summary.kind,
         &summary.src_root,
         &summary.dst_root,
+        &crate::runner::items_of(summary.options_json.as_deref()),
         &state.settings_snapshot(),
         &state.queues,
     )?;
@@ -2711,11 +2727,22 @@ pub fn pending_resumes(state: State<'_, AppState>) -> Vec<crate::ipc::PendingRes
                     .dst_root
                     .as_ref()
                     .map(|p| p.to_string_lossy().into_owned()),
+                // A job of several items resumes into its destination as it
+                // is, with its items (owner, 2026-12-02).
                 destination: u.record.dst_root.as_ref().map(|dst| {
-                    rerun_destination_root(&u.record.src_root, dst)
-                        .to_string_lossy()
-                        .into_owned()
+                    let into = if u.record.items.is_empty() {
+                        rerun_destination_root(&u.record.src_root, dst)
+                    } else {
+                        dst.clone()
+                    };
+                    into.to_string_lossy().into_owned()
                 }),
+                items: u
+                    .record
+                    .items
+                    .iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect(),
                 status: u.record.status.as_str().to_string(),
                 started_at_ms: u.record.started_at_ms,
                 bytes_done: u.record.bytes_done,
@@ -3190,7 +3217,7 @@ mod rerun_plan_tests {
         let settings = verifying_settings();
         let queues = freally_core::QueueRegistry::new();
 
-        let plan = rerun_plan("copy", &src, &out.join("photos"), &settings, &queues).unwrap();
+        let plan = rerun_plan("copy", &src, &out.join("photos"), &[], &settings, &queues).unwrap();
         assert!(matches!(plan.kind, JobKind::Copy));
         assert_eq!(plan.sources, vec![src.clone()]);
         assert_eq!(plan.dst_root, out);
@@ -3202,13 +3229,34 @@ mod rerun_plan_tests {
         ));
 
         let climbing = tmp.path().join("..").join("elsewhere");
-        assert!(rerun_plan("copy", &climbing, &out.join("photos"), &settings, &queues).is_err());
-        assert!(rerun_plan("copy", &src, &climbing.join("photos"), &settings, &queues).is_err());
+        assert!(
+            rerun_plan(
+                "copy",
+                &climbing,
+                &out.join("photos"),
+                &[],
+                &settings,
+                &queues
+            )
+            .is_err()
+        );
+        assert!(
+            rerun_plan(
+                "copy",
+                &src,
+                &climbing.join("photos"),
+                &[],
+                &settings,
+                &queues
+            )
+            .is_err()
+        );
         assert_eq!(
             rerun_plan(
                 "copy",
                 &src,
                 &tmp.path().join("gone").join("photos"),
+                &[],
                 &settings,
                 &queues
             )
@@ -3216,7 +3264,30 @@ mod rerun_plan_tests {
             .as_deref(),
             Some("err-destination-not-directory")
         );
-        assert!(rerun_plan("sync", &src, &out.join("photos"), &settings, &queues).is_err());
+        assert!(rerun_plan("sync", &src, &out.join("photos"), &[], &settings, &queues).is_err());
+    }
+
+    /// Owner, 2026-12-02: a job of several items is shown from the folder
+    /// they share. A re-run of it copies its items into its destination,
+    /// never that whole folder, and never one folder up.
+    #[test]
+    fn a_rerun_of_several_items_takes_its_items_not_their_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("from");
+        std::fs::create_dir(&out).unwrap();
+        let from = tmp.path().join("elsewhere").join("from");
+        let items = vec![from.join("a.zip"), from.join("b.zip")];
+        let settings = verifying_settings();
+        let queues = freally_core::QueueRegistry::new();
+        let plan = rerun_plan("move", &from, &out, &items, &settings, &queues).unwrap();
+        assert!(matches!(plan.kind, JobKind::Move));
+        assert_eq!(plan.sources, items);
+        assert_eq!(
+            plan.dst_root, out,
+            "the destination as it is, same name or not"
+        );
+        let climbing = vec![tmp.path().join("..").join("x")];
+        assert!(rerun_plan("move", &from, &out, &climbing, &settings, &queues).is_err());
     }
 
     /// The scripted enqueue (`--enqueue --destination`) keeps its fixed

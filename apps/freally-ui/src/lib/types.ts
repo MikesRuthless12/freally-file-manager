@@ -17,6 +17,8 @@ export type GlobalState = "idle" | "copying" | "paused" | "verifying" | "error";
 
 export interface JobDto {
   id: number;
+  /** A job of several items: them. `src` is then only the folder they came from. */
+  items?: string[];
   /// Phase 45.3 — id of the queue this job belongs to. The legacy
   /// single-queue surface emits 0 (the default queue); registry-
   /// routed jobs carry the id `start_copy` / `start_move` routed them to.
@@ -524,6 +526,8 @@ export interface PendingResumeDto {
   dstRoot: string | null;
   /** The folder to copy into to resume, so the files land where the first run put them. */
   destination: string | null;
+  /** A job of several items: them, to resume, never `srcRoot` (the folder they came from). */
+  items?: string[];
   /** "running" | "paused" — terminal statuses are filtered out */
   status: string;
   startedAtMs: number;

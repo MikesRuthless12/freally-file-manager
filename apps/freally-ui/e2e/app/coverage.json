@@ -97,6 +97,30 @@
       ]
     },
     {
+      "id": "copy.one-job",
+      "name": "One job for several items started together: one row, one history row, one count, every item landed",
+      "specs": [
+        "72-one-job.spec.ts"
+      ],
+      "commands": [
+        "history_search",
+        "list_jobs",
+        "start_move"
+      ]
+    },
+    {
+      "id": "copy.ask-by-default",
+      "name": "A file started onto one of its name with no rule asks, never skips unasked",
+      "specs": [
+        "72-one-job.spec.ts"
+      ],
+      "webkit": "never: the default is the backend's (a job with no clash rule asks), which the WebKit leg mocks; the question itself is WebKit-tested by copy.conflicts",
+      "commands": [
+        "list_jobs",
+        "start_move"
+      ]
+    },
+    {
       "id": "copy.single-clash",
       "name": "Copy: one file dropped onto a folder that has it follows the clash policy (kept beside, here), never replaced unasked",
       "specs": [

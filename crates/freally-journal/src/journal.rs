@@ -497,6 +497,29 @@ mod tests {
         ));
     }
 
+    /// Owner, 2026-12-02: a job of several items is recorded with them, so
+    /// a resume after a crash copies them, never the folder they came
+    /// from. A record written before has none.
+    #[test]
+    fn a_job_record_keeps_its_items() {
+        let rec = JobRecord::new("move", "/from", Some(PathBuf::from("/to")))
+            .with_items(vec![PathBuf::from("/from/a"), PathBuf::from("/from/b")]);
+        let json = serde_json::to_string(&rec).unwrap();
+        let back: JobRecord = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.items, rec.items);
+        let mut older: serde_json::Value = serde_json::from_str(&json).unwrap();
+        older.as_object_mut().unwrap().remove("items");
+        let older: JobRecord = serde_json::from_value(older).unwrap();
+        assert!(older.items.is_empty());
+        let (j, _d) = fresh_journal();
+        let id = j.begin_job(rec.clone()).unwrap();
+        let stored = j.unfinished().unwrap();
+        assert_eq!(
+            stored.iter().find(|u| u.row_id == id).unwrap().record.items,
+            rec.items
+        );
+    }
+
     #[test]
     fn allocate_row_id_is_monotonic_across_open_calls() {
         let d = tempdir().unwrap();

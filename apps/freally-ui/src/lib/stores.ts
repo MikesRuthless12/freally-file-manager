@@ -749,9 +749,9 @@ export function clearActivity(): void {
 /// `overflow: true` and we silently fall back to lazy-append mode
 /// (the `file-activity` event handler takes over as engine fires
 /// per-file Started events).
-async function preseedJobFiles(jobId: number, src: string): Promise<void> {
+async function preseedJobFiles(jobId: number, srcs: string[]): Promise<void> {
   try {
-    const res = await enumerateTreeFiles([src]);
+    const res = await enumerateTreeFiles(srcs);
     if (res.files.length === 0) return;
     const now = Date.now();
     fileActivityStore.update(($rows) => {
@@ -1319,15 +1319,18 @@ export async function initStores(): Promise<() => void> {
       // history re-run). DropStagingDialog enqueues pre-seed its
       // own rows *before* calling startCopy, so this path is only a
       // fallback for jobs whose IDs we don't know in advance.
-      const alreadySeeded = pendingPreseedPaths.has(job.src);
-      if (!alreadySeeded) {
-        void preseedJobFiles(job.id, job.src);
-      } else {
+      // A job of several items does each item, never `job.src`, the
+      // folder they came from: that listed every file in it (owner,
+      // 2026-12-02).
+      const sources = job.items?.length ? job.items : [job.src];
+      const fresh = sources.filter((s) => !pendingPreseedPaths.has(s));
+      for (const s of sources) {
         // Promote the pre-seeded rows from `pending-<src>` to the
         // real `jobId:<path>` keys so incoming file-activity events
         // match them in place.
-        adoptPreseededForJob(job.id, job.src);
+        if (pendingPreseedPaths.has(s)) adoptPreseededForJob(job.id, s);
       }
+      if (fresh.length > 0) void preseedJobFiles(job.id, fresh);
     }),
     onEvent<JobIdDto>(EVENTS.jobStarted, (payload) => {
       updateJob(payload.id, (job) => ({ ...job, state: "running" }));

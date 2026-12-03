@@ -85,6 +85,12 @@ pub(crate) struct RunJob {
     /// pre-14a behaviour unchanged (every discovered entry enters
     /// the plan).
     pub filters: Option<FilterSet>,
+    /// A job of several items (a paste or a drop of many): each copied or
+    /// moved into `dst` under its own name, all as ONE job: one progress,
+    /// one history row, one count (owner, 2026-12-02). `src` is then only
+    /// the folder they came from, shown, never copied. Empty for a job of
+    /// one item, `src` itself.
+    pub items: Vec<PathBuf>,
 }
 
 /// Entry point for a newly-enqueued job. Caller has already added
@@ -125,6 +131,7 @@ pub(crate) async fn run_job(job: RunJob) {
         error_policy,
         tree_concurrency,
         filters,
+        items,
     } = job;
     tracing::info!(
         id = id.as_u64(),
@@ -261,7 +268,8 @@ pub(crate) async fn run_job(job: RunJob) {
     // return means history is disabled (in-memory AppState or disk
     // open failed at boot); the runner still works, just without
     // persistence.
-    let history_row = record_history_start(&state, kind, &src, dst.as_deref(), &verifier).await;
+    let history_row =
+        record_history_start(&state, kind, &src, dst.as_deref(), &items, &verifier).await;
 
     let (tx, rx) = mpsc::channel::<CopyEvent>(EVENT_CHANNEL);
 
@@ -305,7 +313,8 @@ pub(crate) async fn run_job(job: RunJob) {
             JobKind::SecureDelete => "secure-delete",
             JobKind::Verify => "verify",
         };
-        let rec = freally_journal::JobRecord::new(kind_wire, src.clone(), dst.clone());
+        let rec = freally_journal::JobRecord::new(kind_wire, src.clone(), dst.clone())
+            .with_items(items.clone());
         match j.begin_job(rec) {
             Ok(row) => Some(row),
             Err(e) => {
@@ -424,216 +433,67 @@ pub(crate) async fn run_job(job: RunJob) {
         }
     }
 
-    let result: Result<(), CopyError> = match kind {
-        JobKind::Copy => {
-            let Some(dst_path) = dst.clone() else {
-                finish_fail(
-                    &app,
-                    &state,
-                    &queue,
-                    id,
-                    CopyError {
-                        kind: CopyErrorKind::IoOther,
-                        src: src.clone(),
-                        dst: PathBuf::new(),
-                        raw_os_error: None,
-                        message: "copy job has no destination".to_string(),
-                    },
-                )
-                .await;
-                return;
-            };
-            let source_is_dir = tokio::fs::metadata(&src)
-                .await
-                .map(|m| m.is_dir())
-                .unwrap_or(false);
-            tracing::debug!(
-                source_is_dir,
-                op = if source_is_dir {
-                    "copy_tree"
-                } else {
-                    "copy_file"
+    let result: Result<(), CopyError> = match (kind, dst.clone()) {
+        (JobKind::Copy | JobKind::Move, None) => {
+            finish_fail(
+                &app,
+                &state,
+                &queue,
+                id,
+                CopyError {
+                    kind: CopyErrorKind::IoOther,
+                    src: src.clone(),
+                    dst: PathBuf::new(),
+                    raw_os_error: None,
+                    message: format!("{} job has no destination", kind_to_wire(kind)),
                 },
-                "run_job dispatching copy",
-            );
-            if source_is_dir {
-                let tree_opts = TreeOptions {
-                    file: copy_opts_with_verify,
-                    collision: collision_policy,
-                    on_error: error_policy,
-                    concurrency: tree_concurrency
-                        .unwrap_or_else(|| TreeOptions::default().concurrency),
-                    filters: filters.clone(),
-                    ..TreeOptions::default()
-                };
-                let out = copy_tree(&src, &dst_path, tree_opts, ctrl, tx.clone())
-                    .await
-                    .map(|_| ());
-                tracing::debug!(
-                    ok = out.is_ok(),
-                    error = out.as_ref().err().map(|e| e.message.as_str()),
-                    "run_job copy_tree returned",
-                );
-                out
-            } else {
-                // A file already there is answered by the job's clash policy,
-                // as each file of a tree is (copy_file alone replaced it unasked).
-                copy_file_resolving(
-                    &src,
-                    &dst_path,
-                    &collision_policy,
-                    copy_opts_with_verify,
-                    ctrl,
-                    tx.clone(),
-                )
-                .await
-                .map(|_| ())
-            }
+            )
+            .await;
+            return;
         }
-        JobKind::Move => {
-            let Some(dst_path) = dst.clone() else {
-                finish_fail(
-                    &app,
-                    &state,
-                    &queue,
-                    id,
-                    CopyError {
-                        kind: CopyErrorKind::IoOther,
-                        src: src.clone(),
-                        dst: PathBuf::new(),
-                        raw_os_error: None,
-                        message: "move job has no destination".to_string(),
-                    },
-                )
-                .await;
-                return;
-            };
-            let source_is_dir = tokio::fs::metadata(&src)
-                .await
-                .map(|m| m.is_dir())
-                .unwrap_or(false);
-            // FFM-M03 safety net: when "move source to trash" is on, run
-            // the move as a verified copy and then send the source to
-            // the OS trash instead of unlinking it — a recoverable move.
-            // The copy is byte-verified first, so the source only goes
-            // to the trash after the destination is proven good.
-            //
-            // Guarded on "no enumeration filters active": a filtered
-            // move copies only the matching files, but trashing the
-            // whole source would then send the *excluded* files to the
-            // trash even though they were never moved to the
-            // destination. When filters are present we fall through to
-            // the plain `move_tree`/`move_file` path, which respects the
-            // filters and doesn't trash — the safety net degrades off
-            // rather than move data the user didn't ask to move.
-            let filters_active = filters.as_ref().is_some_and(|f| !f.is_empty());
-            if state.settings_snapshot().safety.move_source_to_trash && !filters_active {
-                // `Ok(false)` means the copy succeeded but the FFM-M23
-                // source-stability guard saw the source change during
-                // the read, so the destination is internally
-                // inconsistent and the source must not be trashed.
-                let copy_result: Result<bool, CopyError> = if source_is_dir {
-                    let tree_opts = TreeOptions {
-                        file: copy_opts_with_verify,
-                        collision: collision_policy,
-                        on_error: error_policy,
-                        concurrency: tree_concurrency
-                            .unwrap_or_else(|| TreeOptions::default().concurrency),
-                        filters: filters.clone(),
-                        ..TreeOptions::default()
-                    };
-                    copy_tree(&src, &dst_path, tree_opts, ctrl, tx.clone())
-                        .await
-                        // Anything skipped at a clash or failed was not copied:
-                        // trashing the whole source would take it too.
-                        .map(|r| r.source_changed == 0 && r.skipped == 0 && r.errored == 0)
-                } else {
-                    copy_file_resolving(
-                        &src,
-                        &dst_path,
-                        &collision_policy,
-                        copy_opts_with_verify,
-                        ctrl,
-                        tx.clone(),
-                    )
-                    .await
-                    // Skipped (None): nothing copied, the source stays.
-                    .map(|r| r.is_some_and(|r| r.source_changed.is_none()))
-                };
-                // Trash the source only after a verified copy succeeds —
-                // and surface a trash failure as the job's failure, so a
-                // "move" that couldn't remove its source isn't reported
-                // as done with the source still in place.
-                match copy_result {
-                    // Torn source, or something skipped or failed: keep it. The job still succeeds —
-                    // the bytes did land — but it degraded to a copy,
-                    // which the SourceChanged event has already
-                    // recorded on the history row.
-                    Ok(false) => Ok(()),
-                    Ok(true) => {
-                        let src_for_trash = src.clone();
-                        tauri::async_runtime::spawn_blocking(move || trash::delete(&src_for_trash))
-                            .await
-                            .map_err(|e| CopyError {
-                                kind: CopyErrorKind::IoOther,
-                                src: src.clone(),
-                                dst: dst_path.clone(),
-                                raw_os_error: None,
-                                message: format!("trash task failed: {e}"),
-                            })
-                            .and_then(|r| {
-                                r.map_err(|e| CopyError {
-                                    kind: CopyErrorKind::IoOther,
-                                    src: src.clone(),
-                                    dst: dst_path.clone(),
-                                    raw_os_error: None,
-                                    message: format!("could not send source to trash: {e}"),
-                                })
-                            })
-                    }
-                    Err(e) => Err(e),
-                }
-            } else {
-                // The job's own choices answer each file of a move that goes
-                // file by file (into a folder already there, or across drives):
-                // before, that path used the defaults, and deleted every source.
-                let move_opts = MoveOptions {
-                    tree: Some(TreeOptions {
-                        file: copy_opts_with_verify.clone(),
-                        collision: collision_policy,
-                        on_error: error_policy,
-                        concurrency: tree_concurrency
-                            .unwrap_or_else(|| TreeOptions::default().concurrency),
-                        filters: filters.clone(),
-                        ..TreeOptions::default()
-                    }),
-                    copy: copy_opts_with_verify,
-                    ..MoveOptions::default()
-                };
-                if source_is_dir {
-                    move_tree(&src, &dst_path, move_opts, ctrl, tx.clone())
-                        .await
-                        .map(|_| ())
-                } else {
-                    move_file(&src, &dst_path, move_opts, ctrl, tx.clone())
-                        .await
-                        .map(|_| ())
-                }
-            }
+        (JobKind::Copy | JobKind::Move, Some(dst_path)) if !items.is_empty() => {
+            run_items(
+                &state,
+                kind,
+                &items,
+                &dst_path,
+                copy_opts_with_verify,
+                collision_policy,
+                error_policy,
+                tree_concurrency,
+                filters.clone(),
+                ctrl,
+                tx.clone(),
+            )
+            .await
         }
-        JobKind::Delete | JobKind::SecureDelete | JobKind::Verify => {
-            // Phase 5 wires copy + move only. The enum carries the
-            // rest so the queue is forward-compatible, but enqueueing
-            // these today fails cleanly so the UI doesn't pretend to
-            // have started work it isn't doing.
-            Err(CopyError {
-                kind: CopyErrorKind::IoOther,
-                src: src.clone(),
-                dst: dst.clone().unwrap_or_default(),
-                raw_os_error: None,
-                message: format!("job kind `{kind:?}` is not wired into the Phase 5 runner yet"),
-            })
+        (JobKind::Copy | JobKind::Move, Some(dst_path)) => {
+            run_one(
+                &state,
+                kind,
+                &src,
+                &dst_path,
+                copy_opts_with_verify,
+                collision_policy,
+                error_policy,
+                tree_concurrency,
+                filters.clone(),
+                ctrl,
+                tx.clone(),
+            )
+            .await
         }
+        // Phase 5 wires copy + move only. The enum carries the rest so
+        // the queue is forward-compatible, but enqueueing these today
+        // fails cleanly so the UI doesn't pretend to have started work it
+        // isn't doing.
+        _ => Err(CopyError {
+            kind: CopyErrorKind::IoOther,
+            src: src.clone(),
+            dst: dst.clone().unwrap_or_default(),
+            raw_os_error: None,
+            message: format!("job kind `{kind:?}` is not wired into the Phase 5 runner yet"),
+        }),
     };
 
     let engine_ms = job_started_at.elapsed().as_millis() as u64;
@@ -808,8 +668,18 @@ pub(crate) async fn run_job(job: RunJob) {
     {
         let src_label = src.clone();
         let now = now_ms() as i64;
+        // A job of several items wrote only its items into the folder:
+        // the folder's other files are not this copy's (owner, 2026-12-02).
+        let roots: Vec<PathBuf> = if items.is_empty() {
+            vec![dst_root.clone()]
+        } else {
+            items
+                .iter()
+                .map(|item| crate::shell::destination_for(item, &dst_root))
+                .collect()
+        };
         let _ = tokio::task::spawn_blocking(move || {
-            let files = collect_dst_files(&dst_root);
+            let files: Vec<PathBuf> = roots.iter().flat_map(|r| collect_dst_files(r)).collect();
             if files.is_empty() {
                 return;
             }
@@ -1909,11 +1779,416 @@ fn now_ms() -> u64 {
 /// Phase 9 — insert the `jobs` row at job start. Returns `None` if
 /// history is disabled (e.g. in-memory `AppState` used by tests)
 /// or if the insert failed; the runner continues regardless.
+/// One item copied or moved to `dst_path`, as the job's kind says: a
+/// folder as a tree, a file on its own. A job of several items runs this
+/// once per item ([`run_items`]).
+#[allow(clippy::too_many_arguments)]
+async fn run_one(
+    state: &AppState,
+    kind: JobKind,
+    src: &std::path::Path,
+    dst_path: &std::path::Path,
+    copy_opts_with_verify: CopyOptions,
+    collision_policy: CollisionPolicy,
+    error_policy: ErrorPolicy,
+    tree_concurrency: Option<usize>,
+    filters: Option<FilterSet>,
+    ctrl: CopyControl,
+    tx: mpsc::Sender<CopyEvent>,
+) -> Result<(), CopyError> {
+    let source_is_dir = tokio::fs::metadata(src)
+        .await
+        .map(|m| m.is_dir())
+        .unwrap_or(false);
+    let tree_options = |file: CopyOptions| TreeOptions {
+        file,
+        collision: collision_policy.clone(),
+        on_error: error_policy,
+        concurrency: tree_concurrency.unwrap_or_else(|| TreeOptions::default().concurrency),
+        filters: filters.clone(),
+        ..TreeOptions::default()
+    };
+    match kind {
+        JobKind::Copy => {
+            tracing::debug!(
+                source_is_dir,
+                op = if source_is_dir {
+                    "copy_tree"
+                } else {
+                    "copy_file"
+                },
+                "run_job dispatching copy",
+            );
+            if source_is_dir {
+                let out = copy_tree(src, dst_path, tree_options(copy_opts_with_verify), ctrl, tx)
+                    .await
+                    .map(|_| ());
+                tracing::debug!(
+                    ok = out.is_ok(),
+                    error = out.as_ref().err().map(|e| e.message.as_str()),
+                    "run_job copy_tree returned",
+                );
+                out
+            } else {
+                // A file already there is answered by the job's clash policy,
+                // as each file of a tree is (copy_file alone replaced it unasked).
+                copy_file_resolving(
+                    src,
+                    dst_path,
+                    &collision_policy,
+                    copy_opts_with_verify,
+                    ctrl,
+                    tx,
+                )
+                .await
+                .map(|_| ())
+            }
+        }
+        JobKind::Move => {
+            // FFM-M03 safety net: when "move source to trash" is on, run
+            // the move as a verified copy and then send the source to
+            // the OS trash instead of unlinking it — a recoverable move.
+            // The copy is byte-verified first, so the source only goes
+            // to the trash after the destination is proven good.
+            //
+            // Guarded on "no enumeration filters active": a filtered
+            // move copies only the matching files, but trashing the
+            // whole source would then send the *excluded* files to the
+            // trash even though they were never moved to the
+            // destination. When filters are present we fall through to
+            // the plain `move_tree`/`move_file` path, which respects the
+            // filters and doesn't trash — the safety net degrades off
+            // rather than move data the user didn't ask to move.
+            let filters_active = filters.as_ref().is_some_and(|f| !f.is_empty());
+            if state.settings_snapshot().safety.move_source_to_trash && !filters_active {
+                // `Ok(false)` means the copy succeeded but the FFM-M23
+                // source-stability guard saw the source change during
+                // the read, so the destination is internally
+                // inconsistent and the source must not be trashed.
+                let copy_result: Result<bool, CopyError> = if source_is_dir {
+                    copy_tree(src, dst_path, tree_options(copy_opts_with_verify), ctrl, tx)
+                        .await
+                        // Anything skipped at a clash or failed was not copied:
+                        // trashing the whole source would take it too.
+                        .map(|r| r.source_changed == 0 && r.skipped == 0 && r.errored == 0)
+                } else {
+                    copy_file_resolving(
+                        src,
+                        dst_path,
+                        &collision_policy,
+                        copy_opts_with_verify,
+                        ctrl,
+                        tx,
+                    )
+                    .await
+                    // Skipped (None): nothing copied, the source stays.
+                    .map(|r| r.is_some_and(|r| r.source_changed.is_none()))
+                };
+                // Trash the source only after a verified copy succeeds —
+                // and surface a trash failure as the job's failure, so a
+                // "move" that couldn't remove its source isn't reported
+                // as done with the source still in place.
+                match copy_result {
+                    // Torn source, or something skipped or failed: keep it. The job still succeeds —
+                    // the bytes did land — but it degraded to a copy,
+                    // which the SourceChanged event has already
+                    // recorded on the history row.
+                    Ok(false) => Ok(()),
+                    Ok(true) => {
+                        let src_for_trash = src.to_path_buf();
+                        tauri::async_runtime::spawn_blocking(move || trash::delete(&src_for_trash))
+                            .await
+                            .map_err(|e| CopyError {
+                                kind: CopyErrorKind::IoOther,
+                                src: src.to_path_buf(),
+                                dst: dst_path.to_path_buf(),
+                                raw_os_error: None,
+                                message: format!("trash task failed: {e}"),
+                            })
+                            .and_then(|r| {
+                                r.map_err(|e| CopyError {
+                                    kind: CopyErrorKind::IoOther,
+                                    src: src.to_path_buf(),
+                                    dst: dst_path.to_path_buf(),
+                                    raw_os_error: None,
+                                    message: format!("could not send source to trash: {e}"),
+                                })
+                            })
+                    }
+                    Err(e) => Err(e),
+                }
+            } else {
+                // The job's own choices answer each file of a move that goes
+                // file by file (into a folder already there, or across drives):
+                // before, that path used the defaults, and deleted every source.
+                let move_opts = MoveOptions {
+                    tree: Some(tree_options(copy_opts_with_verify.clone())),
+                    copy: copy_opts_with_verify,
+                    ..MoveOptions::default()
+                };
+                if source_is_dir {
+                    move_tree(src, dst_path, move_opts, ctrl, tx)
+                        .await
+                        .map(|_| ())
+                } else {
+                    move_file(src, dst_path, move_opts, ctrl, tx)
+                        .await
+                        .map(|_| ())
+                }
+            }
+        }
+        other => Err(CopyError {
+            kind: CopyErrorKind::IoOther,
+            src: src.to_path_buf(),
+            dst: dst_path.to_path_buf(),
+            raw_os_error: None,
+            message: format!("job kind `{other:?}` is not wired into the Phase 5 runner yet"),
+        }),
+    }
+}
+
+/// The items of a job of several, one after another into `dst_root`, each
+/// under its own name, as ONE job: one start with the totals of them all,
+/// each file's own events as they are, the progress carried across the
+/// items and never back, one finish. Each item was a job of its own: 75
+/// jobs for one paste, 75 history rows, and the window counting none done
+/// while they landed (owner, 2026-12-02). An item that fails is one failed
+/// file and the rest go on, unless the job's errors abort it; a cancel
+/// stops it between items as within one.
+#[allow(clippy::too_many_arguments)]
+async fn run_items(
+    state: &AppState,
+    kind: JobKind,
+    items: &[PathBuf],
+    dst_root: &std::path::Path,
+    copy_opts: CopyOptions,
+    collision_policy: CollisionPolicy,
+    error_policy: ErrorPolicy,
+    tree_concurrency: Option<usize>,
+    filters: Option<FilterSet>,
+    ctrl: CopyControl,
+    tx: mpsc::Sender<CopyEvent>,
+) -> Result<(), CopyError> {
+    let measured: Vec<(u64, u64)> = {
+        let owned = items.to_vec();
+        let n = owned.len();
+        tokio::task::spawn_blocking(move || {
+            owned
+                .iter()
+                .map(|i| measure_item(i.as_path()))
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_else(|_| vec![(1, 0); n])
+    };
+    let total_files: u64 = measured.iter().map(|m| m.0).sum();
+    let total_bytes: u64 = measured.iter().map(|m| m.1).sum();
+    let started = std::time::Instant::now();
+    let _ = tx
+        .send(CopyEvent::TreeStarted {
+            root_src: items[0].parent().map(PathBuf::from).unwrap_or_default(),
+            root_dst: dst_root.to_path_buf(),
+            total_files,
+            total_bytes,
+        })
+        .await;
+    let totals = Done {
+        files: total_files,
+        bytes: total_bytes,
+    };
+    let mut done = Done::default();
+    for (k, (item, &(item_files, item_bytes))) in items.iter().zip(&measured).enumerate() {
+        if ctrl.is_cancelled() {
+            // Cancelled as the engine says it (`CopyError::is_cancelled`).
+            return Err(CopyError {
+                kind: CopyErrorKind::Interrupted,
+                src: item.clone(),
+                dst: dst_root.to_path_buf(),
+                raw_os_error: None,
+                message: "copy cancelled by caller".to_string(),
+            });
+        }
+        let dst_item = crate::shell::destination_for(item, dst_root);
+        let is_dir = tokio::fs::metadata(item).await.is_ok_and(|m| m.is_dir());
+        let mut opts = copy_opts.clone();
+        // Journal numbers of its own for each item: the items' rows would
+        // overwrite one another.
+        opts.journal_file_idx = (k as u64) << 32;
+        let (item_tx, item_rx) = mpsc::channel::<CopyEvent>(EVENT_CHANNEL);
+        let relay = tokio::spawn(relay_item(
+            item_rx,
+            tx.clone(),
+            done,
+            totals,
+            is_dir,
+            started,
+        ));
+        let out = run_one(
+            state,
+            kind,
+            item,
+            &dst_item,
+            opts,
+            collision_policy.clone(),
+            error_policy,
+            tree_concurrency,
+            filters.clone(),
+            ctrl.clone(),
+            item_tx,
+        )
+        .await;
+        let reached = relay.await.unwrap_or(done);
+        match out {
+            Ok(()) => {}
+            Err(e) if e.is_cancelled() => return Err(e),
+            Err(e) if matches!(error_policy, ErrorPolicy::Abort) => return Err(e),
+            Err(err) => {
+                let _ = tx.send(CopyEvent::FileError { err }).await;
+            }
+        }
+        // The item is done, landed, skipped or failed: all of it counts.
+        done = Done {
+            files: reached.files.max(done.files + item_files),
+            bytes: reached.bytes.max(done.bytes + item_bytes),
+        };
+        let _ = tx.send(done.progress(totals, started)).await;
+    }
+    let duration = started.elapsed();
+    let _ = tx
+        .send(CopyEvent::TreeCompleted {
+            files: done.files,
+            bytes: done.bytes,
+            duration,
+            rate_bps: done.rate(started),
+        })
+        .await;
+    Ok(())
+}
+
+/// Files and bytes so far in a job of several items.
+#[derive(Debug, Default, Clone, Copy)]
+struct Done {
+    files: u64,
+    bytes: u64,
+}
+
+impl Done {
+    fn rate(self, started: std::time::Instant) -> u64 {
+        let secs = started.elapsed().as_secs_f64();
+        if secs > 0.0 {
+            (self.bytes as f64 / secs) as u64
+        } else {
+            0
+        }
+    }
+
+    /// The job's progress: never past its totals, which grow only if the
+    /// items held more than they were counted at.
+    fn progress(self, totals: Done, started: std::time::Instant) -> CopyEvent {
+        CopyEvent::TreeProgress {
+            files_done: self.files,
+            files_total: totals.files.max(self.files),
+            bytes_done: self.bytes,
+            bytes_total: totals.bytes.max(self.bytes),
+            rate_bps: self.rate(started),
+        }
+    }
+}
+
+/// One item's events into its job's: a folder's own start, count and
+/// finish are the job's now, and its progress is carried on from the items
+/// before it; a file's progress is made the job's; every file's own events
+/// pass as they are. Never back. Returns what the job reached.
+async fn relay_item(
+    mut rx: mpsc::Receiver<CopyEvent>,
+    tx: mpsc::Sender<CopyEvent>,
+    before: Done,
+    totals: Done,
+    is_dir: bool,
+    started: std::time::Instant,
+) -> Done {
+    let mut reached = before;
+    while let Some(evt) = rx.recv().await {
+        let item_at = match &evt {
+            CopyEvent::TreeStarted { .. }
+            | CopyEvent::TreeEnumerating { .. }
+            | CopyEvent::TreeCompleted { .. } => continue,
+            CopyEvent::TreeProgress {
+                files_done,
+                bytes_done,
+                ..
+            } => {
+                let at = Done {
+                    files: before.files + files_done,
+                    bytes: before.bytes + bytes_done,
+                };
+                reached = Done {
+                    files: reached.files.max(at.files),
+                    bytes: reached.bytes.max(at.bytes),
+                };
+                let _ = tx.send(reached.progress(totals, started)).await;
+                continue;
+            }
+            CopyEvent::Progress { bytes, .. } if !is_dir => Some(Done {
+                files: before.files,
+                bytes: before.bytes + bytes,
+            }),
+            CopyEvent::Completed { bytes, .. } if !is_dir => Some(Done {
+                files: before.files + 1,
+                bytes: before.bytes + bytes,
+            }),
+            _ => None,
+        };
+        if tx.send(evt).await.is_err() {
+            break;
+        }
+        if let Some(at) = item_at {
+            reached = Done {
+                files: reached.files.max(at.files),
+                bytes: reached.bytes.max(at.bytes),
+            };
+            let _ = tx.send(reached.progress(totals, started)).await;
+        }
+    }
+    reached
+}
+
+/// How many files and bytes `item` holds, counted before a job of several
+/// starts so its one bar spans them all. A file is one; a folder, its files
+/// (links not followed); an item that can't be read, one file of nothing.
+fn measure_item(item: &std::path::Path) -> (u64, u64) {
+    match std::fs::metadata(item) {
+        Ok(m) if m.is_dir() => collect_dst_files(item).iter().fold((0, 0), |(n, b), f| {
+            (
+                n + 1,
+                b + std::fs::metadata(f).map(|m| m.len()).unwrap_or(0),
+            )
+        }),
+        Ok(m) => (1, m.len()),
+        Err(_) => (1, 0),
+    }
+}
+
+/// A job's items, as its history row keeps them.
+pub(crate) fn items_json(items: &[PathBuf]) -> String {
+    serde_json::json!({ "items": items }).to_string()
+}
+
+/// The items a history row keeps (see [`items_json`]); none for a job of
+/// one item, or a row written before.
+pub(crate) fn items_of(options_json: Option<&str>) -> Vec<PathBuf> {
+    options_json
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
+        .and_then(|v| serde_json::from_value(v.get("items")?.clone()).ok())
+        .unwrap_or_default()
+}
+
 async fn record_history_start(
     state: &AppState,
     kind: freally_core::JobKind,
     src: &std::path::Path,
     dst: Option<&std::path::Path>,
+    items: &[PathBuf],
     verifier: &Option<freally_core::Verifier>,
 ) -> Option<JobRowId> {
     let history = state.history.as_ref()?;
@@ -1935,7 +2210,9 @@ async fn record_history_start(
         // record a placeholder so queries on `verify_algo IS NOT
         // NULL` still work.
         verify_algo: verifier.as_ref().map(|_| "configured".to_string()),
-        options_json: None,
+        // A job of several items keeps them: a re-run copies them, never
+        // the folder they came from (owner, 2026-12-02).
+        options_json: (!items.is_empty()).then(|| items_json(items)),
     };
     history.record_start(&summary).await.ok()
 }
@@ -1968,5 +2245,217 @@ mod preflight_tests {
             "a delete needs no destination"
         );
         assert!(preflight(JobKind::Verify, None).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod items_tests {
+    use super::*;
+
+    /// Each start's (files, bytes) total.
+    type Starts = Vec<(u64, u64)>;
+    /// Each progress: (files done, files total, bytes done, bytes total).
+    type Progress = Vec<(u64, u64, u64, u64)>;
+
+    fn tree_events(events: &[CopyEvent]) -> (Starts, usize, Progress) {
+        let starts = events
+            .iter()
+            .filter_map(|e| match e {
+                CopyEvent::TreeStarted {
+                    total_files,
+                    total_bytes,
+                    ..
+                } => Some((*total_files, *total_bytes)),
+                _ => None,
+            })
+            .collect();
+        let finishes = events
+            .iter()
+            .filter(|e| matches!(e, CopyEvent::TreeCompleted { .. }))
+            .count();
+        let progress = events
+            .iter()
+            .filter_map(|e| match e {
+                CopyEvent::TreeProgress {
+                    files_done,
+                    files_total,
+                    bytes_done,
+                    bytes_total,
+                    ..
+                } => Some((*files_done, *files_total, *bytes_done, *bytes_total)),
+                _ => None,
+            })
+            .collect();
+        (starts, finishes, progress)
+    }
+
+    /// Owner, 2026-12-02 (see `crate::shell::job_plans`): a job of several
+    /// items runs as one tree: one start with the totals of them all, the
+    /// progress carried across the items and never back, one finish. An
+    /// item that fails is one failed file, and the rest still land.
+    #[tokio::test]
+    async fn a_job_of_several_items_is_one_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("from");
+        std::fs::create_dir_all(from.join("folder")).unwrap();
+        std::fs::write(from.join("a.bin"), vec![1u8; 1000]).unwrap();
+        std::fs::write(from.join("b.bin"), vec![2u8; 3000]).unwrap();
+        std::fs::write(from.join("folder").join("c.bin"), vec![3u8; 500]).unwrap();
+        std::fs::write(from.join("folder").join("d.bin"), vec![4u8; 500]).unwrap();
+        let dst = dir.path().join("to");
+        std::fs::create_dir_all(&dst).unwrap();
+        let items = vec![
+            from.join("a.bin"),
+            from.join("gone.bin"),
+            from.join("folder"),
+            from.join("b.bin"),
+        ];
+
+        let (tx, mut rx) = mpsc::channel(4096);
+        let out = run_items(
+            &AppState::new(),
+            JobKind::Copy,
+            &items,
+            &dst,
+            CopyOptions::default(),
+            CollisionPolicy::Prompt,
+            ErrorPolicy::Skip,
+            None,
+            None,
+            CopyControl::new(),
+            tx,
+        )
+        .await;
+        assert!(out.is_ok(), "{out:?}");
+        let mut events = Vec::new();
+        while let Ok(e) = rx.try_recv() {
+            events.push(e);
+        }
+
+        let (starts, finishes, progress) = tree_events(&events);
+        assert_eq!(starts, vec![(5, 5000)], "one start, every item counted");
+        assert_eq!(finishes, 1, "one finish");
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, CopyEvent::TreeEnumerating { .. })),
+            "an item's own count is not the job's"
+        );
+        assert!(!progress.is_empty());
+        assert!(
+            progress
+                .windows(2)
+                .all(|w| w[1].0 >= w[0].0 && w[1].2 >= w[0].2),
+            "never back: {progress:?}"
+        );
+        assert!(
+            progress.iter().all(|p| p.1 == 5 && p.3 == 5000),
+            "one denominator: {progress:?}"
+        );
+        assert_eq!(progress.last().map(|p| (p.0, p.2)), Some((5, 5000)));
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, CopyEvent::FileError { .. }))
+                .count(),
+            1,
+            "the missing item is one failed file"
+        );
+        assert_eq!(std::fs::read(dst.join("a.bin")).unwrap().len(), 1000);
+        assert_eq!(std::fs::read(dst.join("b.bin")).unwrap().len(), 3000);
+        assert!(dst.join("folder").join("d.bin").is_file());
+    }
+
+    /// A move of several items moves each into the destination and leaves
+    /// none behind; one cancelled stops before the next item.
+    #[tokio::test]
+    async fn a_move_of_several_items_moves_each_and_stops_when_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("from");
+        std::fs::create_dir_all(from.join("folder")).unwrap();
+        std::fs::write(from.join("a.lnk"), b"link").unwrap();
+        std::fs::write(from.join("folder").join("c.bin"), b"c").unwrap();
+        let dst = dir.path().join("to");
+        std::fs::create_dir_all(&dst).unwrap();
+        let items = vec![from.join("a.lnk"), from.join("folder")];
+        let (tx, mut rx) = mpsc::channel(4096);
+        let out = run_items(
+            &AppState::new(),
+            JobKind::Move,
+            &items,
+            &dst,
+            CopyOptions::default(),
+            CollisionPolicy::Prompt,
+            ErrorPolicy::Skip,
+            None,
+            None,
+            CopyControl::new(),
+            tx,
+        )
+        .await;
+        assert!(out.is_ok(), "{out:?}");
+        while rx.try_recv().is_ok() {}
+        assert!(dst.join("a.lnk").is_file() && !from.join("a.lnk").exists());
+        assert!(dst.join("folder").join("c.bin").is_file() && !from.join("folder").exists());
+
+        let ctrl = CopyControl::new();
+        ctrl.cancel();
+        let (tx, _rx) = mpsc::channel(4096);
+        std::fs::write(from.join("b.bin"), b"b").unwrap();
+        let out = run_items(
+            &AppState::new(),
+            JobKind::Move,
+            &[from.join("b.bin")],
+            &dst,
+            CopyOptions::default(),
+            CollisionPolicy::Prompt,
+            ErrorPolicy::Skip,
+            None,
+            None,
+            ctrl,
+            tx,
+        )
+        .await;
+        assert!(out.is_err_and(|e| e.is_cancelled()));
+        assert!(from.join("b.bin").is_file(), "nothing moved once cancelled");
+    }
+
+    /// The window hears a job's items, so it lists and counts them, never
+    /// every file of the folder they came from.
+    #[test]
+    fn the_window_hears_a_jobs_items() {
+        let q = Queue::new();
+        let (id, _) = q.add(
+            JobKind::Copy,
+            PathBuf::from("from"),
+            Some(PathBuf::from("to")),
+        );
+        q.set_items(
+            id,
+            vec![
+                PathBuf::from("from").join("a"),
+                PathBuf::from("from").join("b"),
+            ],
+        );
+        let dto = JobDto::from_job_in_queue(&q.get(id).unwrap(), q.id());
+        assert_eq!(dto.items.len(), 2);
+        assert!(dto.items[0].ends_with('a') && dto.items[1].ends_with('b'));
+        let (one, _) = q.add(JobKind::Copy, PathBuf::from("x"), Some(PathBuf::from("to")));
+        assert!(
+            JobDto::from_job_in_queue(&q.get(one).unwrap(), q.id())
+                .items
+                .is_empty()
+        );
+    }
+
+    /// The history keeps a job's items, so a re-run copies them, never the
+    /// folder they came from.
+    #[test]
+    fn the_items_round_trip_through_the_history() {
+        let items = vec![PathBuf::from("a"), PathBuf::from("b c")];
+        assert_eq!(items_of(Some(&items_json(&items))), items);
+        assert!(items_of(None).is_empty());
+        assert!(items_of(Some("{}")).is_empty());
+        assert!(items_of(Some("not json")).is_empty());
     }
 }

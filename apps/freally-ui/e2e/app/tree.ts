@@ -55,6 +55,8 @@ interface JobDto {
   filesDone: number;
   filesTotal: number;
   lastError: string | null;
+  /** A job of several items: them (owner, 2026-12-02). */
+  items?: string[];
 }
 
 /** The app's jobs, from its real bridge. */

@@ -54,12 +54,7 @@ pub fn enqueue_jobs(
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
     crate::favorites_commands::record_started_pairs(state, &sources, dst_root, now_ms);
-    for src in sources {
-        if src.as_os_str().is_empty() {
-            continue;
-        }
-        let dst = destination_for(&src, dst_root);
-
+    for JobPlan { src, dst, items } in job_plans(kind, sources, dst_root) {
         // Phase 45.7 — route through the per-drive registry instead
         // of the legacy default queue. Sources whose destination
         // lives on the same physical drive land in the same named
@@ -82,6 +77,11 @@ pub fn enqueue_jobs(
                 state.collisions.seed_rules(id.as_u64(), profile.clone());
             }
         }
+        // The window hears the items of a job of several, and lists them,
+        // never every file of the folder they came from.
+        if !items.is_empty() {
+            queue.set_items(id, items.clone());
+        }
         let snapshot = queue.get(id).expect("just-added job must be in queue");
         // Stamp the routed queue's id onto the DTO so the
         // JobListTabs filter places the row under the right tab.
@@ -95,6 +95,7 @@ pub fn enqueue_jobs(
             kind,
             src,
             dst: Some(dst),
+            items,
             ctrl,
             verifier: verifier.clone(),
             copy_opts: copy_opts.clone(),
@@ -119,6 +120,62 @@ pub fn enqueue_jobs(
         state.power_nudge.notify_one();
     }
     ids
+}
+
+/// One job an enqueue makes (see [`job_plans`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct JobPlan {
+    /// What the job copies, or for a job of several items the folder they
+    /// came from, shown and never copied.
+    pub src: PathBuf,
+    /// Where it lands: the item's own path in the destination, or for a
+    /// job of several the destination folder itself.
+    pub dst: PathBuf,
+    /// A job of several items: each, copied into `dst` under its own name.
+    /// Empty for a job of one.
+    pub items: Vec<PathBuf>,
+}
+
+/// The jobs one enqueue makes. A copy or a move of several items is ONE
+/// job, shown from the folder they share and carrying them, each landing
+/// in the destination under its own name as before: one paste of 75 files
+/// was 75 jobs, 75 history rows, each file its own bar, and the window
+/// counting none done while they landed (owner, 2026-12-02). One item, or
+/// any other kind, is a job of its own, as before.
+pub(crate) fn job_plans(kind: JobKind, sources: Vec<PathBuf>, dst_root: &Path) -> Vec<JobPlan> {
+    let sources: Vec<PathBuf> = sources
+        .into_iter()
+        .filter(|s| !s.as_os_str().is_empty())
+        .collect();
+    if sources.len() > 1 && matches!(kind, JobKind::Copy | JobKind::Move) {
+        return vec![JobPlan {
+            src: shared_folder(&sources),
+            dst: dst_root.to_path_buf(),
+            items: sources,
+        }];
+    }
+    sources
+        .into_iter()
+        .map(|src| JobPlan {
+            dst: destination_for(&src, dst_root),
+            src,
+            items: Vec::new(),
+        })
+        .collect()
+}
+
+/// The deepest folder all of `items` are in: what a job of several is shown
+/// from. Items on different drives share none: then the first one's folder.
+fn shared_folder(items: &[PathBuf]) -> PathBuf {
+    let first = items[0].parent().map(Path::to_path_buf).unwrap_or_default();
+    let mut candidate = Some(first.as_path());
+    while let Some(folder) = candidate {
+        if items.iter().all(|item| item.starts_with(folder)) {
+            return folder.to_path_buf();
+        }
+        candidate = folder.parent();
+    }
+    first
 }
 
 /// Compose the destination path for one source. Each source lands
@@ -536,6 +593,61 @@ fn bring_to_front(app: &AppHandle) {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    /// Owner, 2026-12-02: one Explorer paste of 75 files (the copy hook's
+    /// hand-off) became 75 jobs: 75 history rows, each file its own bar,
+    /// and the window counting none done while they landed. The window's
+    /// own Add files and Add folders went the same way. A copy or a move
+    /// of several items is ONE job: shown from the folder they share, into
+    /// the destination, carrying its items. One item is a job as before.
+    /// Owner, 2026-12-02: the window's own Add files, Add folders and drops
+    /// must make one job as Explorer's paste does. Every route (the window,
+    /// the hand-off, the Drop Stack, a re-run) starts its jobs through
+    /// `enqueue_jobs`, the one place a job is planned and run, with its
+    /// whole list.
+    #[test]
+    fn every_route_plans_its_jobs_in_one_place() {
+        let shell = include_str!("shell.rs");
+        let code = &shell[..shell.find("mod tests {").unwrap()];
+        assert!(code.contains("in job_plans(kind, sources, dst_root)"));
+        let commands: String = include_str!("commands.rs").split_whitespace().collect();
+        assert!(commands.contains("Ok(enqueue_jobs(&app,state.inner(),kind,srcs,"));
+        for (name, src) in [
+            ("commands.rs", include_str!("commands.rs")),
+            ("dropstack.rs", include_str!("dropstack.rs")),
+            ("runner.rs", include_str!("runner.rs")),
+        ] {
+            assert!(!src.contains("run_job(run)"), "{name} runs a job of its own");
+        }
+    }
+
+    #[test]
+    fn one_paste_of_many_items_is_one_job() {
+        let base = std::env::temp_dir().join("fm-one-job");
+        let from = base.join("from");
+        let dst = base.join("to");
+        let items = vec![from.join("a.zip"), from.join("b.zip"), from.join("folder")];
+        for kind in [JobKind::Copy, JobKind::Move] {
+            let plans = job_plans(kind, items.clone(), &dst);
+            assert_eq!(plans.len(), 1, "{kind:?}");
+            assert_eq!(plans[0].src, from);
+            assert_eq!(plans[0].dst, dst);
+            assert_eq!(plans[0].items, items);
+        }
+        // From two folders: shown from the one they share.
+        let mixed = vec![from.join("a.zip"), base.join("other").join("c.zip")];
+        assert_eq!(job_plans(JobKind::Copy, mixed, &dst)[0].src, base);
+        // One item: a job of its own, into its own name, as before.
+        let one = job_plans(JobKind::Copy, vec![from.join("a.zip")], &dst);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].src, from.join("a.zip"));
+        assert_eq!(one[0].dst, dst.join("a.zip"));
+        assert!(one[0].items.is_empty());
+        // An empty entry is no item.
+        let with_blank = vec![from.join("a.zip"), std::path::PathBuf::new()];
+        let plans = job_plans(JobKind::Copy, with_blank, &dst);
+        assert_eq!((plans.len(), plans[0].items.len()), (1, 0));
+    }
 
     /// S-56 (Gemini, 2026-12-01): a `--files-from` manifest was read whole,
     /// whatever its size.

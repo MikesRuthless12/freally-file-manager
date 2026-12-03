@@ -664,7 +664,9 @@ async fn copy_tree_inner(
     // Consume chunks as the walker produces them.
     // Each file's own journal row: every file of a tree reported itself
     // as file 0, so their rows overwrote one another (Gemini's review, B-9).
-    let mut next_journal_idx: u64 = 0;
+    // From the caller's number on: a job of several items gives each item
+    // numbers of its own (owner, 2026-12-02). Zero for a tree on its own.
+    let mut next_journal_idx: u64 = opts.file.journal_file_idx;
     while let Some(chunk) = chunk_rx.recv().await {
         if ctrl.is_cancelled() {
             break;
