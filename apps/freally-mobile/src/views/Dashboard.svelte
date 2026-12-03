@@ -68,6 +68,10 @@
   /// data channel.
   let keepAwake = $state(false);
   let pollHandle: ReturnType<typeof setInterval> | null = null;
+  /// A refresh is answering: the next one waits its turn. On a slow link
+  /// a new wave of three requests started before the last had answered
+  /// (Gemini's review, O-26).
+  let refreshing = false;
 
   let buttonsLocked = $derived(busy || loadingJobs.size > 0);
 
@@ -78,15 +82,40 @@
     await hello();
     if (gone) return;
     void refresh();
-    pollHandle = setInterval(() => {
-      void refresh();
-    }, 5000);
+    if (!document.hidden) startPolling();
+    document.addEventListener("visibilitychange", onVisibility);
   });
 
   onDestroy(() => {
     gone = true;
-    if (pollHandle) clearInterval(pollHandle);
+    stopPolling();
+    document.removeEventListener("visibilitychange", onVisibility);
   });
+
+  // Every 5 s while the page is seen, nothing while the phone keeps the
+  // app in the background (it polled there too, draining the battery),
+  // and a refresh at once when it comes back (Gemini's review, O-26).
+  function startPolling() {
+    if (pollHandle !== null) return;
+    pollHandle = setInterval(() => {
+      void refresh();
+    }, 5000);
+  }
+
+  function stopPolling() {
+    if (pollHandle === null) return;
+    clearInterval(pollHandle);
+    pollHandle = null;
+  }
+
+  function onVisibility() {
+    if (document.hidden) {
+      stopPolling();
+    } else {
+      void refresh();
+      startPolling();
+    }
+  }
 
   $effect(() => {
     const off = link.onEvent(handleStreamingEvent);
@@ -126,6 +155,8 @@
   }
 
   async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
     try {
       const jobsResp = await link.send({ kind: "list_jobs" });
       if (jobsResp.kind === "jobs") {
@@ -151,6 +182,8 @@
       }
     } catch (e) {
       error = `${e}`;
+    } finally {
+      refreshing = false;
     }
   }
 
