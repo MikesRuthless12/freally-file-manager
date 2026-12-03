@@ -70,6 +70,7 @@ impl History {
             }
             let mut conn = Connection::open(&path_for_worker)?;
             log_ahead_synced_at_checkpoints(&conn);
+            register_unicode_lower(&conn)?;
             migrations::apply_pending(&mut conn)?;
             Ok(conn)
         })
@@ -91,6 +92,7 @@ impl History {
     pub async fn open_in_memory() -> Result<Self, HistoryError> {
         let conn = task::spawn_blocking(|| -> Result<Connection, HistoryError> {
             let mut conn = Connection::open_in_memory()?;
+            register_unicode_lower(&conn)?;
             migrations::apply_pending(&mut conn)?;
             Ok(conn)
         })
@@ -122,7 +124,7 @@ impl History {
         let job = job.clone();
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<JobRowId, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             let src = path_to_str(&job.src_root);
             let dst = path_to_str(&job.dst_root);
             let started_at_ms = if job.started_at_ms > 0 {
@@ -161,7 +163,7 @@ impl History {
         let row = row.clone();
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<(), HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             insert_item(&conn, &row)?;
             Ok(())
         })
@@ -181,7 +183,7 @@ impl History {
         }
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<(), HistoryError> {
-            let mut conn = inner.conn.lock().expect("history conn poisoned");
+            let mut conn = lock_conn(&inner.conn);
             let tx = conn.transaction()?;
             for row in &rows {
                 insert_item(&tx, row)?;
@@ -208,7 +210,7 @@ impl History {
         let status = status.to_string();
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<(), HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             conn.execute(
                 "UPDATE jobs
                     SET status = ?1,
@@ -241,7 +243,7 @@ impl History {
     pub async fn search(&self, filter: HistoryFilter) -> Result<Vec<JobSummary>, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<Vec<JobSummary>, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             let limit = filter
                 .limit
                 .unwrap_or(DEFAULT_SEARCH_LIMIT)
@@ -289,7 +291,8 @@ impl History {
                 let needle = format!("%{literal}%");
                 let idx = clauses.len() + 1;
                 clauses.push(format!(
-                    "(LOWER(src_root) LIKE ?{idx} ESCAPE '!' OR LOWER(dst_root) LIKE ?{idx} ESCAPE '!')"
+                    "(freally_lower(src_root) LIKE ?{idx} ESCAPE '!' \
+                     OR freally_lower(dst_root) LIKE ?{idx} ESCAPE '!')"
                 ));
                 args.push(rusqlite::types::Value::Text(needle));
             }
@@ -323,7 +326,7 @@ impl History {
     ) -> Result<Vec<ItemRow>, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<Vec<ItemRow>, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             let mut stmt = conn.prepare(
                 "SELECT job_id, src, dst, size, status, hash_hex,
                         error_code, error_msg, timestamp_ms
@@ -359,7 +362,7 @@ impl History {
         }
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<u64, HistoryError> {
-            let mut conn = inner.conn.lock().expect("history conn poisoned");
+            let mut conn = lock_conn(&inner.conn);
             let tx = conn.transaction()?;
             let now = now_ms_sync();
             let mut changed = 0u64;
@@ -396,7 +399,7 @@ impl History {
     pub async fn items_for(&self, job_id: JobRowId) -> Result<Vec<ItemRow>, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<Vec<ItemRow>, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             let mut stmt = conn.prepare(
                 "SELECT job_id, src, dst, size, status, hash_hex,
                         error_code, error_msg, timestamp_ms
@@ -419,7 +422,7 @@ impl History {
     pub async fn get(&self, job_id: JobRowId) -> Result<Option<JobSummary>, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<Option<JobSummary>, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             let mut stmt = conn.prepare(
                 "SELECT id, kind, status, started_at_ms, finished_at_ms,
                         src_root, dst_root, total_bytes, files_ok, files_failed,
@@ -452,7 +455,7 @@ impl History {
         const MAX_DAYS: u32 = 36_500;
         let clamped_days = days.min(MAX_DAYS);
         task::spawn_blocking(move || -> Result<u64, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             let cutoff =
                 now_ms_sync().saturating_sub(i64::from(clamped_days).saturating_mul(86_400_000));
             let n = conn.execute("DELETE FROM jobs WHERE started_at_ms < ?1", params![cutoff])?;
@@ -467,9 +470,13 @@ impl History {
     pub async fn delete_job(&self, job_id: JobRowId) -> Result<bool, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<bool, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
-            conn.execute("DELETE FROM items WHERE job_id = ?1", [job_id.0])?;
-            let n = conn.execute("DELETE FROM jobs WHERE id = ?1", [job_id.0])?;
+            // One transaction: a failure between the two deletes left the
+            // job without its items (Gemini's review, B-90).
+            let mut conn = lock_conn(&inner.conn);
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM items WHERE job_id = ?1", [job_id.0])?;
+            let n = tx.execute("DELETE FROM jobs WHERE id = ?1", [job_id.0])?;
+            tx.commit()?;
             Ok(n > 0)
         })
         .await
@@ -483,12 +490,15 @@ impl History {
     pub async fn clear_all(&self) -> Result<u64, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<u64, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let mut conn = lock_conn(&inner.conn);
             // Items cascade via the FK rule, but an explicit delete
             // also covers pathological cases where the cascade was
-            // disabled (some SQLite builds disable it by default).
-            conn.execute("DELETE FROM items", [])?;
-            let n = conn.execute("DELETE FROM jobs", [])?;
+            // disabled (some SQLite builds disable it by default). One
+            // transaction, so both go or neither does (B-90).
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM items", [])?;
+            let n = tx.execute("DELETE FROM jobs", [])?;
+            tx.commit()?;
             Ok(n as u64)
         })
         .await
@@ -506,7 +516,7 @@ impl History {
     pub async fn totals(&self, since_ms: Option<i64>) -> Result<Totals, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<Totals, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             let tx = conn.unchecked_transaction()?;
             let (where_clause, since_param) = since_clause(since_ms);
 
@@ -590,7 +600,7 @@ impl History {
     pub async fn daily_totals(&self, since_ms: i64) -> Result<Vec<DayTotal>, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<Vec<DayTotal>, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             // SQLite's `strftime('%s', ...)` works on seconds; our
             // `started_at_ms` is milliseconds. Divide inline; group
             // by the floored day-count. `86400000` ms / day.
@@ -634,7 +644,7 @@ impl History {
         let record = record.clone();
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<VersionRowId, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             conn.execute(
                 "INSERT INTO versions
                     (dst_path, ts, manifest_blake3, size, retained_until,
@@ -664,7 +674,7 @@ impl History {
     ) -> Result<Vec<VersionRecord>, HistoryError> {
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<Vec<VersionRecord>, HistoryError> {
-            let conn = inner.conn.lock().expect("history conn poisoned");
+            let conn = lock_conn(&inner.conn);
             let mut stmt = conn.prepare(
                 "SELECT id, dst_path, ts, manifest_blake3, size,
                         retained_until, triggered_by_job_id
@@ -674,10 +684,22 @@ impl History {
             )?;
             let rows = stmt
                 .query_map([path_to_str(&dst_path)], |row| {
+                    // A hash of any other length is an error: padded or
+                    // cut, it named a manifest that isn't there (Gemini's
+                    // review, B-90).
                     let manifest_bytes: Vec<u8> = row.get(3)?;
-                    let mut manifest_blake3 = [0u8; 32];
-                    let len = manifest_blake3.len().min(manifest_bytes.len());
-                    manifest_blake3[..len].copy_from_slice(&manifest_bytes[..len]);
+                    let manifest_blake3: [u8; 32] =
+                        manifest_bytes.as_slice().try_into().map_err(|_| {
+                            rusqlite::Error::FromSqlConversionFailure(
+                                3,
+                                rusqlite::types::Type::Blob,
+                                format!(
+                                    "a version's hash is {} bytes, not 32",
+                                    manifest_bytes.len()
+                                )
+                                .into(),
+                            )
+                        })?;
                     Ok(VersionRecord {
                         row_id: row.get(0)?,
                         dst_path: PathBuf::from(row.get::<_, String>(1)?),
@@ -705,7 +727,7 @@ impl History {
         }
         let inner = self.inner.clone();
         task::spawn_blocking(move || -> Result<u64, HistoryError> {
-            let mut conn = inner.conn.lock().expect("history conn poisoned");
+            let mut conn = lock_conn(&inner.conn);
             let tx = conn.transaction()?;
             let mut total = 0u64;
             {
@@ -805,6 +827,30 @@ fn insert_item(conn: &Connection, row: &ItemRow) -> rusqlite::Result<()> {
 /// shared memory (some network shares) answers with the mode it kept,
 /// and then the flush-per-transaction default stays, because relaxing
 /// it under a rollback journal is what risks the file.
+/// The connection, even after a panic while it was held: one panic
+/// poisoned the lock, and every later call failed for good (Gemini's
+/// review, B-90). SQLite itself is sound: a transaction the panic left is
+/// rolled back as its guard unwinds.
+fn lock_conn(conn: &Mutex<Connection>) -> std::sync::MutexGuard<'_, Connection> {
+    conn.lock().unwrap_or_else(|poisoned| {
+        conn.clear_poison();
+        poisoned.into_inner()
+    })
+}
+
+/// `freally_lower(text)`: Rust's Unicode lowercasing, for the search. It
+/// lowercased its words with Rust's rules and the paths with SQLite's
+/// ASCII-only `LOWER()`, so `É` never found `Élan` (B-90).
+fn register_unicode_lower(conn: &Connection) -> rusqlite::Result<()> {
+    use rusqlite::functions::FunctionFlags;
+    conn.create_scalar_function(
+        "freally_lower",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|s| s.to_lowercase())),
+    )
+}
+
 fn log_ahead_synced_at_checkpoints(conn: &Connection) {
     let mode: rusqlite::Result<String> =
         conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0));
@@ -872,6 +918,116 @@ mod tests {
         assert!(h.get(gone).await.unwrap().is_none());
         assert!(h.get(keep).await.unwrap().is_some(), "the other job stays");
         assert!(!h.delete_job(gone).await.unwrap(), "nothing left to remove");
+    }
+
+    /// B-90 (Gemini, 2026-12-01): a second program holding the database
+    /// for a moment (the CLI beside the window) failed every write at once
+    /// with SQLITE_BUSY; a write waits for it now.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_write_waits_for_another_writer_instead_of_failing() {
+        let (dir, h) = on_disk().await;
+        let other = rusqlite::Connection::open(dir.path().join("history.db")).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            other.execute_batch("COMMIT").unwrap();
+        });
+        h.record_start(&dummy_job())
+            .await
+            .expect("the write waits its turn");
+        release.join().unwrap();
+    }
+
+    /// B-90: a job's two deletes ran outside a transaction, so a failure
+    /// between them left the job without its items.
+    #[tokio::test]
+    async fn a_delete_takes_a_job_and_its_items_together_or_not_at_all() {
+        let h = fresh().await;
+        let job = h.record_start(&dummy_job()).await.unwrap();
+        h.record_item(&ItemRow {
+            job_row_id: job.0,
+            src: PathBuf::from("/src/a"),
+            dst: PathBuf::from("/dst/a"),
+            size: 1,
+            status: "ok".into(),
+            hash_hex: None,
+            error_code: None,
+            error_msg: None,
+            timestamp_ms: 1,
+        })
+        .await
+        .unwrap();
+        {
+            let conn = h.inner.conn.lock().unwrap();
+            conn.execute_batch(
+                "CREATE TRIGGER refuse BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'no'); END;",
+            )
+            .unwrap();
+        }
+        assert!(h.delete_job(job).await.is_err());
+        assert!(h.clear_all().await.is_err());
+        let items: i64 = h
+            .inner
+            .conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM items", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(items, 1, "the job's item stays with it");
+    }
+
+    /// B-90: one panic while the connection was held poisoned its lock,
+    /// and every later call failed for good.
+    #[tokio::test]
+    async fn one_panic_doesnt_end_the_history() {
+        let h = fresh().await;
+        let inner = h.inner.clone();
+        let _ = std::thread::spawn(move || {
+            let _held = inner.conn.lock().unwrap();
+            panic!("a panic while the connection is held");
+        })
+        .join();
+        assert!(h.inner.conn.is_poisoned());
+        h.record_start(&dummy_job())
+            .await
+            .expect("history works on");
+    }
+
+    /// B-90: a version's hash of the wrong length was padded or cut to 32
+    /// bytes and returned as if it were the real one.
+    #[tokio::test]
+    async fn a_versions_hash_of_the_wrong_length_is_an_error() {
+        let h = fresh().await;
+        {
+            let conn = h.inner.conn.lock().unwrap();
+            conn.execute(
+                "INSERT INTO versions (dst_path, ts, manifest_blake3, size) VALUES (?1, 1, ?2, 1)",
+                rusqlite::params!["/dst/a", vec![7u8; 16]],
+            )
+            .unwrap();
+        }
+        assert!(h.versions_for_path(PathBuf::from("/dst/a")).await.is_err());
+    }
+
+    /// B-90: the search lowercased its words with Rust's rules but the
+    /// paths with SQLite's ASCII-only `LOWER()`, so `É` never found `Élan`.
+    #[tokio::test]
+    async fn a_search_folds_case_beyond_ascii() {
+        let h = fresh().await;
+        h.record_start(&JobSummary {
+            src_root: PathBuf::from("/photos/Élan"),
+            ..dummy_job()
+        })
+        .await
+        .unwrap();
+        let found = h
+            .search(HistoryFilter {
+                text: Some("élan".into()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(found.len(), 1);
     }
 
     #[tokio::test]
