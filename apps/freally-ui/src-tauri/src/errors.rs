@@ -13,7 +13,7 @@
 //! in-memory, bounded to [`MAX_LOG_ENTRIES`] to prevent unbounded
 //! growth on a runaway failing job.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -38,7 +38,9 @@ pub struct ErrorRegistry {
 #[derive(Default)]
 struct ErrorRegistryInner {
     pending: Mutex<HashMap<u64, PendingError>>,
-    log: Mutex<Vec<LoggedError>>,
+    /// A ring, oldest at the front: a full log made room with
+    /// `Vec::remove(0)`, moving every entry (Gemini's review, O-21).
+    log: Mutex<VecDeque<LoggedError>>,
     /// (job_id, localized_key) → action. When a user ticks "skip
     /// all of this kind" and chooses `Skip`, every subsequent error
     /// with the same key inside that job auto-resolves.
@@ -198,7 +200,9 @@ impl ErrorRegistry {
             .log
             .lock()
             .expect("error registry poisoned")
-            .clone()
+            .iter()
+            .cloned()
+            .collect()
     }
 
     /// Wipe the in-memory log. The frontend exposes this via
@@ -244,9 +248,9 @@ impl ErrorRegistry {
         let mut log = self.inner.log.lock().expect("error registry poisoned");
         if log.len() >= MAX_LOG_ENTRIES {
             // Drop the oldest to make room.
-            log.remove(0);
+            log.pop_front();
         }
-        log.push(entry);
+        log.push_back(entry);
     }
 }
 
@@ -362,6 +366,19 @@ fn csv_field(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O-21 (Gemini, 2026-12-01): a full log made room with
+    /// `Vec::remove(0)`, moving all 10,000 entries for every error logged
+    /// past the cap. The log is a ring: the oldest goes from the front.
+    #[test]
+    fn a_full_log_drops_its_oldest_without_moving_the_rest() {
+        let all = include_str!("errors.rs");
+        let src = &all[..all.find("mod tests {").unwrap()];
+        assert!(src.contains("log: Mutex<VecDeque<LoggedError>>"));
+        let start = src.find("fn append_log(").unwrap();
+        let body = &src[start..start + src[start..].find("\n    }\n").unwrap()];
+        assert!(body.contains("pop_front()") && !body.contains("remove(0)"));
+    }
     use std::path::Path;
 
     fn make_err(kind: CopyErrorKind, msg: &str) -> CopyError {

@@ -342,6 +342,16 @@ pub fn resolution_name(resolution: &CollisionResolution) -> &'static str {
 mod tests {
     use super::*;
 
+    /// O-21 (Gemini, 2026-12-01): a "keep both" rule looks for a free
+    /// name, up to 10,000 `exists()` calls, and the runner did it on its
+    /// async worker. It runs on the blocking pool.
+    #[test]
+    fn a_rule_resolution_runs_off_the_async_worker() {
+        // runner.rs holds no tests, so the needle can't match itself.
+        let src: String = include_str!("runner.rs").split_whitespace().collect();
+        assert!(src.contains("spawn_blocking(move||{crate::collisions::apply_rule_resolution("));
+    }
+
     #[tokio::test]
     async fn register_then_resolve_fires_oneshot() {
         let reg = CollisionRegistry::new();

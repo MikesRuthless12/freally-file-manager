@@ -1405,16 +1405,27 @@ async fn forward_events(
                 let dst_path = coll.dst.clone();
                 let (src_size, src_modified_ms) = peek_meta(&src_path).await;
                 let (dst_size, dst_modified_ms) = peek_meta(&dst_path).await;
+                // A "keep both" rule looks for a free name, up to 10,000
+                // stats: on the blocking pool, not this async worker
+                // (Gemini's review, O-21).
                 if let Some((rule_res, matched_pattern)) =
                     state.collisions.consult_rules(job_id, &src_path, None)
-                    && let Some(resolved) = crate::collisions::apply_rule_resolution(
-                        rule_res,
-                        src_size,
-                        dst_size,
-                        src_modified_ms.map(|m| m as i64),
-                        dst_modified_ms.map(|m| m as i64),
-                        &dst_path,
-                    )
+                    && let Some(resolved) = {
+                        let dst = dst_path.clone();
+                        tokio::task::spawn_blocking(move || {
+                            crate::collisions::apply_rule_resolution(
+                                rule_res,
+                                src_size,
+                                dst_size,
+                                src_modified_ms.map(|m| m as i64),
+                                dst_modified_ms.map(|m| m as i64),
+                                &dst,
+                            )
+                        })
+                        .await
+                        .ok()
+                        .flatten()
+                    }
                 {
                     let engine_wire = crate::collisions::resolution_name(&resolved);
                     // Phase 34 — audit the rule-auto-resolved
