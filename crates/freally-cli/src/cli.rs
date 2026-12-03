@@ -526,7 +526,7 @@ pub struct VersionArgs {}
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ConfigOp {
-    /// Print a single config key (dotted path, e.g. `transfer.buffer_size`).
+    /// Print a single config key (dotted path, e.g. `transfer.buffer-size-bytes`).
     Get { key: String },
     /// Set a config key. Value is parsed as TOML scalar.
     Set { key: String, value: String },

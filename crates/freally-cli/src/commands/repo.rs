@@ -26,13 +26,13 @@ const MAX_DAMAGE_LINES: usize = 50;
 
 fn report_damage(writer: &Arc<OutputWriter>, report: &VerifyReport) {
     for d in report.damage.iter().take(MAX_DAMAGE_LINES) {
-        let _ = writer.human(&format!(
+        writer.say(&format!(
             "  damaged: snapshot {} · {} · {:?}",
             d.snapshot_id, d.path, d.kind
         ));
     }
     if report.damage.len() > MAX_DAMAGE_LINES {
-        let _ = writer.human(&format!(
+        writer.say(&format!(
             "  … and {} more",
             report.damage.len() - MAX_DAMAGE_LINES
         ));
@@ -86,7 +86,7 @@ pub(crate) async fn run(
                 );
                 return ExitCode::GenericError;
             }
-            let _ = writer.human(&format!(
+            writer.say(&format!(
                 "verified {} snapshot(s), {} file(s), {} chunk(s)",
                 report.snapshots_checked, report.files_checked, report.chunks_checked
             ));
@@ -128,13 +128,13 @@ pub(crate) async fn run(
                 }
             };
             if report.is_clean() {
-                let _ = writer.human("nothing to repair — repository is clean");
+                writer.say("nothing to repair — repository is clean");
                 return ExitCode::Success;
             }
             match repo.repair_remove_damaged(&report, apply) {
                 Ok((ids, gc)) => {
                     if apply {
-                        let _ = writer.human(&format!(
+                        writer.say(&format!(
                             "quarantined {} snapshot(s); reclaimed {} byte(s)",
                             ids.len(),
                             gc.bytes_reclaimed
@@ -143,7 +143,7 @@ pub(crate) async fn run(
                     } else {
                         // Dry run is the default so an unattended
                         // caller cannot delete snapshots by typo.
-                        let _ = writer.human(&format!(
+                        writer.say(&format!(
                             "dry run — {} snapshot(s) would be quarantined; re-run with --apply",
                             ids.len()
                         ));

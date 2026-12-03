@@ -211,6 +211,17 @@ impl OutputWriter {
         let _ = self.human(&format!("error: {message}"));
     }
 
+    /// A line for whoever is watching: printed in Human mode, an `Info`
+    /// record in JSON mode, nothing in Quiet. A command that only printed
+    /// was silent under `--json`, and one that only emitted was silent for
+    /// a person (Gemini's review, B-101).
+    pub fn say(&self, line: &str) {
+        let _ = self.emit(JsonEventKind::Info {
+            message: line.to_string(),
+        });
+        let _ = self.human(line);
+    }
+
     /// Print human-readable progress. A no-op in JSON or Quiet mode.
     pub fn human(&self, line: &str) -> io::Result<()> {
         if self.mode != OutputMode::Human {
@@ -225,6 +236,38 @@ impl OutputWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-101 (Gemini, 2026-12-01): a command that only printed was silent
+    /// under `--json`, and one that only emitted was silent for a person
+    /// (`provenance verify` said nothing at all in the terminal). `say`
+    /// tells whichever is watching.
+    #[test]
+    fn say_reaches_a_person_and_a_script_alike() {
+        #[derive(Clone)]
+        struct Shared(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Shared {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        for (mode, expect) in [
+            (OutputMode::Human, "the line\n"),
+            (OutputMode::Json, "\"message\":\"the line\""),
+        ] {
+            let buf = Shared(Default::default());
+            let writer = OutputWriter::into_writer(mode, Box::new(buf.clone()));
+            writer.say("the line");
+            let text = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
+            assert!(text.contains(expect), "{mode:?}: {text}");
+        }
+        let buf = Shared(Default::default());
+        OutputWriter::into_writer(OutputMode::Quiet, Box::new(buf.clone())).say("the line");
+        assert!(buf.0.lock().unwrap().is_empty(), "quiet stays quiet");
+    }
 
     #[test]
     fn json_mode_round_trips_version_event() {

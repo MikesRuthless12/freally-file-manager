@@ -2,7 +2,7 @@
 //! `settings.toml` via `freally_settings::Settings`.
 //!
 //! Keys are dotted paths into the settings tree (e.g.
-//! `transfer.buffer_size`). Backing storage is TOML, so reading the
+//! `transfer.buffer-size-bytes`). Backing storage is TOML, so reading the
 //! value is just `toml::from_str` → walk the table tree → emit JSON;
 //! writing is the reverse. The CLI deliberately does not enforce a
 //! schema beyond "must round-trip through Settings"; a malformed TOML
@@ -78,7 +78,7 @@ pub(crate) async fn run(
         },
         ConfigOp::Reset { all, key } => {
             if all {
-                if let Err(e) = Settings::default().save_to(&path) {
+                if let Err(e) = reset_all(&settings).save_to(&path) {
                     let _ = writer.emit(JsonEventKind::Error {
                         message: format!("reset settings: {e}"),
                         code: ExitCode::GenericError.as_u8(),
@@ -154,7 +154,15 @@ fn set_key(settings: &mut Settings, key: &str, value: &str) -> Result<(), String
     let mut value_root: toml::Value =
         toml::from_str(&toml_str).map_err(|e| format!("parse settings: {e}"))?;
 
-    let parsed_value = parse_value(value)?;
+    // Only a key that is there, and a value of its type: a key that
+    // isn't there (a typo, a snake_case spelling) was written and then
+    // dropped by the round trip, and "set" was said while nothing
+    // changed; a value was guessed from its look, so digits meant for a
+    // text setting became a number (Gemini's review, B-101).
+    let Some(current) = get_key(settings, key) else {
+        return Err(format!("unknown config key `{key}`"));
+    };
+    let parsed_value = value_like(&current, value)?;
     let segments: Vec<&str> = key.split('.').collect();
     if segments.is_empty() {
         return Err("empty config key".into());
@@ -191,6 +199,37 @@ fn insert_into(
     insert_into(entry, &segments[1..], value)
 }
 
+/// `raw` as a value of the same type as `current`, the setting's value now.
+fn value_like(current: &serde_json::Value, raw: &str) -> Result<toml::Value, String> {
+    let wrong = |kind: &str| format!("`{raw}` is not {kind}");
+    match current {
+        serde_json::Value::String(_) => Ok(toml::Value::String(raw.to_string())),
+        serde_json::Value::Bool(_) => raw
+            .parse::<bool>()
+            .map(toml::Value::Boolean)
+            .map_err(|_| wrong("true or false")),
+        serde_json::Value::Number(n) if n.is_i64() || n.is_u64() => raw
+            .parse::<i64>()
+            .map(toml::Value::Integer)
+            .map_err(|_| wrong("a whole number")),
+        serde_json::Value::Number(_) => raw
+            .parse::<f64>()
+            .map(toml::Value::Float)
+            .map_err(|_| wrong("a number")),
+        _ => parse_value(raw),
+    }
+}
+
+/// Defaults, keeping the records of this machine (paired folders,
+/// schedules, repositories, the EULA's acceptance): `reset --all` wrote
+/// bare defaults and lost them, where the window's reset keeps them
+/// (B-101).
+fn reset_all(prev: &Settings) -> Settings {
+    let mut fresh = Settings::default();
+    fresh.carry_install_records_from(prev);
+    fresh
+}
+
 fn parse_value(raw: &str) -> Result<toml::Value, String> {
     if let Ok(b) = raw.parse::<bool>() {
         return Ok(toml::Value::Boolean(b));
@@ -221,5 +260,49 @@ fn toml_value_to_json(v: &toml::Value) -> serde_json::Value {
                 .map(|(k, v)| (k.clone(), toml_value_to_json(v)))
                 .collect(),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B-101 (Gemini, 2026-12-01): `config set` took a key that isn't
+    /// there (a typo, the snake_case of `--help`'s own old example) and
+    /// said "set" while nothing changed.
+    #[test]
+    fn a_key_that_isnt_there_is_refused() {
+        let mut s = Settings::default();
+        assert!(set_key(&mut s, "transfer.buffer_size", "1").is_err());
+        assert!(set_key(&mut s, "transfer.no-such-key", "1").is_err());
+        assert!(set_key(&mut s, "transfer.buffer-size-bytes", "1048576").is_ok());
+        assert_eq!(s.transfer.buffer_size_bytes, 1_048_576);
+    }
+
+    /// B-101: a value was guessed from its look, so digits meant for a
+    /// text setting became a number and the save was refused. A value
+    /// takes the type of the setting it goes to.
+    #[test]
+    fn a_value_takes_its_settings_type() {
+        let mut s = Settings::default();
+        set_key(&mut s, "sync.host-label-override", "2024").expect("text stays text");
+        assert_eq!(s.sync.host_label_override, "2024");
+        assert!(set_key(&mut s, "transfer.buffer-size-bytes", "lots").is_err());
+    }
+
+    /// B-101: `reset --all` wrote bare defaults, losing what records this
+    /// machine (paired sync folders, schedules, repositories, the EULA's
+    /// acceptance); a reset keeps them, as the window's does.
+    #[test]
+    fn reset_all_keeps_the_install_records() {
+        let mut s = Settings::default();
+        s.eula.accepted_version = Some("v".into());
+        s.general.interface_sounds_volume = 10;
+        let reset = reset_all(&s);
+        assert_eq!(reset.eula.accepted_version.as_deref(), Some("v"));
+        assert_eq!(
+            reset.general.interface_sounds_volume,
+            Settings::default().general.interface_sounds_volume
+        );
     }
 }

@@ -23,7 +23,7 @@ pub(crate) async fn run(
     writer: Arc<OutputWriter>,
 ) -> ExitCode {
     let Some(from) = RepoFormat::parse(&args.from) else {
-        let _ = writer.human(&format!(
+        writer.say(&format!(
             "unknown source tool {:?}; expected one of: cdr, restic, borg, kopia",
             args.from
         ));
@@ -49,7 +49,7 @@ pub(crate) async fn run(
             } else {
                 String::new()
             };
-            let _ = writer.human(&format!(
+            writer.say(&format!(
                 "Migrated {} snapshot(s) / {} file(s){} into the CDR-0 repository at {}",
                 report.snapshots,
                 report.files,
@@ -59,7 +59,10 @@ pub(crate) async fn run(
             ExitCode::Success
         }
         Err(e) => {
-            let _ = writer.human(&format!("migrate failed: {e}"));
+            writer.error(
+                &format!("migrate failed: {e}"),
+                ExitCode::GenericError.as_u8(),
+            );
             ExitCode::GenericError
         }
     }
@@ -71,7 +74,7 @@ pub(crate) async fn run_export(
     writer: Arc<OutputWriter>,
 ) -> ExitCode {
     let Some(to) = RepoFormat::parse(&args.to) else {
-        let _ = writer.human(&format!(
+        writer.say(&format!(
             "unknown target tool {:?}; expected one of: restic, borg, kopia",
             args.to
         ));
@@ -102,7 +105,7 @@ pub(crate) async fn run_export(
     });
     match export(to, &args.src, &args.dst, pw.as_deref()) {
         Ok(report) => {
-            let _ = writer.human(&format!(
+            writer.say(&format!(
                 "Exported {} snapshot(s) / {} file(s) into the {} repository at {}",
                 report.snapshots,
                 report.files,
@@ -114,7 +117,10 @@ pub(crate) async fn run_export(
         Err(e) => {
             // kopia returns a typed `SourceUnsupported`; restic/borg surface
             // any I/O or crypto failure. Both print a clear line here.
-            let _ = writer.human(&format!("export failed: {e}"));
+            writer.error(
+                &format!("export failed: {e}"),
+                ExitCode::GenericError.as_u8(),
+            );
             ExitCode::GenericError
         }
     }

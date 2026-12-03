@@ -41,10 +41,10 @@ async fn verify(
         Some(path) => match load_trusted_key(path) {
             Ok(bytes) => Some(bytes),
             Err(e) => {
-                let _ = writer.emit(JsonEventKind::Error {
-                    message: format!("trusted-key load failed: {e}"),
-                    code: ExitCode::ConfigInvalid.as_u8(),
-                });
+                writer.error(
+                    &format!("trusted-key load failed: {e}"),
+                    ExitCode::ConfigInvalid.as_u8(),
+                );
                 return ExitCode::ConfigInvalid;
             }
         },
@@ -54,26 +54,24 @@ async fn verify(
     let report = match verify_manifest(&args.manifest, trusted_key_bytes.as_ref()) {
         Ok(r) => r,
         Err(e) => {
-            let _ = writer.emit(JsonEventKind::Error {
-                message: format!("verify failed: {e}"),
-                code: ExitCode::ConfigInvalid.as_u8(),
-            });
+            writer.error(
+                &format!("verify failed: {e}"),
+                ExitCode::ConfigInvalid.as_u8(),
+            );
             return ExitCode::ConfigInvalid;
         }
     };
 
     if report.all_clean() {
-        let _ = writer.emit(JsonEventKind::Info {
-            message: format!(
-                "Manifest valid for {} files; signature {}; merkle root OK.",
-                report.ok_count,
-                match report.signature_ok {
-                    Some(true) => "VALID",
-                    Some(false) => "INVALID",
-                    None => "ABSENT",
-                }
-            ),
-        });
+        writer.say(&format!(
+            "Manifest valid for {} files; signature {}; merkle root OK.",
+            report.ok_count,
+            match report.signature_ok {
+                Some(true) => "VALID",
+                Some(false) => "INVALID",
+                None => "ABSENT",
+            }
+        ));
         ExitCode::Success
     } else {
         // Phase 43 re-review (H-1, H-2) — collect tampered AND
@@ -115,25 +113,27 @@ async fn verify(
         // Also emit the human-readable summary as Info for the
         // default text mode (the typed event is redundant under
         // OutputMode::Human; the writer drops it).
-        let _ = writer.emit(JsonEventKind::Info {
-            message: format!(
-                "Manifest valid for {} files; tampered: {} ({}); missing: {}; signature {}; merkle {}.",
-                report.ok_count,
-                report.tampered_count,
-                if tampered_paths.is_empty() {
-                    "—".into()
-                } else {
-                    tampered_paths.join(", ")
-                },
-                report.missing_count,
-                match report.signature_ok {
-                    Some(true) => "VALID",
-                    Some(false) => "INVALID",
-                    None => "ABSENT",
-                },
-                if report.merkle_root_ok { "OK" } else { "MISMATCH" },
-            ),
-        });
+        writer.say(&format!(
+            "Manifest valid for {} files; tampered: {} ({}); missing: {}; signature {}; merkle {}.",
+            report.ok_count,
+            report.tampered_count,
+            if tampered_paths.is_empty() {
+                "—".into()
+            } else {
+                tampered_paths.join(", ")
+            },
+            report.missing_count,
+            match report.signature_ok {
+                Some(true) => "VALID",
+                Some(false) => "INVALID",
+                None => "ABSENT",
+            },
+            if report.merkle_root_ok {
+                "OK"
+            } else {
+                "MISMATCH"
+            },
+        ));
         ExitCode::VerifyFailed
     }
 }
@@ -147,28 +147,28 @@ async fn keygen(
     let priv_pem = match signing_key_to_pem(&sk) {
         Ok(s) => s,
         Err(e) => {
-            let _ = writer.emit(JsonEventKind::Error {
-                message: format!("private-key encode failed: {e}"),
-                code: ExitCode::GenericError.as_u8(),
-            });
+            writer.error(
+                &format!("private-key encode failed: {e}"),
+                ExitCode::GenericError.as_u8(),
+            );
             return ExitCode::GenericError;
         }
     };
     if let Err(e) = write_private_key(&args.out, &priv_pem) {
-        let _ = writer.emit(JsonEventKind::Error {
-            message: format!("write {}: {e}", args.out.display()),
-            code: ExitCode::PermissionDenied.as_u8(),
-        });
+        writer.error(
+            &format!("write {}: {e}", args.out.display()),
+            ExitCode::PermissionDenied.as_u8(),
+        );
         return ExitCode::PermissionDenied;
     }
 
     let pub_pem = match verifying_key_to_pem(&sk.verifying_key()) {
         Ok(s) => s,
         Err(e) => {
-            let _ = writer.emit(JsonEventKind::Error {
-                message: format!("public-key encode failed: {e}"),
-                code: ExitCode::GenericError.as_u8(),
-            });
+            writer.error(
+                &format!("public-key encode failed: {e}"),
+                ExitCode::GenericError.as_u8(),
+            );
             return ExitCode::GenericError;
         }
     };
@@ -185,10 +185,10 @@ async fn keygen(
                 .unwrap_or_else(|| "pub".into()),
         );
         if let Err(e) = std::fs::write(&pub_path, &pub_pem) {
-            let _ = writer.emit(JsonEventKind::Error {
-                message: format!("write public key {}: {e}", pub_path.display()),
-                code: ExitCode::PermissionDenied.as_u8(),
-            });
+            writer.error(
+                &format!("write public key {}: {e}", pub_path.display()),
+                ExitCode::PermissionDenied.as_u8(),
+            );
             return ExitCode::PermissionDenied;
         }
     } else {

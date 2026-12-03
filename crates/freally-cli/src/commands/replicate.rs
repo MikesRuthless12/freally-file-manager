@@ -91,7 +91,7 @@ pub(crate) async fn run(
         }
     };
 
-    let _ = writer.human(&format!(
+    writer.say(&format!(
         "replicating {} → {}",
         src_root.display(),
         args.dst.display()
@@ -114,11 +114,11 @@ pub(crate) async fn run(
         }
     };
 
-    let _ = writer.human(&format!(
+    writer.say(&format!(
         "snapshots: {} copied, {} already present",
         report.snapshots_copied, report.snapshots_skipped
     ));
-    let _ = writer.human(&format!(
+    writer.say(&format!(
         "chunks: {} transferred, {} deduped away ({} bytes)",
         report.chunks_copied, report.chunks_present, report.bytes_copied
     ));

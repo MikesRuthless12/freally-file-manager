@@ -85,12 +85,12 @@ pub(crate) async fn run(
             let addr = handle.local_addr();
             let ro = if readonly { " (read-only)" } else { "" };
             if is_sftp {
-                let _ = writer.human(&format!(
+                writer.say(&format!(
                     "Freally serving [{}]{ro} on sftp://{addr}",
                     protocols.join(", ")
                 ));
             } else {
-                let _ = writer.human(&format!(
+                writer.say(&format!(
                     "Freally serving [{}]{ro} on http://{addr}  (metrics: http://{addr}/metrics)",
                     protocols.join(", ")
                 ));
@@ -104,11 +104,11 @@ pub(crate) async fn run(
                      Pass --token or --user/--password to require auth."
                 );
             }
-            let _ = writer.human("Press Ctrl-C to stop.");
+            writer.say("Press Ctrl-C to stop.");
             if tokio::signal::ctrl_c().await.is_err() {
                 eprintln!("freally: failed to install Ctrl-C handler; shutting down");
             }
-            let _ = writer.human("Shutting down…");
+            writer.say("Shutting down…");
             handle.shutdown().await;
             ExitCode::Success
         }
