@@ -25,22 +25,17 @@
     unattended,
     verifyWhenDone,
   } from "../../job-extras";
-  import { fileActivity, globals, pushToast } from "../../stores";
+  import { activityTally, globals, pushToast } from "../../stores";
   import type { JobDto } from "../../types";
 
   let { job }: { job: JobDto } = $props();
 
-  // One pass over the file list: the file in flight (the newest started)
-  // and the files that failed or changed under the copy.
+  // The file in flight (the newest started) and the files that failed or
+  // changed under the copy, from the one shared pass over the file list:
+  // this scanned every row on every flush (Gemini's review, O-10).
   const files = $derived.by(() => {
-    let current: (typeof $fileActivity)[number] | null = null;
-    let failed = 0;
-    for (const r of $fileActivity) {
-      if (r.jobId !== job.id) continue;
-      if (r.phase === "error" || r.phase === "source-changed") failed += 1;
-      else if (!r.isDir && (r.phase === "start" || r.phase === "progress")) current = r;
-    }
-    return { current, failed };
+    const tally = $activityTally.byJob.get(job.id);
+    return { current: tally?.current ?? null, failed: tally?.failed ?? 0 };
   });
 
   const from = $derived(files.current ? folderOf(files.current.src) : job.src);

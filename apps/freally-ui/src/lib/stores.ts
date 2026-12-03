@@ -14,6 +14,7 @@ import { t } from "./i18n";
 import { formatBytes, formatCount } from "./format";
 import { completionNotice } from "./completion-notice";
 import { liveWork } from "./job-progress";
+import { sortActivity, tallyActivity } from "./activity-tally";
 import {
   enumerateTreeFiles,
   getSettings,
@@ -653,21 +654,6 @@ export function setActivitySort(mode: ActivitySortMode): void {
     // Best-effort — non-fatal if storage rejects.
   }
 }
-// Sorted view of the activity list. Cheap: the store shape is one
-// row per file, capped at ACTIVITY_LIMIT, and the sort runs via
-// derived on each update. Insertion mode is the identity.
-function basenameOf(p: string): string {
-  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
-  return i >= 0 ? p.slice(i + 1) : p;
-}
-
-function parentOf(p: string): string {
-  if (!p) return "";
-  const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
-  if (i <= 0) return p;
-  return p.slice(0, i);
-}
-
 export interface CurrentCopyDirs {
   src: string;
   dst: string;
@@ -678,24 +664,20 @@ export interface CurrentCopyDirs {
 /// JobRow's second line uses these instead of the static job-root
 /// src/dst while a copy is actively running, so the user sees the
 /// real subfolder the engine is walking through right now.
+/// One pass over the activity rows for everything the window shows of
+/// them: each component scanned all of them on every flush (Gemini's
+/// review, O-10). See `activity-tally.ts`.
+export const activityTally = derived(fileActivityStore, ($rows) => tallyActivity($rows));
+
 export const currentCopyDirs: Readable<Map<number, CurrentCopyDirs>> = derived(
-  fileActivityStore,
-  ($rows) => {
+  activityTally,
+  ($tally) => {
+    // The newest in-flight row (`start`/`progress`/`dir`) of each job.
+    // Done/error rows are ignored so a finished file doesn't pin the
+    // label after the engine has already moved on to the next folder.
     const out = new Map<number, CurrentCopyDirs>();
-    // Walk newest-first: first in-flight (`start`/`progress`) row
-    // we see for a given job wins. Done/error rows are ignored so
-    // a finished file doesn't pin the label after the engine has
-    // already moved on to the next folder.
-    for (let i = $rows.length - 1; i >= 0; i--) {
-      const r = $rows[i];
-      if (r.phase !== "start" && r.phase !== "progress" && r.phase !== "dir") {
-        continue;
-      }
-      if (out.has(r.jobId)) continue;
-      out.set(r.jobId, {
-        src: parentOf(r.src),
-        dst: parentOf(r.dst),
-      });
+    for (const [jobId, job] of $tally.byJob) {
+      if (job.dirs) out.set(jobId, job.dirs);
     }
     return out;
   },
@@ -708,29 +690,18 @@ export const currentCopyDirs: Readable<Map<number, CurrentCopyDirs>> = derived(
 const activityCollator = new Intl.Collator();
 const activityCompare = activityCollator.compare;
 
+/// Whether a copy is under way: the sort control is locked then.
+const copyingStore = derived(
+  globalsStore,
+  ($g) => $g.activeJobs + $g.queuedJobs + $g.pausedJobs > 0,
+);
+
+/// The activity list in the chosen order, but not re-sorted while a copy
+/// runs: every row was sorted again on every 100 ms flush (O-10). The
+/// order is applied once the copy is over.
 export const sortedFileActivity: Readable<FileActivityRow[]> = derived(
-  [fileActivityStore, activitySortStore],
-  ([$rows, $mode]) => {
-    if ($mode === "insertion") return $rows;
-    if ($mode === "size-asc" || $mode === "size-desc") {
-      const dir = $mode === "size-asc" ? 1 : -1;
-      const copy = $rows.slice();
-      copy.sort((a, b) => dir * ((a.bytesTotal || 0) - (b.bytesTotal || 0)));
-      return copy;
-    }
-    if ($mode === "name-asc" || $mode === "name-desc") {
-      // Decorate-sort-undecorate: basenameOf ran twice per comparison,
-      // so O(n log n) string scans become O(n).
-      const dir = $mode === "name-asc" ? 1 : -1;
-      const decorated = $rows.map((row) => ({ row, key: basenameOf(row.src) }));
-      decorated.sort((a, b) => dir * activityCompare(a.key, b.key));
-      return decorated.map((d) => d.row);
-    }
-    // Reachable: the mode is seeded from an unvalidated localStorage
-    // cast, so a stale key lands here. Return the list as-is rather
-    // than copying up to ACTIVITY_LIMIT rows to no effect.
-    return $rows;
-  },
+  [fileActivityStore, activitySortStore, copyingStore],
+  ([$rows, $mode, $copying]) => sortActivity($rows, $mode, $copying, activityCompare),
 );
 
 export function toggleActivity(): void {
@@ -872,11 +843,15 @@ export async function preseedBeforeEnqueue(
     // webview renderer is the kind of spike that triggers the
     // OOM we already saw. 256 rows per batch with a rAF yield
     // between batches keeps the UI thread responsive.
-    const CHUNK = 256;
+    //
+    // 4,096 a frame, the keys already listed gathered once: each 256-row
+    // batch rebuilt a set of every key and copied the whole list, a frame
+    // apart, 16 s for 250,000 files (Gemini's review, O-10).
+    const CHUNK = 4096;
+    const existingKeys = new Set(get(fileActivityStore).map((r) => r.key));
     for (let off = 0; off < files.length; off += CHUNK) {
       const slice = files.slice(off, off + CHUNK);
       fileActivityStore.update(($rows) => {
-        const existingKeys = new Set($rows.map((r) => r.key));
         const toAdd: FileActivityRow[] = [];
         for (const f of slice) {
           // Longest match, and only on a directory boundary. A bare
@@ -897,6 +872,7 @@ export async function preseedBeforeEnqueue(
           }
           const key = `pending-${rootSrc}:${f.path}`;
           if (existingKeys.has(key)) continue;
+          existingKeys.add(key);
           toAdd.push({
             key,
             jobId: -1,
@@ -951,6 +927,10 @@ export async function preseedBeforeEnqueue(
 /// once per 100 ms — one store update, one diff, one sort per
 /// batch regardless of how many events landed in between.
 let activityQueue: FileActivityDto[] = [];
+/// The flush's key index, kept with the rows it indexes: rebuilt only when
+/// something else changed them. It was rebuilt over every row on every
+/// flush (O-10).
+let activityIndex: { rows: FileActivityRow[]; byKey: Map<string, number> } | null = null;
 let activityFlushScheduled = false;
 let activityFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const ACTIVITY_FLUSH_MS = 100;
@@ -978,11 +958,16 @@ function flushActivityQueue(): void {
   if (batch.length === 0) return;
   activityQueue = [];
   fileActivityStore.update(($rows) => {
-    // Build an index once per flush so each event in the batch
-    // gets an O(1) lookup instead of $rows.findIndex (which is
-    // O(n) per event and quadratic over a batch).
-    const byKey = new Map<string, number>();
-    for (let i = 0; i < $rows.length; i++) byKey.set($rows[i].key, i);
+    // An index so each event in the batch gets an O(1) lookup instead of
+    // $rows.findIndex (O(n) per event, quadratic over a batch); the last
+    // flush's, when these are the rows it left.
+    let byKey: Map<string, number>;
+    if (activityIndex !== null && activityIndex.rows === $rows) {
+      byKey = activityIndex.byKey;
+    } else {
+      byKey = new Map<string, number>();
+      for (let i = 0; i < $rows.length; i++) byKey.set($rows[i].key, i);
+    }
     let next = $rows;
     let mutated = false;
     const cloneIfNeeded = () => {
@@ -1040,9 +1025,17 @@ function flushActivityQueue(): void {
         next.push(row);
       }
     }
-    if (!mutated) return $rows;
+    if (!mutated) {
+      activityIndex = { rows: $rows, byKey };
+      return $rows;
+    }
     if (next.length > ACTIVITY_LIMIT) {
+      // Trimmed from the front: the positions moved, so the next flush
+      // indexes afresh.
       next = next.slice(next.length - ACTIVITY_LIMIT);
+      activityIndex = null;
+    } else {
+      activityIndex = { rows: next, byKey };
     }
     return next;
   });

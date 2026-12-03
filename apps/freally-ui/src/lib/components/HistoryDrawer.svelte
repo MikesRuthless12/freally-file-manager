@@ -16,7 +16,7 @@
   import Icon from "../icons/Icon.svelte";
   import { i18nVersion, t } from "../i18n";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
-  import { formatBytes } from "../format";
+  import { formatBytes, formatCount } from "../format";
   import {
     historyClearAll,
     historyExportCsv,
@@ -57,6 +57,9 @@
 
   let rows = $state<HistoryJobDto[]>([]);
   let items = $state<HistoryItemDto[]>([]);
+  /** Rows drawn at most: a job's every file went into the page, however
+   *  many (Gemini's review, O-10). */
+  const SHOWN = 2000;
   let busy = $state(false);
   let loadError = $state<string | null>(null);
   // Two-step confirm for "Clear all history" so a misclick can't
@@ -701,7 +704,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each items as it}
+            {#each items.slice(0, SHOWN) as it}
               <tr>
                 <td class="path" title={it.src}>{it.src}</td>
                 <td>{formatBytes(it.size)}</td>
@@ -715,6 +718,9 @@
             {/each}
           </tbody>
         </table>
+        {#if items.length > SHOWN}
+          <p class="more">{t("window-files-more", { shown: formatCount(SHOWN) })}</p>
+        {/if}
       {/if}
       {/key}
     </aside>

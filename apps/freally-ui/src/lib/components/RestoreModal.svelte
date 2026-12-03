@@ -12,7 +12,7 @@
   import { escapeToClose } from "../a11y";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { t } from "../i18n";
-  import { formatBytes } from "../format";
+  import { formatBytes, formatCount } from "../format";
   import {
     restorePaths,
     restorePreview,
@@ -32,6 +32,9 @@
   } = $props();
 
   let files = $state<SnapshotFileDto[]>([]);
+  /** Rows drawn at most; Select all still takes every file (Gemini's
+   *  review, O-10). */
+  const SHOWN = 2000;
   let selected = $state<Set<string>>(new Set());
   let dst = $state("");
   let loading = $state(true);
@@ -160,7 +163,7 @@
         </label>
       </div>
       <ul class="files">
-        {#each files as f (f.path)}
+        {#each files.slice(0, SHOWN) as f (f.path)}
           <li>
             <label>
               <input
@@ -174,6 +177,9 @@
           </li>
         {/each}
       </ul>
+      {#if files.length > SHOWN}
+        <p class="more">{t("window-files-more", { shown: formatCount(SHOWN) })}</p>
+      {/if}
       <div class="dest">
         <span class="lbl">{t("restore-dest")}</span>
         <input type="text" readonly value={dst} placeholder="…" />

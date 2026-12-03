@@ -14,16 +14,18 @@
   import { t } from "../../i18n";
   import { cancelAll, pauseAll, resumeAll } from "../../ipc";
   import { orToast } from "../../or-toast";
-  import { conflictBatch, dropped, errorQueue, fileActivity, globals, jobs, pasteChooser } from "../../stores";
+  import { activityTally, conflictBatch, dropped, errorQueue, globals, jobs, pasteChooser } from "../../stores";
   import { unattended } from "../../job-extras";
   import { compactView, inFlight, middlePath } from "../../window-selection";
   import { jobRatio } from "../../job-progress";
 
   const job = $derived($jobs.find((j) => j.state === "running") ?? $jobs.find((j) => j.state === "paused") ?? null);
   const ratio = $derived(job ? jobRatio(job) : 0);
-  const rings = $derived(inFlight($fileActivity));
-  const done = $derived($fileActivity.filter((r) => r.phase === "done").length);
-  const failed = $derived($fileActivity.filter((r) => r.phase === "error" || r.phase === "source-changed").length);
+  // From the one shared pass over the file list: these were three scans of
+  // every row on every flush (Gemini's review, O-10).
+  const rings = $derived(inFlight($activityTally.inFlight));
+  const done = $derived($activityTally.done);
+  const failed = $derived($activityTally.failed);
   const name = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
   async function expand() {
