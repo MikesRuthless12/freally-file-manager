@@ -41,6 +41,12 @@ import { join } from 'node:path';
 import { argv, env, exit, platform } from 'node:process';
 
 import { appExe, emptied, REPO_ROOT, scratchDir, startApp, TRIPLE, UI_ROOT } from './lib/app.mjs';
+
+// Playwright's own entry, run with this Node: `npx.cmd playwright` went
+// through the `.bin` shim, whose `%~dp0` cmd.exe reads as the current
+// folder when the shim is found on PATH by a quoted name, so it looked for
+// `apps\@playwright	est\cli.js` and the leg never started (2026-12-02).
+const PLAYWRIGHT = join(UI_ROOT, 'node_modules', '@playwright', 'test', 'cli.js');
 import { setClipboardFiles } from './lib/clipboard.mjs';
 
 // Another turn holds the screen (a peer session, or this repo's Explorer
@@ -119,10 +125,9 @@ if (flag('--guided-test')) {
   const guidedApp = await startApp({ tool: 'guided', exe });
   try {
     guidedStatus =
-      spawnSync(platform === 'win32' ? 'npx.cmd' : 'npx', ['playwright', 'test', '-c', 'playwright.guided.config.ts'], {
+      spawnSync(process.execPath, [PLAYWRIGHT, 'test', '-c', 'playwright.guided.config.ts'], {
         cwd: UI_ROOT,
         stdio: 'inherit',
-        shell: platform === 'win32',
         windowsHide: true,
         env: {
           ...env,
@@ -205,10 +210,9 @@ const partial = extra.some((a) => /^(-g|--grep|--last-failed)/.test(a) || /\.spe
  */
 function pass({ phase = '', app = null, out, args = [] }) {
   return (
-    spawnSync(platform === 'win32' ? 'npx.cmd' : 'npx', ['playwright', 'test', '-c', 'playwright.app.config.ts', ...args], {
+    spawnSync(process.execPath, [PLAYWRIGHT, 'test', '-c', 'playwright.app.config.ts', ...args], {
       cwd: UI_ROOT,
       stdio: 'inherit',
-      shell: platform === 'win32',
       // No console window flashing up on the desktop (the owner, 2026-11-17).
       windowsHide: true,
       env: {
