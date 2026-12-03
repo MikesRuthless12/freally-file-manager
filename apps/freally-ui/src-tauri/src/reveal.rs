@@ -105,7 +105,10 @@ mod tests {
             explorer_select_arg(Path::new(r"C:\Users\me\")).unwrap(),
             r#"/select,"C:\Users\me""#
         );
-        assert_eq!(explorer_select_arg(Path::new(r"D:\")).unwrap(), r"/select,D:\");
+        assert_eq!(
+            explorer_select_arg(Path::new(r"D:\")).unwrap(),
+            r"/select,D:\"
+        );
     }
 
     /// B-110: a bare name's parent is "", which xdg-open can't open, and a
@@ -114,7 +117,9 @@ mod tests {
     #[test]
     fn a_relative_path_is_made_whole() {
         let err = reveal(Path::new("no-such-file-freally-b110")).unwrap_err();
-        let whole = std::env::current_dir().unwrap().join("no-such-file-freally-b110");
+        let whole = std::env::current_dir()
+            .unwrap()
+            .join("no-such-file-freally-b110");
         assert!(err.contains(&whole.display().to_string()), "{err}");
     }
 }
