@@ -95,14 +95,25 @@ impl BlobBackend for OpendalBackend {
     /// Range read — the whole point of using an object store rather
     /// than pulling whole packs.
     ///
-    /// The range is clamped to the object's real length first. OpenDAL
-    /// treats a range that runs past EOF as an error ("reader got too
-    /// little data"), whereas the trait's own default — and
-    /// `LocalFsBackend` — clamp and return the short tail. Without this
-    /// the two backends would disagree on every read near the end of a
-    /// pack, which is exactly where chunk reads land.
+    /// The range is read at once: asking the object's size first was a
+    /// HEAD before every GET, two round trips and two billed requests per
+    /// chunk read (Gemini's review, O-17). OpenDAL treats a range that runs
+    /// past EOF as an error ("reader got too little data"), whereas the
+    /// trait's own default — and `LocalFsBackend` — clamp and return the
+    /// short tail; so a refused range asks the size and is clamped to it.
+    /// Without that the two backends would disagree on every read near the
+    /// end of a pack, which is exactly where chunk reads land.
     fn get_range(&self, name: &str, offset: u64, len: usize) -> Result<Option<Vec<u8>>> {
         self.rt.block_on(async {
+            if len > 0 {
+                let end = offset.saturating_add(len as u64);
+                match self.op.read_with(name).range(offset..end).await {
+                    Ok(buf) => return Ok(Some(buf.to_vec())),
+                    Err(e) if e.kind() == opendal::ErrorKind::NotFound => return Ok(None),
+                    // A window past the end, perhaps: clamped below.
+                    Err(_) => {}
+                }
+            }
             let total = match self.op.stat(name).await {
                 Ok(meta) => meta.content_length(),
                 Err(e) if e.kind() == opendal::ErrorKind::NotFound => return Ok(None),
@@ -362,6 +373,21 @@ mod tests {
 
     fn backend(root: &Path) -> OpendalBackend {
         OpendalBackend::from_operator(fs_operator(root).unwrap()).unwrap()
+    }
+
+    /// O-17 (Gemini, 2026-12-01): every range read asked for the object's
+    /// size first, a HEAD before each GET: two round trips, and two requests
+    /// billed, per chunk read from S3. The range is read at once; the size
+    /// is asked only when the store refuses a window past the end. (The
+    /// contract test below holds the clamping.)
+    #[test]
+    fn a_range_read_is_one_request() {
+        let src = include_str!("lib.rs");
+        let start = src.find("fn get_range(").unwrap();
+        let body = &src[start..start + src[start..].find("\n    }\n").unwrap()];
+        let read = body.find("read_with(name)").unwrap();
+        let stat = body.find(".stat(name)").unwrap();
+        assert!(read < stat, "the range is read before the size is asked");
     }
 
     #[test]

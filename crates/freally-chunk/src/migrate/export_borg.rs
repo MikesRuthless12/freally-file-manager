@@ -52,7 +52,7 @@ use super::fill_random;
 use base64::Engine as _;
 
 use super::{MigrateError, MigrateReport};
-use crate::manifest::materialise_range;
+use crate::manifest::chunk_bytes;
 use crate::repository::{Repository, Snapshot};
 use crate::types::hex_of;
 
@@ -575,7 +575,9 @@ pub(super) fn export_borg(
             for cr in &fe.manifest.chunks {
                 // Pull only this chunk's plaintext (≤ 4 MiB) — never the
                 // whole file — matching the importer's per-chunk streaming.
-                let raw = materialise_range(src.store(), &fe.manifest, cr.offset, cr.len as usize)?;
+                // By its hash: a window read walked the whole manifest for
+                // every chunk (Gemini's review, O-17).
+                let raw = chunk_bytes(src.store(), cr)?;
                 let (id, csize) = ex.put(&raw, false)?;
                 chunks.push((id, u64::from(cr.len), csize));
             }

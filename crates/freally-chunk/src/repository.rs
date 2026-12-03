@@ -1534,9 +1534,10 @@ impl Repository {
         let snap = self
             .snapshot(id)?
             .ok_or(ChunkStoreError::SnapshotNotFound(id.0))?;
+        let by_path = files_by_path(&snap.files);
         let mut rep = RestoreReport::default();
         for want in paths {
-            let Some(entry) = snap.files.iter().find(|f| f.path == *want) else {
+            let Some(entry) = by_path.get(*want).copied() else {
                 rep.failed += 1;
                 continue;
             };
@@ -1594,9 +1595,10 @@ impl Repository {
         let snap = self
             .snapshot(id)?
             .ok_or(ChunkStoreError::SnapshotNotFound(id.0))?;
+        let by_path = files_by_path(&snap.files);
         let mut out = Vec::with_capacity(paths.len());
         for want in paths {
-            if !snap.files.iter().any(|f| f.path == *want) {
+            if !by_path.contains_key(*want) {
                 continue;
             }
             let exists = rel_dst(want, strip_prefix)
@@ -2119,9 +2121,35 @@ fn link_under(root: &Path, rel: &Path) -> bool {
     false
 }
 
+/// A snapshot's files by logical path, the first of a path kept as a scan
+/// would find it: a restore scanned every file for each path asked for
+/// (Gemini's review, O-17).
+fn files_by_path(files: &[FileEntry]) -> HashMap<&str, &FileEntry> {
+    let mut by_path = HashMap::with_capacity(files.len());
+    for f in files {
+        by_path.entry(f.path.as_str()).or_insert(f);
+    }
+    by_path
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O-17 (Gemini, 2026-12-01): restore_paths and restore_preview
+    /// scanned every file of the snapshot for each path asked for, so a
+    /// 10,000-path restore from a million-file snapshot was ten billion
+    /// comparisons. One index by path, built once.
+    #[test]
+    fn a_restore_looks_its_paths_up_in_one_index() {
+        let src = include_str!("repository.rs");
+        for name in ["restore_paths", "restore_preview"] {
+            let start = src.find(&format!("pub fn {name}(")).unwrap();
+            let body = &src[start..start + src[start..].find("\n    }\n").unwrap()];
+            assert!(!body.contains("snap.files.iter()"), "{name}");
+            assert!(body.contains("files_by_path(&snap.files)"), "{name}");
+        }
+    }
 
     /// B-33 (Gemini, 2026-12-01): the restore prefix is built with `/`
     /// separators, but a Windows snapshot's paths keep `\`; the prefix was

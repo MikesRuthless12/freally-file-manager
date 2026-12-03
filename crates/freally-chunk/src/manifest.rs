@@ -197,21 +197,29 @@ pub fn materialise_range(
         if chunk_end <= offset || chunk_start >= end {
             continue; // no overlap with the requested range
         }
-        let bytes = store
-            .get(&c.hash)?
-            .ok_or_else(|| ChunkStoreError::MissingChunk {
-                hash: crate::types::hex_of(&c.hash),
-            })?;
-        if bytes.len() != c.len as usize {
-            return Err(ChunkStoreError::CorruptChunk {
-                hash: crate::types::hex_of(&c.hash),
-            });
-        }
+        let bytes = chunk_bytes(store, c)?;
         let from = (offset.max(chunk_start) - chunk_start) as usize;
         let to = (end.min(chunk_end) - chunk_start) as usize;
         out.extend_from_slice(&bytes[from..to]);
     }
     Ok(out)
+}
+
+/// One chunk's bytes from `store`, by its hash, checked against its
+/// logical length: `MissingChunk` when it's gone, `CorruptChunk` when its
+/// length is wrong (the store re-hashes on read).
+pub(crate) fn chunk_bytes(store: &ChunkStore, c: &ChunkRef) -> Result<Vec<u8>> {
+    let bytes = store
+        .get(&c.hash)?
+        .ok_or_else(|| ChunkStoreError::MissingChunk {
+            hash: crate::types::hex_of(&c.hash),
+        })?;
+    if bytes.len() != c.len as usize {
+        return Err(ChunkStoreError::CorruptChunk {
+            hash: crate::types::hex_of(&c.hash),
+        });
+    }
+    Ok(bytes)
 }
 
 /// Planning helper for delta-resume. Given an `old` manifest (what
@@ -236,6 +244,17 @@ pub fn delta_plan(old: &Manifest, new: &Manifest) -> Vec<ChunkRef> {
 
 #[cfg(test)]
 mod tests {
+    /// O-17 (Gemini, 2026-12-01): the Borg exporter read each chunk
+    /// through materialise_range, which walks the file's whole manifest to
+    /// find the chunks in its window: quadratic in a file's chunks. It
+    /// fetches the chunk by its hash.
+    #[test]
+    fn the_borg_exporter_fetches_each_chunk_by_its_hash() {
+        let src = include_str!("migrate/export_borg.rs");
+        assert!(!src.contains("materialise_range("));
+        assert!(src.contains("chunk_bytes(src.store(), cr)"));
+    }
+
     use super::*;
 
     fn deterministic_bytes(seed: u64, len: usize) -> Vec<u8> {
