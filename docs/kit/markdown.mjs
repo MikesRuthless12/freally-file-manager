@@ -8,6 +8,8 @@
  * and a release heading split into its version, date and title.
  */
 
+import { safeLinkUrl } from './safety.mjs';
+
 /** ⛔ First, always, before anything else looks at the text. */
 export function escapeHtml(text) {
   return String(text)
@@ -42,7 +44,12 @@ export function renderInline(text) {
   work = work
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|[^\s):]+)\)/g, '<a href="$2">$1</a>');
+    // ⛔ A link is https, or this site's own; never `//host`, `http:`, a `\`,
+    // or a URL holding a code span (Gemini's review, S-2): anything else stays
+    // as the text it was written as.
+    .replace(/\[([^\]]+)\]\(([^\s)]+)\)/g, (whole, label, url) =>
+      safeLinkUrl(url) ? `<a href="${url}">${label}</a>` : whole,
+    );
   // eslint-disable-next-line no-control-regex
   return work.replace(/\u0000(\d+)\u0000/g, (_match, index) => held[Number(index)] ?? '');
 }

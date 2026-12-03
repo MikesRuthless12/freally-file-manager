@@ -1,5 +1,5 @@
 {
-  "version": "c614a57bcfa3",
+  "version": "75861b2a6fdb",
   "files": {
     "art/chat.svg": "105d594d41d93114b20632409344e2cbed624a86bd0d5e00936e304cf8a6f0c8",
     "art/circuit.svg": "fcb87dfbfa921ebe7d7caa6f0a1ef2640cee86683c2eaf58624a7987d55c1ac0",
@@ -23,9 +23,9 @@
     "art/tracks.svg": "623a2e838003bfc14c7dd5e79c128aca3eeedae7fcf4050921482a62795e7eed",
     "art/tree.svg": "5759e8aad958fb0234b37b0b280aa8a0134a2da252e33aa40f8cf0fc8eb514f7",
     "art/wave.svg": "41ef21324837387f918d80719d09e5467d5464e7f357a618ee8c4e21f73bbfee",
-    "build.mjs": "33c8a707c33418061e29f20c63973e0ad4d8821a7cf256c3f8da4a69e240fafc",
-    "cursor.css": "c268eb65d6197dcea6e472e06bf54ff71b7a695a075d6b48046631b7f707b945",
-    "cursor.js": "674da0fd1a5ba82533f8d862469df154e747e902bb5c731e27f58cdbf82fc044",
+    "build.mjs": "671e823660509b01427bc4587e69e16ce565f0592870267a8b8695b0a41fb143",
+    "cursor.css": "8c3734aba9c1f66d050d7acf23bb684a74fa395c9f9f8ef6f2f54981ff43ae4f",
+    "cursor.js": "7fb147dfb36c8bb6e6bd4d9ae56e6043e55034a0c9a90f60950d854163b26c06",
     "family/capture.png": "18c61a8b50499b641b9a6990dd7da15e2a33355b4a12789962b9e1b6b5052bad",
     "family/file-manager.png": "1c4b95c4db6a28e602c0b3c4f6b786f8db6fdfa5e49967119775447f1d3812bb",
     "family/flipcopy.png": "00ea64b9ac1490ee1d392a9f1d523eb71bd12700c0784888f94e79dea996827d",
@@ -72,6 +72,7 @@
     "icons.mjs": "c04d40e691524952f6c091f8b30db54d4d210484c793779749000872a11bbdcf",
     "kit.css": "d57a48090c73c22cd3875c119eed25b4c7dadc7a604c1726ce7c9a08508616ea",
     "kit.js": "5722f152320c0b51f31bca513615689b03d065128821a68710feb3ab88e963e6",
-    "markdown.mjs": "9e8ccd6c50744e1fb1aa3685c20766212a5982bd3913a6bc4701050fd81925a9"
+    "markdown.mjs": "d7f74e5b65c3a2ad55b98fc61f31f622cbcce887e9eeaac42ffed3ef6199e05b",
+    "safety.mjs": "30ee13aa372edce3550f04275ccb9ee97502e31cd45ad2586924707139ea417c"
   }
 }

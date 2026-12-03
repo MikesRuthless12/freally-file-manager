@@ -1,4 +1,4 @@
-/* ⛔ GENERATED from Freally Bugs/cursor-kit/kit/cursor.js (kit 035d0c667378) by its sync-kit.mjs — never edit. */
+/* ⛔ GENERATED from Freally Bugs/cursor-kit/kit/cursor.js (kit ae6e8fc4d6f8) by its sync-kit.mjs — never edit. */
 (function () {
   'use strict';
 
@@ -232,6 +232,26 @@ const mounted = new WeakMap();
  * `<body>`). `reducedMotion` is asked each frame; by default it reads
  * `html[data-motion='reduce']` and the system's setting.
  */
+/**
+ * Puts the cursor's box on top of the browser's top layer, where a modal
+ * `<dialog>` and its backdrop sit above every z-index (Gemini's review of the
+ * sites, B-1: the ring drew under a zoomed picture's backdrop while the
+ * system's arrow stayed hidden, so the reader had no pointer at all). A box
+ * shown as a manual popover joins that layer; shown again, it is the newest
+ * there, and on top. A browser without popovers keeps the old stacking.
+ */
+function toTopLayer(box) {
+  if (typeof box.showPopover !== 'function') return false;
+  if (!box.hasAttribute('popover')) box.setAttribute('popover', 'manual');
+  try {
+    if (box.matches(':popover-open')) box.hidePopover();
+    box.showPopover();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function mountCursor({ doc = document, reducedMotion } = {}) {
   const view = doc.defaultView;
   if (!view || !doc.body) return () => {};
@@ -262,6 +282,16 @@ function mountCursor({ doc = document, reducedMotion } = {}) {
   dotEl.className = 'freally-cursor-dot';
   box.append(ringEl, dotEl);
   doc.body.append(box);
+  toTopLayer(box);
+  // A modal dialog or a popover opened since sits above it: lifted again.
+  const lift = (e) => {
+    if (e.target !== box && e.newState === 'open') toTopLayer(box);
+  };
+  const opened = new view.MutationObserver((records) => {
+    if (records.some((r) => r.target !== box && r.target.open)) toTopLayer(box);
+  });
+  opened.observe(doc.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  doc.addEventListener('toggle', lift, true);
 
   let shown = false;
   let dot = { x: 0, y: 0 };
@@ -464,6 +494,8 @@ function mountCursor({ doc = document, reducedMotion } = {}) {
     for (const [type, fn] of listeners) doc.removeEventListener(type, fn, { capture: true });
     view.removeEventListener('blur', onUp);
     view.clearTimeout(release);
+    opened.disconnect();
+    doc.removeEventListener('toggle', lift, true);
     box.remove();
     mounted.delete(doc);
   };

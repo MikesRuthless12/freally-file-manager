@@ -65,6 +65,7 @@ import {
   slug,
   textOf,
 } from './markdown.mjs';
+import { WORDS, markupWithin, scanPage } from './safety.mjs';
 
 const KIT = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -102,7 +103,16 @@ const PAGE_KEY = {
 };
 
 const problems = [];
+/**
+ * A language's missing strings: reported, and the run fails, but the rest is
+ * still written, so `i18n/en.json` carries the new English to translate from.
+ * Every other problem writes nothing (Gemini's review, B-2): a broken page or a
+ * tampered kit once pruned all seventeen hand-made translation files.
+ */
+const gaps = [];
 const written = [];
+/** What a build would write (`next`) or delete (`next === null`), done only when nothing is wrong. */
+const pending = [];
 
 // ── io ─────────────────────────────────────────────────────────────────────
 
@@ -129,9 +139,7 @@ function put(path, next, what) {
     );
     return;
   }
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, next, 'utf8');
-  written.push(what);
+  pending.push({ path, next, what });
 }
 
 function rel(path) {
@@ -240,8 +248,15 @@ const HOLES = {
   version: site.version ?? lastDone ?? '',
 };
 
-function fill(text) {
-  return String(text).replace(/\{(\w+)\}/g, (whole, hole) => (hole in HOLES ? HOLES[hole] : whole));
+/**
+ * A string with its holes filled. `html` for a string that lands as markup (a
+ * `data-i18n-html` key): its holes' values are escaped there (Gemini's
+ * review, S-4), and never in plain text, which the page writes as text.
+ */
+function fill(text, html = false) {
+  return String(text).replace(/\{(\w+)\}/g, (whole, hole) =>
+    hole in HOLES ? (html ? escapeHtml(HOLES[hole]) : HOLES[hole]) : whole,
+  );
 }
 
 /** A kit string's English, holes filled. */
@@ -280,6 +295,9 @@ function pageTitle(page) {
   return `${kitText(PAGE_KEY[page])} — ${site.name}`;
 }
 
+/** The icons' cache-buster, made safe for an attribute (Gemini's review, S-4). */
+const iconQuery = () => (site.iconVersion ? `?v=${escapeHtml(encodeURIComponent(String(site.iconVersion)))}` : '');
+
 function head(page) {
   const description = siteText('site.description');
   return [
@@ -292,7 +310,7 @@ function head(page) {
     '    <meta name="theme-color" content="#090c09" />',
     // ⛔ Nothing from anywhere else, and no inline script: the site loads only its
     // own files (data: only for the grain and the comparison marks' SVG masks).
-    "    <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'\" />",
+    "    <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'\" />",
     `    <title>${escapeHtml(pageTitle(page))}</title>`,
     `    <meta name="description" content="${escapeHtml(description)}" />`,
     // a page the site asks search engines to leave out (MIDI Master's roster)
@@ -300,9 +318,9 @@ function head(page) {
     `    <meta property="og:title" content="${escapeHtml(pageTitle(page))}" />`,
     `    <meta property="og:description" content="${escapeHtml(description)}" />`,
     '    <meta property="og:type" content="website" />',
-    `    <link rel="icon" href="favicon.ico${site.iconVersion ? `?v=${site.iconVersion}` : ''}" sizes="any" />`,
-    `    <link rel="icon" href="favicon-192.png${site.iconVersion ? `?v=${site.iconVersion}` : ''}" type="image/png" />`,
-    `    <link rel="apple-touch-icon" href="apple-touch-icon.png${site.iconVersion ? `?v=${site.iconVersion}` : ''}" />`,
+    `    <link rel="icon" href="favicon.ico${iconQuery()}" sizes="any" />`,
+    `    <link rel="icon" href="favicon-192.png${iconQuery()}" type="image/png" />`,
+    `    <link rel="apple-touch-icon" href="apple-touch-icon.png${iconQuery()}" />`,
     '    <link rel="preload" href="kit/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />',
     '    <link rel="stylesheet" href="kit/kit.css" />',
     '    <script src="kit/kit.js"></script>',
@@ -567,7 +585,7 @@ function pageHead(page, inner) {
     '<div class="wrap">',
     `<img class="app-icon" src="${escapeHtml(site.icon)}" alt="" width="72" height="72" />`,
     `<span class="label" ${T(PAGE_KEY[page])}>${escapeHtml(kitText(PAGE_KEY[page]))}</span>`,
-    `<h1 ${H(headlineKey)}>${fill(kitEnglish[headlineKey] ?? '')}</h1>`,
+    `<h1 ${H(headlineKey)}>${fill(kitEnglish[headlineKey] ?? '', true)}</h1>`,
   ];
   if (page === 'changelog') {
     lines.push(`<p class="lead" ${T('kit.changelog.lede')}>${escapeHtml(kitText('kit.changelog.lede'))}</p>`);
@@ -875,6 +893,11 @@ function manual(attrs, inner) {
 
 function art(attrs) {
   const name = attrs.name ?? '';
+  // ⛔ A name, never a path (Gemini's review, S-4: `../` reached any SVG).
+  if (!/^[a-z0-9-]+$/.test(name)) {
+    problems.push(`⛔ <kit-art name="${name}"> — an art's name is lower-case letters, digits and dashes`);
+    return '';
+  }
   if (!existsSync(join(KIT, 'art', `${name}.svg`))) {
     problems.push(`⛔ <kit-art name="${name}"> — the kit has no art called that`);
   }
@@ -940,7 +963,12 @@ function changelog() {
     problems.push('⛔ the changelog page is listed but site.json names no "changelog" file');
     return '';
   }
-  const source = read(resolve(SITE, site.changelog));
+  const changelogPath = resolve(SITE, site.changelog);
+  if (!existsSync(changelogPath)) {
+    problems.push(`⛔ the changelog site.json names (${site.changelog}) is not there`);
+    return '';
+  }
+  const source = read(changelogPath);
   const blocks = parseBlocks(source);
   const releases = [];
   let current = null;
@@ -1028,7 +1056,7 @@ function familyStrip() {
     '<section class="section section--tight family">',
     '<div class="wrap section-head section-head--center">',
     `<span class="label" ${T('kit.family.label')}>${escapeHtml(kitText('kit.family.label'))}</span>`,
-    `<h2 class="h2" ${H('kit.family.title')}>${fill(kitEnglish['kit.family.title'] ?? '')}</h2>`,
+    `<h2 class="h2" ${H('kit.family.title')}>${fill(kitEnglish['kit.family.title'] ?? '', true)}</h2>`,
     '</div>',
     '<div class="marquee"><div class="marquee__track">',
     `<div class="marquee__group">${items}</div>`,
@@ -1055,7 +1083,7 @@ function callToAction() {
     '<div class="orb" aria-hidden="true"></div>',
     '<div class="wrap">',
     `<span class="label" ${T('kit.cta.label')}>${escapeHtml(kitText('kit.cta.label'))}</span>`,
-    `<h2 class="h2" ${H('kit.cta.title')}>${fill(kitEnglish['kit.cta.title'] ?? '')}</h2>`,
+    `<h2 class="h2" ${H('kit.cta.title')}>${fill(kitEnglish['kit.cta.title'] ?? '', true)}</h2>`,
     `<p class="lead" ${T('kit.cta.lede')}>${escapeHtml(kitText('kit.cta.lede'))}</p>`,
     buttons.length > 0 ? `<div class="actions">${buttons.join('')}</div>` : '',
     '</div>',
@@ -1173,7 +1201,7 @@ function keysOf(html) {
     if (attrs['data-i18n-attr'] !== undefined) {
       for (const pair of attrs['data-i18n-attr'].split(',')) {
         const [name, key] = pair.split(':').map((s) => s.trim());
-        found.push([key, decode(attrs[name] ?? ''), 'attr']);
+        found.push([key, decode(attrs[name] ?? ''), 'attr', name]);
       }
     }
     match = element.exec(html);
@@ -1208,8 +1236,16 @@ function findClose(html, tag, from) {
 }
 
 const english = new Map();
+/** The keys a page writes as markup (`data-i18n-html`): their translations are checked tag by tag. */
+const htmlKeys = new Set();
 for (const [page, html] of Object.entries(built)) {
-  for (const [key, text] of keysOf(html)) {
+  for (const [key, text, kind, attr] of keysOf(html)) {
+    if (kind === 'html') htmlKeys.add(key);
+    // ⛔ A translation sets an attribute with setAttribute(): only ever words,
+    // never a URL or a handler a language file could change.
+    if (kind === 'attr' && !WORDS.has(attr)) {
+      problems.push(`⛔ ${page}.html: data-i18n-attr names "${attr}", and a translation may set only words (${[...WORDS].join(', ')})`);
+    }
     if (key.startsWith('kit.') || key.startsWith('changelog.') || key.startsWith('manual.')) continue;
     // A rich block's English is its markup; text normalised the same way.
     const value = text.replace(/\s+/g, ' ').trim();
@@ -1261,8 +1297,15 @@ for (const code of LANGS) {
   for (const key of english.keys()) {
     const value = translated[key];
     if (typeof value !== 'string' || value.trim() === '') {
-      problems.push(`⛔ ${code} has no "${key}" (i18n/${code}.json): "${english.get(key).slice(0, 60)}…"`);
+      gaps.push(`⛔ ${code} has no "${key}" (i18n/${code}.json): "${english.get(key).slice(0, 60)}…"`);
       continue;
+    }
+    // ⛔ A translation adds no markup its English lacks (Gemini's review, S-1:
+    // these strings are written with innerHTML, and only the English page is
+    // checked for what it loads).
+    if (htmlKeys.has(key)) {
+      const extra = markupWithin(value, english.get(key));
+      if (extra.length > 0) problems.push(`⛔ ${code}'s "${key}" adds markup its English lacks: ${extra.join(' · ')}`);
     }
     out[key] = value;
   }
@@ -1275,10 +1318,14 @@ for (const code of LANGS) {
   for (const key of kitKeysUsed) {
     const value = kitStrings[code][key];
     if (typeof value !== 'string' || value.trim() === '') {
-      problems.push(`⛔ the kit has no ${code} for "${key}" (kit/i18n/${code}.json)`);
+      gaps.push(`⛔ the kit has no ${code} for "${key}" (kit/i18n/${code}.json)`);
       continue;
     }
-    out[key] = fill(value);
+    if (htmlKeys.has(key)) {
+      const extra = markupWithin(value, fill(kitEnglish[key] ?? '', true));
+      if (extra.length > 0) problems.push(`⛔ the kit's ${code} "${key}" adds markup its English lacks: ${extra.join(' · ')}`);
+    }
+    out[key] = fill(value, htmlKeys.has(key));
   }
 
   if (has('changelog')) {
@@ -1287,7 +1334,7 @@ for (const code of LANGS) {
     for (const [key, markdown] of changelogEnglish) {
       const value = blocks[key];
       if (typeof value !== 'string' || value.trim() === '') {
-        problems.push(`⛔ the changelog has no ${code} for ${key}: "${markdown.slice(0, 60)}…" (i18n/changelog/${code}.json)`);
+        gaps.push(`⛔ the changelog has no ${code} for ${key}: "${markdown.slice(0, 60)}…" (i18n/changelog/${code}.json)`);
         continue;
       }
       out[key] = headingKeys.has(key) ? renderReleaseHeading(value) : renderInline(value);
@@ -1305,7 +1352,7 @@ for (const code of LANGS) {
     for (const [key, markdown] of manualEnglish) {
       const value = blocks[key];
       if (typeof value !== 'string' || value.trim() === '') {
-        problems.push(`⛔ the manual has no ${code} for ${key}: "${markdown.slice(0, 60)}…" (i18n/manual/${code}.json)`);
+        gaps.push(`⛔ the manual has no ${code} for ${key}: "${markdown.slice(0, 60)}…" (i18n/manual/${code}.json)`);
         continue;
       }
       out[key] = renderInline(value);
@@ -1336,10 +1383,7 @@ if (existsSync(join(SITE, 'i18n'))) {
     if (!name.endsWith('.js') || catalogueScripts.has(name)) continue;
     const path = join(SITE, 'i18n', name);
     if (CHECK) problems.push(`⛔ i18n/${name} is generated by nothing — run the build to delete it`);
-    else {
-      unlinkSync(path);
-      written.push(`deleted i18n/${name}`);
-    }
+    else pending.push({ path, next: null, what: `deleted i18n/${name}` });
   }
 }
 
@@ -1379,32 +1423,41 @@ if (has('documentation')) {
 
 // ── the pages are honest about what they load ─────────────────────────────
 
+// A file this build is about to write is on the site, as much as one written before.
+const toWrite = new Set(pending.filter((p) => p.next !== null).map((p) => resolve(p.path)));
+const onSite = (file) => existsSync(join(SITE, file)) || toWrite.has(resolve(SITE, file));
 for (const [page, html] of Object.entries(built)) {
-  // ⛔ Nothing loaded from anywhere else: every src and stylesheet is this site's.
-  for (const m of html.matchAll(/\s(src|href)="([^"]+)"/g)) {
-    const [, attr, url] = m;
-    const isLink = attr === 'href' && !/rel="(?:stylesheet|icon|apple-touch-icon|preload)"/.test(html.slice(Math.max(0, m.index - 200), m.index));
-    if (/^[a-z]+:/i.test(url)) {
-      if (attr === 'src' || !isLink) problems.push(`⛔ ${page}.html loads ${url} from another origin`);
-      else if (!url.startsWith('https://')) problems.push(`⛔ ${page}.html links ${url}, which is not https`);
-      continue;
-    }
-    if (url.startsWith('#')) continue;
-    const file = url.split('#')[0].split('?')[0];
-    if (file === '') continue;
-    if (!existsSync(join(SITE, file))) problems.push(`⛔ ${page}.html points at ${file}, which is not on the site`);
-  }
-  if (/<script(?![^>]*\ssrc=)[^>]*>/.test(html)) problems.push(`⛔ ${page}.html has an inline script`);
-  // ⛔ The Content-Security-Policy refuses inline styles too: said here, not in a browser.
-  if (/\sstyle="/.test(html)) problems.push(`⛔ ${page}.html has an inline style attribute (the CSP blocks it)`);
+  // ⛔ Nothing loaded from anywhere else, no script but a file, no handler, no
+  // inline style: every opening tag read as a browser reads it (kit/safety.mjs;
+  // Gemini's review, S-3, found the old patterns easy to step around).
+  problems.push(...scanPage(html, { what: `${page}.html`, exists: onSite }));
 }
 
-// ── report ────────────────────────────────────────────────────────────────
+// ── report, and only then write ───────────────────────────────────────────
 
-if (problems.length > 0) {
-  process.stderr.write(`\n⛔ ${site.name ?? 'THE SITE'}: ${problems.length} problem(s)\n`);
-  for (const problem of problems.slice(0, 200)) process.stderr.write(`  · ${problem}\n`);
-  if (problems.length > 200) process.stderr.write(`  · …and ${problems.length - 200} more\n`);
+if (!CHECK && problems.length === 0) {
+  for (const { path, next, what } of pending) {
+    if (next === null) unlinkSync(path);
+    else {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, next, 'utf8');
+    }
+    written.push(what);
+  }
+}
+
+const faults = [...problems, ...gaps];
+if (faults.length > 0) {
+  process.stderr.write(`\n⛔ ${site.name ?? 'THE SITE'}: ${faults.length} problem(s)\n`);
+  for (const problem of faults.slice(0, 200)) process.stderr.write(`  · ${problem}\n`);
+  if (faults.length > 200) process.stderr.write(`  · …and ${faults.length - 200} more\n`);
+  if (!CHECK) {
+    process.stderr.write(
+      problems.length > 0
+        ? '  ⛔ nothing was written: fix the problems above first\n'
+        : `  wrote ${written.length} file(s); the missing translations above are still to do\n`,
+    );
+  }
   process.exit(1);
 }
 

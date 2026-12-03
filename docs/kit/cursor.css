@@ -85,6 +85,14 @@
   z-index: 2147483647;
   pointer-events: none;
   visibility: hidden;
+  /* Shown as a popover, so it sits above a modal dialog's backdrop (the top
+     layer): the browser's own popover box (a margin, a border, padding, a
+     scroller, a ground) undone. */
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
 }
 
 .freally-cursor[data-shown]:not([data-native]) {
