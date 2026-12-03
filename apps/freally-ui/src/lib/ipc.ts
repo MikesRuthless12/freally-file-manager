@@ -1472,6 +1472,10 @@ export type SourceConfigDto = {
   retention: RetentionSettings;
   schedule: string;
   enabled: boolean;
+  /** What the source keeps (gitignore-style); empty keeps all. */
+  includeGlobs: string[];
+  /** Whether hidden files are left out. */
+  skipHidden: boolean;
 };
 
 /** Per-source schedule status (Phase 49f). Mirrors `backup_commands::BackupSourceStatusDto`. */
@@ -1514,18 +1518,22 @@ export async function sourcesAdd(
   });
 }
 
-/** Edit an existing backup source. */
+/** Edit an existing backup source, its filters included (Gemini's review, B-85). */
 export async function sourcesUpdate(
   id: string,
   label: string,
   path: string,
   excludeGlobs: string[],
+  includeGlobs: string[],
+  skipHidden: boolean,
 ): Promise<SourceConfigDto> {
   return invoke<SourceConfigDto>("sources_update", {
     id,
     label,
     path,
     excludeGlobs,
+    includeGlobs,
+    skipHidden,
   });
 }
 

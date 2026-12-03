@@ -39,6 +39,12 @@ pub struct SourceConfigDto {
     pub schedule: String,
     /// 49f — whether the schedule auto-runs on the minute tick.
     pub enabled: bool,
+    /// 49g — what the source keeps (gitignore-style); empty keeps all.
+    /// Saved by an add but never sent back, so the window couldn't show
+    /// or edit it (Gemini's review, B-85).
+    pub include_globs: Vec<String>,
+    /// 49g — whether hidden files are left out.
+    pub skip_hidden: bool,
 }
 
 impl From<&freally_settings::SourceConfig> for SourceConfigDto {
@@ -53,6 +59,8 @@ impl From<&freally_settings::SourceConfig> for SourceConfigDto {
             retention: c.retention.clone(),
             schedule: c.schedule.clone(),
             enabled: c.enabled,
+            include_globs: c.include_globs.clone(),
+            skip_hidden: c.skip_hidden,
         }
     }
 }
@@ -146,13 +154,36 @@ pub fn sources_add(
     Ok(SourceConfigDto::from(&cfg))
 }
 
-/// Edit an existing source's label / path / excludes.
+/// One source's edit: its label, path and filters. An include list or a
+/// skip-hidden choice not given is kept (B-85).
+fn edit_source(
+    src: &mut freally_settings::SourceConfig,
+    label: String,
+    path: String,
+    exclude_globs: Vec<String>,
+    include_globs: Option<Vec<String>>,
+    skip_hidden: Option<bool>,
+) {
+    src.label = label;
+    src.path = path;
+    src.exclude_globs = exclude_globs;
+    if let Some(include_globs) = include_globs {
+        src.include_globs = include_globs;
+    }
+    if let Some(skip_hidden) = skip_hidden {
+        src.skip_hidden = skip_hidden;
+    }
+}
+
+/// Edit an existing source's label / path / filters.
 #[tauri::command]
 pub fn sources_update(
     id: String,
     label: String,
     path: String,
     exclude_globs: Vec<String>,
+    include_globs: Option<Vec<String>>,
+    skip_hidden: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Result<SourceConfigDto, String> {
     // Through the Phase 17e gate (RC mark, 2026-11-18): a path from the page
@@ -166,9 +197,7 @@ pub fn sources_update(
             .iter_mut()
             .find(|s| s.id == id)
             .ok_or_else(|| format!("unknown source id: {id}"))?;
-        src.label = label;
-        src.path = path;
-        src.exclude_globs = exclude_globs;
+        edit_source(src, label, path, exclude_globs, include_globs, skip_hidden);
         SourceConfigDto::from(&*src)
     };
     persist(&state, &guard)?;
@@ -324,23 +353,30 @@ pub(crate) async fn run_backup(
             tracing::warn!(source = %source_id, error = %e, "backup retention prune failed");
         }
         Ok((summary.id.as_u64(), summary.files, summary.bytes))
-    })
-    .await
-    .map_err(|e| format!("backup task: {e}"))?;
+    });
+    let outcome = join_backup(outcome).await;
 
     // Advance the schedule's last-attempt timestamp REGARDLESS of outcome, so a
     // persistently-failing source (unplugged drive, permission error) doesn't
     // stay `is_due` and re-fire — storming failure notifications — on every 60s
     // tick. Only a SUCCESS additionally records last_snapshot_id.
-    {
-        let mut guard = state.settings.write().map_err(|e| e.to_string())?;
-        if let Some(src) = guard.backup.sources.iter_mut().find(|s| s.id == id) {
-            src.last_run_at = chrono::Utc::now().to_rfc3339();
-            if let Ok((snapshot_id, _, _)) = &outcome {
-                src.last_snapshot_id = Some(*snapshot_id);
+    // A save that fails is logged, not returned: returning here skipped
+    // the completed or failed event below, and the window showed the
+    // source running for good (Gemini's review, B-85). The in-memory
+    // settings still hold the attempt, so the schedule doesn't re-fire.
+    match state.settings.write() {
+        Ok(mut guard) => {
+            if let Some(src) = guard.backup.sources.iter_mut().find(|s| s.id == id) {
+                src.last_run_at = chrono::Utc::now().to_rfc3339();
+                if let Ok((snapshot_id, _, _)) = &outcome {
+                    src.last_snapshot_id = Some(*snapshot_id);
+                }
+            }
+            if let Err(e) = persist(state, &guard) {
+                tracing::warn!(source = %id, error = %e, "backup: the last run wasn't saved");
             }
         }
-        persist(state, &guard)?;
+        Err(e) => tracing::warn!(source = %id, error = %e, "backup: settings unavailable"),
     }
 
     match outcome {
@@ -634,6 +670,13 @@ pub(crate) fn backup_tick(app: &AppHandle) {
 
 // --- helpers ----------------------------------------------------------
 
+/// A backup task's answer; a task that died is a failure like any other,
+/// so `backup-failed` is sent for it (B-85).
+async fn join_backup<T>(task: tokio::task::JoinHandle<Result<T, String>>) -> Result<T, String> {
+    task.await
+        .unwrap_or_else(|e| Err(format!("backup task: {e}")))
+}
+
 fn persist(state: &AppState, settings: &freally_settings::Settings) -> Result<(), String> {
     let path = state.settings_path.as_path();
     if path.as_os_str().is_empty() {
@@ -642,4 +685,59 @@ fn persist(state: &AppState, settings: &freally_settings::Settings) -> Result<()
     settings
         .save_to(path)
         .map_err(|e| format!("save settings: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source() -> freally_settings::SourceConfig {
+        freally_settings::SourceConfig {
+            id: "s".into(),
+            label: "Photos".into(),
+            path: "C:/Photos".into(),
+            exclude_globs: vec!["*.tmp".into()],
+            last_run_at: String::new(),
+            last_snapshot_id: None,
+            retention: freally_settings::RetentionSettings::default(),
+            schedule: String::new(),
+            enabled: false,
+            include_globs: vec!["*.jpg".into()],
+            skip_hidden: true,
+        }
+    }
+
+    /// B-85 (Gemini, 2026-12-01): the source's include filter and its
+    /// skip-hidden switch, saved by an add, never reached the window, and
+    /// an edit couldn't change them.
+    #[test]
+    fn a_sources_filters_reach_the_window_and_an_edit() {
+        let wire = serde_json::to_value(SourceConfigDto::from(&source())).unwrap();
+        assert_eq!(wire["includeGlobs"], serde_json::json!(["*.jpg"]));
+        assert_eq!(wire["skipHidden"], serde_json::json!(true));
+
+        let mut src = source();
+        edit_source(
+            &mut src,
+            "Pictures".into(),
+            "D:/Pictures".into(),
+            vec![],
+            Some(vec!["*.png".into()]),
+            Some(false),
+        );
+        assert_eq!(src.include_globs, vec!["*.png".to_string()]);
+        assert!(!src.skip_hidden);
+        // An edit that doesn't name them keeps them.
+        edit_source(&mut src, "P".into(), "D:/P".into(), vec![], None, None);
+        assert_eq!(src.include_globs, vec!["*.png".to_string()]);
+    }
+
+    /// A backup task that died returned before `backup-failed` was sent, so
+    /// the window showed the source running for good (B-85).
+    #[tokio::test]
+    async fn a_task_that_dies_is_a_failure_to_report() {
+        let task = tokio::task::spawn_blocking(|| -> Result<u64, String> { panic!("boom") });
+        let outcome = join_backup(task).await;
+        assert!(outcome.is_err_and(|e| e.starts_with("backup task:")));
+    }
 }

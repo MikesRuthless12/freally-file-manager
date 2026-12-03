@@ -158,19 +158,37 @@
     }
   }
 
-  // A source edited in place: its name and what it leaves out.
-  let editing = $state<{ id: string; label: string; excludes: string } | null>(null);
+  // A source edited in place: its name and its filters. What it keeps and
+  // whether it skips hidden files were set by an add and never editable
+  // (Gemini's review, B-85).
+  let editing = $state<{
+    id: string;
+    label: string;
+    excludes: string;
+    includes: string;
+    skipHidden: boolean;
+  } | null>(null);
   function startEdit(src: SourceConfigDto) {
-    editing = { id: src.id, label: src.label, excludes: src.excludeGlobs.join(", ") };
+    editing = {
+      id: src.id,
+      label: src.label,
+      excludes: src.excludeGlobs.join(", "),
+      includes: src.includeGlobs.join(", "),
+      skipHidden: src.skipHidden,
+    };
   }
   async function saveEdit(src: SourceConfigDto) {
     if (!editing) return;
+    const splitGlobs = (s: string) =>
+      s.split(",").map((g) => g.trim()).filter(Boolean);
     try {
       await sourcesUpdate(
         src.id,
         editing.label.trim() || src.label,
         src.path,
-        editing.excludes.split(",").map((g) => g.trim()).filter(Boolean),
+        splitGlobs(editing.excludes),
+        splitGlobs(editing.includes),
+        editing.skipHidden,
       );
       editing = null;
       await reload();
@@ -370,6 +388,16 @@
                 placeholder={t("backup-edit-excludes")}
                 bind:value={editing.excludes}
               />
+              <input
+                class="edit-includes"
+                aria-label={t("backup-include-ph")}
+                placeholder={t("backup-include-ph")}
+                bind:value={editing.includes}
+              />
+              <label class="skip-hidden">
+                <input type="checkbox" bind:checked={editing.skipHidden} />
+                {t("backup-skip-hidden")}
+              </label>
             {:else}
               <span class="label">{s.label}</span>
             {/if}
