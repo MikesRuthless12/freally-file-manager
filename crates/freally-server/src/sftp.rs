@@ -262,7 +262,44 @@ struct SftpHandler {
     next_handle: u64,
 }
 
+/// Run blocking file work on the blocking pool: every handler ran its
+/// `std::fs` call on the async worker, and a slow or network disk stalled
+/// every other connection with it (Gemini's review, O-4).
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, StatusCode> + Send + 'static,
+) -> Result<T, StatusCode> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or(Err(StatusCode::Failure))
+}
+
 impl SftpHandler {
+    /// Do `work` with the open file of `handle` on the blocking pool, and
+    /// put the file back (O-4). A directory's handle is left as it was.
+    async fn with_file<T: Send + 'static>(
+        &mut self,
+        handle: &str,
+        work: impl FnOnce(&mut std::fs::File) -> Result<T, StatusCode> + Send + 'static,
+    ) -> Result<T, StatusCode> {
+        let mut file = match self.handles.remove(handle) {
+            Some(OpenHandle::File(file)) => file,
+            Some(other) => {
+                self.handles.insert(handle.to_string(), other);
+                return Err(StatusCode::Failure);
+            }
+            None => return Err(StatusCode::Failure),
+        };
+        let (file, result) = tokio::task::spawn_blocking(move || {
+            let result = work(&mut file);
+            (file, result)
+        })
+        .await
+        .map_err(|_| StatusCode::Failure)?;
+        self.handles
+            .insert(handle.to_string(), OpenHandle::File(file));
+        result
+    }
+
     fn new(root: Arc<PathBuf>, readonly: bool) -> Self {
         Self {
             root,
@@ -420,7 +457,7 @@ impl russh_sftp::server::Handler for SftpHandler {
     async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
         self.room_for_a_handle()?;
         let dir = self.resolve(&path).await?;
-        let read_dir = std::fs::read_dir(&dir).map_err(|e| io_status(&e))?;
+        let read_dir = blocking(move || std::fs::read_dir(&dir).map_err(|e| io_status(&e))).await?;
         let handle = self.fresh_handle();
         self.handles
             .insert(handle.clone(), OpenHandle::Dir(Box::new(read_dir)));
@@ -428,26 +465,40 @@ impl russh_sftp::server::Handler for SftpHandler {
     }
 
     async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
-        match self.handles.get_mut(&handle) {
-            Some(OpenHandle::Dir(read_dir)) => {
-                let mut files = Vec::new();
-                for entry in read_dir.by_ref().take(READDIR_BATCH) {
-                    let entry = entry.map_err(|e| io_status(&e))?;
-                    let name = entry.file_name().to_string_lossy().to_string();
-                    let attrs = match entry.metadata() {
-                        Ok(meta) => FileAttributes::from(&meta),
-                        Err(_) => FileAttributes::default(),
-                    };
-                    files.push(SftpFile::new(name, attrs));
-                }
-                if files.is_empty() {
-                    // Everything delivered - signal end-of-dir.
-                    Err(StatusCode::Eof)
-                } else {
-                    Ok(Name { id, files })
-                }
+        // A page read on the blocking pool, the listing put back (O-4).
+        let mut read_dir = match self.handles.remove(&handle) {
+            Some(OpenHandle::Dir(read_dir)) => read_dir,
+            Some(other) => {
+                self.handles.insert(handle, other);
+                return Err(StatusCode::Failure);
             }
-            _ => Err(StatusCode::Failure),
+            None => return Err(StatusCode::Failure),
+        };
+        let (read_dir, page) = tokio::task::spawn_blocking(move || {
+            let mut files = Vec::new();
+            for entry in read_dir.by_ref().take(READDIR_BATCH) {
+                let entry = match entry {
+                    Ok(entry) => entry,
+                    Err(e) => return (read_dir, Err(io_status(&e))),
+                };
+                let name = entry.file_name().to_string_lossy().to_string();
+                let attrs = match entry.metadata() {
+                    Ok(meta) => FileAttributes::from(&meta),
+                    Err(_) => FileAttributes::default(),
+                };
+                files.push(SftpFile::new(name, attrs));
+            }
+            (read_dir, Ok(files))
+        })
+        .await
+        .map_err(|_| StatusCode::Failure)?;
+        self.handles.insert(handle, OpenHandle::Dir(read_dir));
+        let files = page?;
+        if files.is_empty() {
+            // Everything delivered - signal end-of-dir.
+            Err(StatusCode::Eof)
+        } else {
+            Ok(Name { id, files })
         }
     }
 
@@ -469,7 +520,7 @@ impl russh_sftp::server::Handler for SftpHandler {
         self.room_for_a_handle()?;
         let path = self.resolve(&filename).await?;
         let options: std::fs::OpenOptions = pflags.into();
-        let file = options.open(&path).map_err(|e| io_status(&e))?;
+        let file = blocking(move || options.open(&path).map_err(|e| io_status(&e))).await?;
         let handle = self.fresh_handle();
         self.handles.insert(handle.clone(), OpenHandle::File(file));
         Ok(Handle { id, handle })
@@ -482,8 +533,8 @@ impl russh_sftp::server::Handler for SftpHandler {
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
-        match self.handles.get_mut(&handle) {
-            Some(OpenHandle::File(file)) => {
+        let data = self
+            .with_file(&handle, move |file| {
                 file.seek(SeekFrom::Start(offset))
                     .map_err(|e| io_status(&e))?;
                 let want = (len as usize).min(MAX_READ_LEN);
@@ -500,10 +551,10 @@ impl russh_sftp::server::Handler for SftpHandler {
                     return Err(StatusCode::Eof);
                 }
                 buf.truncate(filled);
-                Ok(Data { id, data: buf })
-            }
-            _ => Err(StatusCode::Failure),
-        }
+                Ok(buf)
+            })
+            .await?;
+        Ok(Data { id, data })
     }
 
     async fn write(
@@ -514,22 +565,20 @@ impl russh_sftp::server::Handler for SftpHandler {
         data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
         self.deny_if_readonly()?;
-        match self.handles.get_mut(&handle) {
-            Some(OpenHandle::File(file)) => {
-                // Not far past the end: a tiny write at any offset grew the
-                // file by that much at once (S-57). Parallel writes landing
-                // out of order stay well within the gap.
-                let len = file.metadata().map_err(|e| io_status(&e))?.len();
-                if offset > len.saturating_add(MAX_WRITE_GAP) {
-                    return Err(StatusCode::Failure);
-                }
-                file.seek(SeekFrom::Start(offset))
-                    .map_err(|e| io_status(&e))?;
-                file.write_all(&data).map_err(|e| io_status(&e))?;
-                Ok(ok_status(id))
+        self.with_file(&handle, move |file| {
+            // Not far past the end: a tiny write at any offset grew the
+            // file by that much at once (S-57). Parallel writes landing
+            // out of order stay well within the gap.
+            let len = file.metadata().map_err(|e| io_status(&e))?.len();
+            if offset > len.saturating_add(MAX_WRITE_GAP) {
+                return Err(StatusCode::Failure);
             }
-            _ => Err(StatusCode::Failure),
-        }
+            file.seek(SeekFrom::Start(offset))
+                .map_err(|e| io_status(&e))?;
+            file.write_all(&data).map_err(|e| io_status(&e))
+        })
+        .await?;
+        Ok(ok_status(id))
     }
 
     async fn close(&mut self, id: u32, handle: String) -> Result<Status, Self::Error> {
@@ -539,7 +588,9 @@ impl russh_sftp::server::Handler for SftpHandler {
 
     async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
         let resolved = self.resolve(&path).await?;
-        let meta = std::fs::symlink_metadata(&resolved).map_err(|e| io_status(&e))?;
+        let meta = tokio::fs::symlink_metadata(&resolved)
+            .await
+            .map_err(|e| io_status(&e))?;
         Ok(Attrs {
             id,
             attrs: FileAttributes::from(&meta),
@@ -548,7 +599,9 @@ impl russh_sftp::server::Handler for SftpHandler {
 
     async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
         let resolved = self.resolve(&path).await?;
-        let meta = std::fs::metadata(&resolved).map_err(|e| io_status(&e))?;
+        let meta = tokio::fs::metadata(&resolved)
+            .await
+            .map_err(|e| io_status(&e))?;
         Ok(Attrs {
             id,
             attrs: FileAttributes::from(&meta),
@@ -556,16 +609,13 @@ impl russh_sftp::server::Handler for SftpHandler {
     }
 
     async fn fstat(&mut self, id: u32, handle: String) -> Result<Attrs, Self::Error> {
-        match self.handles.get(&handle) {
-            Some(OpenHandle::File(file)) => {
-                let meta = file.metadata().map_err(|e| io_status(&e))?;
-                Ok(Attrs {
-                    id,
-                    attrs: FileAttributes::from(&meta),
-                })
-            }
-            _ => Err(StatusCode::Failure),
-        }
+        let meta = self
+            .with_file(&handle, |file| file.metadata().map_err(|e| io_status(&e)))
+            .await?;
+        Ok(Attrs {
+            id,
+            attrs: FileAttributes::from(&meta),
+        })
     }
 
     async fn mkdir(
@@ -576,7 +626,9 @@ impl russh_sftp::server::Handler for SftpHandler {
     ) -> Result<Status, Self::Error> {
         self.deny_if_readonly()?;
         let resolved = self.resolve(&path).await?;
-        std::fs::create_dir(&resolved).map_err(|e| io_status(&e))?;
+        tokio::fs::create_dir(&resolved)
+            .await
+            .map_err(|e| io_status(&e))?;
         Ok(ok_status(id))
     }
 
@@ -584,14 +636,18 @@ impl russh_sftp::server::Handler for SftpHandler {
         self.deny_if_readonly()?;
         let resolved = self.resolve(&path).await?;
         self.not_the_root(&resolved)?;
-        std::fs::remove_dir(&resolved).map_err(|e| io_status(&e))?;
+        tokio::fs::remove_dir(&resolved)
+            .await
+            .map_err(|e| io_status(&e))?;
         Ok(ok_status(id))
     }
 
     async fn remove(&mut self, id: u32, filename: String) -> Result<Status, Self::Error> {
         self.deny_if_readonly()?;
         let resolved = self.resolve(&filename).await?;
-        std::fs::remove_file(&resolved).map_err(|e| io_status(&e))?;
+        tokio::fs::remove_file(&resolved)
+            .await
+            .map_err(|e| io_status(&e))?;
         Ok(ok_status(id))
     }
 
@@ -606,7 +662,9 @@ impl russh_sftp::server::Handler for SftpHandler {
         let to = self.resolve(&newpath).await?;
         self.not_the_root(&from)?;
         self.not_the_root(&to)?;
-        std::fs::rename(&from, &to).map_err(|e| io_status(&e))?;
+        tokio::fs::rename(&from, &to)
+            .await
+            .map_err(|e| io_status(&e))?;
         Ok(ok_status(id))
     }
 
@@ -781,5 +839,32 @@ mod tests {
         let p = handler.resolve("/a/../b").await.unwrap();
         assert!(p.starts_with(&*handler.root));
         assert!(p.ends_with("b"));
+    }
+}
+
+#[cfg(test)]
+mod blocking_tests {
+    /// O-4 (Gemini, 2026-12-01): the SFTP handler ran its file calls on the
+    /// async worker. Its path calls are tokio::fs, and a handle's reads,
+    /// writes and pages go through the blocking pool.
+    #[test]
+    fn the_handler_makes_no_blocking_call_on_the_async_worker() {
+        let src = include_str!("sftp.rs");
+        let start = src
+            .find("impl russh_sftp::server::Handler for SftpHandler")
+            .unwrap();
+        let end = start + src[start..].find("\n}\n").unwrap();
+        let handler = &src[start..end];
+        for call in [
+            "std::fs::metadata(",
+            "std::fs::symlink_metadata(",
+            "std::fs::create_dir(",
+            "std::fs::remove_dir(",
+            "std::fs::remove_file(",
+            "std::fs::rename(",
+            "self.handles.get_mut(",
+        ] {
+            assert!(!handler.contains(call), "{call}");
+        }
     }
 }

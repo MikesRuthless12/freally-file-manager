@@ -941,3 +941,77 @@ async fn sftp_readdir_pages_a_large_directory() {
 
     handle.shutdown().await;
 }
+
+/// O-4 (Gemini, 2026-12-01): ListObjectsV2 returned every key at once,
+/// whatever `max-keys` asked, read on the async worker. It answers a page
+/// at a time, with the token for the next, as S3 does.
+#[tokio::test]
+async fn s3_list_pages_by_max_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    for n in 0..5 {
+        std::fs::write(dir.path().join(format!("k{n}.txt")), b"x").unwrap();
+    }
+    let handle = serve(ServerConfig {
+        bind_addr: "127.0.0.1:0".into(),
+        protocols: vec![Protocol::S3],
+        auth: AuthMode::None,
+        root: dir.path().to_path_buf(),
+        readonly: true,
+    })
+    .await
+    .expect("serve should bind S3");
+    let base = format!("http://{}", handle.local_addr());
+    let client = reqwest::Client::new();
+
+    let mut keys = Vec::new();
+    let mut token: Option<String> = None;
+    let mut pages = 0;
+    loop {
+        let mut url = format!("{base}/bucket?list-type=2&max-keys=2");
+        if let Some(t) = &token {
+            url.push_str(&format!("&continuation-token={t}"));
+        }
+        let xml = client.get(url).send().await.unwrap().text().await.unwrap();
+        pages += 1;
+        let mut rest = xml.as_str();
+        while let Some(at) = rest.find("<Key>") {
+            let tail = &rest[at + 5..];
+            let end = tail.find("</Key>").unwrap();
+            keys.push(tail[..end].to_string());
+            rest = &tail[end..];
+        }
+        if xml.contains("<IsTruncated>true</IsTruncated>") {
+            token = between(&xml, "<NextContinuationToken>", "</NextContinuationToken>");
+            assert!(token.is_some(), "a truncated page names the next: {xml}");
+        } else {
+            break;
+        }
+        assert!(pages < 10, "pages never end");
+    }
+    assert_eq!(keys, ["k0.txt", "k1.txt", "k2.txt", "k3.txt", "k4.txt"]);
+    assert_eq!(pages, 3);
+}
+
+/// O-4: a GET read the whole object into memory before sending a byte. It
+/// streams now, its length still given.
+#[tokio::test]
+async fn s3_get_of_a_large_object_streams_with_its_length() {
+    let dir = tempfile::tempdir().unwrap();
+    let body: Vec<u8> = (0..6 * 1024 * 1024usize).map(|i| (i % 251) as u8).collect();
+    std::fs::write(dir.path().join("big.bin"), &body).unwrap();
+    let handle = serve(ServerConfig {
+        bind_addr: "127.0.0.1:0".into(),
+        protocols: vec![Protocol::S3],
+        auth: AuthMode::None,
+        root: dir.path().to_path_buf(),
+        readonly: true,
+    })
+    .await
+    .expect("serve should bind S3");
+    let resp = reqwest::get(format!("http://{}/bucket/big.bin", handle.local_addr()))
+        .await
+        .unwrap();
+    assert!(resp.status().is_success());
+    assert_eq!(resp.content_length(), Some(body.len() as u64));
+    assert_eq!(resp.bytes().await.unwrap().as_ref(), body.as_slice());
+}

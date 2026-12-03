@@ -240,20 +240,74 @@ async fn list_objects(State(st): State<S3State>, req: Request) -> Response {
     let uri = req.uri();
     let (bucket, _) = split_bucket_key(uri.path());
     let prefix = query_param(uri.query(), "prefix").unwrap_or_default();
+    // A page at a time, as S3 answers, with the token for the next: every
+    // key came at once, whatever `max-keys` asked (Gemini's review, O-4).
+    let max_keys = query_param(uri.query(), "max-keys")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(LIST_MAX_KEYS)
+        .clamp(1, LIST_MAX_KEYS);
+    let after = query_param(uri.query(), "continuation-token")
+        .and_then(|token| token_key(&token))
+        .or_else(|| query_param(uri.query(), "start-after"));
 
-    let mut entries = Vec::new();
-    if let Err(e) = collect_entries(&st.root, &st.root, &mut entries) {
-        st.metrics.record_error();
-        return s3_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "InternalError",
-            &e.to_string(),
-        );
-    }
+    // The walk on the blocking pool: it read the whole tree on the async
+    // worker, stalling every other connection on slow storage (O-4).
+    let root = st.root.clone();
+    let listed = tokio::task::spawn_blocking(move || {
+        let mut entries = Vec::new();
+        collect_entries(&root, &root, &mut entries).map(|()| entries)
+    })
+    .await
+    .unwrap_or_else(|e| Err(std::io::Error::other(e)));
+    let mut entries = match listed {
+        Ok(entries) => entries,
+        Err(e) => {
+            st.metrics.record_error();
+            return s3_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "InternalError",
+                &e.to_string(),
+            );
+        }
+    };
     entries.retain(|e| e.key.starts_with(&prefix));
+    if let Some(after) = &after {
+        entries.retain(|e| e.key.as_str() > after.as_str());
+    }
     entries.sort_by(|a, b| a.key.cmp(&b.key));
+    let truncated = entries.len() > max_keys;
+    entries.truncate(max_keys);
+    let next = if truncated {
+        entries.last().map(|e| key_token(&e.key))
+    } else {
+        None
+    };
 
-    s3_xml_response(StatusCode::OK, render_list_xml(&bucket, &prefix, &entries))
+    s3_xml_response(
+        StatusCode::OK,
+        render_list_xml(&bucket, &prefix, &entries, max_keys, next.as_deref()),
+    )
+}
+
+/// The most keys one ListObjectsV2 page holds, as S3's.
+const LIST_MAX_KEYS: usize = 1000;
+
+/// A continuation token: the page's last key, hex, so it travels in a query
+/// string whatever the key holds.
+fn key_token(key: &str) -> String {
+    key.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The key a continuation token names, if it is one of ours.
+fn token_key(token: &str) -> Option<String> {
+    if !token.len().is_multiple_of(2) {
+        return None;
+    }
+    let bytes = (0..token.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(token.get(i..i + 2)?, 16).ok())
+        .collect::<Option<Vec<u8>>>()?;
+    String::from_utf8(bytes).ok()
 }
 
 /// `GET /{bucket}/{*key}` — GetObject. Returns the file bytes (200) or a
@@ -295,22 +349,27 @@ async fn get_object(State(st): State<S3State>, req: Request) -> Response {
         _ => {}
     }
 
-    match tokio::fs::read(&path).await {
-        Ok(bytes) => {
-            let modified = tokio::fs::metadata(&path)
-                .await
-                .ok()
-                .and_then(|m| m.modified().ok());
+    // Streamed from the file, its length given: the whole object was read
+    // into memory before a byte was sent, and a large one could exhaust it
+    // (Gemini's review, O-4).
+    let opened = match tokio::fs::File::open(&path).await {
+        Ok(file) => file.metadata().await.map(|meta| (file, meta)),
+        Err(e) => Err(e),
+    };
+    match opened {
+        Ok((file, meta)) => {
+            let modified = meta.modified().ok();
             let last_mod = modified.map(http_date).unwrap_or_default();
-            let etag_val = content_etag(bytes.len() as u64, modified);
+            let etag_val = content_etag(meta.len(), modified);
             (
                 StatusCode::OK,
                 [
                     (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+                    (header::CONTENT_LENGTH, meta.len().to_string()),
                     (header::LAST_MODIFIED, last_mod),
                     (header::ETAG, etag_val),
                 ],
-                bytes,
+                axum::body::Body::from_stream(file_chunks(file)),
             )
                 .into_response()
         }
@@ -326,6 +385,25 @@ async fn get_object(State(st): State<S3State>, req: Request) -> Response {
             )
         }
     }
+}
+
+/// A file's bytes, a chunk at a time, ending at its end or its first error.
+fn file_chunks(
+    file: tokio::fs::File,
+) -> impl futures_util::Stream<Item = std::io::Result<bytes::Bytes>> + Send + 'static {
+    use tokio::io::AsyncReadExt;
+    futures_util::stream::unfold(Some(file), |file| async move {
+        let mut file = file?;
+        let mut buf = vec![0u8; 256 * 1024];
+        match file.read(&mut buf).await {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok(bytes::Bytes::from(buf)), Some(file)))
+            }
+            Err(e) => Some((Err(e), None)),
+        }
+    })
 }
 
 /// `HEAD /{bucket}/{*key}` — object metadata (Content-Length, Last-Modified,
@@ -1696,22 +1774,31 @@ fn collect_entries_depth(
 }
 
 /// Render the `ListBucketResult` XML for a ListObjectsV2 response.
-fn render_list_xml(bucket: &str, prefix: &str, entries: &[Entry]) -> String {
+fn render_list_xml(
+    bucket: &str,
+    prefix: &str,
+    entries: &[Entry],
+    max_keys: usize,
+    next_token: Option<&str>,
+) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     out.push_str("<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
     out.push_str(&format!("<Name>{}</Name>", xml_escape(bucket)));
     out.push_str(&format!("<Prefix>{}</Prefix>", xml_escape(prefix)));
-    // `MaxKeys` must reflect what was actually returned, and
-    // `IsTruncated` must agree with it. Hardcoding `1000`/`false` while
-    // `KeyCount` reported the real total produced self-contradictory
-    // XML for any bucket over 1000 objects — a client that trusts
-    // `IsTruncated` stops there and silently sees a partial bucket as
-    // the whole thing.
+    // `IsTruncated` says whether a page follows, and the token names it:
+    // a client that trusts `IsTruncated` stops there, so it must never say
+    // false over a partial bucket (O-4: pages, where every key came at once).
     out.push_str(&format!("<KeyCount>{}</KeyCount>", entries.len()));
     out.push_str(&format!(
-        "<MaxKeys>{}</MaxKeys><IsTruncated>false</IsTruncated>",
-        entries.len().max(1),
+        "<MaxKeys>{max_keys}</MaxKeys><IsTruncated>{}</IsTruncated>",
+        next_token.is_some(),
     ));
+    if let Some(token) = next_token {
+        out.push_str(&format!(
+            "<NextContinuationToken>{}</NextContinuationToken>",
+            xml_escape(token)
+        ));
+    }
     for e in entries {
         let modified = e.modified.map(rfc3339).unwrap_or_default();
         out.push_str(&format!(
@@ -1874,6 +1961,20 @@ mod tests {
             super::canonical_headers(&headers, &["x-amz-meta-a".into(), "Host".into()]).unwrap();
         assert_eq!(block, "host:h\nx-amz-meta-a:one,two words\n");
         assert_eq!(signed, "host;x-amz-meta-a");
+    }
+
+    /// O-4 (Gemini, 2026-12-01): a GET read the whole object into memory,
+    /// and a listing walked the tree on the async worker.
+    #[test]
+    fn a_get_streams_and_a_listing_walks_off_the_worker() {
+        let src = include_str!("s3.rs");
+        let body = |name: &str| {
+            let start = src.find(&format!("async fn {name}(")).unwrap();
+            &src[start..start + src[start..].find("\n}\n").unwrap()]
+        };
+        assert!(!body("get_object").contains("tokio::fs::read("));
+        assert!(body("get_object").contains("Body::from_stream("));
+        assert!(body("list_objects").contains("spawn_blocking("));
     }
 
     #[test]
