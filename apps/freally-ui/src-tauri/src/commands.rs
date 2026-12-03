@@ -291,6 +291,26 @@ pub(crate) fn rerun_plan(
 mod settings_job_options_tests {
     use super::*;
 
+    /// Owner, 2026-12-02: with Freally as the default copy handler, a
+    /// shortcut dragged into a folder that already held one of its name was
+    /// neither asked about nor moved: the hand-off starts its job with no
+    /// clash rule, and none meant the engine's default, Skip. A job started
+    /// from the window with no rule asks, as Windows does and as the
+    /// window's own job options do.
+    #[test]
+    fn a_job_with_no_clash_rule_asks() {
+        use freally_core::CollisionPolicy;
+        assert_eq!(parse_collision_policy(None), Ok(CollisionPolicy::Prompt));
+        assert_eq!(
+            parse_collision_policy(Some("")),
+            Ok(CollisionPolicy::Prompt)
+        );
+        assert_eq!(
+            parse_collision_policy(Some("skip")),
+            Ok(CollisionPolicy::Skip)
+        );
+    }
+
     /// B-34 (Gemini, 2026-12-01): the Drop Stack built its jobs' options by
     /// hand, so it verified nothing, kept no timestamps, used no fast-copy
     /// hook and ignored the error policy and concurrency Settings name.
@@ -556,11 +576,15 @@ fn resolve_filters(settings: &freally_settings::Settings) -> Option<freally_core
 
 fn parse_collision_policy(raw: Option<&str>) -> Result<freally_core::CollisionPolicy, String> {
     use freally_core::CollisionPolicy;
+    // No rule asks, as Windows does and as the window's own job options
+    // do. It meant the engine's default, Skip: with Freally as the copy
+    // handler, a file dragged onto one of its name was silently skipped,
+    // and a move left it where it was (owner, 2026-12-02).
     let Some(s) = raw else {
-        return Ok(CollisionPolicy::default());
+        return Ok(CollisionPolicy::Prompt);
     };
     match s {
-        "" => Ok(CollisionPolicy::default()),
+        "" => Ok(CollisionPolicy::Prompt),
         "skip" => Ok(CollisionPolicy::Skip),
         "overwrite" => Ok(CollisionPolicy::Overwrite),
         "overwrite-if-newer" => Ok(CollisionPolicy::OverwriteIfNewer),
