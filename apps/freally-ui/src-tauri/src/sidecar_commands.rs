@@ -144,15 +144,26 @@ pub struct SidecarVerifyReport {
 /// Shared with the FFM-M09 hash inspector, which expands a picked
 /// folder into the same file set a sidecar-create job would cover.
 pub(crate) fn collect_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    collect_files_upto(root, usize::MAX).map(|(files, _)| files)
+}
+
+/// [`collect_files`], stopping once it has `limit` files, and whether more
+/// were left: the hash panel shows 2,000 rows, and its walk listed and
+/// sorted a whole tree first (Gemini's review, O-24).
+pub(crate) fn collect_files_upto(
+    root: &Path,
+    limit: usize,
+) -> std::io::Result<(Vec<PathBuf>, bool)> {
     let mut out = Vec::new();
     if root.is_file() {
         if let Some(name) = root.file_name() {
             out.push(PathBuf::from(name));
         }
-        return Ok(out);
+        return Ok((out, false));
     }
+    let mut more = false;
     let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
+    'walk: while let Some(dir) = stack.pop() {
         for entry in std::fs::read_dir(&dir)? {
             let entry = entry?;
             let path = entry.path();
@@ -162,12 +173,16 @@ pub(crate) fn collect_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
             } else if ty.is_file()
                 && let Ok(rel) = path.strip_prefix(root)
             {
+                if out.len() == limit {
+                    more = true;
+                    break 'walk;
+                }
                 out.push(rel.to_path_buf());
             }
         }
     }
     out.sort();
-    Ok(out)
+    Ok((out, more))
 }
 
 // ---------------------------------------------------------------------
@@ -441,6 +456,29 @@ mod tests {
         assert_eq!(rels.len(), 3);
         assert!(rels.contains(&PathBuf::from("top.txt")));
         assert!(rels.contains(&PathBuf::from("a").join("b").join("deep.txt")));
+    }
+
+    /// O-24 (Gemini, 2026-12-01): the hash panel shows 2,000 rows, but
+    /// its walk listed and sorted a whole tree first, millions of paths
+    /// on a big one. The walk stops once it has the rows, and says more
+    /// were left.
+    #[test]
+    fn a_walk_with_a_limit_stops_there() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("a")).unwrap();
+        for i in 0..6 {
+            std::fs::write(dir.path().join(format!("f{i}.txt")), b"1").unwrap();
+            std::fs::write(dir.path().join("a").join(format!("g{i}.txt")), b"2").unwrap();
+        }
+        let (rels, more) = collect_files_upto(dir.path(), 4).unwrap();
+        assert_eq!(rels.len(), 4);
+        assert!(more);
+        let mut sorted = rels.clone();
+        sorted.sort();
+        assert_eq!(rels, sorted);
+        let (all, more) = collect_files_upto(dir.path(), 12).unwrap();
+        assert_eq!((all.len(), more), (12, false));
+        assert_eq!(all, collect_files(dir.path()).unwrap());
     }
 
     #[test]

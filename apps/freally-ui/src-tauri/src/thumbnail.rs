@@ -104,7 +104,15 @@ pub fn thumbnail_for(path: &Path, max_dim: u32) -> ThumbnailDto {
     // the request (worst case: next call re-decodes).
     if let (Some(dir), Some(cp)) = (cache_dir, cache_path) {
         let _ = fs::create_dir_all(&dir);
-        let _ = fs::write(&cp, &bytes);
+        // Written whole to a file of its own, then renamed into place: two
+        // renders of one picture at once, or a reader meanwhile, could meet
+        // a half-written PNG (Gemini's review, O-24).
+        static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = cp.with_extension(format!("{}.{seq}.tmp", std::process::id()));
+        if fs::write(&tmp, &bytes).is_ok() && fs::rename(&tmp, &cp).is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
     }
     ok_image(bytes)
 }
@@ -222,6 +230,20 @@ mod tests {
             *px = Rgb([128, 64, 192]);
         }
         img.save(path).unwrap();
+    }
+
+    /// O-24 (Gemini, 2026-12-01): a thumbnail was written straight into
+    /// the cache, so two renders of one picture at once, or a reader
+    /// meanwhile, could meet a half-written PNG. It is written whole to a
+    /// file of its own, then renamed into place.
+    #[test]
+    fn a_cached_thumbnail_is_written_whole() {
+        let all = include_str!("thumbnail.rs");
+        let code: String = all[..all.find("mod tests {").unwrap()]
+            .split_whitespace()
+            .collect();
+        assert!(!code.contains("fs::write(&cp,"));
+        assert!(code.contains("fs::rename(&tmp,&cp)"));
     }
 
     #[test]

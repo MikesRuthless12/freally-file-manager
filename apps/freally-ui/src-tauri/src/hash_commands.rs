@@ -76,8 +76,10 @@ fn expand_targets(roots: &[PathBuf]) -> (Vec<PathBuf>, bool) {
             push(root.clone(), &mut out);
             continue;
         }
-        match crate::sidecar_commands::collect_files(root) {
-            Ok(rels) => {
+        // Only as many as there is room for (O-24).
+        match crate::sidecar_commands::collect_files_upto(root, MAX_ROWS - out.len()) {
+            Ok((rels, more)) => {
+                truncated |= more;
                 for rel in rels {
                     if out.len() >= MAX_ROWS {
                         truncated = true;
