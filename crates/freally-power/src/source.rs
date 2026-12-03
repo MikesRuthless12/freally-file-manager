@@ -68,7 +68,19 @@ pub trait NetworkProbe: Send + Sync + 'static {
 /// Cross-platform battery snapshot using the `battery` crate. Returns
 /// `None` on hosts without a battery (desktops, VMs, CI runners).
 pub fn battery_snapshot() -> Option<BatterySnapshot> {
-    let manager = battery::Manager::new().ok()?;
+    thread_local! {
+        // Kept per thread: the crate's `Manager` holds an `Rc`, so it can't
+        // be shared, and one was opened for every read (Gemini's review, O-6).
+        static MANAGER: std::cell::OnceCell<Option<battery::Manager>> =
+            const { std::cell::OnceCell::new() };
+    }
+    MANAGER.with(|cell| {
+        let manager = cell.get_or_init(|| battery::Manager::new().ok()).as_ref()?;
+        first_battery(manager)
+    })
+}
+
+fn first_battery(manager: &battery::Manager) -> Option<BatterySnapshot> {
     let mut best: Option<BatterySnapshot> = None;
     for result in manager.batteries().ok()? {
         let Ok(bat) = result else {
@@ -93,9 +105,9 @@ pub fn battery_snapshot() -> Option<BatterySnapshot> {
     best
 }
 
-/// Real-battery probe that polls the `battery` crate every call.
-/// Cheap (the manager is reopened per call because the crate's
-/// `Manager` isn't `Sync`). Returns `None` when no battery is found.
+/// Real-battery probe that polls the `battery` crate every call, with a
+/// manager kept per thread (the crate's `Manager` isn't `Sync`). Returns
+/// `None` when no battery is found.
 pub struct RealBatteryProbe;
 
 impl BatteryProbe for RealBatteryProbe {
@@ -204,8 +216,21 @@ mod linux_fullscreen {
             let _ = std::thread::Builder::new()
                 .name("freally-fullscreen".to_owned())
                 .spawn(|| {
+                    // One connection, its atoms interned once, kept while it
+                    // answers: a new one was opened, and three atoms
+                    // interned, every five seconds (Gemini's review, O-6).
+                    let mut session: Option<Session> = None;
                     loop {
-                        FULLSCREEN.store(sample().unwrap_or(false), Ordering::Relaxed);
+                        if session.is_none() {
+                            session = Session::open();
+                        }
+                        let reading = session.as_ref().and_then(Session::sample);
+                        if reading.is_none() {
+                            // Dropped, and opened afresh next time: the
+                            // display went, or a window vanished mid-query.
+                            session = None;
+                        }
+                        FULLSCREEN.store(reading.unwrap_or(false), Ordering::Relaxed);
                         std::thread::sleep(SAMPLE_EVERY);
                     }
                 });
@@ -213,41 +238,65 @@ mod linux_fullscreen {
         FULLSCREEN.load(Ordering::Relaxed)
     }
 
-    /// One X11 round trip. `None` for any failure — no display, no
-    /// EWMH support, or a window that vanished mid-query.
-    fn sample() -> Option<bool> {
-        use x11rb::connection::Connection;
-        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+    /// A connection to the display, with the three EWMH atoms interned.
+    struct Session {
+        conn: x11rb::rust_connection::RustConnection,
+        root: u32,
+        active_atom: u32,
+        state_atom: u32,
+        fullscreen_atom: u32,
+    }
 
-        let (conn, screen_num) = x11rb::connect(None).ok()?;
-        let root = conn.setup().roots.get(screen_num)?.root;
+    impl Session {
+        /// `None` with no display or no EWMH support.
+        fn open() -> Option<Self> {
+            use x11rb::connection::Connection;
+            use x11rb::protocol::xproto::ConnectionExt;
 
-        let atom = |name: &[u8]| -> Option<u32> {
-            Some(conn.intern_atom(false, name).ok()?.reply().ok()?.atom)
-        };
-        let active_atom = atom(b"_NET_ACTIVE_WINDOW")?;
-        let state_atom = atom(b"_NET_WM_STATE")?;
-        let fullscreen_atom = atom(b"_NET_WM_STATE_FULLSCREEN")?;
-
-        let active = conn
-            .get_property(false, root, active_atom, AtomEnum::WINDOW, 0, 1)
-            .ok()?
-            .reply()
-            .ok()?;
-        let window = active.value32()?.next()?;
-        // A root with no active window reports 0 — e.g. the desktop
-        // itself has focus. Querying window 0 is an X error, not a
-        // fullscreen app.
-        if window == 0 {
-            return Some(false);
+            let (conn, screen_num) = x11rb::connect(None).ok()?;
+            let root = conn.setup().roots.get(screen_num)?.root;
+            let atom = |name: &[u8]| -> Option<u32> {
+                Some(conn.intern_atom(false, name).ok()?.reply().ok()?.atom)
+            };
+            let active_atom = atom(b"_NET_ACTIVE_WINDOW")?;
+            let state_atom = atom(b"_NET_WM_STATE")?;
+            let fullscreen_atom = atom(b"_NET_WM_STATE_FULLSCREEN")?;
+            Some(Self {
+                conn,
+                root,
+                active_atom,
+                state_atom,
+                fullscreen_atom,
+            })
         }
 
-        let state = conn
-            .get_property(false, window, state_atom, AtomEnum::ATOM, 0, 32)
-            .ok()?
-            .reply()
-            .ok()?;
-        Some(state.value32()?.any(|a| a == fullscreen_atom))
+        /// One X11 round trip. `None` for any failure — the display gone,
+        /// or a window that vanished mid-query.
+        fn sample(&self) -> Option<bool> {
+            use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+
+            let active = self
+                .conn
+                .get_property(false, self.root, self.active_atom, AtomEnum::WINDOW, 0, 1)
+                .ok()?
+                .reply()
+                .ok()?;
+            let window = active.value32()?.next()?;
+            // A root with no active window reports 0 — e.g. the desktop
+            // itself has focus. Querying window 0 is an X error, not a
+            // fullscreen app.
+            if window == 0 {
+                return Some(false);
+            }
+
+            let state = self
+                .conn
+                .get_property(false, window, self.state_atom, AtomEnum::ATOM, 0, 32)
+                .ok()?
+                .reply()
+                .ok()?;
+            Some(state.value32()?.any(|a| a == self.fullscreen_atom))
+        }
     }
 }
 

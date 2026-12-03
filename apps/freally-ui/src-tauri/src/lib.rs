@@ -1348,11 +1348,19 @@ pub fn run() {
                 // `_poller` so the runtime keeps the task alive.
                 // Awaiting here would block until the poller exits,
                 // which never happens during normal app run.
+                //
+                // The probes are read only while the power rules are on:
+                // they were read every five seconds for good (Gemini's
+                // review, O-6). Turned on again, the first read reports
+                // the machine as it is.
+                let rules = app_state.clone();
                 #[allow(clippy::async_yields_async)]
                 let _poller = tauri::async_runtime::block_on(async {
-                    app_state
-                        .power_bus
-                        .spawn_poller(probes, freally_power::bus::DEFAULT_POLL_PERIOD)
+                    app_state.power_bus.spawn_poller_while(
+                        probes,
+                        freally_power::bus::DEFAULT_POLL_PERIOD,
+                        move || rules.settings_snapshot().power.enabled,
+                    )
                 });
                 // Phase 47 — diagnostics sampler: 1 Hz system + throughput
                 // sampling -> classified bottleneck -> EVENT_JOB_DIAG while a

@@ -6,6 +6,7 @@
 //! each tick and emits events on transitions. Tests skip the poller
 //! entirely and drive the bus with [`PowerBus::inject`].
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use thiserror::Error;
@@ -68,7 +69,21 @@ impl PowerBus {
     /// shutdown. Dropping the handle lets the task run forever —
     /// typical for a long-lived runner.
     pub fn spawn_poller(&self, probes: ProbeSet, period: Duration) -> JoinHandle<()> {
+        self.spawn_poller_while(probes, period, || true)
+    }
+
+    /// [`Self::spawn_poller`], reading the probes only while `wanted`
+    /// says so: it read them every period for good, power rules on or off
+    /// (Gemini's review, O-6). Once wanted again, the first read is
+    /// reported whole, so a subscriber starts from the machine as it is.
+    pub fn spawn_poller_while(
+        &self,
+        probes: ProbeSet,
+        period: Duration,
+        wanted: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> JoinHandle<()> {
         let tx = self.tx.clone();
+        let probes = Arc::new(probes);
         tokio::spawn(async move {
             let mut ticker = tokio::time::interval(period);
             // Burn the immediate-fire tick; we want the first "real"
@@ -77,18 +92,27 @@ impl PowerBus {
             // signal yet".
             ticker.tick().await;
 
-            let mut last = Snapshot::default();
-            // Bootstrap with a first read so the initial emitted
-            // events reflect the host's actual state.
-            let first = sample(&probes);
-            emit_delta(&tx, &last, &first);
-            last = first;
-
+            // `None` until a read: the first one after a start, or after a
+            // stretch not wanted, reports every signal that isn't idle.
+            let mut last: Option<Snapshot> = None;
             loop {
+                if wanted() {
+                    // On the blocking pool: the probes are COM calls, a
+                    // battery driver, a socket, and they held up the async
+                    // worker they ran on (O-6). A read that panicked reports
+                    // nothing new.
+                    let reading = Arc::clone(&probes);
+                    let Ok(now) = tokio::task::spawn_blocking(move || sample(&reading)).await
+                    else {
+                        ticker.tick().await;
+                        continue;
+                    };
+                    emit_delta(&tx, &last.unwrap_or_default(), &now);
+                    last = Some(now);
+                } else {
+                    last = None;
+                }
                 ticker.tick().await;
-                let now = sample(&probes);
-                emit_delta(&tx, &last, &now);
-                last = now;
             }
         })
     }
@@ -224,6 +248,76 @@ mod tests {
                 class: NetworkClass::Metered
             }
         ));
+        handle.abort();
+    }
+
+    /// A presentation probe that blocks its caller, like a COM call can,
+    /// and counts its reads.
+    struct SlowProbe(std::sync::atomic::AtomicUsize);
+
+    impl crate::source::PresentationProbe for SlowProbe {
+        fn is_presenting(&self) -> bool {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(60));
+            false
+        }
+    }
+
+    /// O-6 (Gemini, 2026-12-01): the probes ran on the async worker, and a
+    /// slow one (a COM call, a battery driver) held up everything on it.
+    /// They run on the blocking pool now: on a one-thread runtime, the task
+    /// beside the poller never waits a whole read.
+    #[tokio::test]
+    async fn a_slow_probe_does_not_hold_up_the_runtime() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        let bus = PowerBus::new();
+        let slow = Arc::new(SlowProbe(Default::default()));
+        let mut probes = SyntheticProbes::new().as_set();
+        probes.presentation = slow.clone();
+        let handle = bus.spawn_poller(probes, Duration::from_millis(10));
+        let longest = Arc::new(AtomicU64::new(0));
+        let watcher = {
+            let longest = longest.clone();
+            tokio::spawn(async move {
+                let mut last = std::time::Instant::now();
+                loop {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                    let now = std::time::Instant::now();
+                    longest.fetch_max(
+                        now.duration_since(last).as_millis() as u64,
+                        Ordering::SeqCst,
+                    );
+                    last = now;
+                }
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        handle.abort();
+        watcher.abort();
+        assert!(slow.0.load(Ordering::SeqCst) >= 2, "the probe was read");
+        let longest = longest.load(Ordering::SeqCst);
+        assert!(longest < 40, "the runtime waited {longest} ms at a stretch");
+    }
+
+    /// O-6: the poller read the probes every period for good, power rules
+    /// on or off. While its `wanted` says no, it reads nothing.
+    #[tokio::test]
+    async fn a_poller_not_wanted_reads_nothing() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let bus = PowerBus::new();
+        let slow = Arc::new(SlowProbe(Default::default()));
+        let mut probes = SyntheticProbes::new().as_set();
+        probes.presentation = slow.clone();
+        let wanted = Arc::new(AtomicBool::new(false));
+        let gate = wanted.clone();
+        let handle = bus.spawn_poller_while(probes, Duration::from_millis(10), move || {
+            gate.load(Ordering::SeqCst)
+        });
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(slow.0.load(Ordering::SeqCst), 0, "read while not wanted");
+        wanted.store(true, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(slow.0.load(Ordering::SeqCst) >= 1, "read once wanted");
         handle.abort();
     }
 }
