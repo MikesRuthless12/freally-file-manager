@@ -121,16 +121,19 @@ pub fn info(bytes: &[u8]) -> Result<VideoInfo> {
 
 /// Compare two clips structurally.
 pub fn diff(a: &[u8], b: &[u8]) -> Result<VideoDiff> {
-    let ia = info(a)?;
-    let ib = info(b)?;
+    Ok(diff_info(&info(a)?, &info(b)?))
+}
 
+/// Two clips compared from their infos, already read: the app has them for
+/// its panels, and the diff parsed both clips again (Gemini's review, O-20).
+pub fn diff_info(ia: &VideoInfo, ib: &VideoInfo) -> VideoDiff {
     let dims_a: Vec<(u16, u16)> = ia.tracks.iter().map(|t| (t.width, t.height)).collect();
     let dims_b: Vec<(u16, u16)> = ib.tracks.iter().map(|t| (t.width, t.height)).collect();
     let duration_delta = (ia.duration_secs - ib.duration_secs).abs();
     let dims_changed = dims_a != dims_b;
     let tracks_changed = ia.tracks.len() != ib.tracks.len();
 
-    Ok(VideoDiff {
+    VideoDiff {
         duration_delta_secs: duration_delta,
         dimensions_changed: dims_changed,
         track_count_changed: tracks_changed,
@@ -138,7 +141,7 @@ pub fn diff(a: &[u8], b: &[u8]) -> Result<VideoDiff> {
             && !dims_changed
             && !tracks_changed
             && ia.track_bytes != ib.track_bytes,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -197,6 +200,21 @@ mod tests {
     #[test]
     fn diff_on_undecodable_input_errors_rather_than_claiming_equality() {
         assert!(diff(b"nope", b"nope").is_err());
+    }
+
+    /// O-20 (Gemini, 2026-12-01): the app's compares parsed each clip
+    /// twice (its info, then the diff parsing both again) and decoded each
+    /// recording twice; they use what they have already read.
+    #[test]
+    fn the_compare_commands_read_each_file_once() {
+        let app = include_str!("../../../apps/freally-ui/src-tauri/src/mergeview_commands.rs");
+        assert!(app.contains("video::diff_info(") && !app.contains("video::diff(&ba"));
+        assert!(app.contains("audio::compare(") && !app.contains("audio::diff(&ba"));
+        let (a, b) = (clip_with_tracks(&[4]), clip_with_tracks(&[4, 9]));
+        assert_eq!(
+            diff(&a, &b).unwrap(),
+            diff_info(&info(&a).unwrap(), &info(&b).unwrap())
+        );
     }
 
     #[test]

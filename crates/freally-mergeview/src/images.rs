@@ -30,8 +30,9 @@ fn decode(bytes: &[u8]) -> Result<DynamicImage> {
 
 fn encode_png(img: &RgbaImage) -> Result<Vec<u8>> {
     let mut out = std::io::Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(img.clone())
-        .write_to(&mut out, ImageFormat::Png)
+    // Written from the image itself: wrapped in a DynamicImage, every pixel
+    // was cloned first (Gemini's review, O-20).
+    img.write_to(&mut out, ImageFormat::Png)
         .map_err(|e| MergeError::Decode(e.to_string()))?;
     Ok(out.into_inner())
 }
@@ -91,7 +92,19 @@ pub fn blend(a: &[u8], b: &[u8], alpha: f32) -> Result<Vec<u8>> {
 pub fn heatmap(a: &[u8], b: &[u8]) -> Result<(Vec<u8>, ImageDiffStats)> {
     let (ia, ib, w, h) = decode_pair(a, b)?;
     let mut out = RgbaImage::new(w, h);
+    let stats = measure(&ia, &ib, w, h, Some(&mut out));
+    Ok((encode_png(&out)?, stats))
+}
 
+/// How `ia` and `ib` differ over `w` x `h`, painting the heatmap into
+/// `paint` when one is wanted.
+fn measure(
+    ia: &RgbaImage,
+    ib: &RgbaImage,
+    w: u32,
+    h: u32,
+    mut paint: Option<&mut RgbaImage>,
+) -> ImageDiffStats {
     let mut changed: u64 = 0;
     let mut max_delta: u8 = 0;
     let mut delta_sum: u64 = 0;
@@ -110,9 +123,11 @@ pub fn heatmap(a: &[u8], b: &[u8]) -> Result<(Vec<u8>, ImageDiffStats)> {
             if worst == 0 {
                 // Dimmed greyscale underlay: keeps the picture readable
                 // without competing with the highlight colour.
-                let luma = (pa[0] as u32 * 30 + pa[1] as u32 * 59 + pa[2] as u32 * 11) / 100;
-                let g = (luma / 3) as u8;
-                out.put_pixel(x, y, Rgba([g, g, g, 255]));
+                if let Some(out) = paint.as_deref_mut() {
+                    let luma = (pa[0] as u32 * 30 + pa[1] as u32 * 59 + pa[2] as u32 * 11) / 100;
+                    let g = (luma / 3) as u8;
+                    out.put_pixel(x, y, Rgba([g, g, g, 255]));
+                }
             } else {
                 changed += 1;
                 max_delta = max_delta.max(worst);
@@ -121,14 +136,15 @@ pub fn heatmap(a: &[u8], b: &[u8]) -> Result<(Vec<u8>, ImageDiffStats)> {
                 // (Gemini's review, B-102).
                 delta_sum += u64::from(sum);
                 // Yellow → red by severity.
-                let sev = worst;
-                out.put_pixel(x, y, Rgba([255, 255u8.saturating_sub(sev), 0, 255]));
+                if let Some(out) = paint.as_deref_mut() {
+                    out.put_pixel(x, y, Rgba([255, 255u8.saturating_sub(worst), 0, 255]));
+                }
             }
         }
     }
 
     let total = u64::from(w) * u64::from(h);
-    let stats = ImageDiffStats {
+    ImageDiffStats {
         width: w,
         height: h,
         changed_pixels: changed,
@@ -144,13 +160,15 @@ pub fn heatmap(a: &[u8], b: &[u8]) -> Result<(Vec<u8>, ImageDiffStats)> {
         } else {
             delta_sum as f32 / (changed * 4) as f32
         },
-    };
-    Ok((encode_png(&out)?, stats))
+    }
 }
 
 /// Stats without producing the heatmap image — for a summary line.
+/// Nothing painted and nothing encoded: it painted a whole heatmap and
+/// compressed it into a PNG only to drop it (Gemini's review, O-20).
 pub fn stats(a: &[u8], b: &[u8]) -> Result<ImageDiffStats> {
-    heatmap(a, b).map(|(_, s)| s)
+    let (ia, ib, w, h) = decode_pair(a, b)?;
+    Ok(measure(&ia, &ib, w, h, None))
 }
 
 #[cfg(test)]
@@ -163,6 +181,25 @@ mod tests {
             *p = Rgba(px);
         }
         encode_png(&img).unwrap()
+    }
+
+    /// O-20 (Gemini, 2026-12-01): `stats` painted a whole heatmap and
+    /// compressed it into a PNG, only to throw it away; and every PNG
+    /// cloned its image to encode it. The stats come from the same pass
+    /// with nothing painted, and a PNG is written from the image itself.
+    #[test]
+    fn stats_paint_nothing_and_a_png_is_not_cloned() {
+        let src = include_str!("images.rs");
+        let body = |name: &str| {
+            let start = src.find(&format!("fn {name}(")).unwrap();
+            &src[start..start + src[start..].find("\n}\n").unwrap()]
+        };
+        assert!(!body("stats").contains("heatmap("));
+        assert!(!body("encode_png").contains(".clone()"));
+        // The same numbers either way.
+        let a = png(5, 3, [10, 20, 30, 255]);
+        let b = png(5, 3, [12, 20, 90, 255]);
+        assert_eq!(stats(&a, &b).unwrap(), heatmap(&a, &b).unwrap().1);
     }
 
     /// B-102 (Gemini, 2026-12-01): each changed pixel's mean was cut to a

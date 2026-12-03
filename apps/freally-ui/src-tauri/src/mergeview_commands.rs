@@ -170,14 +170,12 @@ pub fn merge_audio_compare(
     let (pb, bb) = read_gated(&b)?;
     let ea = ext_of(&pa);
     let eb = ext_of(&pb);
-    Ok(AudioCompareDto {
-        left: freally_mergeview::audio::waveform(&ba, ea.as_deref(), buckets)
-            .map_err(|e| e.to_string())?,
-        right: freally_mergeview::audio::waveform(&bb, eb.as_deref(), buckets)
-            .map_err(|e| e.to_string())?,
-        diff: freally_mergeview::audio::diff(&ba, &bb, ea.as_deref(), eb.as_deref(), buckets)
-            .map_err(|e| e.to_string())?,
-    })
+    // Each recording decoded once, from the bytes read: the diff decoded
+    // both again (Gemini's review, O-20).
+    let (left, right, diff) =
+        freally_mergeview::audio::compare(ba, bb, ea.as_deref(), eb.as_deref(), buckets)
+            .map_err(|e| e.to_string())?;
+    Ok(AudioCompareDto { left, right, diff })
 }
 
 /// `merge_video_compare(a, b)` — structural clip diff.
@@ -193,11 +191,11 @@ pub struct VideoCompareDto {
 pub fn merge_video_compare(a: String, b: String) -> Result<VideoCompareDto, String> {
     let (_, ba) = read_gated(&a)?;
     let (_, bb) = read_gated(&b)?;
-    Ok(VideoCompareDto {
-        left: freally_mergeview::video::info(&ba).map_err(|e| e.to_string())?,
-        right: freally_mergeview::video::info(&bb).map_err(|e| e.to_string())?,
-        diff: freally_mergeview::video::diff(&ba, &bb).map_err(|e| e.to_string())?,
-    })
+    // Each clip parsed once: the diff parsed both again (O-20).
+    let left = freally_mergeview::video::info(&ba).map_err(|e| e.to_string())?;
+    let right = freally_mergeview::video::info(&bb).map_err(|e| e.to_string())?;
+    let diff = freally_mergeview::video::diff_info(&left, &right);
+    Ok(VideoCompareDto { left, right, diff })
 }
 
 /// `merge_pdf_compare(a, b)` — structural document diff.

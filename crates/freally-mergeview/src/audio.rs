@@ -51,8 +51,8 @@ pub struct AudioDiff {
 }
 
 /// Decode to mono f32 samples plus the stream's parameters.
-fn decode(bytes: &[u8], ext_hint: Option<&str>) -> Result<(Vec<f32>, u32, usize)> {
-    let src = std::io::Cursor::new(bytes.to_vec());
+fn decode(bytes: Vec<u8>, ext_hint: Option<&str>) -> Result<(Vec<f32>, u32, usize)> {
+    let src = std::io::Cursor::new(bytes);
     let mss = MediaSourceStream::new(Box::new(src), Default::default());
     let mut hint = Hint::new();
     if let Some(e) = ext_hint {
@@ -89,6 +89,10 @@ fn decode(bytes: &[u8], ext_hint: Option<&str>) -> Result<(Vec<f32>, u32, usize)
         .unwrap_or(1)
         .max(1);
 
+    // One sample buffer for the stream, made again only when a packet
+    // needs more room: one was allocated per packet (Gemini's review, O-20).
+    let mut sample_buf: Option<SampleBuffer<f32>> = None;
+
     // End of stream surfaces as an error from `next_packet`, so the
     // `while let` is the loop shape clippy wants and reads correctly.
     while let Ok(packet) = format.next_packet() {
@@ -100,7 +104,11 @@ fn decode(bytes: &[u8], ext_hint: Option<&str>) -> Result<(Vec<f32>, u32, usize)
                 let spec = *decoded.spec();
                 rate = spec.rate;
                 channels = spec.channels.count().max(1);
-                let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+                let need = decoded.capacity() * spec.channels.count();
+                if sample_buf.as_ref().is_none_or(|b| b.capacity() < need) {
+                    sample_buf = Some(SampleBuffer::<f32>::new(decoded.capacity() as u64, spec));
+                }
+                let buf = sample_buf.as_mut().expect("made just above");
                 buf.copy_interleaved_ref(decoded);
                 // Downmix to mono: a channel-count change is reported
                 // separately, and comparing envelopes is what matters.
@@ -123,9 +131,15 @@ fn decode(bytes: &[u8], ext_hint: Option<&str>) -> Result<(Vec<f32>, u32, usize)
 
 /// Bucket a decoded stream into a drawable envelope.
 pub fn waveform(bytes: &[u8], ext_hint: Option<&str>, buckets: usize) -> Result<Waveform> {
-    let buckets = buckets.max(1);
-    let (samples, rate, channels) = decode(bytes, ext_hint)?;
+    // Symphonia reads from a source it owns, so borrowed bytes are copied
+    // once here; `compare` takes its bytes owned.
+    let (samples, rate, channels) = decode(bytes.to_vec(), ext_hint)?;
+    Ok(envelope(&samples, rate, channels, buckets))
+}
 
+/// Decoded samples bucketed into a drawable envelope.
+fn envelope(samples: &[f32], rate: u32, channels: usize, buckets: usize) -> Waveform {
+    let buckets = buckets.max(1);
     let per = samples.len().div_ceil(buckets).max(1);
     let mut peaks = Vec::with_capacity(buckets);
     let mut rms = Vec::with_capacity(buckets);
@@ -154,12 +168,12 @@ pub fn waveform(bytes: &[u8], ext_hint: Option<&str>, buckets: usize) -> Result<
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         samples.len().hash(&mut h);
-        for s in &samples {
+        for s in samples {
             s.to_bits().hash(&mut h);
         }
         h.finish()
     };
-    Ok(Waveform {
+    Waveform {
         samples_hash,
         sample_rate: rate,
         channels,
@@ -170,7 +184,7 @@ pub fn waveform(bytes: &[u8], ext_hint: Option<&str>, buckets: usize) -> Result<
         },
         peaks,
         rms,
-    })
+    }
 }
 
 /// Compare two recordings.
@@ -183,7 +197,33 @@ pub fn diff(
 ) -> Result<AudioDiff> {
     let wa = waveform(a, ext_a, buckets)?;
     let wb = waveform(b, ext_b, buckets)?;
+    Ok(diff_of(&wa, &wb))
+}
 
+/// Two recordings compared from their bytes: each one's waveform and the
+/// diff between them, each recording read once and not copied. The app's
+/// compare read each twice, from a copy each time (Gemini's review, O-20).
+pub fn compare(
+    a: Vec<u8>,
+    b: Vec<u8>,
+    ext_a: Option<&str>,
+    ext_b: Option<&str>,
+    buckets: usize,
+) -> Result<(Waveform, Waveform, AudioDiff)> {
+    let wa = {
+        let (samples, rate, channels) = decode(a, ext_a)?;
+        envelope(&samples, rate, channels, buckets)
+    };
+    let wb = {
+        let (samples, rate, channels) = decode(b, ext_b)?;
+        envelope(&samples, rate, channels, buckets)
+    };
+    let d = diff_of(&wa, &wb);
+    Ok((wa, wb, d))
+}
+
+/// How two waveforms differ.
+fn diff_of(wa: &Waveform, wb: &Waveform) -> AudioDiff {
     let n = wa.rms.len().min(wb.rms.len());
     let mut sum = 0.0f64;
     let mut max = 0.0f32;
@@ -193,7 +233,7 @@ pub fn diff(
         max = max.max(d);
     }
 
-    Ok(AudioDiff {
+    AudioDiff {
         samples_identical: wa.samples_hash == wb.samples_hash
             && wa.sample_rate == wb.sample_rate
             && wa.channels == wb.channels,
@@ -202,7 +242,7 @@ pub fn diff(
         channels_changed: wa.channels != wb.channels,
         mean_rms_delta: if n == 0 { 0.0 } else { (sum / n as f64) as f32 },
         max_rms_delta: max,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -236,6 +276,28 @@ mod tests {
         (0..n)
             .map(|i| if i % 2 == 0 { amp } else { -amp })
             .collect()
+    }
+
+    /// O-20 (Gemini, 2026-12-01): the compare decoded each recording
+    /// twice, once for its waveform and again for the diff, from a copy of
+    /// its bytes each time, with a sample buffer allocated per packet.
+    /// `compare` decodes each once, from the bytes it is given.
+    #[test]
+    fn compare_decodes_each_once_and_agrees_with_the_parts() {
+        let (a, b) = (wav(&tone(4000, 8000), 8000), wav(&tone(3000, 4000), 8000));
+        let (wa, wb, d) = compare(a.clone(), b.clone(), Some("wav"), Some("wav"), 16).unwrap();
+        assert_eq!(wa, waveform(&a, Some("wav"), 16).unwrap());
+        assert_eq!(wb, waveform(&b, Some("wav"), 16).unwrap());
+        assert_eq!(d, diff(&a, &b, Some("wav"), Some("wav"), 16).unwrap());
+
+        let src = include_str!("audio.rs");
+        let body = |name: &str| {
+            let start = src.find(&format!("fn {name}(")).unwrap();
+            &src[start..start + src[start..].find("\n}\n").unwrap()]
+        };
+        assert_eq!(body("compare").matches("decode(").count(), 2);
+        assert!(!body("decode").contains("to_vec()"));
+        assert!(body("decode").contains("sample_buf"));
     }
 
     /// B-102 (Gemini, 2026-12-01): "identical samples" compared each
