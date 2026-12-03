@@ -1,6 +1,6 @@
 [package]
 name = "freally-i18n"
-description = "Fluent (`.ftl`) loader and locale resolution for Freally File Manager v1.1.0."
+description = "A placeholder for a shared Fluent loader (none yet); translations live in locales/ and the app shell."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

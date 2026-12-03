@@ -1,15 +1,16 @@
-//! `freally-i18n` — Fluent loader.
+//! `freally-i18n` — a placeholder, with nothing in it yet.
 //!
-//! Phase 11 shipped the full i18n surface: per-locale Fluent bundle
-//! loading, translation key lookup with cascading parameter
-//! interpolation, the `t!()` macro families consumed across the Tauri
-//! bridge and the CLI, and the lint-time enforcement that every key
-//! referenced from Rust / Svelte source has a matching entry in the
-//! `en-US` baseline (gated by `cargo run -p xtask -- i18n-lint`).
+//! Its docs once described a Fluent loader, a `t!()` macro family and
+//! `loader` / `bundle` / `macros` modules; none of them exists, here or
+//! anywhere (Gemini's review, B-103). Where translation really lives:
 //!
-//! This crate is a thin facade over those entrypoints. Concrete
-//! exports live in dedicated modules (loader, bundle, macros);
-//! downstream callers reach for them directly. Adding a new locale
-//! is a content-only change — drop a `<lang>.ftl` under `locales/`
-//! and the loader picks it up at runtime; the lint catches missing
-//! keys at xtask time.
+//! - the words: `locales/<code>/freally.ftl`, one file per language;
+//! - the window: the web UI loads them itself;
+//! - the shell's own words (the tray, the dialogs it raises): the app's
+//!   `src-tauri/src/i18n.rs`, which embeds every file at build time;
+//! - the check: `cargo run -p xtask -- i18n-lint`, which holds every
+//!   language to the same keys.
+//!
+//! The crate stays so the workspace's crate list (and `xtask qa`) keeps
+//! its place for a shared loader, should the shell and the CLI ever need
+//! one.
