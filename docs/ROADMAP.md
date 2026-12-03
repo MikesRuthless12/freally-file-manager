@@ -95,7 +95,9 @@ The owner again, the same night: *"you can even look through each app's github h
 3. **`git log`:** 1,258 commits, tags `v0.19.84` … `v1.1.0`. Each phase's commits and its version, `git log --grep "Phase N"`, and the dates.
 4. **`docs/CHANGELOG.md`** (80 KB) and the published site's pages: `docs/changelog.html`, `features.html`, `documentation.html`, `ladder.json` (the version ladder), as live on freallyproducts.com.
 5. **`docs/ROADMAP.md`** (phases 0–53 and the 17.5 steps, their checkboxes and Done notes), `Freally-File-Manager-Feature-Roadmap.md` (150 KB), `README.md` (85 KB), `QualityAssuranceChecklist.md`, `COMPETITOR-TEST.md`, `V1.1.0-HANDOFF.md`, `BUILD3-HANDOFF.md`, and `docs/ARCHITECTURE.md`, `BENCHMARKS*.md`, `SECURITY*.md`, `USER_GUIDE.md`, `MANUAL-UAC-TEST.md`.
-6. **Other apps' guides as the model for form:** `Freally Capture/build-prompts-guide.md`, `Freally Flipcopy/docs/build-prompts-guide.md`, `Freally Handscore/docs/build-prompts-guide.md`. They show the per-phase prompt, the closeout prompt, session hygiene and troubleshooting.
+6. **The owner's other roadmaps and guides, the model for form.** His roadmaps are uniform across apps (the owner, the same night: *"you can even look at my other roadmaps, because i have all my roadmaps from other apps, like MIDI Master and Wavelyne, etc. all uniform as how they are similar"*):
+   - roadmaps: `Freally MIDI Master/docs/product-roadmap.md`, `Freally Wavelyne/docs/product-roadmap.md`, `Freally Flipcopy/docs/product-roadmap.md`. Their phases, rungs, fleet sections (THE WEBKIT LEG, THE RC MARK, THE OWNER'S GUIDED PASS…), closeout steps and task form are what a rebuilt roadmap or guide follows;
+   - guides: `Freally Capture/build-prompts-guide.md`, `Freally Flipcopy/docs/build-prompts-guide.md`, `Freally Handscore/docs/build-prompts-guide.md` (the per-phase prompt, the closeout prompt, session hygiene, troubleshooting).
 
 **What to write:**
 - **`freally-file-manager-Build-Prompts-Guide.md`** (started 2026-12-02):
