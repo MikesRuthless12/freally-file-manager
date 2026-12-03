@@ -56,6 +56,17 @@ fn ext_of(p: &std::path::Path) -> Option<String> {
 /// whole to be compared (RC review, 2026-11-18). Past it, no Compare.
 const MAX_PREVIEW_BYTES: u64 = 256 * 1024 * 1024;
 
+/// `work` on the blocking pool. A command without `async` runs on the
+/// main thread, and these read up to 512 MiB, decode it or start ffmpeg:
+/// the window froze until they were done (Gemini's review, O-21).
+async fn off_main<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// A gated path, read whole only when it is at most `cap` bytes.
 fn read_capped(path: &str, cap: u64) -> Result<(PathBuf, Vec<u8>), String> {
     let p = validate_ipc_path(path).map_err(|e| e.to_string())?;
@@ -101,8 +112,8 @@ fn format_name(f: freally_mergeview::MergeFormat) -> &'static str {
 
 /// `merge_detect(path)` — which preview pipeline this file belongs to.
 #[tauri::command]
-pub fn merge_detect(path: String) -> Result<MergeFormatDto, String> {
-    preview_format(&path, MAX_PREVIEW_BYTES)
+pub async fn merge_detect(path: String) -> Result<MergeFormatDto, String> {
+    off_main(move || preview_format(&path, MAX_PREVIEW_BYTES)).await
 }
 
 /// Image comparison: heatmap PNG + stats.
@@ -116,34 +127,44 @@ pub struct ImageCompareDto {
 
 /// `merge_image_compare(a, b)` — difference heatmap and stats.
 #[tauri::command]
-pub fn merge_image_compare(a: String, b: String) -> Result<ImageCompareDto, String> {
-    let (_, ba) = read_gated(&a)?;
-    let (_, bb) = read_gated(&b)?;
-    let (png, stats) = freally_mergeview::images::heatmap(&ba, &bb).map_err(|e| e.to_string())?;
-    Ok(ImageCompareDto {
-        heatmap: data_url(&png),
-        stats,
+pub async fn merge_image_compare(a: String, b: String) -> Result<ImageCompareDto, String> {
+    off_main(move || {
+        let (_, ba) = read_gated(&a)?;
+        let (_, bb) = read_gated(&b)?;
+        let (png, stats) =
+            freally_mergeview::images::heatmap(&ba, &bb).map_err(|e| e.to_string())?;
+        Ok(ImageCompareDto {
+            heatmap: data_url(&png),
+            stats,
+        })
     })
+    .await
 }
 
 /// `merge_image_blend(a, b, alpha)` — the flip/ghost view.
 #[tauri::command]
-pub fn merge_image_blend(a: String, b: String, alpha: f32) -> Result<String, String> {
-    let (_, ba) = read_gated(&a)?;
-    let (_, bb) = read_gated(&b)?;
-    let png = freally_mergeview::images::blend(&ba, &bb, alpha).map_err(|e| e.to_string())?;
-    Ok(data_url(&png))
+pub async fn merge_image_blend(a: String, b: String, alpha: f32) -> Result<String, String> {
+    off_main(move || {
+        let (_, ba) = read_gated(&a)?;
+        let (_, bb) = read_gated(&b)?;
+        let png = freally_mergeview::images::blend(&ba, &bb, alpha).map_err(|e| e.to_string())?;
+        Ok(data_url(&png))
+    })
+    .await
 }
 
 /// `merge_psd_layers(a, b)` — per-layer diff.
 #[tauri::command]
-pub fn merge_psd_layers(
+pub async fn merge_psd_layers(
     a: String,
     b: String,
 ) -> Result<Vec<freally_mergeview::psdfile::LayerChange>, String> {
-    let (_, ba) = read_gated(&a)?;
-    let (_, bb) = read_gated(&b)?;
-    freally_mergeview::psdfile::layer_diff(&ba, &bb).map_err(|e| e.to_string())
+    off_main(move || {
+        let (_, ba) = read_gated(&a)?;
+        let (_, bb) = read_gated(&b)?;
+        freally_mergeview::psdfile::layer_diff(&ba, &bb).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// `merge_audio_compare(a, b, buckets)` — waveform envelopes + verdict.
@@ -156,26 +177,29 @@ pub struct AudioCompareDto {
 }
 
 #[tauri::command]
-pub fn merge_audio_compare(
+pub async fn merge_audio_compare(
     a: String,
     b: String,
     buckets: usize,
 ) -> Result<AudioCompareDto, String> {
-    // `waveform` does `Vec::with_capacity(buckets)`, and a failed
-    // allocation aborts the process rather than unwinding, so an
-    // absurd bucket count off the wire would kill the app outright.
-    // No waveform strip is wider than a few thousand pixels.
-    let buckets = buckets.clamp(1, MAX_WAVEFORM_BUCKETS);
-    let (pa, ba) = read_gated(&a)?;
-    let (pb, bb) = read_gated(&b)?;
-    let ea = ext_of(&pa);
-    let eb = ext_of(&pb);
-    // Each recording decoded once, from the bytes read: the diff decoded
-    // both again (Gemini's review, O-20).
-    let (left, right, diff) =
-        freally_mergeview::audio::compare(ba, bb, ea.as_deref(), eb.as_deref(), buckets)
-            .map_err(|e| e.to_string())?;
-    Ok(AudioCompareDto { left, right, diff })
+    off_main(move || {
+        // `waveform` does `Vec::with_capacity(buckets)`, and a failed
+        // allocation aborts the process rather than unwinding, so an
+        // absurd bucket count off the wire would kill the app outright.
+        // No waveform strip is wider than a few thousand pixels.
+        let buckets = buckets.clamp(1, MAX_WAVEFORM_BUCKETS);
+        let (pa, ba) = read_gated(&a)?;
+        let (pb, bb) = read_gated(&b)?;
+        let ea = ext_of(&pa);
+        let eb = ext_of(&pb);
+        // Each recording decoded once, from the bytes read: the diff decoded
+        // both again (Gemini's review, O-20).
+        let (left, right, diff) =
+            freally_mergeview::audio::compare(ba, bb, ea.as_deref(), eb.as_deref(), buckets)
+                .map_err(|e| e.to_string())?;
+        Ok(AudioCompareDto { left, right, diff })
+    })
+    .await
 }
 
 /// `merge_video_compare(a, b)` — structural clip diff.
@@ -188,25 +212,31 @@ pub struct VideoCompareDto {
 }
 
 #[tauri::command]
-pub fn merge_video_compare(a: String, b: String) -> Result<VideoCompareDto, String> {
-    let (_, ba) = read_gated(&a)?;
-    let (_, bb) = read_gated(&b)?;
-    // Each clip parsed once: the diff parsed both again (O-20).
-    let left = freally_mergeview::video::info(&ba).map_err(|e| e.to_string())?;
-    let right = freally_mergeview::video::info(&bb).map_err(|e| e.to_string())?;
-    let diff = freally_mergeview::video::diff_info(&left, &right);
-    Ok(VideoCompareDto { left, right, diff })
+pub async fn merge_video_compare(a: String, b: String) -> Result<VideoCompareDto, String> {
+    off_main(move || {
+        let (_, ba) = read_gated(&a)?;
+        let (_, bb) = read_gated(&b)?;
+        // Each clip parsed once: the diff parsed both again (O-20).
+        let left = freally_mergeview::video::info(&ba).map_err(|e| e.to_string())?;
+        let right = freally_mergeview::video::info(&bb).map_err(|e| e.to_string())?;
+        let diff = freally_mergeview::video::diff_info(&left, &right);
+        Ok(VideoCompareDto { left, right, diff })
+    })
+    .await
 }
 
 /// `merge_pdf_compare(a, b)` — structural document diff.
 #[tauri::command]
-pub fn merge_pdf_compare(
+pub async fn merge_pdf_compare(
     a: String,
     b: String,
 ) -> Result<freally_mergeview::pdfdoc::PdfDiff, String> {
-    let (_, ba) = read_gated(&a)?;
-    let (_, bb) = read_gated(&b)?;
-    freally_mergeview::pdfdoc::diff(&ba, &bb).map_err(|e| e.to_string())
+    off_main(move || {
+        let (_, ba) = read_gated(&a)?;
+        let (_, bb) = read_gated(&b)?;
+        freally_mergeview::pdfdoc::diff(&ba, &bb).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// `merge_ffmpeg_status()` — whether decoded video thumbnails are
@@ -225,51 +255,55 @@ pub fn merge_pdf_compare(
 /// pane re-probes right after saving prefs, so enabling the toggle
 /// still shows the resolved path immediately.
 #[tauri::command]
-pub fn merge_ffmpeg_status(
+pub async fn merge_ffmpeg_status(
     state: tauri::State<'_, AppState>,
-) -> freally_mergeview::ffmpeg::FfmpegStatus {
+) -> Result<freally_mergeview::ffmpeg::FfmpegStatus, String> {
     let merge = state.settings_snapshot().merge;
     if !merge.ffmpeg_enabled {
-        return freally_mergeview::ffmpeg::FfmpegStatus {
+        return Ok(freally_mergeview::ffmpeg::FfmpegStatus {
             available: false,
             path: None,
             version: None,
-        };
+        });
     }
     let path = (!merge.ffmpeg_path.is_empty()).then(|| PathBuf::from(merge.ffmpeg_path));
-    freally_mergeview::ffmpeg::probe(path.as_deref())
+    off_main(move || Ok(freally_mergeview::ffmpeg::probe(path.as_deref()))).await
 }
 
 /// `merge_video_thumbnails(path, count)` — decoded frames, when the
 /// user has opted in and ffmpeg is present.
 #[tauri::command]
-pub fn merge_video_thumbnails(
+pub async fn merge_video_thumbnails(
     state: tauri::State<'_, AppState>,
     path: String,
     count: usize,
 ) -> Result<Vec<String>, String> {
     let settings = state.settings_snapshot().merge;
-    if !settings.ffmpeg_enabled {
-        return Err("merge-ffmpeg-disabled".to_string());
-    }
-    // Each frame is a separate `ffmpeg` invocation and the result Vec
-    // is pre-allocated, so an unbounded count off the wire is both a
-    // freeze and an aborting allocation. A strip is a strip.
-    let count = count.clamp(1, MAX_THUMBNAIL_FRAMES);
-    let configured =
-        (!settings.ffmpeg_path.is_empty()).then(|| PathBuf::from(settings.ffmpeg_path));
-    let status = freally_mergeview::ffmpeg::probe(configured.as_deref());
-    let Some(exe) = status.path else {
-        return Err("merge-ffmpeg-missing".to_string());
-    };
+    off_main(move || {
+        if !settings.ffmpeg_enabled {
+            return Err("merge-ffmpeg-disabled".to_string());
+        }
+        // Each frame is a separate `ffmpeg` invocation and the result Vec
+        // is pre-allocated, so an unbounded count off the wire is both a
+        // freeze and an aborting allocation. A strip is a strip.
+        let count = count.clamp(1, MAX_THUMBNAIL_FRAMES);
+        let configured =
+            (!settings.ffmpeg_path.is_empty()).then(|| PathBuf::from(settings.ffmpeg_path));
+        let status = freally_mergeview::ffmpeg::probe(configured.as_deref());
+        let Some(exe) = status.path else {
+            return Err("merge-ffmpeg-missing".to_string());
+        };
 
-    let (p, bytes) = read_gated(&path)?;
-    // Duration comes from the demuxer, so the strip is spread across
-    // the real clip rather than a guess.
-    let info = freally_mergeview::video::info(&bytes).map_err(|e| e.to_string())?;
-    let frames = freally_mergeview::ffmpeg::thumbnail_strip(&exe, &p, info.duration_secs, count)
-        .map_err(|e| e.to_string())?;
-    Ok(frames.iter().map(|f| data_url(f)).collect())
+        let (p, bytes) = read_gated(&path)?;
+        // Duration comes from the demuxer, so the strip is spread across
+        // the real clip rather than a guess.
+        let info = freally_mergeview::video::info(&bytes).map_err(|e| e.to_string())?;
+        let frames =
+            freally_mergeview::ffmpeg::thumbnail_strip(&exe, &p, info.duration_secs, count)
+                .map_err(|e| e.to_string())?;
+        Ok(frames.iter().map(|f| data_url(f)).collect())
+    })
+    .await
 }
 
 /// The ffmpeg opt-in, as the Settings pane edits it.
@@ -329,6 +363,33 @@ pub fn merge_ffmpeg_prefs_set(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O-21 (Gemini, 2026-12-01): a command without `async` runs on the
+    /// main thread, and these read up to 512 MiB, decode it or start
+    /// ffmpeg: the window froze until they were done. Each is async and
+    /// does its work on the blocking pool.
+    #[test]
+    fn the_heavy_merge_commands_run_off_the_main_thread() {
+        let all = include_str!("mergeview_commands.rs");
+        let code = &all[..all.find("mod tests {").unwrap()];
+        for name in [
+            "merge_detect",
+            "merge_image_compare",
+            "merge_image_blend",
+            "merge_psd_layers",
+            "merge_audio_compare",
+            "merge_video_compare",
+            "merge_pdf_compare",
+            "merge_ffmpeg_status",
+            "merge_video_thumbnails",
+        ] {
+            let start = code
+                .find(&format!("pub async fn {name}("))
+                .unwrap_or_else(|| panic!("{name} is not async"));
+            let body = &code[start..start + code[start..].find("\n}\n").unwrap()];
+            assert!(body.contains("off_main("), "{name} works on its own thread");
+        }
+    }
 
     fn file_of(dir: &std::path::Path, name: &str, bytes: &[u8]) -> String {
         let p = dir.join(name);
