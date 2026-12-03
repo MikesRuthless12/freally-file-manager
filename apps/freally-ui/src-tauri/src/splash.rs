@@ -16,6 +16,7 @@
 //! the way through. That record is its own file, `splash.json` beside `settings.toml`.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -55,6 +56,11 @@ pub fn seen_in(path: &Path) -> bool {
 pub fn record_seen(path: &Path) -> std::io::Result<()> {
     let json =
         serde_json::to_string_pretty(&Record { seen: true }).map_err(std::io::Error::other)?;
+    // On a fresh install the settings folder isn't there yet: the write failed, and the
+    // intro's Skip was never offered (Gemini's review, B-111).
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, json)?;
     std::fs::rename(&tmp, path)
@@ -124,9 +130,22 @@ pub fn open(app: &AppHandle) -> bool {
     true
 }
 
-/// Closes the intro's window if it is still open and shows the app. Idempotent: the page and the
-/// watchdog may both call it; the first wins.
+/// Set by the first hand-over.
+static HANDED_OVER: AtomicBool = AtomicBool::new(false);
+
+/// Whether this is the first hand-over: the page and the watchdog both call it, and the
+/// watchdog's, 12 s on, showed again a window the person had hidden to the tray since
+/// (Gemini's review, B-111).
+fn first_hand_over(flag: &AtomicBool) -> bool {
+    !flag.swap(true, Ordering::AcqRel)
+}
+
+/// Closes the intro's window if it is still open and shows the app. The page and the watchdog
+/// may both call it; the first wins.
 pub fn hand_over(app: &AppHandle) {
+    if !first_hand_over(&HANDED_OVER) {
+        return;
+    }
     if let Some(splash) = app.get_webview_window(SPLASH_WINDOW) {
         let _ = splash.close();
     }
@@ -156,6 +175,27 @@ pub fn splash_seen(app: AppHandle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-111 (Gemini, 2026-12-01): on a fresh install the settings folder
+    /// isn't there yet, the record failed to write, and the intro's Skip was
+    /// never offered.
+    #[test]
+    fn the_record_is_written_on_a_fresh_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("not-yet").join("splash.json");
+        record_seen(&path).unwrap();
+        assert!(seen_in(&path));
+    }
+
+    /// B-111: the page and the watchdog both hand over, and the watchdog's,
+    /// 12 s on, showed again a window the person had hidden to the tray.
+    /// The first wins.
+    #[test]
+    fn only_the_first_hand_over_acts() {
+        let flag = AtomicBool::new(false);
+        assert!(first_hand_over(&flag));
+        assert!(!first_hand_over(&flag));
+    }
 
     #[test]
     fn it_plays_until_seen_and_then_unless_skipped() {

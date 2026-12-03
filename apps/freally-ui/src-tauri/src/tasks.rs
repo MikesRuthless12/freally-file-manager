@@ -165,7 +165,9 @@ impl TaskRegistry {
         }
         rec.dto.finished_at_ms = Some(now_ms());
         rec.dto.error = error;
-        if state != "cancelled" {
+        // Full only when it finished: a failed task was drawn full, as if it
+        // had (Gemini's review, B-111); it keeps the progress it reached.
+        if state == "completed" {
             rec.dto.progress = 1.0;
         }
         let dto = rec.dto;
@@ -310,6 +312,21 @@ mod tests {
 
         // request_cancel on an unknown id is a no-op false.
         assert!(!reg.request_cancel(TaskId(9999)));
+    }
+
+    /// B-111 (Gemini, 2026-12-01): a failed task was drawn full, as if it
+    /// had finished. It keeps the progress it reached.
+    #[test]
+    fn a_failed_task_keeps_the_progress_it_reached() {
+        let reg = TaskRegistry::default();
+        let a = reg.create("migrate", "Import");
+        reg.mark_progress(a, 0.4, "");
+        reg.mark_failed(a, "disk full");
+        assert!((reg.get(a).unwrap().progress - 0.4).abs() < 1e-6);
+        let b = reg.create("migrate", "Import");
+        reg.mark_progress(b, 0.4, "");
+        reg.mark_complete(b, "");
+        assert_eq!(reg.get(b).unwrap().progress, 1.0);
     }
 
     #[test]
