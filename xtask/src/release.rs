@@ -19,7 +19,7 @@
 
 use std::env;
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::repo_root;
@@ -106,14 +106,14 @@ where
     // `pnpm-lock.yaml`). If the dev forgot to install it, surfacing
     // "pnpm: command not found" one layer deep is noise — catch it
     // at the door with a specific message.
-    if which("pnpm").is_none() {
+    let Some(pnpm) = which("pnpm") else {
         return Err(
             "pnpm is required for `xtask release` (install via https://pnpm.io/installation, then retry)"
                 .into(),
         );
-    }
+    };
 
-    let mut cmd = Command::new("pnpm");
+    let mut cmd = tool_command(&pnpm);
     cmd.current_dir(&ui_dir);
     cmd.arg("tauri").arg("build");
     if let Some(tgt) = args.target.as_deref() {
@@ -162,6 +162,13 @@ where
 /// Minimal `which` lookup: returns `Some(PathBuf)` if `name` resolves
 /// on the process PATH, `None` otherwise. Avoids pulling in the
 /// `which` crate just for one probe.
+/// A command for the tool `which` found, by that path: on Windows
+/// `Command::new("pnpm")` looks only for `pnpm.exe`, and pnpm installs a
+/// `.cmd` shim, so the release failed to start (Gemini's review, B-104).
+fn tool_command(resolved: &Path) -> Command {
+    Command::new(resolved)
+}
+
 fn which(name: &str) -> Option<PathBuf> {
     let exts: Vec<String> = if cfg!(windows) {
         env::var("PATHEXT")
@@ -188,6 +195,29 @@ fn which(name: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-104 (Gemini, 2026-12-01): on Windows `Command::new("pnpm")` looks
+    /// only for `pnpm.exe`, while pnpm (like npm) installs a `.cmd` shim:
+    /// `which` found it and the release then ran the bare name and failed
+    /// to start. The resolved path starts. (npm's shim stands in for
+    /// pnpm's; skipped where there is none.)
+    #[cfg(windows)]
+    #[test]
+    fn a_cmd_shim_runs_by_its_resolved_path() {
+        let Some(found) = which("npm") else {
+            eprintln!("skipping: no npm here");
+            return;
+        };
+        assert!(
+            Command::new("npm").arg("--version").output().is_err(),
+            "the bare name"
+        );
+        let ran = tool_command(&found)
+            .arg("--version")
+            .output()
+            .expect("the shim starts");
+        assert!(ran.status.success());
+    }
 
     #[test]
     fn parses_default_args() {
