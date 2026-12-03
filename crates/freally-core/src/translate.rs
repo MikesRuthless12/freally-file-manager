@@ -251,7 +251,9 @@ pub const WINDOWS_RESERVED_STEMS: &[&str] = &[
 /// before the first `.`, so `Con.TXT`, `con`, and `CON.log.old` all
 /// classify as reserved.
 pub fn is_reserved_windows_name(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or(name);
+    // Windows doesn't count a stem's trailing spaces: `CON .txt` is the
+    // console too (Gemini's review, B-89).
+    let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
     let upper = stem.to_ascii_uppercase();
     WINDOWS_RESERVED_STEMS.iter().any(|r| *r == upper)
 }
@@ -460,8 +462,10 @@ pub fn apply_long_path_prefix(path: &Path) -> PathBuf {
     // kernel-resolved path and escape the lexical-traversal guard
     // that fires before this prefix is applied. Caller sees the
     // unprefixed path and the engine's metadata pre-flight will
-    // reject it with the normal Phase 17a error.
-    if s.contains("..") {
+    // reject it with the normal Phase 17a error. Only a `..` segment
+    // climbs: `report..v2.pdf` is a name (B-89). Split on both
+    // separators so the answer is the same on any host.
+    if s.split(['\\', '/']).any(|segment| segment == "..") {
         return path.to_path_buf();
     }
     if s.starts_with(r"\\?\") {
@@ -541,8 +545,10 @@ pub fn translate_path(
 
     // 4. Long-path handling (Windows only).
     if effective_target == TargetOs::Windows {
+        // Past what Windows opens, as `too_long_for_windows` says it: 260
+        // units was let through (B-89).
         let utf16_len = path_utf16_len(&composed);
-        if utf16_len > WINDOWS_MAX_PATH {
+        if utf16_len > WINDOWS_PATH_FITS {
             match policy.long_path_strategy {
                 LongPathStrategy::Win32LongPath => {
                     if !composed.is_absolute() {
@@ -752,6 +758,51 @@ mod tests {
     fn apply_long_path_prefix_unc() {
         let out = apply_long_path_prefix(Path::new(r"\\server\share\folder"));
         assert_eq!(out.to_string_lossy(), r"\\?\UNC\server\share\folder");
+    }
+
+    /// B-89 (Gemini, 2026-12-01): `CON .txt` is the console on Windows (the
+    /// stem's trailing spaces don't count) but wasn't caught.
+    #[test]
+    fn a_reserved_stem_with_trailing_spaces_is_still_reserved() {
+        assert!(is_reserved_windows_name("CON .txt"));
+        assert!(is_reserved_windows_name("nul  "));
+        assert!(!is_reserved_windows_name("CONSOLE.txt"));
+        assert!(
+            !is_reserved_windows_name(" CON.txt"),
+            "a leading space counts"
+        );
+    }
+
+    /// B-89: a name with two dots in a row (`report..v2.pdf`) was refused the
+    /// long-path prefix as if it climbed; only a `..` component climbs.
+    #[test]
+    fn two_dots_in_a_name_are_not_a_climb() {
+        let named = Path::new(r"C:\out\report..v2.pdf");
+        assert_eq!(
+            apply_long_path_prefix(named).to_string_lossy(),
+            r"\\?\C:\out\report..v2.pdf"
+        );
+        let climbing = Path::new(r"C:\out\..\secret");
+        assert_eq!(apply_long_path_prefix(climbing), climbing);
+    }
+
+    /// B-89: `translate_path` let a 260-unit path through while
+    /// `too_long_for_windows` (and Windows) allow 259.
+    #[test]
+    fn a_path_of_exactly_260_units_is_too_long() {
+        let dst_root = PathBuf::from(r"C:\out");
+        // `C:\out\` is 7 units; the name makes 260.
+        let src = PathBuf::from(format!("/src/{}", "z".repeat(253)));
+        let policy = PathPolicy {
+            target_os: TargetOs::Windows,
+            long_path_strategy: LongPathStrategy::Reject,
+            ..PathPolicy::default()
+        };
+        let err = translate_path(&src, &dst_root, &policy).unwrap_err();
+        assert!(
+            matches!(err, TranslateError::PathTooLong { len: 260 }),
+            "{err:?}"
+        );
     }
 
     #[test]

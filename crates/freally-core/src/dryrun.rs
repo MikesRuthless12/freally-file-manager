@@ -215,87 +215,114 @@ pub fn compute_tree_diff(
         });
     }
     let mut diff = TreeDiff::default();
-    walk_classify(src, dst, src, &mut diff, opts);
+    walk_classify(src, dst, &mut diff, opts);
     Ok(diff)
 }
 
-/// Recursive helper. `src_root` / `dst_root` are the original tree
-/// roots; `src_cur` is the current directory we're walking inside
-/// the source tree. Relative paths emitted in the plan are computed
-/// against `src_root`.
-fn walk_classify(
+/// Walk the tree under `src_root`, classifying each leaf against its
+/// place under `dst_root`. Relative paths emitted in the plan are
+/// computed against `src_root`.
+///
+/// A stack of folders, not recursion: one call per folder level let a
+/// deep enough tree overflow the walking thread's stack. And a folder or
+/// entry it can't read is reported as [`ConflictKind::Ambiguous`], as
+/// [`compute_tree_diff`] says, rather than dropped (Gemini's review,
+/// B-89). Links aren't followed: `DirEntry::metadata` doesn't traverse
+/// them, and a link to a folder is a link here, not a folder.
+fn walk_classify(src_root: &Path, dst_root: &Path, diff: &mut TreeDiff, opts: &DryRunOptions) {
+    let mut folders = vec![src_root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let entries = match std::fs::read_dir(&folder) {
+            Ok(it) => it,
+            Err(_) => {
+                if let Ok(rel) = folder.strip_prefix(src_root)
+                    && !rel.as_os_str().is_empty()
+                {
+                    diff.conflicts
+                        .push((rel.to_path_buf(), ConflictKind::Ambiguous));
+                }
+                continue;
+            }
+        };
+        for entry in entries.flatten() {
+            classify_entry(src_root, dst_root, &entry, &mut folders, diff, opts);
+        }
+    }
+}
+
+/// One entry of [`walk_classify`]: a folder joins `folders`, a leaf is
+/// classified into `diff`.
+fn classify_entry(
     src_root: &Path,
     dst_root: &Path,
-    src_cur: &Path,
+    entry: &std::fs::DirEntry,
+    folders: &mut Vec<PathBuf>,
     diff: &mut TreeDiff,
     opts: &DryRunOptions,
 ) {
-    let entries = match std::fs::read_dir(src_cur) {
-        Ok(it) => it,
+    let src_path = entry.path();
+    let rel = match src_path.strip_prefix(src_root) {
+        Ok(r) => r.to_path_buf(),
         Err(_) => return,
     };
-    for entry in entries.flatten() {
-        let src_path = entry.path();
-        let rel = match src_path.strip_prefix(src_root) {
-            Ok(r) => r.to_path_buf(),
-            Err(_) => continue,
-        };
-        let metadata = match entry.metadata() {
-            Ok(m) => m,
-            Err(_) => continue,
-        };
-        let dst_path = dst_root.join(&rel);
-
-        if metadata.is_dir() {
-            // Recurse — the directory itself isn't classified, only
-            // its leaves are.
-            walk_classify(src_root, dst_root, &src_path, diff, opts);
-            continue;
+    let metadata = match entry.metadata() {
+        Ok(m) => m,
+        Err(_) => {
+            diff.conflicts.push((rel, ConflictKind::Ambiguous));
+            return;
         }
+    };
+    let dst_path = dst_root.join(&rel);
 
-        if !metadata.is_file() {
-            // Symlinks / FIFOs / device nodes — not in scope for the
-            // dry-run preview.
-            diff.skips
-                .push((rel.clone(), ReasonForSkip::UnsupportedSourceKind));
-            continue;
+    if metadata.is_dir() {
+        // Walked later — the directory itself isn't classified,
+        // only its leaves are.
+        folders.push(src_path);
+        return;
+    }
+
+    if !metadata.is_file() {
+        // Symlinks / FIFOs / device nodes — not in scope for the
+        // dry-run preview.
+        diff.skips
+            .push((rel.clone(), ReasonForSkip::UnsupportedSourceKind));
+        return;
+    }
+
+    let src_size = metadata.len();
+    let src_mtime = metadata.modified().ok();
+    diff.bytes_total = diff.bytes_total.saturating_add(src_size);
+
+    // Look up the destination side.
+    let dst_meta = std::fs::metadata(&dst_path);
+    let Ok(dst_meta) = dst_meta else {
+        // Destination missing → addition.
+        diff.additions.push(rel);
+        diff.bytes_to_transfer = diff.bytes_to_transfer.saturating_add(src_size);
+        return;
+    };
+
+    if dst_meta.is_dir() {
+        diff.conflicts.push((rel, ConflictKind::KindMismatch));
+        return;
+    }
+
+    let dst_size = dst_meta.len();
+    let dst_mtime = dst_meta.modified().ok();
+
+    match classify_pair(src_size, src_mtime, dst_size, dst_mtime, opts) {
+        PairClassification::Unchanged => {
+            diff.unchanged.push(rel);
         }
-
-        let src_size = metadata.len();
-        let src_mtime = metadata.modified().ok();
-        diff.bytes_total = diff.bytes_total.saturating_add(src_size);
-
-        // Look up the destination side.
-        let dst_meta = std::fs::metadata(&dst_path);
-        let Ok(dst_meta) = dst_meta else {
-            // Destination missing → addition.
-            diff.additions.push(rel);
+        PairClassification::Skip(reason) => {
+            diff.skips.push((rel, reason));
+        }
+        PairClassification::Replacement(reason) => {
+            diff.replacements.push((rel, reason));
             diff.bytes_to_transfer = diff.bytes_to_transfer.saturating_add(src_size);
-            continue;
-        };
-
-        if dst_meta.is_dir() {
-            diff.conflicts.push((rel, ConflictKind::KindMismatch));
-            continue;
         }
-
-        let dst_size = dst_meta.len();
-        let dst_mtime = dst_meta.modified().ok();
-
-        match classify_pair(src_size, src_mtime, dst_size, dst_mtime, opts) {
-            PairClassification::Unchanged => {
-                diff.unchanged.push(rel);
-            }
-            PairClassification::Skip(reason) => {
-                diff.skips.push((rel, reason));
-            }
-            PairClassification::Replacement(reason) => {
-                diff.replacements.push((rel, reason));
-                diff.bytes_to_transfer = diff.bytes_to_transfer.saturating_add(src_size);
-            }
-            PairClassification::Conflict(kind) => {
-                diff.conflicts.push((rel, kind));
-            }
+        PairClassification::Conflict(kind) => {
+            diff.conflicts.push((rel, kind));
         }
     }
 }
@@ -383,6 +410,29 @@ mod tests {
             fs::create_dir_all(parent).unwrap();
         }
         fs::write(path, body).unwrap();
+    }
+
+    /// B-89 (Gemini, 2026-12-01): the walk recursed once per folder level,
+    /// so a deep enough tree overflowed the walking thread's stack.
+    #[test]
+    fn a_deep_tree_is_walked_without_the_call_stack() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("s");
+        let mut deep = src.clone();
+        for _ in 0..1000 {
+            deep.push("d");
+        }
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(deep.join("f.txt"), b"x").unwrap();
+        let dst = dir.path().join("t");
+        let diff = std::thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(move || compute_tree_diff(&src, &dst, &DryRunOptions::default()))
+            .unwrap()
+            .join()
+            .expect("the walk keeps to a small stack")
+            .unwrap();
+        assert_eq!(diff.additions.len(), 1);
     }
 
     #[test]
