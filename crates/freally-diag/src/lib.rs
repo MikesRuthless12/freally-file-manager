@@ -290,9 +290,13 @@ pub fn classify_snapshot(snap: &DiagSnapshot, expected_rate: f64) -> Bottleneck 
         (Bottleneck::DestIo, snap.dst_disk_busy_pct.unwrap_or(0.0)),
         (Bottleneck::Cpu, snap.cpu_pct),
     ];
+    // A reading that isn't a finite number takes no part: `total_cmp`
+    // orders NaN above 100, so it won the pick and hid a saturated disk
+    // (Gemini's review, B-95).
     let (kind, pct) = candidates
         .iter()
         .copied()
+        .map(|(kind, pct)| (kind, if pct.is_finite() { pct } else { 0.0 }))
         .max_by(|a, b| a.1.total_cmp(&b.1))
         .expect("candidates is never empty");
     if pct >= BUSY_PCT_THRESHOLD {
@@ -309,6 +313,26 @@ pub fn classify_snapshot(snap: &DiagSnapshot, expected_rate: f64) -> Bottleneck 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-95 (Gemini, 2026-12-01): `total_cmp` orders NaN above 100, so a
+    /// NaN reading won the "most saturated" pick, failed the threshold,
+    /// and a 99 %-busy destination disk came out `Unknown`. A reading that
+    /// isn't a number takes no part.
+    #[test]
+    fn a_reading_that_isnt_a_number_cant_hide_a_busy_disk() {
+        let snap = DiagSnapshot {
+            instant_throughput: 1.0,
+            dst_disk_busy_pct: Some(99.0),
+            cpu_pct: f32::NAN,
+            ..DiagSnapshot::default()
+        };
+        assert_eq!(classify_snapshot(&snap, 1_000.0), Bottleneck::DestIo);
+        let snap = DiagSnapshot {
+            src_disk_busy_pct: Some(f32::INFINITY),
+            ..snap
+        };
+        assert_eq!(classify_snapshot(&snap, 1_000.0), Bottleneck::DestIo);
+    }
 
     #[test]
     fn window_classify_dominant_and_overrides() {
