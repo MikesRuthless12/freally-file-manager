@@ -2,7 +2,7 @@
 
 Read **`Havoc Software\HANDOFF.md` › *HANDOFF 2026-12-01*** first: the fleet-wide part (the intros, free forever, what was published and pushed). This app's part:
 
-- **The intro:** the icon alone, silent, at the size the scene drew it. It holds for 0.9 s today; make it hold for **the old intro's length (8,020 ms)**, then fade, then open the app (the owner: *"stay there … as long as the intro was before … and then go to the app"*). The hold is a per-app value in Freally Bugs' intro-kit, never edited here.
+- [x] **Done 2026-12-03 (`b45c27c`, intro kit `ef1fd710ddb1`): it holds 8,020 ms from the kit's `HOLD_MS`, then fades, then the app; the app leg's intro pass green.** Was: **The intro:** the icon alone, silent, at the size the scene drew it. It held for 0.9 s; make it hold for **the old intro's length (8,020 ms)**, then fade, then open the app (the owner: *"stay there … as long as the intro was before … and then go to the app"*). The hold is a per-app value in Freally Bugs' intro-kit, never edited here.
   - The music and the Blender re-render come later, with him: from this project's own sounds only.
   - The old design is in git history (the fleet handoff, § 1).
 - **Free forever on this app's pages:** its own pages still say *free today* / *future versions may be sold* (18 lines over 18 languages). Change them to free forever, with the licence facts kept true, then rebuild (site kit `c614a57bcfa3` is already synced and published).
@@ -14,7 +14,13 @@ Read **`Havoc Software\HANDOFF.md` › *HANDOFF 2026-12-01*** first: the fleet-w
 - [x] **Prove them on the release app**: `72-one-job.spec.ts` passed on the release build, 2026-12-02 23:54 (`@copy.one-job`, `@copy.ask-by-default`: 6 passed, 1 skipped, 8.9 s; log `ci-logs/freally-file-manager/app-leg-only-20261202-2353.log`). Still to run: the whole app leg, and the WebKit `copy.one-job` in `ci:linux`. (Before: ask the owner, the app leg takes the screen and the mouse.) Run `e2e/app/72-one-job.spec.ts` (`@copy.one-job`, `@copy.ask-by-default`), then the whole app leg; the WebKit `copy.one-job` runs in `ci:linux`. What they prove:
   - **One job** (`ccd325a`): a copy or move of several items, from any route (Explorer's copy-hook hand-off, Add files, Add folders, a drop, the Drop Stack, a re-run), is one job. That means one rail row, one history row, one bar and one countdown over every byte, and the ✓ and ⚠ counts over every file. The items are kept in `Job::items`, `JobDto.items`, the history row's `options_json` and the journal's `JobRecord.items`, so a resume or a re-run copies the items, never the folder they share.
   - **Ask by default** (`1786f8e`): a job started with no clash rule asks (it was Skip: a shortcut dragged onto one of its name stayed where it was, unasked). A crash resume names `skip` (`54f7845`).
-- [ ] **A job of several items' name in the rail:** it shows the shared folder's name today (e.g. *Downloads*). Show *75 items from Downloads*, in every locale.
+- [x] **A job of several items' name in the rail:** *75 items from Downloads*, in all 18 locales (`103b1f2`; the one-job spec checks it on the release app).
+- [x] **The whole app leg on the release build, 2026-12-03 02:28: 113 passed, 0 failed, 0 skipped, in 591.4 s; the restart pass 3/3, the intro pass 2/2; every feature's spec passed** (log `ci-logs/Freally File Manager/app-leg-full-*`). The first full run that night (00:58) found four reds, each fixed and proven:
+  - `copy.verify-progress` ("86 → 94 → 99 → 34"): Gemini's O-2 (`5ee850b`) had held the walk back to the copy's pace, so a job's total grew all through it; the walk runs ahead again (`079e118`, test of 3,000 files), and a verifying job's figures never dip (`058baf0`).
+  - `look.intro`: the intro held 0.9 s, gone before the pass could see it (above).
+  - `sync.conflicts`: the spec's row match ("a.txt") also matched every row's loser path when the device id ended in "a"; matched by name exactly now (`01c9674`).
+  - `settings.profiles`: Import names the profile from the name field since Gemini's B-69; the spec still answered a browser prompt (`01c9674`).
+- [x] **Also that night:** Gemini's S-4 (critical) fixed: the elevated helper refuses a link anywhere on either path, confirms each open handle's final path, and empties a destination only once confirmed (`c158edd`); Gemini's O-24: the thumbnail cache's own month-old entries swept once a start (`2b0bd8b`, the owner's yes; the bench tool's purge stays held).
 - [ ] **TASK-DH1 — THE DEFAULT DELETE HANDLER** (below).
 - [ ] **TASK-DOCS1 — rebuild the lost docs** (below). First in the next File Manager session, after the app-leg proof above.
 
