@@ -11,11 +11,12 @@ Read **`Havoc Software\HANDOFF.md` › *HANDOFF 2026-12-01*** first: the fleet-w
 
 **Tonight's two critical fixes are in the code and pushed, not yet proven on the release app** (the owner, 22:51 and after: *"this was supposed to be one job, not multiple jobs"*, *"that is a HUGE bug"*, *"the time should have counted down for one continuous job"*, *"you need to ensure that it doesn't do the same thing when i … just use the app"*; and *"when i drag stuff and something exists … it didn't ask me to replace it … another major bug"*).
 
-- [ ] **Prove them on the release app** (ask the owner first: the app leg takes the screen and the mouse). Run `e2e/app/72-one-job.spec.ts` (`@copy.one-job`, `@copy.ask-by-default`), then the whole app leg; the WebKit `copy.one-job` runs in `ci:linux`. What they prove:
+- [x] **Prove them on the release app**: `72-one-job.spec.ts` passed on the release build, 2026-12-02 23:54 (`@copy.one-job`, `@copy.ask-by-default`: 6 passed, 1 skipped, 8.9 s; log `ci-logs/freally-file-manager/app-leg-only-20261202-2353.log`). Still to run: the whole app leg, and the WebKit `copy.one-job` in `ci:linux`. (Before: ask the owner, the app leg takes the screen and the mouse.) Run `e2e/app/72-one-job.spec.ts` (`@copy.one-job`, `@copy.ask-by-default`), then the whole app leg; the WebKit `copy.one-job` runs in `ci:linux`. What they prove:
   - **One job** (`ccd325a`): a copy or move of several items, from any route (Explorer's copy-hook hand-off, Add files, Add folders, a drop, the Drop Stack, a re-run), is one job. That means one rail row, one history row, one bar and one countdown over every byte, and the ✓ and ⚠ counts over every file. The items are kept in `Job::items`, `JobDto.items`, the history row's `options_json` and the journal's `JobRecord.items`, so a resume or a re-run copies the items, never the folder they share.
   - **Ask by default** (`1786f8e`): a job started with no clash rule asks (it was Skip: a shortcut dragged onto one of its name stayed where it was, unasked). A crash resume names `skip` (`54f7845`).
 - [ ] **A job of several items' name in the rail:** it shows the shared folder's name today (e.g. *Downloads*). Show *75 items from Downloads*, in every locale.
 - [ ] **TASK-DH1 — THE DEFAULT DELETE HANDLER** (below).
+- [ ] **TASK-DOCS1 — rebuild the lost docs** (below). First in the next File Manager session, after the app-leg proof above.
 
 ### TASK-DH1 — THE DEFAULT DELETE HANDLER: Explorer's Delete handed to Freally, secure delete by default (owner, 2026-12-02)
 
@@ -75,6 +76,52 @@ The owner pointed at the Nov 26 snapshot on E: (read only, his live permission).
 - In `docs/`: `DEVELOPER_GUIDE.md` (14,712), `FAQ.md` (11,554), `PERFORMANCE_TUNING.md` (15,369), `RELEASE_CHECKLIST.md` (9,302), `RESEARCH_PHASE_39.md` (10,670), `SECURITY_REVIEW_PREP.md` (12,675), `SIGNING_UPGRADE.md` (5,537), `dependency-audit.md` (12,808).
 
 If the owner's Google Drive held a copy of his Desktop from before 2026-11-26, that is the last place to look. Otherwise they are written again as each is needed.
+
+### TASK-DOCS1 — rebuild the lost docs from everything that survived (owner, 2026-12-02)
+
+The owner, verbatim: *"ensure that the "freallyproducts.com" site has all the roadmap/changelogs/ideas that you can get to create the new docs for the apps that are missing roadmaps/build-prompts-guides, and try, with the version numbers to recreate what we have already done and just try to piece the puzzles together from code from each app what exactly the missing pieces are from old changelogs/roadmaps/build-prompts-guides that should be there and rebuild all of them … start with file manager first"*.
+
+**What was lost** (see *Docs lost on Thanksgiving night* above):
+- the two build-prompts guides (86,733 + 305,053 bytes);
+- `docs/DEVELOPER_GUIDE.md`, `FAQ.md`, `PERFORMANCE_TUNING.md`, `RELEASE_CHECKLIST.md`, `RESEARCH_PHASE_39.md`, `SECURITY_REVIEW_PREP.md`, `SIGNING_UPGRADE.md` and `dependency-audit.md`.
+
+None of them can be read back from anything. They are written again from what survived, and each says so in its first line: *Rebuilt 2026-12-xx from …; the original was lost on 2026-11-26*. Nothing is invented: a fact the sources don't hold is left out or marked *unknown*.
+
+The owner again, the same night: *"you can even look through each app's github history"*; *"just piece every piece of every app's puzzles and recreate the documents fully"*. Each doc is rebuilt **in full**, never a summary.
+
+**The sources, in this order:**
+1. **The code:** the crates, the app, `xtask`, the workflows, the CI scripts. This is what the app actually does today.
+2. **GitHub's own history** (`gh` against `MikesRuthless12/<repo>`): every release and its notes, every branch and tag on the remote (some may hold commits this PC lost: compare with `git log --all`), pull requests, issues, and Actions run logs. Read only; nothing on GitHub is changed.
+3. **`git log`:** 1,258 commits, tags `v0.19.84` … `v1.1.0`. Each phase's commits and its version, `git log --grep "Phase N"`, and the dates.
+4. **`docs/CHANGELOG.md`** (80 KB) and the published site's pages: `docs/changelog.html`, `features.html`, `documentation.html`, `ladder.json` (the version ladder), as live on freallyproducts.com.
+5. **`docs/ROADMAP.md`** (phases 0–53 and the 17.5 steps, their checkboxes and Done notes), `Freally-File-Manager-Feature-Roadmap.md` (150 KB), `README.md` (85 KB), `QualityAssuranceChecklist.md`, `COMPETITOR-TEST.md`, `V1.1.0-HANDOFF.md`, `BUILD3-HANDOFF.md`, and `docs/ARCHITECTURE.md`, `BENCHMARKS*.md`, `SECURITY*.md`, `USER_GUIDE.md`, `MANUAL-UAC-TEST.md`.
+6. **Other apps' guides as the model for form:** `Freally Capture/build-prompts-guide.md`, `Freally Flipcopy/docs/build-prompts-guide.md`, `Freally Handscore/docs/build-prompts-guide.md`. They show the per-phase prompt, the closeout prompt, session hygiene and troubleshooting.
+
+**What to write:**
+- **`freally-file-manager-Build-Prompts-Guide.md`** (started 2026-12-02):
+  - a prompt per phase (0–53) and per 17.5 step, each stating its version and whether it is done (from the roadmap's ticks and the tags);
+  - the closeout prompt;
+  - the future-ladder prompt;
+  - session hygiene and troubleshooting.
+
+  The done phases' prompts are written as a record (what was asked, what was built, the commit); the open ones as the prompts the next sessions use.
+- **The eight docs:**
+
+  | Doc | Rebuilt from |
+  |---|---|
+  | `DEVELOPER_GUIDE.md` | the workspace layout, build, test and CI commands, the gates |
+  | `FAQ.md` | the user guide, the features, the support questions in the issues and handoffs |
+  | `PERFORMANCE_TUNING.md` | buffer sizing, concurrency, the fast paths, `BENCHMARKS*.md` and tonight's optimizations O-1…O-29 |
+  | `RELEASE_CHECKLIST.md` | `release.yml`, the gates, and the owner's rules: free, nothing paid, the legal gate, downloads on GitHub Releases only |
+  | `RESEARCH_PHASE_39.md` | Phase 39's roadmap section and its commits |
+  | `SECURITY_REVIEW_PREP.md` | `SECURITY.md`, `SECURITY_BACKLOG.md`, `docs/reviews/gemini-2026-12-01.md` |
+  | `SIGNING_UPGRADE.md` | the owner's free-signing rule: the SignPath Foundation route on Windows, ad-hoc on macOS, never a paid certificate |
+  | `dependency-audit.md` | `deny.toml`, `cargo vet`, `cargo audit`, `pnpm audit`, `THIRD-PARTY-NOTICES` (still to write: the open-source step) |
+
+  Then `docs/documentation.html` lists them; the planning ones stay off the site.
+- **Commit** them (tracked with `-f` where `.gitignore` names them) and push; tick this task naming the commit.
+
+**The same task for every other app:** each app's handoff carries its own TASK-DOCS1, with that app's list of missing docs. Havoc Software's fleet handoff lists which apps miss what.
 
 ---
 
