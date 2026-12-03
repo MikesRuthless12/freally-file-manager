@@ -66,11 +66,10 @@ pub fn paste_is_move(drop_effect: Option<u32>) -> bool {
 /// The files on the clipboard, and whether Explorer cut them (a move)
 /// rather than copied them.
 pub fn read_paste() -> Result<(Vec<PathBuf>, bool), ClipboardError> {
-    let paths = read_file_paths()?;
     #[cfg(windows)]
-    let effect = windows_impl::read_drop_effect();
+    let (paths, effect) = windows_impl::read_paste()?;
     #[cfg(not(windows))]
-    let effect = None;
+    let (paths, effect) = (read_file_paths()?, None);
     Ok((paths, paste_is_move(effect)))
 }
 
@@ -106,8 +105,53 @@ mod windows_impl {
     use windows::Win32::System::Ole::CF_HDROP;
     use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 
-    /// Explorer's "Preferred DropEffect" for what is on the clipboard.
-    pub fn read_drop_effect() -> Option<u32> {
+    /// The clipboard, held open until dropped: open and close are paired,
+    /// since an early return without CloseClipboard would starve other
+    /// apps' reads.
+    struct Session;
+
+    impl Drop for Session {
+        fn drop(&mut self) {
+            // SAFETY: paired with the OpenClipboard in `open_session`.
+            unsafe {
+                let _ = CloseClipboard();
+            }
+        }
+    }
+
+    /// Open the clipboard, the one place this module does.
+    fn open_session() -> Result<Session, ClipboardError> {
+        // SAFETY: HWND::default() == NULL means "current task's
+        // clipboard" per MSDN. Fails while another app holds it.
+        if unsafe { OpenClipboard(Some(HWND::default())) }.is_err() {
+            return Err(ClipboardError::Unavailable(
+                "OpenClipboard failed — another app may hold the clipboard".into(),
+            ));
+        }
+        Ok(Session)
+    }
+
+    /// Whether the clipboard holds a file list. A read-only probe that
+    /// needs no session.
+    fn has_files() -> bool {
+        // SAFETY: windows 0.61 surfaces the absent-format case as Err.
+        unsafe { IsClipboardFormatAvailable(CF_HDROP.0.into()) }.is_ok()
+    }
+
+    /// The files and Explorer's cut/copy flag, read in ONE session. Two
+    /// sessions let another app change the clipboard between them, or
+    /// hold it at the second open, which turned a Cut into a Copy
+    /// (Gemini's review, B-86).
+    pub fn read_paste() -> Result<(Vec<PathBuf>, Option<u32>), ClipboardError> {
+        if !has_files() {
+            return Ok((Vec::new(), None));
+        }
+        let _session = open_session()?;
+        Ok((hdrop_paths()?, drop_effect()))
+    }
+
+    /// Explorer's "Preferred DropEffect", read inside a session.
+    fn drop_effect() -> Option<u32> {
         use windows::Win32::Foundation::HGLOBAL;
         use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
         use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
@@ -118,20 +162,8 @@ mod windows_impl {
         if format == 0 || unsafe { IsClipboardFormatAvailable(format) }.is_err() {
             return None;
         }
-        // SAFETY: NULL owner = this task; paired with CloseClipboard below.
-        unsafe { OpenClipboard(Some(HWND::default())) }.ok()?;
-        struct Close;
-        impl Drop for Close {
-            fn drop(&mut self) {
-                // SAFETY: paired with the OpenClipboard above.
-                unsafe {
-                    let _ = CloseClipboard();
-                }
-            }
-        }
-        let _close = Close;
         // SAFETY: the format is on the clipboard; the handle is valid until
-        // CloseClipboard, and the value is one DWORD.
+        // the session closes, and the value is one DWORD.
         unsafe {
             let handle = GetClipboardData(format).ok()?;
             let global = HGLOBAL(handle.0);
@@ -160,37 +192,16 @@ mod windows_impl {
     pub fn read_file_paths() -> Result<Vec<PathBuf>, ClipboardError> {
         // Fast-exit when the clipboard has no file list at all — no
         // need to OpenClipboard if CF_HDROP isn't registered.
-        // SAFETY: IsClipboardFormatAvailable is a read-only probe;
-        // windows 0.61 surfaces the absent-format case as Err.
-        if unsafe { IsClipboardFormatAvailable(CF_HDROP.0.into()) }.is_err() {
+        if !has_files() {
             return Ok(Vec::new());
         }
+        let _session = open_session()?;
+        hdrop_paths()
+    }
 
-        // Open/close must be paired via a guard; any early return
-        // without CloseClipboard would starve other apps' reads.
-        struct ClipGuard;
-        impl Drop for ClipGuard {
-            fn drop(&mut self) {
-                // SAFETY: paired with the OpenClipboard below.
-                unsafe {
-                    let _ = CloseClipboard();
-                }
-            }
-        }
-
-        // SAFETY: HWND::default() == NULL means "current task's
-        // clipboard" per MSDN. Returns 0 on failure (another app owns
-        // the clipboard, brief race window).
-        unsafe {
-            if OpenClipboard(Some(HWND::default())).is_err() {
-                return Err(ClipboardError::Unavailable(
-                    "OpenClipboard failed — another app may hold the clipboard".into(),
-                ));
-            }
-        }
-        let _guard = ClipGuard;
-
-        // SAFETY: we just asserted IsClipboardFormatAvailable above.
+    /// The CF_HDROP file list, read inside a session.
+    fn hdrop_paths() -> Result<Vec<PathBuf>, ClipboardError> {
+        // SAFETY: the caller asserted IsClipboardFormatAvailable.
         let handle = unsafe { GetClipboardData(CF_HDROP.0.into()) };
         let handle: HANDLE = match handle {
             Ok(h) => h,
@@ -245,7 +256,7 @@ mod windows_impl {
 
 #[cfg(target_os = "macos")]
 mod macos_impl {
-    use super::{ClipboardError, PathBuf, path_from_bytes, percent_decode_bytes};
+    use super::{ClipboardError, PathBuf, file_uri_bytes, path_from_bytes};
 
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
 
@@ -259,62 +270,52 @@ mod macos_impl {
         // calls safe; older versions required `unsafe`. The block
         // stays for doc-comment locality even when clippy says the
         // wrapper is redundant.
-        #[allow(unused_unsafe)]
-        unsafe {
-            let pb = NSPasteboard::generalPasteboard();
-            pb.changeCount() as u64
-        }
+        //
+        // In a pool of its own: these run on Tokio's threads, which have
+        // none, so whatever the pasteboard autoreleased stayed until the
+        // thread ended, and a polling watcher's threads never do (Gemini's
+        // review, B-86).
+        objc2::rc::autoreleasepool(|_| {
+            #[allow(unused_unsafe)]
+            unsafe {
+                let pb = NSPasteboard::generalPasteboard();
+                pb.changeCount() as u64
+            }
+        })
     }
 
     pub fn read_file_paths() -> Result<Vec<PathBuf>, ClipboardError> {
-        // SAFETY: every Obj-C call here is on the main pasteboard
-        // singleton with reference-type arguments; the returned
-        // NSPasteboardItem's `stringForType:` yields a retained
-        // NSString we convert to `String` before drop.
-        #[allow(unused_unsafe)]
-        unsafe {
-            let pb = NSPasteboard::generalPasteboard();
-            let Some(items) = pb.pasteboardItems() else {
-                return Ok(Vec::new());
-            };
-            let mut out = Vec::with_capacity(items.count());
-            for i in 0..items.count() {
-                let item = items.objectAtIndex(i);
-                // `public.file-url` is the UTI the Finder copy hands
-                // over. A regular text copy won't have it, so the
-                // loop naturally shorts when the clipboard is text.
-                let Some(ns) = item.stringForType(NSPasteboardTypeFileURL) else {
-                    continue;
+        // In a pool of its own, as `sequence_token` is (B-86).
+        objc2::rc::autoreleasepool(|_| {
+            // SAFETY: every Obj-C call here is on the main pasteboard
+            // singleton with reference-type arguments; the returned
+            // NSPasteboardItem's `stringForType:` yields a retained
+            // NSString we convert to `String` before drop.
+            #[allow(unused_unsafe)]
+            unsafe {
+                let pb = NSPasteboard::generalPasteboard();
+                let Some(items) = pb.pasteboardItems() else {
+                    return Ok(Vec::new());
                 };
-                let s = ns.to_string();
-                if let Some(p) = file_uri_to_path(&s) {
-                    out.push(p);
+                let mut out = Vec::with_capacity(items.count());
+                for i in 0..items.count() {
+                    let item = items.objectAtIndex(i);
+                    // `public.file-url` is the UTI the Finder copy hands
+                    // over. A regular text copy won't have it, so the
+                    // loop naturally shorts when the clipboard is text.
+                    let Some(ns) = item.stringForType(NSPasteboardTypeFileURL) else {
+                        continue;
+                    };
+                    // `file:///…`, or `file://localhost/…` (RFC 8089,
+                    // from apps that round-trip through the web
+                    // share-sheet); a remote host names no local file.
+                    if let Some(bytes) = file_uri_bytes(&ns.to_string()) {
+                        out.push(path_from_bytes(bytes));
+                    }
                 }
+                Ok(out)
             }
-            Ok(out)
-        }
-    }
-
-    /// Decode a `file://localhost/…` or `file:///…` URI to a local
-    /// path. macOS typically emits the 3-slash variant; the 2-slash
-    /// form is legal per RFC 8089 and shows up when apps round-trip
-    /// through the web share-sheet.
-    fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
-        let rest = uri.strip_prefix("file://")?;
-        // Drop an optional `localhost` authority, keeping the leading
-        // slash on the path.
-        let after_auth = rest.strip_prefix("localhost").unwrap_or(rest);
-        let path = if after_auth.starts_with('/') {
-            after_auth.to_string()
-        } else {
-            format!("/{after_auth}")
-        };
-        let decoded = percent_decode_bytes(&path);
-        if decoded.is_empty() {
-            None
-        } else {
-            Some(path_from_bytes(decoded))
-        }
+        })
     }
 }
 
@@ -324,7 +325,7 @@ mod macos_impl {
 
 #[cfg(target_os = "linux")]
 mod linux_impl {
-    use super::{ClipboardError, PathBuf, path_from_bytes, percent_decode_bytes};
+    use super::{ClipboardError, PathBuf, file_uri_bytes, path_from_bytes};
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
 
@@ -376,12 +377,12 @@ mod linux_impl {
             if line.is_empty() || line == "copy" || line == "cut" || line.starts_with('#') {
                 continue;
             }
-            if let Some(rest) = line.strip_prefix("file://") {
-                // Percent-decode plus drop a potential authority
-                // component (`file:///absolute` → `/absolute`).
-                let path_part = rest.strip_prefix('/').map(|s| format!("/{s}"));
-                let decoded = percent_decode_bytes(path_part.as_deref().unwrap_or(rest));
-                out.push(path_from_bytes(decoded));
+            if line.starts_with("file://") {
+                // A local file URI only; `file://localhost/a` is `/a`, and
+                // a remote host names nothing here (B-86).
+                if let Some(bytes) = file_uri_bytes(line) {
+                    out.push(path_from_bytes(bytes));
+                }
             } else if line.starts_with('/') {
                 // Some apps (older GTK) write raw absolute paths when
                 // nothing else is available. Accept them.
@@ -469,6 +470,26 @@ fn percent_decode_bytes(s: &str) -> Vec<u8> {
     out
 }
 
+/// The local path a `file:` URI names, percent-decoded: `file:///a`, or
+/// `file://localhost/a` in any case. A remote host (`file://server/a`)
+/// names no local path. On Linux the `localhost` form kept `localhost/a`,
+/// a relative path, and on macOS a remote host became a local folder
+/// (Gemini's review, B-86).
+#[cfg_attr(windows, allow(dead_code))]
+fn file_uri_bytes(uri: &str) -> Option<Vec<u8>> {
+    let rest = uri.strip_prefix("file://")?;
+    let path = if rest.starts_with('/') {
+        rest
+    } else {
+        let (host, _) = rest.split_once('/')?;
+        if !host.eq_ignore_ascii_case("localhost") {
+            return None;
+        }
+        &rest[host.len()..]
+    };
+    Some(percent_decode_bytes(path)).filter(|bytes| !bytes.is_empty())
+}
+
 /// A path from percent-decoded bytes: a Unix path is bytes, UTF-8 or not.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
@@ -502,11 +523,48 @@ mod decode_tests {
         assert_eq!(percent_decode_bytes("/tmp/%2"), b"/tmp/%2");
         assert_eq!(percent_decode_bytes("/tmp/%zz"), b"/tmp/%zz");
     }
+
+    /// B-86 (Gemini, 2026-12-01): on Linux `file://localhost/home/a` kept
+    /// `localhost/home/a`, a relative path; on macOS a remote host became a
+    /// local folder. Only a local file URI names a local path.
+    #[test]
+    fn a_file_uri_is_a_local_path_or_nothing() {
+        use super::file_uri_bytes;
+        let some = |b: &str| Some(b.as_bytes().to_vec());
+        assert_eq!(file_uri_bytes("file:///home/a%20b"), some("/home/a b"));
+        assert_eq!(file_uri_bytes("file://localhost/home/a"), some("/home/a"));
+        assert_eq!(file_uri_bytes("file://LOCALHOST/home/a"), some("/home/a"));
+        assert_eq!(
+            file_uri_bytes("file://server/share/a"),
+            None,
+            "a remote host"
+        );
+        assert_eq!(file_uri_bytes("file://"), None);
+        assert_eq!(file_uri_bytes("https://example.org/a"), None);
+    }
 }
 
 #[cfg(test)]
 mod paste_tests {
     use super::paste_is_move;
+
+    /// B-86 (Gemini, 2026-12-01): a paste opened the clipboard twice, once
+    /// for the files and once for Explorer's cut/copy flag; another app
+    /// holding it at the second open turned a Cut into a Copy. The Windows
+    /// side opens it in one place, and a paste reads both in that session.
+    /// (Pinned by its text: a real test would overwrite the user's clipboard.)
+    #[test]
+    fn a_paste_reads_the_clipboard_in_one_session() {
+        let src = include_str!("clipboard.rs");
+        let start = src.find("mod windows_impl {").unwrap();
+        let end = src[start..].find("\n}\n").unwrap() + start;
+        let windows = &src[start..end];
+        assert_eq!(windows.matches("OpenClipboard(Some(").count(), 1);
+        let paste = &windows[windows.find("pub fn read_paste()").unwrap()..];
+        let paste = &paste[..paste.find("\n    }\n").unwrap()];
+        assert_eq!(paste.matches("open_session()").count(), 1, "{paste}");
+        assert!(paste.contains("hdrop_paths()") && paste.contains("drop_effect()"));
+    }
 
     #[test]
     fn explorer_cut_pastes_as_a_move_and_copy_as_a_copy() {
