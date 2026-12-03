@@ -4,10 +4,9 @@
   job's from its history.
 -->
 <script lang="ts">
-  import { onDestroy } from "svelte";
-
   import { t } from "../../i18n";
   import { errorLog, historyItems } from "../../ipc";
+  import { Newest } from "../../newest";
   import type { HistoryJobDto, JobDto } from "../../types";
 
   type Props = { job: JobDto | null; row: HistoryJobDto | null };
@@ -15,34 +14,44 @@
 
   type Line = { at: number; file: string; message: string };
   let lines = $state<Line[]>([]);
-  let timer: ReturnType<typeof setInterval> | undefined;
 
-  async function read() {
+  // What the reads depend on, as plain values: the job object is a new one
+  // on every progress tick, and the effect that read it tore its poll down,
+  // set it up again and asked for the log about ten times a second through
+  // a whole copy (Gemini's review, O-11).
+  const jobId = $derived(job?.id ?? null);
+  const rowId = $derived(row?.rowId ?? null);
+  const live = $derived(job !== null && (job.state === "running" || job.state === "paused"));
+
+  // Only the newest read's answer is shown.
+  const reads = new Newest();
+
+  async function read(forJob: number | null, forRow: number | null) {
+    const ticket = reads.ask();
+    let next: Line[];
     try {
-      if (row) {
-        lines = (await historyItems(row.rowId))
+      if (forRow !== null) {
+        next = (await historyItems(forRow))
           .filter((i) => i.status !== "ok" && i.status !== "skipped")
           .map((i) => ({ at: i.timestampMs, file: i.src, message: i.errorMsg ?? i.errorCode ?? i.status }));
       } else {
-        const all = await errorLog();
-        lines = all
-          .filter((e) => !job || e.jobId === job.id)
+        next = (await errorLog())
+          .filter((e) => forJob === null || e.jobId === forJob)
           .map((e) => ({ at: e.timestampMs, file: e.src, message: e.message }));
       }
     } catch {
-      lines = [];
+      next = [];
     }
+    if (reads.isNewest(ticket)) lines = next;
   }
 
   $effect(() => {
-    void job?.id;
-    void row?.rowId;
-    void read();
-    clearInterval(timer);
-    if (job && (job.state === "running" || job.state === "paused")) timer = setInterval(read, 3000);
+    const [forJob, forRow, polling] = [jobId, rowId, live];
+    void read(forJob, forRow);
+    if (!polling) return;
+    const timer = setInterval(() => void read(forJob, forRow), 3000);
+    return () => clearInterval(timer);
   });
-
-  onDestroy(() => clearInterval(timer));
 </script>
 
 <div class="log" data-testid="log-tab">
