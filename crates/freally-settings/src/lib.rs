@@ -459,6 +459,51 @@ pub struct RepoEntry {
     pub created_at_ms: i64,
 }
 
+/// Write `bytes` to `path` whole or not at all: staged beside it, then
+/// renamed into place. The staging name is this write's own (process,
+/// time, a counter): one fixed `.tmp` for every writer let two at once
+/// (the window and the CLI) write over each other's half, rename it into
+/// place, or find the other had already moved it (Gemini's review,
+/// B-100). On Unix only the owner may read the staged file.
+pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write as _;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(
+        ".{}.{nanos}.{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let tmp = path.with_file_name(name);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let written = options
+        .open(&tmp)
+        .and_then(|mut file| file.write_all(bytes));
+    if let Err(e) = written {
+        let _ = fs::remove_file(&tmp);
+        return Err(SettingsError::Write {
+            path: tmp,
+            source: e,
+        });
+    }
+    fs::rename(&tmp, path).map_err(|e| {
+        // Rename can fail cross-volume; best-effort cleanup so a stale
+        // staging file doesn't linger.
+        let _ = fs::remove_file(&tmp);
+        SettingsError::Write {
+            path: path.to_path_buf(),
+            source: e,
+        }
+    })
+}
+
 impl Settings {
     /// Load from `path`. Missing file → default settings (not an
     /// error); malformed TOML → `SettingsError::Parse`.
@@ -492,23 +537,7 @@ impl Settings {
         let serialized = toml::to_string_pretty(self).map_err(|e| SettingsError::Serialize {
             message: e.to_string(),
         })?;
-        let tmp = path.with_extension("toml.tmp");
-        fs::write(&tmp, serialized).map_err(|e| SettingsError::Write {
-            path: tmp.clone(),
-            source: e,
-        })?;
-        match fs::rename(&tmp, path) {
-            Ok(()) => Ok(()),
-            Err(e) => {
-                // Rename can fail cross-volume; best-effort cleanup so
-                // a stale .tmp doesn't linger.
-                let _ = fs::remove_file(&tmp);
-                Err(SettingsError::Write {
-                    path: path.to_path_buf(),
-                    source: e,
-                })
-            }
-        }
+        write_atomically(path, serialized.as_bytes())
     }
 
     /// Resolve the default path for the main settings file under the
@@ -3095,6 +3124,32 @@ impl From<io::ErrorKind> for SettingsError {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    /// B-100 (Gemini, 2026-12-01): every save staged through one
+    /// `settings.toml.tmp`, so two writers at once (the window and the
+    /// CLI) wrote over each other's half and renamed it into place, or
+    /// found the other had already moved it. Each save stages under a
+    /// name of its own.
+    #[test]
+    fn saves_at_once_each_land_whole() {
+        let dir = tempdir().unwrap();
+        let path = std::sync::Arc::new(dir.path().join("settings.toml"));
+        let writers: Vec<_> = (0..8)
+            .map(|i| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let mut s = Settings::default();
+                    s.general.interface_sounds_volume = i;
+                    (0..25).try_for_each(|_| s.save_to(&path))
+                })
+            })
+            .collect();
+        for w in writers {
+            w.join().unwrap().expect("every save lands");
+        }
+        let read = Settings::load_from(&path).expect("a whole file");
+        assert!(read.general.interface_sounds_volume < 8);
+    }
 
     /// Roadmap 17.5e: the interface sounds are on by default, at 70, and a
     /// settings file written before they existed loads with those defaults.

@@ -207,19 +207,8 @@ impl ProfileStore {
             serde_json::to_string_pretty(settings).map_err(|e| SettingsError::Serialize {
                 message: e.to_string(),
             })?;
-        let tmp = path.with_extension(format!("{PROFILE_EXT}.tmp"));
-        fs::write(&tmp, serialized).map_err(|e| SettingsError::Write {
-            path: tmp.clone(),
-            source: e,
-        })?;
-        if let Err(e) = fs::rename(&tmp, path) {
-            let _ = fs::remove_file(&tmp);
-            return Err(SettingsError::Write {
-                path: path.to_path_buf(),
-                source: e,
-            });
-        }
-        Ok(())
+        // A staging name of this write's own (B-100).
+        crate::write_atomically(path, serialized.as_bytes())
     }
 }
 

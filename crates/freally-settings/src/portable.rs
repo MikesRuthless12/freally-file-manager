@@ -192,12 +192,31 @@ pub fn allows_os_keychain() -> bool {
 /// because they were never portable to begin with.
 pub fn relativize(path: &Path) -> PathBuf {
     match portable_root() {
-        Some(root) => match path.strip_prefix(root) {
-            Ok(rel) => rel.to_path_buf(),
-            Err(_) => path.to_path_buf(),
-        },
+        Some(root) => relativize_under(path, root),
         None => path.to_path_buf(),
     }
+}
+
+/// `path` relative to `root` when it lies under it, compared whole
+/// component by whole component and, on Windows, in any case: a bookmark
+/// under the root in another case (`e:\freally` for `E:\Freally`) stayed
+/// absolute, and broke when the drive's letter changed (Gemini's review,
+/// B-100).
+fn relativize_under(path: &Path, root: &Path) -> PathBuf {
+    fn same(a: std::path::Component<'_>, b: std::path::Component<'_>) -> bool {
+        a == b
+            || (cfg!(windows)
+                && a.as_os_str().to_string_lossy().to_lowercase()
+                    == b.as_os_str().to_string_lossy().to_lowercase())
+    }
+    let mut rest = path.components();
+    for want in root.components() {
+        match rest.next() {
+            Some(got) if same(got, want) => {}
+            _ => return path.to_path_buf(),
+        }
+    }
+    rest.as_path().to_path_buf()
 }
 
 /// Inverse of [`relativize`]: resolve a stored bookmark back to an
@@ -209,13 +228,23 @@ pub fn relativize(path: &Path) -> PathBuf {
 /// later at the normal path-validation gate rather than silently
 /// resolving against the process working directory.
 pub fn absolutize(path: &Path) -> PathBuf {
-    if path.is_absolute() {
-        return path.to_path_buf();
-    }
     match portable_root() {
-        Some(root) => root.join(path),
+        Some(root) => absolutize_under(path, root),
         None => path.to_path_buf(),
     }
+}
+
+/// `path` resolved against `root` when it is relative. One that climbs
+/// (`..`) is returned as it is, never joined: it would reach out of the
+/// root (B-100), and unresolved it fails the normal path check.
+fn absolutize_under(path: &Path, root: &Path) -> PathBuf {
+    let climbs = path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir));
+    if path.is_absolute() || climbs {
+        return path.to_path_buf();
+    }
+    root.join(path)
 }
 
 /// Create the portable root if it does not exist. Called once at
@@ -233,6 +262,39 @@ pub fn ensure_root() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-100 (Gemini, 2026-12-01): on Windows a bookmark under the portable
+    /// root in another case (`e:\Freally` for `E:\Freally`) stayed
+    /// absolute, and broke when the drive's letter changed; and a stored
+    /// bookmark climbing out with `..` was joined onto the root.
+    #[cfg(windows)]
+    #[test]
+    fn a_bookmark_under_the_root_in_any_case_is_kept_relative() {
+        let root = Path::new(r"E:\Freally");
+        assert_eq!(
+            relativize_under(Path::new(r"e:\freally\Pictures\a"), root),
+            PathBuf::from(r"Pictures\a")
+        );
+        assert_eq!(
+            relativize_under(Path::new(r"E:\Other\a"), root),
+            PathBuf::from(r"E:\Other\a")
+        );
+    }
+
+    #[test]
+    fn a_stored_bookmark_cant_climb_out_of_the_root() {
+        let root = if cfg!(windows) {
+            Path::new(r"E:\Freally")
+        } else {
+            Path::new("/media/Freally")
+        };
+        let climbing = Path::new("../../secret");
+        assert_eq!(absolutize_under(climbing, root), climbing.to_path_buf());
+        assert_eq!(
+            absolutize_under(Path::new("Pictures"), root),
+            root.join("Pictures")
+        );
+    }
 
     #[test]
     fn env_values_that_opt_in_and_out() {
