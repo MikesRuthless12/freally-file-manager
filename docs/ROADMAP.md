@@ -7,6 +7,75 @@ Read **`Havoc Software\HANDOFF.md` › *HANDOFF 2026-12-01*** first: the fleet-w
   - The old design is in git history (the fleet handoff, § 1).
 - **Free forever on this app's pages:** its own pages still say *free today* / *future versions may be sold* (18 lines over 18 languages). Change them to free forever, with the licence facts kept true, then rebuild (site kit `c614a57bcfa3` is already synced and published).
 
+## ▶▶ THEN — 2026-12-02 night (from the Havoc Software session)
+
+**Tonight's two critical fixes are in the code and pushed, not yet proven on the release app** (the owner, 22:51 and after: *"this was supposed to be one job, not multiple jobs"*, *"that is a HUGE bug"*, *"the time should have counted down for one continuous job"*, *"you need to ensure that it doesn't do the same thing when i … just use the app"*; and *"when i drag stuff and something exists … it didn't ask me to replace it … another major bug"*).
+
+- [ ] **Prove them on the release app** (ask the owner first: the app leg takes the screen and the mouse). Run `e2e/app/72-one-job.spec.ts` (`@copy.one-job`, `@copy.ask-by-default`), then the whole app leg; the WebKit `copy.one-job` runs in `ci:linux`. What they prove:
+  - **One job** (`ccd325a`): a copy or move of several items, from any route (Explorer's copy-hook hand-off, Add files, Add folders, a drop, the Drop Stack, a re-run), is one job. That means one rail row, one history row, one bar and one countdown over every byte, and the ✓ and ⚠ counts over every file. The items are kept in `Job::items`, `JobDto.items`, the history row's `options_json` and the journal's `JobRecord.items`, so a resume or a re-run copies the items, never the folder they share.
+  - **Ask by default** (`1786f8e`): a job started with no clash rule asks (it was Skip: a shortcut dragged onto one of its name stayed where it was, unasked). A crash resume names `skip` (`54f7845`).
+- [ ] **A job of several items' name in the rail:** it shows the shared folder's name today (e.g. *Downloads*). Show *75 items from Downloads*, in every locale.
+- [ ] **TASK-DH1 — THE DEFAULT DELETE HANDLER** (below).
+
+### TASK-DH1 — THE DEFAULT DELETE HANDLER: Explorer's Delete handed to Freally, secure delete by default (owner, 2026-12-02)
+
+The owner, verbatim:
+- *"I know File Manager is a default copy handler app, but what about a default "Delete" handler app as well, so you can have it handle deleting stuff, and yes, i know it would maybe need a UAC, but can we do that or not just like the default copy handler part, and would the code be half-way similar"*
+- *"i want to ensure it secure deletes if you choose our app"*
+- *"if you have it set to secure delete, we can also have it as a non-secure delete if there could be an option for it"*
+
+**It can be done, and most of it is already built.** Explorer's Delete key, its menu's Delete, Shift+Delete and a drag to the Recycle Bin all run through the same shell file-operation object (`IFileOperation`) the copy handler already catches. The DLL's interceptor (`crates/freally-shellext/src/interceptor.rs`) wraps six slots of its shared method table today: `CopyItems`, `MoveItems`, `CopyItem`, `MoveItem`, `PerformOperations` and `Release`. A delete handler wraps two more (`DeleteItems`, `DeleteItem`) and reads `SetOperationFlags`, which tells a recycle (`FOFX_RECYCLEONDELETE` / `FOF_ALLOWUNDO`) from Shift+Delete.
+
+What is reused, and what is new:
+
+| Part | State |
+|---|---|
+| The DLL, its loader into every Explorer (`--copy-handler`, the Run key), its pinning, its no-panic rules | Reused as is |
+| `plan()` and the hand-off (`spawn_handoff`, `--handoff <verb> --destination … -- <paths>`) | A new verb, `delete` |
+| The chooser (Windows or Freally) and Settings ▸ Shell | Reused, with a second choice beside the paste engine (`delete_engine`: Windows / Freally / Ask) and its own first-run question |
+| The secure-delete engine (`crates/freally-secure-delete`: `shred_file`, `shred_tree`, the methods from one zero pass to Gutmann's 35, the SSD advisory, refusing copy-on-write volumes) | Reused |
+| The Recycle Bin (`trash_commands.rs`) | Reused |
+| Delete and secure-delete **jobs** in the runner | **New**: `JobKind::Delete` and `JobKind::SecureDelete` still fail today (*"not wired into the Phase 5 runner yet"*). One job for the whole selection (`job_plans`, as for a copy), one history row, the count and the bar over every file, pause and cancel |
+| Elevation | **New use of what exists** (`elevate.rs`, `elevate_batch.rs`, the *Retry with elevated permissions* path) |
+
+On the Explorer side most of the code is the copy handler's; on the app's side about half is new: the jobs, the confirmation, the settings.
+
+**What happens when Freally deletes** (the owner's choice, default first):
+1. **Secure delete** (the default, his word): each file overwritten by the chosen method, then removed. It never goes to the Recycle Bin and cannot be recovered. The method is chosen in Settings ▸ Delete; suggest NIST 800-88 Clear (one pass) as the default and ask him.
+2. **To the Recycle Bin**, as Windows does.
+3. **Permanently**, without overwriting (as Shift+Delete).
+
+Explorer's Shift+Delete under option 2 is a permanent delete, as Windows does it.
+
+**Safeguards, each with its test:**
+- **Confirm before every secure delete:** how many items, how big, *permanently erased, not to the Recycle Bin, cannot be recovered*. Nothing is deleted before that answer; the hand-off itself deletes nothing.
+- **SSDs:** an overwrite cannot reach every flash cell (wear levelling and spare blocks). Say so (the engine's `SsdAdvisory`), and point to full-disk encryption for a whole drive.
+- **Copy-on-write and network volumes:** refused or said plainly, as the engine already does.
+- **UAC:** setting the handler up needs no admin (it is per user, like the copy handler). Deleting files Windows protects (Program Files, another user's files) needs elevation, exactly as Explorer asks. It is never done silently.
+- **Anything unknown goes to Windows' own delete, untouched:** the Recycle Bin's own items, libraries and other virtual folders, phones (MTP), zip folders, a mixed operation, Freally not found. A request is never lost, and never deleted twice.
+- **The "too big for the Recycle Bin" question** (Windows asks before deleting permanently) is asked the same way.
+- **Undo:** only option 2 can be undone (the Recycle Bin). The history says so.
+
+**Windows only:** Finder and the Linux file managers offer no such hook; the setting says so on those systems.
+
+**Legal (*docs/legal-review.md*):** Windows' documented shell interfaces, the app's own code, the methods' public standards (DoD 5220.22-M, Gutmann, NIST SP 800-88). No third-party code is added.
+
+**Verify:**
+- The DLL's planning tests: a pure delete batch is handed off with its flags; a mixed one goes to Windows.
+- The hand-off's argv.
+- The runner's delete jobs: one job, the count and the bar, cancel; a secure delete's bytes overwritten before the unlink, through a test hook.
+- An app-leg spec, on scratch files only: never a real folder, never E:.
+- A WebKit test of the confirmation and the settings.
+- The manual UAC pass added to `docs/MANUAL-UAC-TEST.md`.
+
+### Docs lost on Thanksgiving night, found blank (2026-12-02)
+
+The owner pointed at the Nov 26 snapshot on E: (read only, his live permission). These File Manager files were never in git, are all zeros in the snapshot (the SSD trimmed them), and appear in no Claude session record on this PC. They cannot be recovered from anything here:
+- `CopyThat2026-Build-Prompts-Guide.md` (86,733 bytes) and `CopyThat2026-Build-Prompts-Guide2.md` (305,053 bytes): this app's build-prompts guides. A new guide was started on 2026-12-02 at the path this roadmap links to.
+- In `docs/`: `DEVELOPER_GUIDE.md` (14,712), `FAQ.md` (11,554), `PERFORMANCE_TUNING.md` (15,369), `RELEASE_CHECKLIST.md` (9,302), `RESEARCH_PHASE_39.md` (10,670), `SECURITY_REVIEW_PREP.md` (12,675), `SIGNING_UPGRADE.md` (5,537), `dependency-audit.md` (12,808).
+
+If the owner's Google Drive held a copy of his Desktop from before 2026-11-26, that is the last place to look. Otherwise they are written again as each is needed.
+
 ---
 
 # Roadmap
