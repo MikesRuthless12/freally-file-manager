@@ -27,6 +27,11 @@ pub struct Waveform {
     /// Per-bucket RMS — what the ear tracks, and what separates a
     /// level change from a re-encode.
     pub rms: Vec<f32>,
+    /// A hash of every decoded sample, and how many: what "identical
+    /// samples" compares. The buckets alone passed the same samples in
+    /// another order, or a few more at the end (Gemini's review, B-102).
+    #[serde(skip)]
+    pub samples_hash: u64,
 }
 
 /// How two recordings differ.
@@ -145,7 +150,17 @@ pub fn waveform(bytes: &[u8], ext_hint: Option<&str>, buckets: usize) -> Result<
         rms.push((sq / chunk.len() as f64).sqrt() as f32);
     }
 
+    let samples_hash = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        samples.len().hash(&mut h);
+        for s in &samples {
+            s.to_bits().hash(&mut h);
+        }
+        h.finish()
+    };
     Ok(Waveform {
+        samples_hash,
         sample_rate: rate,
         channels,
         duration_secs: if rate == 0 {
@@ -179,7 +194,9 @@ pub fn diff(
     }
 
     Ok(AudioDiff {
-        samples_identical: wa.peaks == wb.peaks && wa.rms == wb.rms,
+        samples_identical: wa.samples_hash == wb.samples_hash
+            && wa.sample_rate == wb.sample_rate
+            && wa.channels == wb.channels,
         duration_delta_secs: (wa.duration_secs - wb.duration_secs).abs(),
         sample_rate_changed: wa.sample_rate != wb.sample_rate,
         channels_changed: wa.channels != wb.channels,
@@ -219,6 +236,20 @@ mod tests {
         (0..n)
             .map(|i| if i % 2 == 0 { amp } else { -amp })
             .collect()
+    }
+
+    /// B-102 (Gemini, 2026-12-01): "identical samples" compared each
+    /// bucket's peaks and RMS only, so the same samples in another order
+    /// within a bucket (or a few more at the end) passed as identical.
+    #[test]
+    fn reordered_samples_are_not_identical() {
+        let a: Vec<i16> = (0..4000).map(|i| ((i * 37) % 2000) as i16 - 1000).collect();
+        let mut b = a.clone();
+        b.swap(10, 11);
+        let d = diff(&wav(&a, 8000), &wav(&b, 8000), Some("wav"), Some("wav"), 8).unwrap();
+        assert!(!d.samples_identical, "a swap inside one bucket");
+        let same = diff(&wav(&a, 8000), &wav(&a, 8000), Some("wav"), Some("wav"), 8).unwrap();
+        assert!(same.samples_identical);
     }
 
     #[test]

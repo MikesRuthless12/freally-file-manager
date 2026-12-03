@@ -116,7 +116,10 @@ pub fn heatmap(a: &[u8], b: &[u8]) -> Result<(Vec<u8>, ImageDiffStats)> {
             } else {
                 changed += 1;
                 max_delta = max_delta.max(worst);
-                delta_sum += (sum / 4) as u64;
+                // Summed whole, divided once at the end: cut to a whole
+                // number per pixel, a change of 1 to 3 units came to 0
+                // (Gemini's review, B-102).
+                delta_sum += u64::from(sum);
                 // Yellow → red by severity.
                 let sev = worst;
                 out.put_pixel(x, y, Rgba([255, 255u8.saturating_sub(sev), 0, 255]));
@@ -139,7 +142,7 @@ pub fn heatmap(a: &[u8], b: &[u8]) -> Result<(Vec<u8>, ImageDiffStats)> {
         mean_channel_delta: if changed == 0 {
             0.0
         } else {
-            delta_sum as f32 / changed as f32
+            delta_sum as f32 / (changed * 4) as f32
         },
     };
     Ok((encode_png(&out)?, stats))
@@ -160,6 +163,22 @@ mod tests {
             *p = Rgba(px);
         }
         encode_png(&img).unwrap()
+    }
+
+    /// B-102 (Gemini, 2026-12-01): each changed pixel's mean was cut to a
+    /// whole number before it was summed, so a change of 1 to 3 units came
+    /// to 0: a picture that differed everywhere reported a mean of 0.
+    #[test]
+    fn a_small_change_has_a_mean_above_zero() {
+        let a = png(4, 4, [10, 20, 30, 255]);
+        let b = png(4, 4, [11, 20, 30, 255]);
+        let s = stats(&a, &b).unwrap();
+        assert_eq!(s.changed_pixels, 16);
+        assert!(
+            (s.mean_channel_delta - 0.25).abs() < 1e-6,
+            "{}",
+            s.mean_channel_delta
+        );
     }
 
     #[test]
