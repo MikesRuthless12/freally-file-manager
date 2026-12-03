@@ -17,7 +17,10 @@
     RemoteResponse,
   } from "../protocol";
 
-  let { link }: { link: PeerLink } = $props();
+  // The name this phone was paired under: the hello said "phone", and the
+  // desktop showed that in place of the name the user gave (Gemini's
+  // review, B-109).
+  let { link, deviceLabel }: { link: PeerLink; deviceLabel: string } = $props();
 
   let jobs = $state<JobSummary[]>([]);
   let history = $state<HistoryRow[]>([]);
@@ -50,8 +53,12 @@
       bytesDone: number;
       bytesTotal: number;
       seenAt: number;
+      /// The row's own number, its key: `seenAt + idx + src` repeated
+      /// for two ticks a millisecond apart, which Svelte 5 refuses (B-109).
+      seq: number;
     }>
   >([]);
+  let nextLiveFile = 1;
   /// Active "loading" jobs (keyed by job_id). While non-empty, all
   /// dashboard buttons disable so a Re-run / Start Copy / etc.
   /// can't fire while the desktop is still enumerating files.
@@ -65,8 +72,12 @@
 
   let buttonsLocked = $derived(busy || loadingJobs.size > 0);
 
-  onMount(() => {
-    void hello();
+  // Hello first: the first refresh went at the same moment, before the
+  // desktop knew this phone (B-109).
+  let gone = false;
+  onMount(async () => {
+    await hello();
+    if (gone) return;
     void refresh();
     pollHandle = setInterval(() => {
       void refresh();
@@ -74,6 +85,7 @@
   });
 
   onDestroy(() => {
+    gone = true;
     if (pollHandle) clearInterval(pollHandle);
   });
 
@@ -103,7 +115,7 @@
       await link.send({
         kind: "hello",
         phone_pubkey_hex: phonePubkeyHex,
-        device_label: "phone",
+        device_label: deviceLabel,
       });
       // Phase 38 — pull the desktop's selected locale so the PWA
       // mirrors it. Fire-and-forget; on error we keep the
@@ -189,6 +201,7 @@
         bytesDone: evt.bytes_done,
         bytesTotal: evt.bytes_total,
         seenAt: Date.now(),
+        seq: nextLiveFile++,
       });
       // Cap at 50 so a long-running tree doesn't unbounded-grow
       // the DOM.
@@ -419,7 +432,7 @@
     <p class="muted">No file events yet.</p>
   {:else}
     <ul class="live-files">
-      {#each liveFiles as f, idx (f.seenAt + idx + f.src)}
+      {#each liveFiles as f (f.seq)}
         <li>
           <div class="row">
             <span class="action {f.action}">{f.action}</span>

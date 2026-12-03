@@ -119,19 +119,20 @@
   function waitForConnection(timeoutMs = 15_000): Promise<void> {
     return new Promise((resolve, reject) => {
       if (link.getStatus().kind === "connected") return resolve();
-      const stop = link.onStatus((s) => {
-        if (s.kind === "connected") {
-          stop();
-          resolve();
-        } else if (s.kind === "error") {
-          stop();
-          reject(new Error(s.message));
-        }
+      // Settled once, its timer cleared: it ran its full fifteen seconds
+      // after every connection (Gemini's review, B-109).
+      let stop: (() => void) | undefined;
+      const settle = (err?: Error) => {
+        clearTimeout(timer);
+        stop?.();
+        if (err) reject(err);
+        else resolve();
+      };
+      const timer = setTimeout(() => settle(new Error("timed out waiting for the desktop")), timeoutMs);
+      stop = link.onStatus((s) => {
+        if (s.kind === "connected") settle();
+        else if (s.kind === "error") settle(new Error(s.message));
       });
-      setTimeout(() => {
-        stop();
-        reject(new Error("timed out waiting for the desktop"));
-      }, timeoutMs);
     });
   }
 
@@ -185,7 +186,7 @@
   {:else if status.kind === "connecting" || status.kind === "idle"}
     <p class="muted">Connecting to {pair.desktopPeerId}…</p>
   {:else if status.kind === "connected"}
-    <Dashboard {link} />
+    <Dashboard {link} deviceLabel={pair.deviceLabel} />
   {:else if status.kind === "error" || status.kind === "disconnected"}
     <Unreachable
       message={shutdownReason

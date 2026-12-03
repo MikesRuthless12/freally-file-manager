@@ -34,7 +34,11 @@ export class PeerLink {
   private eventListeners: PeerEventListener[] = [];
   private pendingRequests: Map<
     number,
-    { resolve: (resp: RemoteResponse) => void; reject: (err: unknown) => void }
+    {
+      resolve: (resp: RemoteResponse) => void;
+      reject: (err: unknown) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
   > = new Map();
   private nextRequestId = 1;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -67,38 +71,56 @@ export class PeerLink {
     const opts = brokerHost
       ? { host: brokerHost, secure: true, path: "/" }
       : undefined;
-    this.peer = opts
+    const peer = opts
       ? new Peer(undefined as unknown as string, opts)
       : new Peer();
+    this.peer = peer;
+    // Each handler acts only while its peer and channel are the current
+    // ones: an old peer's events, fired after a new connect(), set the new
+    // attempt's status (Gemini's review, B-109).
+    const current = () => this.peer === peer;
 
-    this.peer.on("open", () => {
-      const conn = this.peer!.connect(desktopPeerId, {
+    peer.on("open", () => {
+      if (!current()) return;
+      const conn = peer.connect(desktopPeerId, {
         serialization: "json",
       });
       this.conn = conn;
+      const live = () => this.conn === conn;
       conn.on("open", () => {
+        if (!live()) return;
         this.clearConnectTimer();
         this.setStatus({ kind: "connected", desktopPeerId });
       });
       conn.on("data", (data: unknown) => {
-        this.handleIncoming(data);
+        if (live()) this.handleIncoming(data);
       });
       conn.on("close", () => {
-        this.setStatus({ kind: "disconnected" });
+        if (live()) this.setStatus({ kind: "disconnected" });
       });
       conn.on("error", (err) => {
-        this.setStatus({ kind: "error", message: String(err) });
+        if (live()) this.setStatus({ kind: "error", message: String(err) });
       });
     });
 
-    this.peer.on("error", (err) => {
+    peer.on("error", (err) => {
+      if (!current()) return;
       const message = err && (err as { type?: string }).type === "peer-unavailable"
         ? "Desktop is not online — start Freally File Manager on your computer."
         : `${err}`;
       this.setStatus({ kind: "error", message });
     });
 
-    this.peer.on("disconnected", () => {
+    // "disconnected" is the broker going, not the data channel: an open
+    // channel keeps working, so the phone stays connected while the broker
+    // is found again. Read as the session's end, it left a working phone on
+    // "unreachable" (B-109).
+    peer.on("disconnected", () => {
+      if (!current()) return;
+      if (this.conn?.open) {
+        peer.reconnect();
+        return;
+      }
       this.setStatus({ kind: "disconnected" });
     });
   }
@@ -114,14 +136,19 @@ export class PeerLink {
     const reqId = this.nextRequestId++;
     const wire = { req_id: reqId, ...cmd };
     return new Promise<RemoteResponse>((resolve, reject) => {
-      this.pendingRequests.set(reqId, { resolve, reject });
-      this.conn!.send(wire);
-      setTimeout(() => {
-        if (this.pendingRequests.has(reqId)) {
-          this.pendingRequests.delete(reqId);
-          reject(new Error("timeout"));
-        }
+      // Cleared once answered: it ran its full ten seconds after every
+      // answer (B-109).
+      const timer = setTimeout(() => {
+        if (this.pendingRequests.delete(reqId)) reject(new Error("timeout"));
       }, timeoutMs);
+      this.pendingRequests.set(reqId, { resolve, reject, timer });
+      try {
+        this.conn!.send(wire);
+      } catch (e) {
+        clearTimeout(timer);
+        this.pendingRequests.delete(reqId);
+        reject(e);
+      }
     });
   }
 
@@ -163,11 +190,16 @@ export class PeerLink {
   /// purpose — see `connect()`.
   private teardown(): void {
     this.clearConnectTimer();
-    this.conn?.close();
-    this.peer?.destroy();
+    // Let go first, so what closing them fires is an old peer's (B-109).
+    const { conn, peer } = this;
     this.conn = null;
     this.peer = null;
-    this.pendingRequests.forEach((p) => p.reject(new Error("disconnected")));
+    conn?.close();
+    peer?.destroy();
+    this.pendingRequests.forEach((p) => {
+      clearTimeout(p.timer);
+      p.reject(new Error("disconnected"));
+    });
     this.pendingRequests.clear();
   }
 
@@ -191,6 +223,7 @@ export class PeerLink {
     if (reqId !== undefined && this.pendingRequests.has(reqId)) {
       const handler = this.pendingRequests.get(reqId)!;
       this.pendingRequests.delete(reqId);
+      clearTimeout(handler.timer);
       handler.resolve(resp);
     } else {
       // Streaming event (no matching request) — fire onEvent.
