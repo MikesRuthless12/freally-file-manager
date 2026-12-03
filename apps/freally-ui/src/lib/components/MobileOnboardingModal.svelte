@@ -19,7 +19,6 @@
   import { invoke } from "@tauri-apps/api/core";
   import { escapeToClose } from "../a11y";
   import { t } from "../i18n";
-  import { onMount } from "svelte";
 
   type Props = {
     open: boolean;
@@ -33,17 +32,24 @@
   let pwaUrl = $state<string | null>(null);
   let busy = $state(false);
 
-  onMount(async () => {
-    await loadQr();
+  // The QR only once the modal opens: it was made over IPC at every
+  // launch, open or not (Gemini's review, O-28).
+  let qrLoading = false;
+  $effect(() => {
+    if (open && qrPngBase64 === null) void loadQr();
   });
 
   async function loadQr() {
+    if (qrLoading) return;
+    qrLoading = true;
     try {
       const dto = (await invoke("mobile_onboarding_qr")) as { url: string; qrPngBase64: string };
       qrPngBase64 = dto.qrPngBase64;
       pwaUrl = dto.url;
     } catch (e) {
       console.error("mobile_onboarding_qr", e);
+    } finally {
+      qrLoading = false;
     }
   }
 

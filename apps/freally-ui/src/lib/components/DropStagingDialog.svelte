@@ -117,20 +117,22 @@
   // `groupBounds` returns the [min, max] range for whichever group
   // the caller's row belongs to, so up/down moves can clamp to
   // their own group and never hop across the fence.
+  // Each group's first and last row, found in one pass when the order
+  // changes: every row's arrows scanned the whole list, twice (Gemini's
+  // review, O-28).
+  const groupEdges = $derived.by(() => {
+    const edges = { file: { min: -1, max: -1 }, folder: { min: -1, max: -1 } };
+    ordered.forEach((idx, i) => {
+      const group = metas[idx].isDir ? edges.folder : edges.file;
+      if (group.min < 0) group.min = i;
+      group.max = i;
+    });
+    return edges;
+  });
+
   function groupBounds(row: number): { min: number; max: number } {
-    const isFolder = metas[ordered[row]].isDir;
-    let min = 0;
-    let max = ordered.length - 1;
-    for (let i = 0; i < ordered.length; i++) {
-      if (metas[ordered[i]].isDir === isFolder) {
-        if (min === 0 && i > 0) min = min === 0 ? i : min;
-        max = i;
-      }
-    }
-    // First pass of `min` above is fiddly; recompute cleanly:
-    min = ordered.findIndex((idx) => metas[idx].isDir === isFolder);
-    if (min < 0) min = 0;
-    return { min, max };
+    const group = metas[ordered[row]].isDir ? groupEdges.folder : groupEdges.file;
+    return { min: Math.max(group.min, 0), max: group.max };
   }
 
   function applySort(mode: SortMode) {
