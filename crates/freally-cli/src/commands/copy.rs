@@ -202,7 +202,10 @@ pub(crate) async fn run(
         match result {
             Ok(()) => {
                 let bytes = bytes_acc.load(std::sync::atomic::Ordering::Relaxed);
-                let files = files_acc.load(std::sync::atomic::Ordering::Relaxed).max(1);
+                // As counted: an empty folder's copy reported one file
+                // (Gemini's review, B-115); a single file's `Completed`
+                // already counts it.
+                let files = files_acc.load(std::sync::atomic::Ordering::Relaxed);
                 let errors = errors_acc.load(std::sync::atomic::Ordering::Relaxed);
                 let torn = torn_acc.load(std::sync::atomic::Ordering::Relaxed);
                 let duration_ms = job_started_at.elapsed().as_millis() as u64;

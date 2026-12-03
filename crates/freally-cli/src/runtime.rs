@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use crate::ExitCode;
-use crate::cli::{Cli, Cmd};
+use crate::cli::{Cli, Cmd, GlobalArgs, LogLevel};
 use crate::commands;
 use crate::output::{OutputMode, OutputWriter};
 
@@ -29,9 +29,53 @@ fn build_runtime() -> tokio::runtime::Runtime {
         .expect("tokio runtime build")
 }
 
+/// The engine's tracing level for `--log-level`.
+fn tracing_level(level: LogLevel) -> tracing::Level {
+    match level {
+        LogLevel::Error => tracing::Level::ERROR,
+        LogLevel::Warn => tracing::Level::WARN,
+        LogLevel::Info => tracing::Level::INFO,
+        LogLevel::Debug => tracing::Level::DEBUG,
+        LogLevel::Trace => tracing::Level::TRACE,
+    }
+}
+
+/// The engine's tracing on stderr, at `--log-level`: the flag was taken and
+/// nothing used it (Gemini's review, B-115). Stdout stays the output's.
+fn init_tracing(global: &GlobalArgs) {
+    use std::io::IsTerminal;
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing_level(global.log_level))
+        .with_writer(std::io::stderr)
+        .with_ansi(!global.no_color && std::io::stderr().is_terminal())
+        .try_init();
+}
+
+/// A global flag no part of this command reads, refused: `--profile` was
+/// read by nothing, `--config` by `config` alone, and both were taken and
+/// silently ignored (Gemini's review, B-115).
+fn unread_flag(cli: &Cli) -> Option<&'static str> {
+    if cli.global.profile.is_some() {
+        return Some("--profile");
+    }
+    if cli.global.config.is_some() && !matches!(cli.command, Cmd::Config(_)) {
+        return Some("--config");
+    }
+    None
+}
+
 pub(crate) fn dispatch(cli: Cli) -> ExitCode {
     let mode = OutputMode::from_global(cli.global.json, cli.global.quiet);
     let writer = Arc::new(OutputWriter::stdout(mode));
+    if let Some(flag) = unread_flag(&cli) {
+        let exit = ExitCode::ConfigInvalid;
+        let _ = writer.emit(crate::output::JsonEventKind::Error {
+            message: format!("{flag} is not read by this command"),
+            code: exit.as_u8(),
+        });
+        return exit;
+    }
+    init_tracing(&cli.global);
 
     let rt = build_runtime();
     let _enter = rt.enter();
@@ -68,4 +112,21 @@ pub(crate) fn dispatch(cli: Cli) -> ExitCode {
             Cmd::Completions(args) => commands::completions::run(args).await,
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::LogLevel;
+
+    /// B-115 (Gemini, 2026-12-01): --log-level was taken and nothing used
+    /// it. Each level is the engine's tracing level.
+    #[test]
+    fn each_log_level_is_a_tracing_level() {
+        assert_eq!(tracing_level(LogLevel::Error), tracing::Level::ERROR);
+        assert_eq!(tracing_level(LogLevel::Warn), tracing::Level::WARN);
+        assert_eq!(tracing_level(LogLevel::Info), tracing::Level::INFO);
+        assert_eq!(tracing_level(LogLevel::Debug), tracing::Level::DEBUG);
+        assert_eq!(tracing_level(LogLevel::Trace), tracing::Level::TRACE);
+    }
 }

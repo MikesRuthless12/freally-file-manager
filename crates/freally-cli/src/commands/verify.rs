@@ -118,10 +118,12 @@ fn read_sidecar_for_path(
     target: &std::path::Path,
 ) -> std::io::Result<Option<String>> {
     let body = std::fs::read_to_string(sidecar)?;
-    let target_name = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or_default();
+    // A name that isn't UTF-8 can't be written in a text sidecar: it was
+    // looked up as "", and matched a line with a digest and no name
+    // (Gemini's review, B-115).
+    let Some(target_name) = target.file_name().and_then(|n| n.to_str()) else {
+        return Ok(None);
+    };
     for line in body.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -133,6 +135,9 @@ fn read_sidecar_for_path(
         let hex = parts.next().unwrap_or_default();
         let rest = parts.next().unwrap_or_default().trim_start();
         let rest = rest.strip_prefix('*').unwrap_or(rest);
+        if rest.is_empty() {
+            continue;
+        }
         if rest == target_name
             || std::path::Path::new(rest)
                 .file_name()
@@ -143,4 +148,35 @@ fn read_sidecar_for_path(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B-115 (Gemini, 2026-12-01): a name that isn't UTF-8 was looked up as
+    /// "", and matched a sidecar line with a digest and no name.
+    #[test]
+    fn a_line_with_no_name_matches_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("sums.txt");
+        std::fs::write(&sidecar, "abc123\ndef456  other.bin\n").unwrap();
+        #[cfg(windows)]
+        let odd = {
+            use std::os::windows::ffi::OsStringExt;
+            std::ffi::OsString::from_wide(&[0xD800])
+        };
+        #[cfg(unix)]
+        let odd = {
+            use std::os::unix::ffi::OsStrExt;
+            std::ffi::OsStr::from_bytes(b"\xff").to_os_string()
+        };
+        let target = dir.path().join(odd);
+        assert_eq!(read_sidecar_for_path(&sidecar, &target).unwrap(), None);
+        let named = dir.path().join("other.bin");
+        assert_eq!(
+            read_sidecar_for_path(&sidecar, &named).unwrap().as_deref(),
+            Some("def456")
+        );
+    }
 }

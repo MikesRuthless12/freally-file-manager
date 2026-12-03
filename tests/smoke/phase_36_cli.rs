@@ -230,6 +230,85 @@ fn case07_phase_36_fluent_keys_present_in_every_locale() {
 // Helpers
 // ---------------------------------------------------------------------
 
+/// B-115 (Gemini, 2026-12-01): a path the safety guard refused exited
+/// 2, the code for "a plan has actions pending"; a spec's bad path is a
+/// bad config, 9, as a path that isn't absolute already was.
+#[test]
+fn case08_schedule_refusing_a_path_exits_config_invalid() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().display().to_string().replace('\\', "/");
+    for sub in ["src", "dst", "sub"] {
+        fs::create_dir(dir.path().join(sub)).unwrap();
+    }
+    fs::write(
+        dir.path().join("job.toml"),
+        format!(
+            r#"
+[job]
+kind = "copy"
+source = ["{root}/src"]
+destination = "{root}/dst"
+
+[schedule]
+cron = "daily"
+"#
+        ),
+    )
+    .unwrap();
+    // The spec is read, and the path guard refuses its `..`.
+    let through = dir.path().join("sub").join("..").join("job.toml");
+    run_capture_with_status(
+        [
+            "freally",
+            "--json",
+            "schedule",
+            "--spec",
+            &through.display().to_string(),
+        ],
+        ExitCode::ConfigInvalid,
+    );
+}
+
+/// B-115: an empty folder's copy reported one file.
+#[test]
+fn case09_copying_an_empty_folder_reports_no_files() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("empty");
+    fs::create_dir(&src).unwrap();
+    let dst = dir.path().join("dst");
+    fs::create_dir(&dst).unwrap();
+    let captured = run_capture([
+        "freally",
+        "--json",
+        "copy",
+        &src.display().to_string(),
+        &dst.display().to_string(),
+    ]);
+    let files: Vec<u64> = captured
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|v| v["kind"] == "job_completed")
+        .filter_map(|v| v["files"].as_u64())
+        .collect();
+    assert_eq!(files, vec![0], "{captured}");
+}
+
+/// B-115: --profile was read by nothing, and --config by `config` alone;
+/// both were taken and silently ignored. Given where nothing reads them,
+/// they're refused. --log-level is used.
+#[test]
+fn case10_a_global_flag_nothing_reads_is_refused() {
+    run_capture_with_status(
+        ["freally", "--profile", "work", "version"],
+        ExitCode::ConfigInvalid,
+    );
+    run_capture_with_status(
+        ["freally", "--config", "elsewhere.toml", "version"],
+        ExitCode::ConfigInvalid,
+    );
+    run_capture(["freally", "--log-level", "trace", "version"]);
+}
+
 fn write_three_file_spec(root: &Path, kind: &str) -> (PathBuf, PathBuf, PathBuf) {
     let src = root.join("src");
     fs::create_dir(&src).unwrap();

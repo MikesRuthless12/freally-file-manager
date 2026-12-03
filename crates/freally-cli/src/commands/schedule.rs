@@ -10,11 +10,11 @@
 //!
 //! Exit codes:
 //! - `0` — render succeeded.
-//! - `2` — a Phase 17a path-safety guard rejected one of the
-//!   paths embedded in the jobspec. The CLI emits an
-//!   `error.path-rejected` event with the offending path.
 //! - `9` — `[schedule]` block missing or unsupported, paths not
-//!   absolute, or job kind not in `{copy, move, sync}`.
+//!   absolute, a path a Phase 17a safety guard refused (an error event
+//!   names it), or job kind not in `{copy, move, sync}`. A refused path
+//!   exited 2, the code for "a plan has actions pending" (Gemini's
+//!   review, B-115).
 
 use std::sync::Arc;
 
@@ -22,7 +22,7 @@ use crate::ExitCode;
 use crate::cli::{GlobalArgs, ScheduleArgs, ScheduleHostKind};
 use crate::jobspec::JobSpec;
 use crate::output::{JsonEventKind, OutputWriter};
-use crate::schedule::{ScheduleError, ScheduleHostOs, render_schedule};
+use crate::schedule::{ScheduleHostOs, render_schedule};
 
 pub(crate) async fn run(
     _global: &GlobalArgs,
@@ -48,10 +48,7 @@ pub(crate) async fn run(
     let render = match render_schedule(&spec, &args.spec, host) {
         Ok(r) => r,
         Err(e) => {
-            let exit = match &e {
-                ScheduleError::PathRejected { .. } => ExitCode::PendingActions,
-                _ => ExitCode::ConfigInvalid,
-            };
+            let exit = ExitCode::ConfigInvalid;
             let _ = writer.emit(JsonEventKind::Error {
                 message: e.to_string(),
                 code: exit.as_u8(),

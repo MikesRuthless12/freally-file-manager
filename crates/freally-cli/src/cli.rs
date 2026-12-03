@@ -63,14 +63,15 @@ pub struct GlobalArgs {
     #[arg(long, global = true, value_enum, default_value_t = LogLevel::Warn)]
     pub log_level: LogLevel,
 
-    /// Path to a `freally.toml` config override. Falls back to
-    /// `<config-dir>/Freally/freally.toml` when omitted.
+    /// Path to a `freally.toml` config override, for `freally config`
+    /// (no other command reads it, so elsewhere it is refused). Falls
+    /// back to `<config-dir>/Freally/freally.toml` when omitted.
     #[arg(long, global = true, value_name = "PATH")]
     pub config: Option<PathBuf>,
 
     /// Profile name for routing settings (per-machine vs per-user).
-    /// Reserved for the Phase 12 settings router; today this only
-    /// affects the in-memory copy of `Settings::profile`.
+    /// Reserved for the Phase 12 settings router: nothing reads it yet,
+    /// so giving it is refused rather than ignored.
     #[arg(long, global = true, value_name = "NAME")]
     pub profile: Option<String>,
 }

@@ -35,6 +35,10 @@ serde_json = "1"
 # 0.8 → 0.9 to keep one `toml` resolution across the workspace).
 toml = "0.9"
 thiserror = "2"
+# `--log-level`: the engine's tracing events, on stderr at the level asked
+# for (Gemini's review, B-115). Both MIT, both already in the workspace.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "ansi"] }
 tokio = { version = "1", features = [
     "fs",
     "io-util",
