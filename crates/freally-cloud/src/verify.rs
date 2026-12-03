@@ -75,6 +75,11 @@ pub enum VerifyError {
         local_hex: String,
         remote_hex: String,
     },
+    /// The uploaded object isn't there at all. It came back `Unverified`
+    /// when round trips were off, as if it had uploaded (Gemini's
+    /// review, B-98).
+    #[error("the uploaded object {0} isn't on the remote")]
+    Missing(String),
 }
 
 /// What the verify step actually produced.
@@ -139,6 +144,9 @@ pub async fn verify_upload(
     //    reconcile client-side — we detect the hyphen and fall
     //    through to the round-trip path in that case.
     let meta = target.stat(dst_key).await?;
+    if meta.is_none() {
+        return Err(VerifyError::Missing(dst_key.to_string()));
+    }
     if matches!(algorithm, VerifyAlgorithm::Md5)
         && let Some(meta) = meta.as_ref()
     {
@@ -198,8 +206,13 @@ pub async fn verify_upload(
         });
     }
 
-    let pulled = target.get(dst_key).await?;
-    let remote_hex = hash_bytes(&pulled, algorithm);
+    // Read in windows where the target can stream (an OpenDAL operator),
+    // so a large object is never held whole (B-98); otherwise whole.
+    let size = meta.as_ref().and_then(|m| m.size);
+    let remote_hex = match (target.as_opendal_operator(), size) {
+        (Some(op), Some(size)) => hash_remote_in_windows(op, dst_key, size, algorithm).await?,
+        _ => hash_bytes(&target.get(dst_key).await?, algorithm),
+    };
     if remote_hex == local_hex {
         Ok(VerifyOutcome::Matched {
             algorithm,
@@ -283,6 +296,52 @@ async fn stream_through(
     }
 }
 
+/// The remote object's hash, read [`ROUND_TRIP_WINDOW`] bytes at a time.
+async fn hash_remote_in_windows(
+    op: &opendal::Operator,
+    key: &str,
+    size: u64,
+    algorithm: VerifyAlgorithm,
+) -> Result<String, VerifyError> {
+    use md5::Digest as _;
+    enum Running {
+        Blake3(Box<blake3::Hasher>),
+        Sha256(sha2::Sha256),
+        Md5(md5::Md5),
+    }
+    let mut running = match algorithm {
+        VerifyAlgorithm::Blake3 => Running::Blake3(Box::default()),
+        VerifyAlgorithm::Sha256 => Running::Sha256(sha2::Sha256::new()),
+        VerifyAlgorithm::Md5 => Running::Md5(md5::Md5::new()),
+    };
+    let reader = op.reader(key).await.map_err(BackendError::from)?;
+    let mut at = 0u64;
+    while at < size {
+        let end = (at + ROUND_TRIP_WINDOW).min(size);
+        let window = reader
+            .read(at..end)
+            .await
+            .map_err(BackendError::from)?
+            .to_bytes();
+        match &mut running {
+            Running::Blake3(h) => {
+                h.update(&window);
+            }
+            Running::Sha256(h) => sha2::Digest::update(h, &window),
+            Running::Md5(h) => h.update(&window),
+        }
+        at = end;
+    }
+    Ok(match running {
+        Running::Blake3(h) => h.finalize().to_hex().to_string(),
+        Running::Sha256(h) => hex::encode(sha2::Digest::finalize(h)),
+        Running::Md5(h) => hex::encode(h.finalize()),
+    })
+}
+
+/// How much of a remote object a round trip reads at a time.
+const ROUND_TRIP_WINDOW: u64 = 8 * 1024 * 1024;
+
 fn hash_bytes(bytes: &Bytes, algorithm: VerifyAlgorithm) -> String {
     match algorithm {
         VerifyAlgorithm::Blake3 => blake3::hash(bytes).to_hex().to_string(),
@@ -304,6 +363,59 @@ fn hash_bytes(bytes: &Bytes, algorithm: VerifyAlgorithm) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-98 (Gemini, 2026-12-01): an object that wasn't there at all came
+    /// back `Unverified` ("no comparable checksum") when round trips were
+    /// off, as if it had uploaded. A missing object is an error.
+    #[tokio::test]
+    async fn a_missing_upload_is_an_error_not_unverified() {
+        let remote = tempfile::tempdir().unwrap();
+        let local = tempfile::tempdir().unwrap();
+        let src = local.path().join("a.bin");
+        std::fs::write(&src, b"abc").unwrap();
+        let target = local_target(remote.path());
+        let outcome = verify_upload(
+            &src,
+            &target,
+            "absent.bin",
+            VerifyAlgorithm::Md5,
+            false,
+            &|_| {},
+        )
+        .await;
+        assert!(
+            matches!(outcome, Err(VerifyError::Missing(_))),
+            "{outcome:?}"
+        );
+    }
+
+    /// A round trip reads the object in windows where the target can
+    /// stream it, so a large one is never held whole (B-98); the answer
+    /// is the same.
+    #[tokio::test]
+    async fn a_round_trip_matches_a_large_object_read_in_windows() {
+        let remote = tempfile::tempdir().unwrap();
+        let local = tempfile::tempdir().unwrap();
+        let body: Vec<u8> = (0..20 * 1024 * 1024u32).map(|i| (i % 251) as u8).collect();
+        let src = local.path().join("big.bin");
+        std::fs::write(&src, &body).unwrap();
+        std::fs::write(remote.path().join("big.bin"), &body).unwrap();
+        let target = local_target(remote.path());
+        let outcome = verify_upload(
+            &src,
+            &target,
+            "big.bin",
+            VerifyAlgorithm::Blake3,
+            true,
+            &|_| {},
+        )
+        .await
+        .expect("verified");
+        assert!(
+            matches!(outcome, VerifyOutcome::Matched { .. }),
+            "{outcome:?}"
+        );
+    }
     use crate::backend::{Backend, BackendConfig, BackendKind, LocalFsConfig, make_operator};
     use crate::target::OperatorTarget;
 

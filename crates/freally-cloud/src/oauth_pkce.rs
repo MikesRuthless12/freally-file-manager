@@ -265,29 +265,46 @@ pub fn run_pkce_redirect_listener(
             continue;
         }
 
-        // Send a minimal success page before returning.
-        let body = if code.is_none() {
-            "<h1>Freally File Manager — authorization failed</h1><p>Please return to the app.</p>"
-        } else {
-            "<h1>Freally File Manager — authorization complete</h1><p>You can close this window.</p>"
-        };
-        let response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        );
+        let (outcome, response) = redirect_outcome(code, state, &flow.state);
         let _ = stream.write_all(response.as_bytes());
         let _ = stream.flush();
-
-        let code = code.ok_or_else(|| OAuthError::Provider("no `code` in redirect".into()))?;
-        let state = state.unwrap_or_default();
-        if state != flow.state {
-            return Err(OAuthError::Provider(
-                "redirect `state` mismatch — possible CSRF".into(),
-            ));
-        }
-        return Ok(code);
+        return outcome;
     }
+}
+
+/// What a redirect carrying `code` and `state` comes to, and the page the
+/// browser is shown for it. Decided before anything is sent: the browser
+/// was told "authorization complete" before `state` was checked, so a
+/// forged or stale redirect was answered as a success (Gemini's review,
+/// B-98).
+fn redirect_outcome(
+    code: Option<String>,
+    state: Option<String>,
+    expected_state: &str,
+) -> (Result<String, OAuthError>, String) {
+    let outcome = match code {
+        None => Err(OAuthError::Provider("no `code` in redirect".into())),
+        Some(_) if state.as_deref() != Some(expected_state) => Err(OAuthError::Provider(
+            "redirect `state` mismatch — possible CSRF".into(),
+        )),
+        Some(code) => Ok(code),
+    };
+    let (status, body) = if outcome.is_ok() {
+        (
+            "200 OK",
+            "<h1>Freally File Manager — authorization complete</h1><p>You can close this window.</p>",
+        )
+    } else {
+        (
+            "400 Bad Request",
+            "<h1>Freally File Manager — authorization failed</h1><p>Please return to the app.</p>",
+        )
+    };
+    let response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    (outcome, response)
 }
 
 /// How long to sleep between `accept` polls while waiting for the
@@ -474,6 +491,28 @@ fn url_decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-98 (Gemini, 2026-12-01): the browser was told "authorization
+    /// complete" before the redirect's `state` was checked, so a forged
+    /// or stale one was answered as a success. The answer follows the
+    /// check.
+    #[test]
+    fn a_redirect_is_answered_only_after_its_state_is_checked() {
+        let (ok, page) = redirect_outcome(Some("abc".into()), Some("expected".into()), "expected");
+        assert_eq!(ok.unwrap(), "abc");
+        assert!(page.starts_with("HTTP/1.1 200 ") && page.contains("complete"));
+
+        let (forged, page) = redirect_outcome(Some("abc".into()), Some("wrong".into()), "expected");
+        assert!(forged.is_err());
+        assert!(
+            page.starts_with("HTTP/1.1 400 ") && page.contains("failed"),
+            "{page}"
+        );
+
+        let (no_code, page) = redirect_outcome(None, Some("expected".into()), "expected");
+        assert!(no_code.is_err());
+        assert!(page.starts_with("HTTP/1.1 400 "));
+    }
 
     /// Browsers commonly open a speculative connection before issuing
     /// the real request. The listener accepted exactly once, so that

@@ -198,6 +198,12 @@ impl CloudSink for FreallyCloudSink {
         // on a fresh runtime thread when validation fails.
         let cleanup_operator = operator.clone();
         let cleanup_path = path_owned.clone();
+        // Set once the remote writer is open: before that nothing remote
+        // was touched, and a failure (the local file wouldn't open) must
+        // not delete what's there, an earlier good copy under the same
+        // name (Gemini's review, B-98).
+        let began = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let began_in_worker = began.clone();
 
         // Spawn the worker in a thread, then drain progress on this
         // thread until the worker joins.
@@ -212,6 +218,7 @@ impl CloudSink for FreallyCloudSink {
                     let mut file = tokio::fs::File::open(&source_owned)
                         .await
                         .map_err(|e| format!("open {}: {e}", source_owned.display()))?;
+                    began_in_worker.store(true, std::sync::atomic::Ordering::Release);
                     let mut writer = operator
                         .writer(&path_owned)
                         .await
@@ -276,6 +283,7 @@ impl CloudSink for FreallyCloudSink {
                      remote object best-effort deleted"
                 ))
             }
+            Err(e) if !began.load(std::sync::atomic::Ordering::Acquire) => Err(e),
             Err(e) => {
                 // Worker errored or panicked — same cleanup as the
                 // mismatch path: the writer may have flushed some
@@ -366,6 +374,36 @@ mod tests {
         for name in ["one.bin", "two.bin", "three.bin"] {
             sink.put_blocking(name, b"x").expect(name);
         }
+    }
+
+    /// B-98 (Gemini, 2026-12-01): when the local file couldn't be opened,
+    /// before anything was written, the failed upload's cleanup deleted
+    /// the remote path anyway: an earlier good copy under the same name.
+    /// (A folder is measured but not opened on Windows.)
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_open_leaves_the_remote_file_alone() {
+        let remote = tempfile::tempdir().expect("tempdir");
+        std::fs::write(remote.path().join("kept.bin"), b"an earlier good copy").unwrap();
+        let backend = Backend {
+            name: "cloud-sink-test".into(),
+            kind: BackendKind::LocalFs,
+            config: BackendConfig::LocalFs(LocalFsConfig {
+                root: remote.path().to_string_lossy().into_owned(),
+            }),
+        };
+        let target = Arc::new(OperatorTarget::new(
+            "cloud-sink-test",
+            make_operator(&backend, None).expect("operator"),
+        ));
+        let sink = FreallyCloudSink::new(target).expect("sink");
+        let local = tempfile::tempdir().expect("tempdir");
+        let refused = sink.put_stream_blocking("kept.bin", local.path(), 64 * 1024, &|_| {});
+        assert!(refused.is_err());
+        assert_eq!(
+            std::fs::read(remote.path().join("kept.bin")).unwrap(),
+            b"an earlier good copy"
+        );
     }
 
     #[test]

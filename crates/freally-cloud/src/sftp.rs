@@ -545,10 +545,12 @@ impl CopyTarget for SftpTarget {
         use tokio::io::AsyncWriteExt;
         let remote = self.resolve(path)?;
         self.with_session(|sftp| async move {
-            if let Some(parent) = remote.rsplit_once('/').map(|(p, _)| p)
-                && !parent.is_empty()
-            {
-                let _ = sftp.create_dir(parent).await;
+            // Every folder on the way, shallowest first: only the file's
+            // own was made, so an upload two folders deep failed (Gemini's
+            // review, B-98). A folder already there answers with an error,
+            // which is fine.
+            for dir in parent_dirs(&remote) {
+                let _ = sftp.create_dir(dir).await;
             }
             let mut file = sftp
                 .open_with_flags(
@@ -662,9 +664,41 @@ impl CopyTarget for SftpTarget {
     }
 }
 
+/// The folders above `remote`, shallowest first: `/data/a/f` gives
+/// `/data` and `/data/a`.
+fn parent_dirs(remote: &str) -> Vec<String> {
+    let Some((parent, _)) = remote.rsplit_once('/') else {
+        return Vec::new();
+    };
+    let mut dirs = Vec::new();
+    for (at, ch) in parent.char_indices() {
+        if ch == '/' && at > 0 {
+            dirs.push(parent[..at].to_string());
+        }
+    }
+    if !parent.is_empty() {
+        dirs.push(parent.to_string());
+    }
+    dirs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-98 (Gemini, 2026-12-01): an upload made only the file's own
+    /// folder, so one into a folder two levels new failed. Every folder
+    /// on the way is made, shallowest first.
+    #[test]
+    fn every_folder_above_an_upload_is_made() {
+        assert_eq!(
+            parent_dirs("/data/a/b/f.bin"),
+            vec!["/data", "/data/a", "/data/a/b"]
+        );
+        assert_eq!(parent_dirs("rel/x/f.bin"), vec!["rel", "rel/x"]);
+        assert!(parent_dirs("f.bin").is_empty());
+        assert!(parent_dirs("/f.bin").is_empty());
+    }
 
     /// A `known_hosts` seeded by OpenSSH holds one line per key type
     /// for the same host. All of them must be honoured: the server
