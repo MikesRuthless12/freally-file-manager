@@ -73,6 +73,76 @@ pub fn read_paste() -> Result<(Vec<PathBuf>, bool), ClipboardError> {
     Ok((paths, paste_is_move(effect)))
 }
 
+/// What the clipboard watcher keeps between looks (Gemini's review, O-9):
+/// the last token, and on Linux one clipboard handle, its text read once a
+/// look. Linux opened a new clipboard, read and hashed its whole text, then
+/// opened another and read it all again on a change.
+pub struct ClipboardWatch {
+    last: u64,
+    #[cfg(target_os = "linux")]
+    board: Option<arboard::Clipboard>,
+}
+
+impl ClipboardWatch {
+    /// Seeded with what's on the clipboard now, so only a change is news.
+    pub fn new() -> Self {
+        let mut watch = Self {
+            last: 0,
+            #[cfg(target_os = "linux")]
+            board: None,
+        };
+        let _ = watch.changed_files();
+        watch
+    }
+
+    /// The files on the clipboard, if it changed since the last look and
+    /// holds some.
+    #[cfg(not(target_os = "linux"))]
+    pub fn changed_files(&mut self) -> Option<Vec<PathBuf>> {
+        let token = sequence_token();
+        if token == self.last {
+            return None;
+        }
+        self.last = token;
+        read_file_paths().ok().filter(|paths| !paths.is_empty())
+    }
+
+    /// The files on the clipboard, if it changed since the last look and
+    /// holds some: one read of its text, through one handle.
+    #[cfg(target_os = "linux")]
+    pub fn changed_files(&mut self) -> Option<Vec<PathBuf>> {
+        use std::hash::{Hash, Hasher};
+        let board = match &mut self.board {
+            Some(board) => board,
+            None => self.board.insert(arboard::Clipboard::new().ok()?),
+        };
+        let text = match board.get_text() {
+            Ok(text) => text,
+            Err(arboard::Error::ContentNotAvailable) => String::new(),
+            Err(_) => {
+                // Opened afresh next time.
+                self.board = None;
+                String::new()
+            }
+        };
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut hasher);
+        let token = hasher.finish();
+        if token == self.last {
+            return None;
+        }
+        self.last = token;
+        let paths = linux_impl::parse_uri_list(&text);
+        (!paths.is_empty()).then_some(paths)
+    }
+}
+
+impl Default for ClipboardWatch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Monotonically-increasing token that changes whenever the
 /// clipboard contents change. The watcher compares successive calls;
 /// equality means "nothing happened, skip the work".
