@@ -225,3 +225,98 @@ async fn a_move_across_filesystems_deletes_only_what_it_copied() {
         "the skipped one keeps its only copy"
     );
 }
+
+/// B-88 (Gemini, 2026-12-01): a move file by file removed every empty
+/// source folder before it looked at its own result, so a move that
+/// failed or was cancelled deleted folders empty from the start, which it
+/// never reached and never made at the destination.
+#[tokio::test]
+async fn a_move_that_stops_keeps_the_sources_empty_folders() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("src");
+    let dst = dir.path().join("dst");
+    write(&src.join("a.txt"), "a");
+    std::fs::create_dir_all(src.join("empty")).unwrap();
+    // A destination folder already there: the move goes file by file.
+    std::fs::create_dir_all(&dst).unwrap();
+
+    let ctrl = CopyControl::new();
+    ctrl.cancel();
+    let (tx, mut rx) = mpsc::channel::<CopyEvent>(256);
+    let moving = tokio::spawn({
+        let (src, dst) = (src.clone(), dst.clone());
+        async move { move_tree(&src, &dst, MoveOptions::default(), ctrl, tx).await }
+    });
+    while rx.recv().await.is_some() {}
+    assert!(moving.await.unwrap().is_err(), "a cancelled move fails");
+    assert!(src.join("empty").is_dir(), "the empty folder stays");
+    assert_eq!(read(&src.join("a.txt")), "a");
+}
+
+#[derive(Debug, Default)]
+struct Versions(std::sync::Mutex<Vec<std::path::PathBuf>>);
+
+impl freally_core::VersioningSink for Versions {
+    fn snapshot_before_overwrite(&self, dst: &Path, _job: Option<i64>) -> Result<bool, String> {
+        self.0.lock().unwrap().push(dst.to_path_buf());
+        Ok(true)
+    }
+}
+
+struct NoEncoder;
+
+impl freally_core::OutboardEncoder for NoEncoder {
+    fn update(&mut self, _bytes: &[u8]) {}
+    fn finalize(self: Box<Self>) -> ([u8; 32], Vec<u8>) {
+        ([0; 32], Vec::new())
+    }
+}
+
+#[derive(Debug, Default)]
+struct Manifest(std::sync::Mutex<Vec<std::path::PathBuf>>);
+
+impl freally_core::ProvenanceSink for Manifest {
+    fn make_encoder(&self) -> Box<dyn freally_core::OutboardEncoder> {
+        Box::new(NoEncoder)
+    }
+    fn record_file(&self, _src: &Path, dst: &Path, _size: u64, _root: [u8; 32], _bao: Vec<u8>) {
+        self.0.lock().unwrap().push(dst.to_path_buf());
+    }
+}
+
+/// B-88 (Gemini, 2026-12-01): a move on one drive is a rename, and the
+/// rename skipped what a copy does: the file it replaced was never
+/// versioned, and the moved file never reached the job's provenance
+/// manifest.
+#[tokio::test]
+async fn a_renamed_file_is_versioned_and_recorded_as_a_copied_one_is() {
+    let d = tempdir().unwrap();
+    let src = d.path().join("new.txt");
+    let dst = d.path().join("old.txt");
+    write(&src, "new");
+    write(&dst, "old");
+    let versions = std::sync::Arc::new(Versions::default());
+    let manifest = std::sync::Arc::new(Manifest::default());
+    let mut opts = moving(CollisionPolicy::Overwrite);
+    opts.copy.versioning = freally_core::VersioningPolicy {
+        enabled: true,
+        ..Default::default()
+    };
+    opts.copy.versioning_sink = Some(versions.clone());
+    opts.copy.provenance = Some(freally_core::ProvenancePolicy {
+        sink: manifest.clone(),
+    });
+    run_move_file(&src, &dst, opts).await.expect("the move");
+    assert_eq!(read(&dst), "new");
+    assert!(!src.exists());
+    assert_eq!(
+        *versions.0.lock().unwrap(),
+        vec![dst.clone()],
+        "the replaced file versioned"
+    );
+    assert_eq!(
+        *manifest.0.lock().unwrap(),
+        vec![dst],
+        "the moved file recorded"
+    );
+}

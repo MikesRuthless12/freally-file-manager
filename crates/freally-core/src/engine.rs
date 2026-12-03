@@ -93,6 +93,10 @@ pub async fn copy_file(
     // link (FFM-M23 fix §1.5).
     let follow = opts.follow_symlinks;
     let keep_partial = opts.keep_partial;
+    // A cloud sink's destination is a remote key, not a local file: a
+    // torn upload must not send `remove_file` to whatever local path
+    // shares its name (Gemini's review, B-88).
+    let local_dst = opts.cloud_sink.is_none();
     // One look at the source serves the stamp and the copy both: the copy
     // reads the same details next, before any byte moves (2026-11-21: a
     // look opens the file on Windows, and a small file had four).
@@ -157,7 +161,7 @@ pub async fn copy_file(
             // because it only sees failures via that event.
             let detail = describe(before, after);
             finalize_error(
-                keep_partial,
+                keep_partial || !local_dst,
                 &events,
                 CopyError::source_changed(src, dst, &detail),
                 dst,
@@ -279,6 +283,56 @@ async fn emit_completed(withheld: bool, events: &mpsc::Sender<CopyEvent>, report
         .await;
 }
 
+/// The terminal [`CopyEvent::Completed`] for `report`: sent now, or, when
+/// the stability guard asked (`Some`), held for it to send after its
+/// verdict. The transform, cloud, sparse and symlink paths sent theirs
+/// whatever was asked, so a torn file ended with both `Completed` and
+/// `Failed`, and under `Warn` its `Completed` came before the verdict
+/// describing it (Gemini's review, B-88).
+async fn complete(
+    withhold: Option<&mut bool>,
+    events: &mpsc::Sender<CopyEvent>,
+    report: &CopyReport,
+) {
+    match withhold {
+        Some(flag) => *flag = true,
+        None => {
+            let _ = events
+                .send(CopyEvent::Completed {
+                    src: report.src.clone(),
+                    bytes: report.bytes,
+                    duration: report.duration,
+                    rate_bps: report.rate_bps,
+                })
+                .await;
+        }
+    }
+}
+
+/// A cloud or transform copy asked to stop or wait before it starts: the
+/// sink runs the whole transfer in one call, so this is where its
+/// `CopyControl` is heard (B-88). `Err` (with `Failed` sent) when cancelled.
+async fn wait_to_start(
+    src: &Path,
+    dst: &Path,
+    ctrl: &CopyControl,
+    events: &mpsc::Sender<CopyEvent>,
+) -> Result<(), CopyError> {
+    if ctrl.is_paused() {
+        let _ = events.send(CopyEvent::Paused).await;
+        ctrl.wait_while_paused().await;
+        if !ctrl.is_cancelled() {
+            let _ = events.send(CopyEvent::Resumed).await;
+        }
+    }
+    if ctrl.is_cancelled() {
+        let err = CopyError::cancelled(src, dst);
+        let _ = events.send(CopyEvent::Failed { err: err.clone() }).await;
+        return Err(err);
+    }
+    Ok(())
+}
+
 /// Summarise the difference between two optional stamps for an event
 /// payload. Both are `Some` on every path that calls this (a `None`
 /// stamp yields `Stable`), so the fallback text is unreachable in
@@ -367,7 +421,7 @@ async fn copy_file_once(
     let src_metadata = metadata_result.map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?;
 
     if !opts.follow_symlinks && src_metadata.file_type().is_symlink() {
-        return copy_symlink(&src_path, &dst_path, &opts, &events).await;
+        return copy_symlink(&src_path, &dst_path, &opts, &events, withhold_completed).await;
     }
 
     // Phase 42-43 hardening regression fix (re-review C-1) — the
@@ -407,8 +461,17 @@ async fn copy_file_once(
     // would point at non-existent local files; the verify command
     // can't re-hash a remote object) — documented limitation.
     if let Some(sink) = opts.cloud_sink.clone() {
-        return copy_file_to_cloud_sink(src_path, dst_path, opts, ctrl, events, src_metadata, sink)
-            .await;
+        return copy_file_to_cloud_sink(
+            src_path,
+            dst_path,
+            opts,
+            ctrl,
+            events,
+            src_metadata,
+            sink,
+            withhold_completed,
+        )
+        .await;
     }
 
     // Phase 35 — transform sink early branch. When encryption /
@@ -426,8 +489,16 @@ async fn copy_file_once(
         if !opts.fail_if_exists {
             maybe_snapshot_before_overwrite(&dst_path, &opts).await;
         }
-        return copy_file_to_transform(src_path, dst_path, opts, ctrl, events, src_metadata, sink)
-            .await;
+        return copy_file_to_transform(
+            src_path,
+            dst_path,
+            ctrl,
+            events,
+            src_metadata,
+            sink,
+            withhold_completed,
+        )
+        .await;
     }
 
     // Phase 23 — sparse-file pre-flight. When the caller has wired a
@@ -506,6 +577,7 @@ async fn copy_file_once(
                             total_len,
                             extents,
                             sparse_ops,
+                            withhold_completed,
                         )
                         .await;
                     }
@@ -1396,6 +1468,57 @@ async fn copy_file_sparse_aware(
     total: u64,
     src_extents: Vec<crate::sparse::ByteRange>,
     sparse_ops: std::sync::Arc<dyn crate::sparse::SparseOps>,
+    withhold_completed: Option<&mut bool>,
+) -> Result<CopyReport, CopyError> {
+    // Every failure after the destination exists goes through
+    // `finalize_error`, as the dense path's do: a failed pre-size,
+    // source open, flush, metadata apply or verify left a full-size
+    // file of zeros and sent no `Failed` (Gemini's review, B-88).
+    let created = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let keep_partial = opts.keep_partial;
+    let finish_events = events.clone();
+    let finish_dst = dst_path.clone();
+    match sparse_copy_body(
+        src_path,
+        dst_path,
+        opts,
+        ctrl,
+        events,
+        src_metadata,
+        total,
+        src_extents,
+        sparse_ops,
+        created.clone(),
+    )
+    .await
+    {
+        Ok(report) => {
+            complete(withhold_completed, &finish_events, &report).await;
+            Ok(report)
+        }
+        Err(err) => {
+            // A destination that already existed and was refused
+            // (`fail_if_exists`) is not ours to remove.
+            let ours = created.load(std::sync::atomic::Ordering::Acquire);
+            finalize_error(keep_partial || !ours, &finish_events, err, &finish_dst).await
+        }
+    }
+}
+
+/// The sparse copy proper: returns its report, or the error for
+/// [`copy_file_sparse_aware`] to clean up after. Sends no terminal event.
+#[allow(clippy::too_many_arguments)]
+async fn sparse_copy_body(
+    src_path: std::path::PathBuf,
+    dst_path: std::path::PathBuf,
+    opts: CopyOptions,
+    ctrl: CopyControl,
+    events: mpsc::Sender<CopyEvent>,
+    src_metadata: std::fs::Metadata,
+    total: u64,
+    src_extents: Vec<crate::sparse::ByteRange>,
+    sparse_ops: std::sync::Arc<dyn crate::sparse::SparseOps>,
+    created: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<CopyReport, CopyError> {
     // Open an empty destination: honour fail_if_exists, but always
     // truncate on success (the sparse path never resumes).
@@ -1422,6 +1545,7 @@ async fn copy_file_sparse_aware(
         .open(&dst_path)
         .await
         .map_err(|e| CopyError::from_io(&src_path, &dst_path, e))?;
+    created.store(true, std::sync::atomic::Ordering::Release);
 
     // Mark the destination sparse *before* any data write. On Windows
     // NTFS this is `FSCTL_SET_SPARSE`; on Linux/macOS it's a no-op.
@@ -1463,7 +1587,6 @@ async fn copy_file_sparse_aware(
     let buf_size = opts.buffer_size_for_file(total);
     let mut buf = vec![0u8; buf_size];
     let started_at = Instant::now();
-    let mut copied: u64 = 0;
     let mut last_emit_at = started_at;
     let mut last_emit_bytes: u64 = 0;
     let mut was_paused = false;
@@ -1519,24 +1642,28 @@ async fn copy_file_sparse_aware(
                     shape.permit(want as u64).await;
                 }
 
-                copied += want as u64;
                 remaining -= want as u64;
 
+                // Progress is told in file length, as `total` is: the
+                // holes before this point count as done. Counting only
+                // the data written left a sparse file's bar short of
+                // its end, and the tree's byte totals with it (B-88).
+                let position = extent.offset + (extent.len - remaining);
                 let now = Instant::now();
-                if copied.saturating_sub(last_emit_bytes) >= PROGRESS_MIN_BYTES
+                if position.saturating_sub(last_emit_bytes) >= PROGRESS_MIN_BYTES
                     && now.duration_since(last_emit_at) >= PROGRESS_MIN_INTERVAL
                 {
                     let elapsed = now.duration_since(started_at);
-                    let rate = rate_bps(copied, elapsed);
+                    let rate = rate_bps(position, elapsed);
                     let _ = events
                         .send(CopyEvent::Progress {
-                            bytes: copied,
+                            bytes: position,
                             total,
                             rate_bps: rate,
                         })
                         .await;
                     last_emit_at = now;
-                    last_emit_bytes = copied;
+                    last_emit_bytes = position;
                 }
             }
         }
@@ -1546,12 +1673,6 @@ async fn copy_file_sparse_aware(
 
     if let Err(err) = loop_result {
         let _ = dst_file.flush().await;
-        drop(dst_file);
-        drop(src_file);
-        if !opts.keep_partial {
-            let _ = tokio::fs::remove_file(&dst_path).await;
-        }
-        let _ = events.send(CopyEvent::Failed { err: err.clone() }).await;
         return Err(err);
     }
 
@@ -1647,35 +1768,29 @@ async fn copy_file_sparse_aware(
     if dst_allocated > src_allocated + SPARSE_SLOP_BYTES && dst_allocated >= total {
         let empty: Vec<crate::sparse::ByteRange> = Vec::new();
         let dst_ex = dst_extents_result.as_ref().unwrap_or(&empty);
-        let err = CopyError::sparseness_mismatch(&src_path, &dst_path, &src_extents, dst_ex);
-        if !opts.keep_partial {
-            let _ = tokio::fs::remove_file(&dst_path).await;
-        }
-        let _ = events.send(CopyEvent::Failed { err: err.clone() }).await;
-        return Err(err);
+        return Err(CopyError::sparseness_mismatch(
+            &src_path,
+            &dst_path,
+            &src_extents,
+            dst_ex,
+        ));
     }
 
+    // The whole file's length, holes included, as every other path
+    // reports it (B-88).
     let elapsed = started_at.elapsed();
-    let rate = rate_bps(copied, elapsed);
+    let rate = rate_bps(total, elapsed);
     let _ = events
         .send(CopyEvent::Progress {
-            bytes: copied,
+            bytes: total,
             total,
-            rate_bps: rate,
-        })
-        .await;
-    let _ = events
-        .send(CopyEvent::Completed {
-            src: src_path.clone(),
-            bytes: copied,
-            duration: elapsed,
             rate_bps: rate,
         })
         .await;
     Ok(CopyReport {
         src: src_path,
         dst: dst_path,
-        bytes: copied,
+        bytes: total,
         duration: elapsed,
         rate_bps: rate,
         source_changed: None,
@@ -1713,6 +1828,7 @@ fn rate_bps_from(bytes_done: u64, elapsed: std::time::Duration) -> u64 {
 /// reader + `opendal::Operator::writer()` chunking when local
 /// memory pressure matters). `put_blocking` runs on a
 /// `spawn_blocking` pool so the async copy task stays free.
+#[allow(clippy::too_many_arguments)]
 async fn copy_file_to_cloud_sink(
     src_path: PathBuf,
     dst_path: PathBuf,
@@ -1721,6 +1837,7 @@ async fn copy_file_to_cloud_sink(
     events: mpsc::Sender<CopyEvent>,
     src_metadata: std::fs::Metadata,
     sink: std::sync::Arc<dyn crate::options::CloudSink>,
+    withhold_completed: Option<&mut bool>,
 ) -> Result<CopyReport, CopyError> {
     let total_bytes = src_metadata.len();
     let _ = events
@@ -1731,7 +1848,9 @@ async fn copy_file_to_cloud_sink(
         })
         .await;
 
-    let _ = ctrl; // cancel is observed inside the streaming body
+    // The sink streams the whole object in one call, so a pause or
+    // cancel is heard before it starts (it was dropped unread, B-88).
+    wait_to_start(&src_path, &dst_path, &ctrl, &events).await?;
 
     let start = Instant::now();
 
@@ -1759,7 +1878,11 @@ async fn copy_file_to_cloud_sink(
     let put_result = tokio::task::spawn_blocking(move || {
         let progress = |bytes_done: u64| {
             let rate_bps = rate_bps_from(bytes_done, start_copy.elapsed());
-            let _ = events_for_blocking.blocking_send(CopyEvent::Progress {
+            // `try_send`: a tick dropped while the channel is full costs
+            // nothing (the next one carries the count), where a blocking
+            // send held the upload hostage to a reader that had stopped
+            // reading (B-88).
+            let _ = events_for_blocking.try_send(CopyEvent::Progress {
                 bytes: bytes_done,
                 total: total_copy,
                 rate_bps,
@@ -1800,22 +1923,16 @@ async fn copy_file_to_cloud_sink(
             rate_bps,
         })
         .await;
-    let _ = events
-        .send(CopyEvent::Completed {
-            src: src_path.clone(),
-            bytes: written,
-            duration: elapsed,
-            rate_bps,
-        })
-        .await;
-    Ok(CopyReport {
+    let report = CopyReport {
         src: src_path,
         dst: dst_path,
         bytes: written,
         duration: elapsed,
         rate_bps,
         source_changed: None,
-    })
+    };
+    complete(withhold_completed, &events, &report).await;
+    Ok(report)
 }
 
 /// Phase 35 — route a local source file through a
@@ -1831,14 +1948,15 @@ async fn copy_file_to_cloud_sink(
 async fn copy_file_to_transform(
     src_path: PathBuf,
     dst_path: PathBuf,
-    opts: CopyOptions,
     ctrl: CopyControl,
     events: mpsc::Sender<CopyEvent>,
     src_metadata: std::fs::Metadata,
     sink: std::sync::Arc<dyn crate::options::TransformSink>,
+    withhold_completed: Option<&mut bool>,
 ) -> Result<CopyReport, CopyError> {
-    let _ = opts; // sink owns its own config; engine doesn't read buffer_size here
-    let _ = ctrl; // cancel is observed inside the transform body via the sink's own pipeline
+    // The sink runs the whole pipeline in one call, so a pause or cancel
+    // is heard before it starts (it was dropped unread, B-88).
+    wait_to_start(&src_path, &dst_path, &ctrl, &events).await?;
 
     let total_bytes = src_metadata.len();
     let _ = events
@@ -1887,22 +2005,16 @@ async fn copy_file_to_transform(
             .await;
     }
 
-    let _ = events
-        .send(CopyEvent::Completed {
-            src: src_path.clone(),
-            bytes: outcome.input_bytes,
-            duration: elapsed,
-            rate_bps,
-        })
-        .await;
-    Ok(CopyReport {
+    let report = CopyReport {
         src: src_path,
         dst: dst_path,
         bytes: outcome.input_bytes,
         duration: elapsed,
         rate_bps,
         source_changed: None,
-    })
+    };
+    complete(withhold_completed, &events, &report).await;
+    Ok(report)
 }
 
 /// Clone a symlink source as a symlink at `dst` (i.e. `opts.follow_symlinks
@@ -1913,6 +2025,7 @@ async fn copy_symlink(
     dst: &Path,
     opts: &CopyOptions,
     events: &mpsc::Sender<CopyEvent>,
+    withhold_completed: Option<&mut bool>,
 ) -> Result<CopyReport, CopyError> {
     let target = match tokio::fs::read_link(src).await {
         Ok(t) => t,
@@ -1936,6 +2049,21 @@ async fn copy_symlink(
         let _ = events.send(CopyEvent::Failed { err: err.clone() }).await;
         return Err(err);
     }
+    // Overwriting allowed: a file or link already there is replaced, as
+    // the dense path's truncate replaces it; creating over it failed with
+    // `AlreadyExists` (Gemini's review, B-88). A folder is left alone,
+    // and the create below fails on it.
+    if !opts.fail_if_exists
+        && let Ok(existing) = tokio::fs::symlink_metadata(dst).await
+        && !existing.is_dir()
+    {
+        maybe_snapshot_before_overwrite(dst, opts).await;
+        if let Err(e) = remove_link_or_file(dst).await {
+            let err = CopyError::from_io(src, dst, e);
+            let _ = events.send(CopyEvent::Failed { err: err.clone() }).await;
+            return Err(err);
+        }
+    }
     let start = Instant::now();
     let created = create_symlink(&target, dst, src).await;
     if let Err(e) = created {
@@ -1944,22 +2072,28 @@ async fn copy_symlink(
         return Err(err);
     }
     let elapsed = start.elapsed();
-    let _ = events
-        .send(CopyEvent::Completed {
-            src: src.to_path_buf(),
-            bytes: 0,
-            duration: elapsed,
-            rate_bps: 0,
-        })
-        .await;
-    Ok(CopyReport {
+    let report = CopyReport {
         src: src.to_path_buf(),
         dst: dst.to_path_buf(),
         bytes: 0,
         duration: elapsed,
         rate_bps: 0,
         source_changed: None,
-    })
+    };
+    complete(withhold_completed, events, &report).await;
+    Ok(report)
+}
+
+/// Remove a file or a link (on Windows a link to a folder is removed as a
+/// folder is, without touching what it points to).
+async fn remove_link_or_file(path: &Path) -> std::io::Result<()> {
+    match tokio::fs::remove_file(path).await {
+        #[cfg(windows)]
+        Err(_) if tokio::fs::symlink_metadata(path).await.is_ok() => {
+            tokio::fs::remove_dir(path).await
+        }
+        other => other,
+    }
 }
 
 /// Phase 20 — what the resume probe decided. Drives the dst open mode

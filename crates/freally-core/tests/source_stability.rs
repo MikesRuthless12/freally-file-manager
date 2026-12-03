@@ -685,3 +685,99 @@ async fn a_vanished_source_is_left_to_the_normal_io_error_path() {
         "a missing source must not be reported as a mid-read change: {err}",
     );
 }
+
+/// A transform sink that tears its source: it writes the destination,
+/// then rewrites the source to a different length, as a concurrent writer
+/// would.
+#[derive(Debug)]
+struct TearingTransform;
+
+impl freally_core::TransformSink for TearingTransform {
+    fn transform<'a>(
+        &'a self,
+        src: PathBuf,
+        dst: PathBuf,
+    ) -> Pin<
+        Box<
+            dyn std::future::Future<Output = Result<freally_core::TransformOutcome, CopyError>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            let bytes = tokio::fs::read(&src).await.expect("read source");
+            tokio::fs::write(&dst, &bytes).await.expect("write dest");
+            tokio::fs::write(&src, b"second generation, a different length")
+                .await
+                .expect("rewrite source");
+            Ok(freally_core::TransformOutcome {
+                input_bytes: bytes.len() as u64,
+                output_bytes: bytes.len() as u64,
+                compression_ratio: None,
+                encrypted: false,
+            })
+        })
+    }
+}
+
+/// B-88 (Gemini, 2026-12-01): the transform, cloud, sparse and symlink
+/// paths sent their own `Completed` whatever the guard asked, so a torn
+/// file under `Fail` ended with both `Completed` and `Failed`, and under
+/// `Warn` its `Completed` came before the verdict describing it.
+#[tokio::test]
+async fn a_transformed_copy_holds_its_completed_for_the_guard() {
+    for policy in [SourceStability::Fail, SourceStability::Warn] {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("busy.log");
+        let dst = dir.path().join("copy.log");
+        write(&src, b"first generation").await;
+        let opts = CopyOptions {
+            source_stability: policy,
+            transform: Some(Arc::new(TearingTransform)),
+            ..CopyOptions::default()
+        };
+        let (tx, mut rx) = mpsc::channel(256);
+        let handle = tokio::spawn({
+            let (src, dst) = (src.clone(), dst.clone());
+            async move { copy_file(&src, &dst, opts, CopyControl::new(), tx).await }
+        });
+        let mut events = Vec::new();
+        while let Some(ev) = rx.recv().await {
+            events.push(ev);
+        }
+        let _ = handle.await.expect("copy task joined");
+        let completed = events
+            .iter()
+            .filter(|e| matches!(e, CopyEvent::Completed { .. }))
+            .count();
+        let failed = events
+            .iter()
+            .filter(|e| matches!(e, CopyEvent::Failed { .. }))
+            .count();
+        if policy == SourceStability::Fail {
+            assert_eq!(
+                (completed, failed),
+                (0, 1),
+                "{policy:?}: one end, a failure"
+            );
+        } else {
+            assert_eq!(
+                (completed, failed),
+                (1, 0),
+                "{policy:?}: one end, a success"
+            );
+            let changed = events
+                .iter()
+                .position(|e| matches!(e, CopyEvent::SourceChanged { .. }))
+                .expect("the tear is reported");
+            let done = events
+                .iter()
+                .position(|e| matches!(e, CopyEvent::Completed { .. }))
+                .unwrap();
+            assert!(
+                changed < done,
+                "the verdict comes before the end it describes"
+            );
+        }
+    }
+}

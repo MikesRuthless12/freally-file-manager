@@ -117,9 +117,15 @@ pub async fn move_file(
         let len = crate::translate::path_utf16_len(dst);
         return Err(CopyError::path_too_long(src, dst, len));
     }
-    // Fast path: atomic rename.
-    match tokio::fs::rename(src, dst).await {
-        Ok(()) => {
+    // Fast path: atomic rename, where the job allows one (`may_rename`).
+    let renamed = if may_rename(dst, &opts.copy).await {
+        Some(tokio::fs::rename(src, dst).await)
+    } else {
+        None
+    };
+    match renamed {
+        None => {}
+        Some(Ok(())) => {
             let meta = tokio::fs::metadata(dst).await.ok();
             let bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
             let report = crate::event::CopyReport {
@@ -142,19 +148,14 @@ pub async fn move_file(
                 .await;
             return Ok(report);
         }
-        Err(e) => {
-            if opts.strict_rename || !is_cross_device(&e) {
-                if opts.strict_rename {
-                    return Err(CopyError::from_io(src, dst, e));
-                }
-                // If not strict and the error is something other than
-                // CrossesDevices (e.g. destination exists), propagate
-                // the IO error rather than silently falling back.
-                if !is_cross_device(&e) {
-                    return Err(CopyError::from_io(src, dst, e));
-                }
-            }
+        // Strict, or an error other than CrossesDevices (e.g. the
+        // destination exists): propagate the IO error rather than
+        // silently falling back.
+        Some(Err(e)) if opts.strict_rename || !is_cross_device(&e) => {
+            return Err(CopyError::from_io(src, dst, e));
         }
+        // Across drives: the copy below.
+        Some(Err(_)) => {}
     }
 
     // Slow path: copy + delete.
@@ -270,7 +271,7 @@ pub async fn move_tree(
             std::io::Error::from(std::io::ErrorKind::AlreadyExists),
         ));
     }
-    if !dst_taken {
+    if !dst_taken && may_rename(dst_dir, &opts.copy).await {
         let renamed_at = Instant::now();
         match tokio::fs::rename(src_dir, dst_dir).await {
             Ok(()) => {
@@ -333,11 +334,15 @@ pub async fn move_tree(
         true,
     )
     .await;
-    remove_emptied_dirs(src_dir).await;
     let report = result?;
     if ctrl.is_cancelled() {
         return Err(CopyError::cancelled(src_dir, dst_dir));
     }
+    // Only after a whole move: a failed or cancelled one never reached
+    // some folders (empty from the start, never made at the destination),
+    // and removing every empty source folder lost them (Gemini's review,
+    // B-88). What a stopped move emptied stays, empty, and nothing is lost.
+    remove_emptied_dirs(src_dir).await;
     Ok(report)
 }
 
@@ -358,6 +363,7 @@ async fn move_one(
     // A destination the job refuses as too long is never renamed into:
     // the copy below refuses it, through the job's error choice.
     if !crate::engine::refuses_as_too_long(dst, opts_file)
+        && may_rename(dst, opts_file).await
         && tokio::fs::rename(src, dst).await.is_ok()
     {
         let _ = events
@@ -386,6 +392,19 @@ async fn move_one(
         record_file_error(CopyError::from_io(src, dst, e), events, tallies.errored).await;
     }
     Ok(outcome)
+}
+
+/// Whether a move may take the fast rename onto `dst`. A rename reads
+/// nothing and replaces in place, so it skipped what a copy does: the job's
+/// provenance manifest never heard of the file, and a file it replaced was
+/// never versioned. Those moves go the copy's way, which does both
+/// (Gemini's review, B-88).
+async fn may_rename(dst: &Path, opts: &crate::options::CopyOptions) -> bool {
+    if opts.provenance.is_some() {
+        return false;
+    }
+    let versioned = opts.versioning.enabled && opts.versioning_sink.is_some();
+    !(versioned && tokio::fs::symlink_metadata(dst).await.is_ok())
 }
 
 /// The source's folders a move emptied, deepest first. A folder still
@@ -1263,7 +1282,9 @@ fn enumerate_streaming(
         } else {
             0
         };
-        if kind == EntryKind::File {
+        // A link is copied, and counted done, as one item: it counts in the
+        // total too, or "done" ran past "total" (Gemini's review, B-88).
+        if matches!(kind, EntryKind::File | EntryKind::Symlink) {
             current.total_files += 1;
             current.total_bytes += len;
             total_files += 1;
