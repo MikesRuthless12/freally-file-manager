@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { LEAVE_MS as KIT_LEAVE_MS, STILL_MS as KIT_STILL_MS } from "../../src/intro-kit/core/intro.js";
+import { HOLD_MS, LEAVE_MS as KIT_LEAVE_MS } from "../../src/intro-kit/core/intro.js";
 
 const SRC = resolve("src");
 const CSS = readFileSync(join(SRC, "splash", "window.css"), "utf8");
@@ -40,8 +40,11 @@ describe("the Freally intro is the icon alone", () => {
     expect(cssMs("play-duration")).toBe(play);
     expect(constant("LEAVE_MS")).toBe(KIT_LEAVE_MS);
     expect(cssMs("leave-duration")).toBe(KIT_LEAVE_MS);
-    expect(constant("STILL_MS")).toBe(KIT_STILL_MS);
-    expect(constant("STILL_MS")).toBeLessThan(play);
+    // The icon holds for the old intro's length, this app's value in the kit (the owner,
+    // 2026-12-01: "stay there … as long as the intro was before … and then go to the app"):
+    // the page hands over at PLAY_MS + LEAVE_MS, Rust's SPLASH_MS, before the watchdog's grace.
+    expect(SVELTE).toMatch(/const STILL_MS = HOLD_MS\["file-manager"\];/);
+    expect(play).toBe(HOLD_MS["file-manager"]);
     const rust = /SPLASH_MS: u64 = (\d+) \+ (\d+);/.exec(RUST);
     expect(rust, "splash.rs declares SPLASH_MS as play + leave").not.toBeNull();
     expect([Number(rust?.[1]), Number(rust?.[2])]).toEqual([play, KIT_LEAVE_MS]);

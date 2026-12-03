@@ -5,7 +5,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { LEAVE_MS, STILL_MS } from "../../src/intro-kit/core/intro.js";
+import { HOLD_MS, LEAVE_MS } from "../../src/intro-kit/core/intro.js";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -26,7 +26,10 @@ it("shows the icon at once, and hands over after the still and the fade", async 
   expect(target.querySelector("img.splash-icon")).not.toBeNull();
   expect(target.querySelector(".splash-stage")?.getAttribute("data-playing")).toBe("true");
   expect(invoke).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(STILL_MS + LEAVE_MS);
+  // Held for the old intro's length: nothing handed over a moment before its end.
+  await vi.advanceTimersByTimeAsync(HOLD_MS["file-manager"] + LEAVE_MS - 50);
+  expect(invoke).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(50);
   expect(invoke).toHaveBeenCalledWith("splash_finished", { playedThrough: true });
   unmount(app);
 });

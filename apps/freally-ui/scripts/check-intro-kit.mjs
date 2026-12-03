@@ -76,6 +76,11 @@ export function problems(dir) {
   const manifest = JSON.parse(readFileSync(at, 'utf8'));
   const out = [];
   for (const [path, hash] of Object.entries(manifest.files)) {
+    // ⛔ A manifest path stays inside the kit (Gemini's review of Flipcopy, S-9).
+    if (/^[\\/]|^[a-z]:/i.test(path) || path.includes('\\') || path.split('/').includes('..')) {
+      out.push(`${path} is not a path inside the kit`);
+      continue;
+    }
     const file = join(dir, ...path.split('/'));
     if (!(layerOf(path) in manifest.layers)) out.push(`${path} is of a layer the manifest does not take`);
     if (!existsSync(file)) out.push(`${path} is missing`);

@@ -4,6 +4,8 @@
 
 export const LEAVE_MS: number;
 export const STILL_MS: number;
+/** Each app's hold before the fade, ms, by the app's slug ('file-manager', 'midi-master', 'sourcerer', 'wavelyne'). */
+export const HOLD_MS: Readonly<Record<'file-manager' | 'midi-master' | 'sourcerer' | 'wavelyne', number>>;
 export const STALL_MS: number;
 
 /** The intro's time, ms: the sound's (`heard`), handing over to the page's (`now`) if it stalls. */

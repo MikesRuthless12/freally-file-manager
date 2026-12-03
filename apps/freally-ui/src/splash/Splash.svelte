@@ -9,6 +9,8 @@
   import { onDestroy, onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
+  import { HOLD_MS } from "../intro-kit/core/intro.js";
+
   import face from "../../src-tauri/icons/freally_app_icon.png";
 
   /** Rust's watchdog closes the window at `SPLASH_MS` = this + LEAVE_MS, should the page never say it
@@ -16,8 +18,10 @@
   const PLAY_MS = 8020;
   /** The fade on the way out. ⛔ Must match `--leave-duration` in `window.css`. */
   const LEAVE_MS = 420;
-  /** How long the icon shows before the fade. */
-  const STILL_MS = 900;
+  /** How long the icon shows before the fade: the old intro's length, this app's value in the
+   *  intro kit (the owner, 2026-12-01: "stay there … as long as the intro was before … and then
+   *  go to the app"). It held 0.9 s until 2026-12-03. */
+  const STILL_MS = HOLD_MS["file-manager"];
 
   void PLAY_MS;
 
