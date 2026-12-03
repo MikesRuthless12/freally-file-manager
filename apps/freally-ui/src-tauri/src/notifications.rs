@@ -100,8 +100,12 @@ pub(crate) async fn dispatch(state: &AppState, event: JobNotification) {
 /// unconfigured signer or a provider rejection is logged. A failed push
 /// must not affect the job it is reporting on.
 async fn push_all(settings: &freally_settings::Settings, event: &JobNotification) {
-    use freally_mobile::{HttpDispatcher, NotifyDispatcher, PushPayload, PushTarget};
+    use freally_mobile::{NotifyDispatcher, PushPayload, PushTarget};
 
+    // One dispatcher per provider, kept between jobs, and every device at
+    // once: each device was signed and connected afresh, one after another
+    // (Gemini's review, O-23).
+    let mut sends = tokio::task::JoinSet::new();
     for pairing in &settings.mobile.pairings {
         let Some(target) = pairing.push_target.clone() else {
             continue;
@@ -113,16 +117,12 @@ async fn push_all(settings: &freally_settings::Settings, event: &JobNotification
                 PushTarget::StubEndpoint { url }
             }
         };
-        let signer = match crate::mobile_commands::build_signer_for(&target, &settings.mobile) {
-            Ok(s) => s,
+        let dispatcher = match dispatcher_for(&target, &settings.mobile) {
+            Ok(d) => d,
             Err(e) => {
                 tracing::debug!(error = %e, "skipping push: signer unavailable");
                 continue;
             }
-        };
-        let dispatcher = match signer {
-            Some(s) => HttpDispatcher::new().with_signer(s),
-            None => HttpDispatcher::new(),
         };
         let payload = PushPayload {
             title: event.title.clone(),
@@ -130,10 +130,72 @@ async fn push_all(settings: &freally_settings::Settings, event: &JobNotification
             icon: None,
             deep_link: None,
         };
-        if let Err(e) = dispatcher.send(&target, &payload).await {
-            tracing::debug!(error = %e, "push delivery failed");
-        }
+        sends.spawn(async move {
+            if let Err(e) = dispatcher.send(&target, &payload).await {
+                tracing::debug!(error = %e, "push delivery failed");
+            }
+        });
     }
+    while sends.join_next().await.is_some() {}
+}
+
+/// Which provider a kept dispatcher is for, and a fingerprint of the
+/// credentials it was built from: changed credentials get a new one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum DispatcherKey {
+    Apns(u64),
+    Fcm(u64),
+    Stub,
+}
+
+/// Dispatchers kept between notifications, so FCM's OAuth token and the
+/// HTTP client's connections live on (Gemini's review, O-23). A handful
+/// at most; emptied if it ever passes eight.
+static DISPATCHERS: std::sync::LazyLock<
+    std::sync::Mutex<
+        std::collections::HashMap<DispatcherKey, std::sync::Arc<freally_mobile::HttpDispatcher>>,
+    >,
+> = std::sync::LazyLock::new(Default::default);
+
+/// The kept dispatcher for `target`'s provider, built on first use.
+fn dispatcher_for(
+    target: &freally_mobile::PushTarget,
+    mobile: &freally_settings::MobileSettings,
+) -> Result<std::sync::Arc<freally_mobile::HttpDispatcher>, String> {
+    use freally_mobile::{HttpDispatcher, PushTarget};
+    use std::hash::{Hash, Hasher};
+
+    let fingerprint = |parts: &[&str]| {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        parts.hash(&mut h);
+        h.finish()
+    };
+    let key = match target {
+        PushTarget::Apns { .. } => DispatcherKey::Apns(fingerprint(&[
+            mobile.apns_team_id.as_str(),
+            mobile.apns_key_id.as_str(),
+            mobile.apns_bundle_id.as_str(),
+            mobile.apns_p8_pem.as_str(),
+        ])),
+        PushTarget::Fcm { .. } => {
+            DispatcherKey::Fcm(fingerprint(&[mobile.fcm_service_account_json.as_str()]))
+        }
+        PushTarget::StubEndpoint { .. } => DispatcherKey::Stub,
+    };
+    let mut kept = DISPATCHERS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(d) = kept.get(&key) {
+        return Ok(d.clone());
+    }
+    let dispatcher = match crate::mobile_commands::build_signer_for(target, mobile)? {
+        Some(signer) => HttpDispatcher::new().with_signer(signer),
+        None => HttpDispatcher::new(),
+    };
+    if kept.len() >= 8 {
+        kept.clear();
+    }
+    let d = std::sync::Arc::new(dispatcher);
+    kept.insert(key, d.clone());
+    Ok(d)
 }
 
 /// `notifications_test` — send a test notification to the configured
@@ -203,6 +265,33 @@ pub fn notifications_set(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O-23 (Gemini, 2026-12-01): every job built a new signer and HTTP
+    /// client for each paired device, so FCM fetched a fresh OAuth token
+    /// and each push opened a new TLS connection, one device after
+    /// another. A dispatcher is kept per provider and credentials, and a
+    /// job's pushes go out together.
+    #[test]
+    fn a_dispatcher_is_kept_between_pushes() {
+        let mobile = freally_settings::MobileSettings::default();
+        let stub = freally_mobile::PushTarget::StubEndpoint {
+            url: "http://127.0.0.1:9/push".into(),
+        };
+        let a = dispatcher_for(&stub, &mobile).unwrap();
+        let b = dispatcher_for(&stub, &mobile).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&a, &b));
+
+        let all = include_str!("notifications.rs");
+        let code: String = all[..all.find("mod tests {").unwrap()]
+            .split_whitespace()
+            .collect();
+        assert!(
+            code.contains("JoinSet::new()")
+                && !code.contains(
+                    "HttpDispatcher::new().with_signer(s),None=>HttpDispatcher::new(),};letpayload"
+                )
+        );
+    }
 
     fn settings(target: &str) -> WebhookSettings {
         WebhookSettings {
