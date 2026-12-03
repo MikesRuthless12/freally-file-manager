@@ -39,7 +39,9 @@ const LOCALES: &[(&str, &str)] = &[
 const FALLBACK_LOCALE: &str = "en";
 
 pub fn translations(locale: &str) -> HashMap<String, String> {
-    let content = lookup(locale).unwrap_or_else(|| {
+    // Through `normalise`, so `es-MX`, `pt-br` and `FR` get their language,
+    // not English (Gemini's review, B-81).
+    let content = lookup(&normalise(locale)).unwrap_or_else(|| {
         lookup(FALLBACK_LOCALE).expect("built-in `en` locale is always present")
     });
     parse(content)
@@ -96,11 +98,21 @@ fn normalise(raw: &str) -> String {
             return (*code).to_string();
         }
     }
-    // Language-only fallback: `es-MX` → `es`.
-    if let Some((language, _)) = bcp47.split_once('-')
-        && LOCALES.iter().any(|(c, _)| *c == language)
+    // Language-only fallback, in any case: `es-MX` → `es`, `DE-at` → `de`;
+    // and a language shipped only with a region takes it: `zh` → `zh-CN`,
+    // `pt-PT` → `pt-BR` (B-81).
+    let language = bcp47.split('-').next().unwrap_or(&bcp47);
+    let language_of = |code: &str| code.split('-').next().unwrap_or(code).to_string();
+    if let Some((code, _)) = LOCALES
+        .iter()
+        .find(|(c, _)| c.eq_ignore_ascii_case(language))
+        .or_else(|| {
+            LOCALES
+                .iter()
+                .find(|(c, _)| language_of(c).eq_ignore_ascii_case(language))
+        })
     {
-        return language.to_string();
+        return (*code).to_string();
     }
     FALLBACK_LOCALE.to_string()
 }
@@ -175,5 +187,26 @@ mod tests {
     #[test]
     fn normalise_unknown_falls_back() {
         assert_eq!(normalise("kl-KLI"), FALLBACK_LOCALE);
+    }
+
+    /// B-81 (Gemini, 2026-12-01): `translations` looked the tag up exactly,
+    /// so a regional or differently cased one (`es-MX`, `pt-br`, `FR`) got
+    /// English, and the language fallback matched its case exactly.
+    #[test]
+    fn a_regional_or_cased_tag_gets_its_language() {
+        let english = translations("en");
+        for (tag, code) in [
+            ("es-MX", "es"),
+            ("pt-br", "pt-BR"),
+            ("FR", "fr"),
+            ("DE-at", "de"),
+            ("zh", "zh-CN"),
+            ("pt-PT", "pt-BR"),
+        ] {
+            assert_eq!(normalise(tag), code, "{tag}");
+            let got = translations(tag);
+            assert_eq!(got, translations(code), "{tag}");
+            assert_ne!(got, english, "{tag} is not English");
+        }
     }
 }
