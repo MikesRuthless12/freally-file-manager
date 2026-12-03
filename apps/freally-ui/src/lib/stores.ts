@@ -113,6 +113,10 @@ export type ConflictBatchRowState =
     };
 
 export interface ConflictBatchRow {
+  /// The row's own number, its key in the dialog: `src|dst` repeats when
+  /// the same file clashes twice, and Svelte 5 refuses a repeated key
+  /// (Gemini's review, B-107).
+  seq: number;
   jobId: number;
   /// Mirrors CollisionPromptDto.id. `null` when the row is a
   /// rule-auto-resolved event (no interactive prompt was
@@ -128,6 +132,7 @@ export interface ConflictBatchRow {
   createdAtMs: number;
 }
 const conflictBatchStore = writable<ConflictBatchRow[]>([]);
+let nextConflictRow = 1;
 const errorLogDrawerOpenStore = writable<boolean>(false);
 // Phase 9: History drawer open/closed flag + selected detail row.
 // The drawer fetches on open; no in-store cache of rows (Rust is
@@ -426,6 +431,11 @@ export function clearConflictBatch(jobId?: number): void {
     return;
   }
   conflictBatchStore.update(($rows) => $rows.filter((r) => r.jobId !== jobId));
+}
+
+/// Drop the rows `gone` names, keeping any that came since (B-107).
+export function dropConflictRows(gone: (row: ConflictBatchRow) => boolean): void {
+  conflictBatchStore.update(($rows) => $rows.filter((r) => !gone(r)));
 }
 export const errorLogDrawerOpen: Readable<boolean> = {
   subscribe: errorLogDrawerOpenStore.subscribe,
@@ -1447,6 +1457,7 @@ export async function initStores(): Promise<() => void> {
       conflictBatchStore.update(($rows) => [
         ...$rows,
         {
+          seq: nextConflictRow++,
           jobId: p.jobId,
           id: p.id,
           src: p.src,
@@ -1486,6 +1497,7 @@ export async function initStores(): Promise<() => void> {
       conflictBatchStore.update(($rows) => [
         ...$rows,
         {
+          seq: nextConflictRow++,
           jobId: p.jobId,
           id: null,
           src: p.src,

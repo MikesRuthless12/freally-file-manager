@@ -29,6 +29,7 @@
   import { i18nVersion, t } from "../i18n";
   import { formatBytes } from "../format";
   import { destinationFreeBytes, pathTotalBytes } from "../ipc";
+  import { preflightStatus } from "../preflight";
 
   interface PreflightResult {
     proceed: boolean;
@@ -67,7 +68,7 @@
     status = "loading";
     try {
       const [f, r] = await Promise.all([
-        destinationFreeBytes(destination).catch(() => 0),
+        destinationFreeBytes(destination).catch(() => null),
         pathTotalBytes(sources).catch((e) => {
           const msg = e instanceof Error ? e.message : String(e);
           if (msg.includes("too-large")) return -1;
@@ -77,29 +78,12 @@
       if (!alive) return;
       free = f;
       required = r;
-      if (r < 0) {
-        // Source tree too big to count quickly. Let the user proceed;
-        // the engine's reserve guard (if enabled) is the safety net.
-        status = "unknown";
-        if (reserveBytes > 0 && f < reserveBytes) {
-          // Even an empty source would already breach the reserve.
-          status = "block";
-        }
-        return;
-      }
-      if (f === 0) {
-        // Volume probe failed — couldn't tell. Proceed with warning.
-        status = "unknown";
-        return;
-      }
-      if (r > f) {
-        status = "block";
-      } else if (reserveBytes > 0 && r > f - reserveBytes) {
-        status = "warn";
-      } else {
+      // A full disk (0 free) blocks; a volume that couldn't be read is
+      // "unknown" (B-107).
+      status = preflightStatus(f, r, reserveBytes);
+      if (status === "ok") {
         // Fits comfortably — resolve immediately without ever
         // showing the modal. The parent can treat this as "go".
-        status = "ok";
         onResolve({ proceed: true });
       }
     } catch {

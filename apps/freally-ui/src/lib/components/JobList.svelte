@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import JobRow from "./JobRow.svelte";
+  import { neighbourRow } from "../row-nav";
   import EmptyState from "./EmptyState.svelte";
   import { activityFollow, visibleJobs } from "../stores";
   import { newestFirst } from "../rail-order";
@@ -52,14 +53,13 @@
   function onKeydown(e: KeyboardEvent) {
     if (!(e.target instanceof HTMLElement)) return;
     if (!e.target.classList.contains("row")) return;
+    // Across the holders each row sits in (B-107).
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      const next = e.target.nextElementSibling as HTMLElement | null;
-      next?.focus();
+      neighbourRow(e.target, 1)?.focus();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      const prev = e.target.previousElementSibling as HTMLElement | null;
-      prev?.focus();
+      neighbourRow(e.target, -1)?.focus();
     }
   }
 </script>

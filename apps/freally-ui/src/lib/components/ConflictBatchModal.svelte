@@ -46,8 +46,8 @@
     thumbnailFor,
   } from "../ipc";
   import {
-    clearConflictBatch,
     conflictBatch,
+    dropConflictRows,
     pushToast,
     type ConflictBatchRow,
   } from "../stores";
@@ -239,7 +239,10 @@
     if (firstJobId === null || busy) return;
     busy = true;
     try {
-      await addConflictRule(firstJobId, pattern, resolution);
+      // On every job the dialog shows: on the first alone, the others'
+      // later clashes still asked (Gemini's review, B-107).
+      const jobIds = new Set(rows.map((r) => r.jobId));
+      for (const jobId of jobIds) await addConflictRule(jobId, pattern, resolution);
       // Drain pending rows that match the pattern RIGHT NOW —
       // the runner's rule check only fires on future
       // collisions (already-registered prompts were parked
@@ -374,17 +377,28 @@
   /// the dialog only hid its rows, and the copy waited for ever on
   /// questions no one could see any more (found by the app leg,
   /// 2026-11-17, `@copy.conflicts-close`).
+  //
+  // Once (B-107): a second Close while the first was still skipping
+  // answered every waiting file again. It drops every row it showed, every
+  // job's: only the first job's went, and the dialog stayed open on the
+  // rest. A question that arrived meanwhile stays, and asks.
   async function closeDialog(): Promise<void> {
-    const pending = rows.filter((r) => r.state.phase === "pending" && r.id !== null);
-    for (const row of pending) {
-      try {
-        await resolveCollision(row.id as number, "skip", null, false);
-      } catch (e) {
-        pushToast("error", e instanceof Error ? e.message : String(e));
+    if (busy) return;
+    busy = true;
+    try {
+      const shown = new Set(rows.map((r) => r.seq));
+      const pending = rows.filter((r) => r.state.phase === "pending" && r.id !== null);
+      for (const row of pending) {
+        try {
+          await resolveCollision(row.id as number, "skip", null, false);
+        } catch (e) {
+          pushToast("error", e instanceof Error ? e.message : String(e));
+        }
       }
+      dropConflictRows((r) => shown.has(r.seq));
+    } finally {
+      busy = false;
     }
-    if (firstJobId !== null) clearConflictBatch(firstJobId);
-    else clearConflictBatch();
   }
 
   // The dialog opens for a question, never for a clash a profile already
@@ -456,7 +470,7 @@
           <!-- Left rail -->
           <aside class="rail" aria-label={t("conflict-batch-source-vs-destination")}>
             <ul class="rail-list" role="listbox">
-              {#each rows as row, i (row.src + "|" + row.dst)}
+              {#each rows as row, i (row.seq)}
                 <li
                   role="option"
                   aria-selected={selectedIdx === i}

@@ -285,8 +285,9 @@ export async function postCompletionAction(
 }
 
 // Phase 14 — preflight space checks.
-export async function destinationFreeBytes(path: string): Promise<number> {
-  return invoke<number>("destination_free_bytes", { path });
+/** Free bytes on `path`'s volume; `null` when it can't be read (B-107). */
+export async function destinationFreeBytes(path: string): Promise<number | null> {
+  return invoke<number | null>("destination_free_bytes", { path });
 }
 
 export async function pathTotalBytes(paths: string[]): Promise<number> {

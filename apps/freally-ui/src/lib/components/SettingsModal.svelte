@@ -291,6 +291,7 @@
     if (ffmpegDirty && !(await saveFfmpegPrefs())) return false;
     if (pinsDirty && !(await savePins())) return false;
     if (groupsDirty && !(await saveGroups())) return false;
+    if (autostartDirty && !(await saveAutostart())) return false;
     return true;
   }
 
@@ -320,6 +321,7 @@
     }
     if (pinsSaved && pinsDirty) pinsDraft = copyOf(pinsSaved);
     if (groupsSaved && groupsDirty) groupsDraft = copyOf(groupsSaved);
+    autostartWanted = null;
     if (savedLocale && $locale.code !== savedLocale) void setLocale(savedLocale);
     closeSettings();
   }
@@ -400,17 +402,35 @@
     }
   }
 
-  async function onAutostartToggle(event: Event) {
-    const wanted = (event.currentTarget as HTMLInputElement).checked;
+  // Start with the OS, as the box now says: a change, like every other one
+  // here, waits for Apply or OK, and Cancel drops it. It changed the OS at
+  // once, so Cancel left it changed (Gemini's review, B-107).
+  let autostartWanted = $state<boolean | null>(null);
+  const autostartDirty = $derived(
+    autostartWanted !== null && autostartWanted !== (autostart?.enabled ?? null),
+  );
+
+  function onAutostartToggle(event: Event) {
+    autostartWanted = (event.currentTarget as HTMLInputElement).checked;
     autostartError = "";
+  }
+
+  /// Apply (and OK): the OS's start-with-me switch, as the box says.
+  async function saveAutostart(): Promise<boolean> {
+    if (autostartWanted === null) return true;
     try {
-      autostart = await autostartSet(wanted);
+      autostart = await autostartSet(autostartWanted);
       if (settings !== null) settings.general.startWithOs = autostart.enabled;
+      if (saved !== null) saved.general.startWithOs = autostart.enabled;
+      autostartWanted = null;
+      return true;
     } catch (e) {
       autostartError = errorText(e);
-      // Re-read so the checkbox snaps back to what the OS actually
-      // holds rather than showing a state we failed to reach.
+      // Re-read so the box shows what the OS actually holds rather than a
+      // state we failed to reach.
       autostart = (await autostartStatus()) ?? null;
+      autostartWanted = null;
+      return false;
     }
   }
 
@@ -1105,7 +1125,9 @@
   const ffmpegDirty = $derived(
     ffmpegSaved !== null && (ffmpegSaved.enabled !== ffmpegEnabled || ffmpegSaved.path !== ffmpegPath),
   );
-  const dirty = $derived(settingsDirty || ffmpegDirty || pinsDirty || groupsDirty);
+  const dirty = $derived(
+    settingsDirty || ffmpegDirty || pinsDirty || groupsDirty || autostartDirty,
+  );
 
   async function saveFfmpegPrefs(): Promise<boolean> {
     try {
@@ -1437,7 +1459,7 @@
                   type="checkbox"
                     class="hw-switch"
                     role="switch"
-                  checked={autostart?.enabled ?? settings.general.startWithOs}
+                  checked={autostartWanted ?? autostart?.enabled ?? settings.general.startWithOs}
                   disabled={autostart !== null && !autostart.supported}
                   onchange={onAutostartToggle}
                 />

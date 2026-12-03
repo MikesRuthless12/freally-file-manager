@@ -2049,11 +2049,14 @@ const DEFAULT_UPDATER_ENDPOINT_TEMPLATE: &str =
 /// can't resolve the volume (unmounted, permission denied, UNC host
 /// offline) so the UI falls through to "unknown — proceed".
 #[tauri::command]
-pub async fn destination_free_bytes(path: String) -> Result<u64, String> {
+pub async fn destination_free_bytes(path: String) -> Result<Option<u64>, String> {
     // Phase 17e — gate the IPC arg before any FS probe.
     let p = validate_ipc_path(&path).map_err(err_string)?;
     let moved = p.clone();
-    tokio::task::spawn_blocking(move || freally_platform::free_space_bytes(&moved).unwrap_or(0))
+    // `None` when the volume can't be read: answered as 0, it was the same
+    // as a full disk, and the preflight let a copy onto one through with a
+    // warning (Gemini's review, B-107).
+    tokio::task::spawn_blocking(move || freally_platform::free_space_bytes(&moved))
         .await
         .map_err(|e| e.to_string())
 }
@@ -3194,6 +3197,28 @@ mod rerun_plan_tests {
             options.error_policy,
             freally_core::ErrorPolicy::Abort
         ));
+    }
+}
+
+#[cfg(test)]
+mod free_space_tests {
+    use super::*;
+
+    /// B-107 (Gemini, 2026-12-01): the probe answered 0 when it couldn't
+    /// tell, the same as a full disk, so the preflight let a copy onto a
+    /// full disk through with a warning. "Couldn't tell" is `None`.
+    #[tokio::test]
+    async fn a_volume_that_cant_be_read_is_unknown_not_full() {
+        let here = destination_free_bytes(std::env::temp_dir().to_string_lossy().into_owned())
+            .await
+            .unwrap();
+        assert!(here.is_some_and(|n| n > 0), "{here:?}");
+        let nowhere = if cfg!(windows) {
+            r"\\no-such-host-freally\share".to_string()
+        } else {
+            "/no/such/volume/freally".to_string()
+        };
+        assert_eq!(destination_free_bytes(nowhere).await.unwrap(), None);
     }
 }
 
