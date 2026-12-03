@@ -1356,7 +1356,12 @@ pub async fn history_export_csv(
     let rows = history.search(f).await.map_err(|e| e.to_string())?;
     let body = freally_history::export_csv(&rows);
     let bytes = body.len() as u64;
-    std::fs::write(&dst, body).map_err(|e| format!("history export write failed: {e}"))?;
+    // Written on the blocking pool, not this async worker (Gemini's
+    // review, O-21).
+    crate::ipc_safety::off_main(move || {
+        std::fs::write(&dst, body).map_err(|e| format!("history export write failed: {e}"))
+    })
+    .await?;
     Ok(bytes)
 }
 

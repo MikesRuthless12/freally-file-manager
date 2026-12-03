@@ -185,7 +185,8 @@ pub async fn server_start(state: tauri::State<'_, AppState>) -> Result<ServerSta
     *lock = Some(handle);
     // Replacing the previous guard drops it, which flushes the old
     // exporter — do it only once the new server is actually up.
-    *state.server.otel.lock().await = otel_guard;
+    let old = std::mem::replace(&mut *state.server.otel.lock().await, otel_guard);
+    drop_off_thread(old).await;
     Ok(status)
 }
 
@@ -198,8 +199,18 @@ pub async fn server_stop(state: tauri::State<'_, AppState>) -> Result<ServerStat
         handle.shutdown().await;
     }
     // Drop after the server drains so in-flight spans still export.
-    *state.server.otel.lock().await = None;
+    let old = state.server.otel.lock().await.take();
+    drop_off_thread(old).await;
     Ok(ServerStatusDto::stopped())
+}
+
+/// Drop an OTel guard on the blocking pool: its drop flushes the spans it
+/// still holds over HTTP, up to the exporter's timeout, and it did so on
+/// this async worker (Gemini's review, O-21).
+async fn drop_off_thread(guard: Option<freally_server::OtelGuard>) {
+    if let Some(guard) = guard {
+        let _ = tauri::async_runtime::spawn_blocking(move || drop(guard)).await;
+    }
 }
 
 #[cfg(test)]

@@ -46,6 +46,15 @@ fn credential_file_path(root: &std::path::Path) -> std::path::PathBuf {
 /// reach. It uses an age-encrypted file instead, which needs the
 /// passphrase the user unlocked with this session — hence the
 /// `cloud-error-credentials-locked` path when they have not.
+/// A backend's secret, read on the blocking pool: a portable install's
+/// credential file is opened with scrypt, a key slow by design, and the
+/// OS keychain can wait on the system (Gemini's review, O-21).
+async fn load_secret(state: &AppState, backend_name: &str) -> Result<Option<String>, String> {
+    let store = credential_store(state)?;
+    let name = backend_name.to_string();
+    crate::ipc_safety::off_main(move || store.load(&name).map_err(|e| e.to_string())).await
+}
+
 pub(crate) fn credential_store(state: &AppState) -> Result<Credentials, String> {
     match freally_settings::portable::portable_root() {
         None => Ok(Credentials::Keychain),
@@ -461,9 +470,7 @@ pub async fn test_backend_connection(
         }
     };
 
-    let secret = match credential_store(&state)
-        .and_then(|c| c.load(&backend.name).map_err(|e| e.to_string()))
-    {
+    let secret = match load_secret(&state, &backend.name).await {
         Ok(s) => s,
         Err(e) => {
             return Ok(TestConnectionResult {
@@ -589,9 +596,7 @@ pub async fn copy_local_to_backend(
         .cloud_backends
         .get(&backend_name)
         .ok_or_else(|| format!("backend `{backend_name}` is not registered"))?;
-    let secret = credential_store(&state)?
-        .load(&backend.name)
-        .map_err(|e| e.to_string())?;
+    let secret = load_secret(&state, &backend.name).await?;
     let target = make_target(&backend, secret.as_deref()).map_err(|e| e.to_string())?;
     run_cloud_transfer(&app, state.inner(), async move {
         copy_to_target(&src, &target, &dst_key).await
@@ -623,9 +628,7 @@ pub async fn copy_backend_to_local(
         .cloud_backends
         .get(&backend_name)
         .ok_or_else(|| format!("backend `{backend_name}` is not registered"))?;
-    let secret = credential_store(&state)?
-        .load(&backend.name)
-        .map_err(|e| e.to_string())?;
+    let secret = load_secret(&state, &backend.name).await?;
     let target = make_target(&backend, secret.as_deref()).map_err(|e| e.to_string())?;
     run_cloud_transfer(&app, state.inner(), async move {
         copy_from_target(&target, &src_key, &dst).await

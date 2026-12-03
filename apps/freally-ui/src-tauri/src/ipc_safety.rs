@@ -182,6 +182,46 @@ mod tests {
     /// O-21 (Gemini, 2026-12-01): a command without `async` runs on the
     /// main thread; these read, seal, verify or write whole files, or run
     /// a helper process, and the window froze until they were done.
+    /// O-21 (Gemini, 2026-12-01): async commands that did blocking work on
+    /// their Tokio worker: an undo moving many GB back across drives, a
+    /// history export's write, a credential file opened with scrypt, an
+    /// OTel guard flushing its spans over HTTP as it dropped.
+    #[test]
+    fn blocking_work_leaves_the_async_workers() {
+        fn code(all: &str) -> String {
+            all[..all.find("mod tests {").unwrap_or(all.len())]
+                .split_whitespace()
+                .collect()
+        }
+        fn body<'a>(code: &'a str, sig: &str) -> &'a str {
+            let start = code.find(sig).unwrap_or_else(|| panic!("{sig}"));
+            &code[start..start + code[start..].find("\n}\n").unwrap_or(code.len() - start)]
+        }
+        let undo = code(include_str!("undo_commands.rs"));
+        assert!(undo.contains("spawn_blocking(move||move_back("), "undo");
+        let history = include_str!("commands.rs");
+        assert!(
+            body(history, "pub async fn history_export_csv(").contains("off_main("),
+            "history export"
+        );
+        let cloud = code(include_str!("cloud_commands.rs"));
+        // (The unlock prompt's one passphrase probe stays where it is.)
+        assert!(
+            !cloud.contains(".load(&backend.name)"),
+            "no inline secret load"
+        );
+        assert!(cloud.contains("asyncfnload_secret("), "cloud");
+        let server = code(include_str!("server_commands.rs"));
+        assert!(
+            server.contains("spawn_blocking(move||drop(guard))"),
+            "server"
+        );
+        assert!(
+            !server.contains("*state.server.otel.lock().await=otel_guard"),
+            "server"
+        );
+    }
+
     #[test]
     fn heavy_commands_run_off_the_main_thread() {
         let files: [(&str, &str, &[&str]); 5] = [

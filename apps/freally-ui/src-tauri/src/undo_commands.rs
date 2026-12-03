@@ -363,32 +363,49 @@ async fn apply_row(kind: &str, row: &UndoRowDto) -> Result<(), String> {
             .await
             .map_err(|e| e.to_string())?
     } else {
-        if !dst.exists() {
-            return Err(format!("missing: {}", row.dst));
-        }
-        if src.exists() {
-            return Err(format!("original path now occupied: {}", row.src));
-        }
-        if let Some(parent) = src.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        match std::fs::rename(&dst, &src) {
-            Ok(()) => Ok(()),
-            // Cross-device: plain copy back + remove, same helpers the
-            // paste chooser's System row uses.
-            Err(_) => {
-                let mut scratch = crate::shell_commands::SystemPasteReport::default();
-                if let Err(e) = crate::shell_commands::plain_transfer(&dst, &src, &mut scratch) {
-                    // The copy-back failed partway: `dst` (the authoritative
-                    // data) is untouched, but a partial may now sit at `src`
-                    // and would make every later undo report "original path
-                    // occupied". Roll the partial back so the undo stays
-                    // retryable.
-                    let _ = crate::shell_commands::remove_source(&src);
-                    return Err(e);
-                }
-                crate::shell_commands::remove_source(&dst)
+        // Renamed back, or across drives copied back and removed: many GB,
+        // perhaps, so on the blocking pool, not this async worker (Gemini's
+        // review, O-21).
+        let (row_src, row_dst) = (row.src.clone(), row.dst.clone());
+        tauri::async_runtime::spawn_blocking(move || move_back(&dst, &src, &row_dst, &row_src))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+}
+
+/// Move `dst` back to `src` (`row_dst` and `row_src` as the row names
+/// them, for the messages).
+fn move_back(
+    dst: &std::path::Path,
+    src: &std::path::Path,
+    row_dst: &str,
+    row_src: &str,
+) -> Result<(), String> {
+    if !dst.exists() {
+        return Err(format!("missing: {row_dst}"));
+    }
+    if src.exists() {
+        return Err(format!("original path now occupied: {row_src}"));
+    }
+    if let Some(parent) = src.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    match std::fs::rename(dst, src) {
+        Ok(()) => Ok(()),
+        // Cross-device: plain copy back + remove, same helpers the
+        // paste chooser's System row uses.
+        Err(_) => {
+            let mut scratch = crate::shell_commands::SystemPasteReport::default();
+            if let Err(e) = crate::shell_commands::plain_transfer(dst, src, &mut scratch) {
+                // The copy-back failed partway: `dst` (the authoritative
+                // data) is untouched, but a partial may now sit at `src`
+                // and would make every later undo report "original path
+                // occupied". Roll the partial back so the undo stays
+                // retryable.
+                let _ = crate::shell_commands::remove_source(src);
+                return Err(e);
             }
+            crate::shell_commands::remove_source(dst)
         }
     }
 }
