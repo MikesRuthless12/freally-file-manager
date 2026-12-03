@@ -21,6 +21,7 @@ use std::fs::OpenOptions;
 use std::io;
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use freally_core::{CopyControl, CopyEvent};
@@ -31,6 +32,15 @@ use crate::outcome::ChosenStrategy;
 
 const SENDFILE_MAX_FILE_SIZE: u64 = 2 * 1024 * 1024 * 1024; // 2 GiB
 const COPY_CHUNK: usize = 16 * 1024 * 1024; // 16 MiB per syscall iteration
+
+/// The next kernel copy's length: what's left, at most `COPY_CHUNK`, or
+/// `None` once all is moved. Bounded before it's narrowed to `usize`: it
+/// was `remaining as usize`, which on a 32-bit target turns exactly 4 GiB
+/// left into 0 and ended the copy there (Gemini's review, O-5).
+fn next_chunk(total: u64, moved: u64) -> Option<usize> {
+    let remaining = total.saturating_sub(moved);
+    (remaining > 0).then(|| remaining.min(COPY_CHUNK as u64) as usize)
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn try_native_copy(
@@ -61,13 +71,16 @@ pub(crate) async fn try_native_copy(
         }
     };
 
+    // Shared with each kernel copy on the blocking pool, so the files stay
+    // open until its call returns, even if this copy is dropped (O-5).
+    let (src_file, dst_file) = (Arc::new(src_file), Arc::new(dst_file));
     let src_fd = src_file.as_raw_fd();
     let dst_fd = dst_file.as_raw_fd();
 
     // Try copy_file_range first. We loop until either total bytes are
     // moved, an iteration says "0 bytes" (EOF), or an error fires.
     let started = Instant::now();
-    match drive_copy_file_range(src_fd, dst_fd, total, &ctrl, &events, started).await {
+    match drive_copy_file_range(&src_file, &dst_file, total, &ctrl, &events, started).await {
         DriveOutcome::Done(bytes) => {
             // Keep the files alive until after the syscall returns.
             drop(src_file);
@@ -117,7 +130,15 @@ pub(crate) async fn try_native_copy(
         return NativeOutcome::Unsupported;
     }
     let started_sendfile = Instant::now();
-    let outcome = drive_sendfile(src_fd, dst_fd, total, &ctrl, &events, started_sendfile).await;
+    let outcome = drive_sendfile(
+        &src_file,
+        &dst_file,
+        total,
+        &ctrl,
+        &events,
+        started_sendfile,
+    )
+    .await;
     drop(src_file);
     drop(dst_file);
     outcome
@@ -136,8 +157,8 @@ enum DriveOutcome {
 }
 
 async fn drive_copy_file_range(
-    src_fd: RawFd,
-    dst_fd: RawFd,
+    src: &Arc<std::fs::File>,
+    dst: &Arc<std::fs::File>,
     total: u64,
     ctrl: &CopyControl,
     events: &mpsc::Sender<CopyEvent>,
@@ -159,39 +180,33 @@ async fn drive_copy_file_range(
             }
         }
 
-        let remaining = total.saturating_sub(moved) as usize;
-        if remaining == 0 {
+        let Some(chunk) = next_chunk(total, moved) else {
             // Source had `total` bytes; everything moved. (For sparse
             // files copy_file_range still reports the logical length.)
             return DriveOutcome::Done(moved);
-        }
-        let chunk = remaining.min(COPY_CHUNK);
-
-        // SAFETY: passing valid raw fds (kept alive by the caller) and
-        // null offset pointers means the kernel uses the file's
-        // current position for both. `len` is bounded above by 16 MiB.
-        let ret = unsafe {
-            libc::copy_file_range(
-                src_fd,
-                std::ptr::null_mut(),
-                dst_fd,
-                std::ptr::null_mut(),
-                chunk,
-                0,
-            )
         };
 
-        if ret == -1 {
-            let err = io::Error::last_os_error();
-            let raw = err.raw_os_error().unwrap_or(0);
-            if first_call && (raw == libc::EXDEV || raw == libc::EINVAL) {
-                return DriveOutcome::FallThroughToSendfile;
+        let (s, d) = (Arc::clone(src), Arc::clone(dst));
+        let ret = match tokio::task::spawn_blocking(move || copy_range_chunk(&s, &d, chunk)).await {
+            Ok(ret) => ret,
+            Err(join) => {
+                return DriveOutcome::Io(io::Error::other(format!("copy spawn failed: {join}")));
             }
-            if raw == libc::ENOSYS {
-                return DriveOutcome::Unsupported;
+        };
+
+        let ret = match ret {
+            Ok(n) => n,
+            Err(err) => {
+                let raw = err.raw_os_error().unwrap_or(0);
+                if first_call && (raw == libc::EXDEV || raw == libc::EINVAL) {
+                    return DriveOutcome::FallThroughToSendfile;
+                }
+                if raw == libc::ENOSYS {
+                    return DriveOutcome::Unsupported;
+                }
+                return DriveOutcome::Io(err);
             }
-            return DriveOutcome::Io(err);
-        }
+        };
         first_call = false;
         if ret == 0 {
             // EOF before total — happens when the source was truncated
@@ -223,8 +238,8 @@ async fn drive_copy_file_range(
 }
 
 async fn drive_sendfile(
-    src_fd: RawFd,
-    dst_fd: RawFd,
+    src: &Arc<std::fs::File>,
+    dst: &Arc<std::fs::File>,
     total: u64,
     ctrl: &CopyControl,
     events: &mpsc::Sender<CopyEvent>,
@@ -245,28 +260,27 @@ async fn drive_sendfile(
             }
         }
 
-        let remaining = total.saturating_sub(moved) as usize;
-        if remaining == 0 {
+        let Some(chunk) = next_chunk(total, moved) else {
             return NativeOutcome::Done {
                 strategy: ChosenStrategy::Sendfile,
                 bytes: moved,
             };
-        }
-        let chunk = remaining.min(COPY_CHUNK);
+        };
 
-        // SAFETY: src_fd/dst_fd are valid (held alive by caller). A
-        // null offset pointer makes sendfile read from the current src
-        // file position, matching the copy_file_range semantics.
-        let ret = unsafe { libc::sendfile(dst_fd, src_fd, std::ptr::null_mut(), chunk) };
-
-        if ret == -1 {
-            let err = io::Error::last_os_error();
-            let raw = err.raw_os_error().unwrap_or(0);
-            if raw == libc::ENOSYS || raw == libc::EINVAL {
-                return NativeOutcome::Unsupported;
+        let (s, d) = (Arc::clone(src), Arc::clone(dst));
+        let ret = match tokio::task::spawn_blocking(move || sendfile_chunk(&s, &d, chunk)).await {
+            Ok(Ok(n)) => n,
+            Ok(Err(err)) => {
+                let raw = err.raw_os_error().unwrap_or(0);
+                if raw == libc::ENOSYS || raw == libc::EINVAL {
+                    return NativeOutcome::Unsupported;
+                }
+                return NativeOutcome::Io(err);
             }
-            return NativeOutcome::Io(err);
-        }
+            Err(join) => {
+                return NativeOutcome::Io(io::Error::other(format!("copy spawn failed: {join}")));
+            }
+        };
         if ret == 0 {
             return NativeOutcome::Done {
                 strategy: ChosenStrategy::Sendfile,
@@ -290,6 +304,59 @@ async fn drive_sendfile(
                 .await;
             last_emit_at = now;
             last_emit_bytes = moved;
+        }
+    }
+}
+
+/// One copy_file_range call of up to `chunk` bytes, from each file's
+/// current position, again while a signal interrupts it: an EINTR failed
+/// the copy (Gemini's review, O-5). Blocking: run it on the blocking pool.
+fn copy_range_chunk(src: &std::fs::File, dst: &std::fs::File, chunk: usize) -> io::Result<usize> {
+    loop {
+        // SAFETY: both fds are open (the files are borrowed for the call)
+        // and null offset pointers make the kernel use, and advance, each
+        // file's own position. `chunk` is at most `COPY_CHUNK`.
+        let ret = unsafe {
+            libc::copy_file_range(
+                src.as_raw_fd(),
+                std::ptr::null_mut(),
+                dst.as_raw_fd(),
+                std::ptr::null_mut(),
+                chunk,
+                0,
+            )
+        };
+        if ret >= 0 {
+            return Ok(ret as usize);
+        }
+        let err = io::Error::last_os_error();
+        if err.kind() != io::ErrorKind::Interrupted {
+            return Err(err);
+        }
+    }
+}
+
+/// One sendfile call of up to `chunk` bytes, again while a signal
+/// interrupts it (O-5). Blocking: run it on the blocking pool.
+fn sendfile_chunk(src: &std::fs::File, dst: &std::fs::File, chunk: usize) -> io::Result<usize> {
+    loop {
+        // SAFETY: both fds are open (the files are borrowed for the call).
+        // A null offset pointer reads from the source's current position,
+        // matching the copy_file_range path.
+        let ret = unsafe {
+            libc::sendfile(
+                dst.as_raw_fd(),
+                src.as_raw_fd(),
+                std::ptr::null_mut(),
+                chunk,
+            )
+        };
+        if ret >= 0 {
+            return Ok(ret as usize);
+        }
+        let err = io::Error::last_os_error();
+        if err.kind() != io::ErrorKind::Interrupted {
+            return Err(err);
         }
     }
 }
@@ -429,5 +496,70 @@ mod tests {
         assert_eq!(strip_partition_suffix("nvme0n1p3"), "nvme0n1");
         assert_eq!(strip_partition_suffix("mmcblk0p2"), "mmcblk0");
         assert_eq!(strip_partition_suffix("loop0"), "loop0");
+    }
+
+    /// O-5 (Gemini, 2026-12-01): the chunk was `remaining as usize`, which
+    /// on a 32-bit target turns exactly 4 GiB left into 0 and ends the copy
+    /// there. It's bounded first, then narrowed.
+    #[test]
+    fn a_chunk_is_bounded_before_it_is_narrowed() {
+        assert_eq!(next_chunk(4 << 30, 0), Some(COPY_CHUNK));
+        assert_eq!(next_chunk(100, 40), Some(60));
+        assert_eq!(next_chunk(100, 100), None);
+    }
+
+    /// O-5: each 16 MiB kernel copy ran on the async worker, so nothing
+    /// else on it ran for the length of the copy. Each runs on the blocking
+    /// pool now. On a one-thread runtime, the longest the task beside it
+    /// waits is a chunk's time, not the whole copy's.
+    #[tokio::test]
+    async fn a_kernel_copy_lets_the_runtime_run_beside_it() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::Instant;
+        let dir = tempfile::tempdir().unwrap();
+        let (src, dst) = (dir.path().join("src.bin"), dir.path().join("dst.bin"));
+        let body: Vec<u8> = (0..256 * 1024 * 1024usize)
+            .map(|i| (i % 251) as u8)
+            .collect();
+        std::fs::write(&src, &body).unwrap();
+        let longest_wait = Arc::new(AtomicU64::new(0));
+        let counter = {
+            let longest_wait = longest_wait.clone();
+            tokio::spawn(async move {
+                let mut last = Instant::now();
+                loop {
+                    let now = Instant::now();
+                    let waited = now.duration_since(last).as_micros() as u64;
+                    longest_wait.fetch_max(waited, Ordering::SeqCst);
+                    last = now;
+                    tokio::task::yield_now().await;
+                }
+            })
+        };
+        tokio::task::yield_now().await;
+        let (tx, mut rx) = mpsc::channel(4096);
+        let started = Instant::now();
+        let outcome = try_native_copy(
+            src,
+            dst.clone(),
+            body.len() as u64,
+            CopyControl::new(),
+            tx,
+            false,
+            freally_core::CopyStrategy::default(),
+        )
+        .await;
+        let took = started.elapsed().as_micros() as u64;
+        tokio::task::yield_now().await;
+        counter.abort();
+        while rx.try_recv().is_ok() {}
+        assert!(matches!(outcome, NativeOutcome::Done { .. }), "{outcome:?}");
+        assert_eq!(std::fs::read(&dst).unwrap(), body);
+        let longest = longest_wait.load(Ordering::SeqCst);
+        assert!(
+            longest * 4 < took,
+            "the runtime waited {longest} us at a stretch in a {took} us copy"
+        );
     }
 }
