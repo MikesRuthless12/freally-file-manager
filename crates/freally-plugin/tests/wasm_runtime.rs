@@ -598,3 +598,41 @@ hooks = ["after_job"]
         .expect_err("an undeclared hook");
     assert!(err.to_string().contains("does not declare"), "got {err:?}");
 }
+
+/// O-3 (Gemini, 2026-12-01): a hook ran on the async worker without ever
+/// yielding, so for its whole wall budget nothing else on that worker ran.
+/// It yields every few thousand instructions now. A one-thread runtime
+/// shows it: the counter beside the hook moves only when the hook yields.
+#[tokio::test]
+async fn a_long_hook_lets_the_runtime_run_beside_it() {
+    let (_dir, wasm) = write_plugin(INFINITE_LOOP_WAT, DEFAULT_MANIFEST);
+    let host = PluginHost::with_config(PluginConfig {
+        fuel_per_call: 50_000_000_000,
+        wall_time_budget: std::time::Duration::from_millis(150),
+        ..PluginConfig::default()
+    });
+    let handle = host.load_plugin(&wasm).expect("load_plugin");
+    let beside = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let counter = {
+        let beside = beside.clone();
+        tokio::spawn(async move {
+            loop {
+                beside.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::task::yield_now().await;
+            }
+        })
+    };
+    tokio::task::yield_now().await;
+    let before = beside.load(std::sync::atomic::Ordering::SeqCst);
+    let err = handle
+        .call_hook(HookKind::BeforeFile, HookCtx::default())
+        .await
+        .expect_err("an endless loop is stopped");
+    let during = beside.load(std::sync::atomic::Ordering::SeqCst) - before;
+    counter.abort();
+    assert!(matches!(err, PluginError::WallTimeExceeded), "{err:?}");
+    assert!(
+        during > 10,
+        "the runtime ran {during} times beside the hook"
+    );
+}

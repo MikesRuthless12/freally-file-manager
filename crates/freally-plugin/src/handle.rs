@@ -143,7 +143,7 @@ pub struct PluginHandle {
     grant: CapabilityGrant,
     // Held for its `Drop`: the clock behind the wall-time budget keeps
     // running while any handle lives, the host gone or not (S-33).
-    _ticker: std::sync::Arc<crate::host::EpochTicker>,
+    ticker: std::sync::Arc<crate::host::EpochTicker>,
 }
 
 impl std::fmt::Debug for PluginHandle {
@@ -174,7 +174,7 @@ impl PluginHandle {
             config,
             manifest,
             grant,
-            _ticker: ticker,
+            ticker,
         }
     }
 
@@ -269,7 +269,15 @@ impl PluginHandle {
         // expiry surfaces as `Trap::Interrupt`, which
         // `map_engine_error` converts to `WallTimeExceeded`.
         let ticks = wall_budget_ticks(self.config.wall_time_budget);
+        // The clock runs while this call is in flight, and only then (O-3).
+        let _ticking = self.ticker.ticking();
         store.set_epoch_deadline(ticks);
+        // Back to the runtime every 10,000 units of fuel: the hook ran on
+        // the async worker without yielding, and for its whole wall budget
+        // nothing else on that worker ran (Gemini's review, O-3).
+        store
+            .fuel_async_yield_interval(Some(FUEL_YIELD_INTERVAL))
+            .map_err(map_engine_error)?;
 
         let instance = wasmtime::Instance::new_async(&mut store, &self.module, &[])
             .await
@@ -362,6 +370,9 @@ fn map_engine_error(e: wasmtime::Error) -> PluginError {
     }
     PluginError::Wasmtime(e)
 }
+
+/// Fuel between a hook's yields to the async runtime (O-3).
+const FUEL_YIELD_INTERVAL: u64 = 10_000;
 
 /// Convert [`PluginConfig::wall_time_budget`] into the integer-tick
 /// argument `Store::set_epoch_deadline` wants. The host's ticker

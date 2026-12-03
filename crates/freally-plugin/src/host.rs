@@ -1,6 +1,6 @@
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -40,16 +40,56 @@ impl std::fmt::Debug for PluginHost {
 
 /// Background thread that drives `Engine::increment_epoch()` on a
 /// 1ms cadence so per-call `Store::set_epoch_deadline(N)` deadlines
-/// fire after N milliseconds.
+/// fire after N milliseconds, while a hook call is in flight.
+///
+/// It waits, parked, while none is: it woke a thousand times a second for
+/// as long as a host lived, plugins running or not (Gemini's review, O-3).
+/// A deadline is set from the epoch at the call's start, so an epoch that
+/// stood still between calls changes no budget.
 pub(crate) struct EpochTicker {
-    stop: Arc<AtomicBool>,
+    shared: Arc<TickerShared>,
     handle: Option<thread::JoinHandle<()>>,
+}
+
+struct TickerShared {
+    state: Mutex<TickerState>,
+    wake: Condvar,
+    /// Epochs advanced, for the tests.
+    ticks: AtomicU64,
+}
+
+#[derive(Default)]
+struct TickerState {
+    stop: bool,
+    /// Hook calls in flight.
+    calls: usize,
+}
+
+impl TickerShared {
+    fn state(&self) -> MutexGuard<'_, TickerState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// A hook call in flight: the ticker ticks while one is held.
+pub(crate) struct Ticking<'a>(&'a TickerShared);
+
+impl Drop for Ticking<'_> {
+    fn drop(&mut self) {
+        self.0.state().calls -= 1;
+    }
 }
 
 impl EpochTicker {
     fn spawn(engine: wasmtime::Engine) -> Self {
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_clone = Arc::clone(&stop);
+        let shared = Arc::new(TickerShared {
+            state: Mutex::new(TickerState::default()),
+            wake: Condvar::new(),
+            ticks: AtomicU64::new(0),
+        });
+        let ticker = Arc::clone(&shared);
         let handle = thread::Builder::new()
             .name("freally-plugin-epoch-ticker".to_owned())
             .spawn(move || {
@@ -58,22 +98,48 @@ impl EpochTicker {
                 // overhead on Windows + Linux + macOS stays
                 // negligible.
                 let tick = Duration::from_millis(1);
-                while !stop_clone.load(Ordering::Relaxed) {
+                loop {
+                    {
+                        let mut state = ticker.state();
+                        while state.calls == 0 && !state.stop {
+                            state = ticker
+                                .wake
+                                .wait(state)
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        }
+                        if state.stop {
+                            return;
+                        }
+                    }
                     thread::sleep(tick);
                     engine.increment_epoch();
+                    ticker.ticks.fetch_add(1, Ordering::Relaxed);
                 }
             })
             .expect("OS must allow spawning a daemon thread");
         EpochTicker {
-            stop,
+            shared,
             handle: Some(handle),
         }
+    }
+
+    /// Ticks until the returned guard drops: hold it for a hook call.
+    pub(crate) fn ticking(&self) -> Ticking<'_> {
+        self.shared.state().calls += 1;
+        self.shared.wake.notify_one();
+        Ticking(&self.shared)
+    }
+
+    #[cfg(test)]
+    fn ticks(&self) -> u64 {
+        self.shared.ticks.load(Ordering::Relaxed)
     }
 }
 
 impl Drop for EpochTicker {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.shared.state().stop = true;
+        self.shared.wake.notify_one();
         if let Some(handle) = self.handle.take() {
             // Best-effort join. If the ticker thread has already
             // exited (e.g. panic'd) join returns Err — we don't
@@ -233,4 +299,28 @@ fn read_capped(path: &Path, cap: u64) -> std::io::Result<Vec<u8>> {
         return Err(too_big());
     }
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod ticker_tests {
+    use super::*;
+
+    /// O-3 (Gemini, 2026-12-01): the ticker woke every millisecond for as
+    /// long as a host lived. It ticks only while a hook call is in flight.
+    #[test]
+    fn the_ticker_ticks_only_while_a_call_is_in_flight() {
+        let mut config = wasmtime::Config::new();
+        config.epoch_interruption(true);
+        let ticker = EpochTicker::spawn(wasmtime::Engine::new(&config).unwrap());
+        thread::sleep(Duration::from_millis(40));
+        assert_eq!(ticker.ticks(), 0, "idle");
+        {
+            let _call = ticker.ticking();
+            thread::sleep(Duration::from_millis(40));
+        }
+        let after_call = ticker.ticks();
+        assert!(after_call > 5, "{after_call} ticks during a call");
+        thread::sleep(Duration::from_millis(40));
+        assert!(ticker.ticks() <= after_call + 1, "idle again");
+    }
 }
