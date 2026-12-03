@@ -89,8 +89,10 @@
         sources: [row.srcRoot],
         destination: row.destination ?? row.dstRoot,
         // The files the crash left half-made are recopied, not skipped
-        // as "already there" (found by the restart pass, 2026-11-17).
-        options: { resumeSinceMs: row.startedAtMs },
+        // as "already there" (found by the restart pass, 2026-11-17); the
+        // ones it finished are skipped, by name: a job with no rule now
+        // asks before replacing (2026-12-02).
+        options: { resumeSinceMs: row.startedAtMs, collision: "skip" },
       });
       // Drop the row from the modal once re-enqueued; the journal
       // entry stays alive so the new copy_file invocation's
