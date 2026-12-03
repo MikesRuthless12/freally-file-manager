@@ -50,7 +50,7 @@ use winapi::shared::guiddef::GUID;
 use winapi::shared::minwindef::TRUE;
 use winapi::shared::ntdef::LONG;
 use winapi::shared::winerror::{HRESULT, S_FALSE, S_OK};
-use winapi::um::combaseapi::{CoInitializeEx, CoInitializeSecurity};
+use winapi::um::combaseapi::{CoInitializeEx, CoInitializeSecurity, CoUninitialize};
 use winapi::um::objbase::COINIT_MULTITHREADED;
 use winapi::um::objidlbase::EOAC_NONE;
 use winapi::um::vsbackup::{
@@ -125,14 +125,36 @@ impl Drop for SnapshotProperties {
     }
 }
 
+/// This thread's COM, held until dropped. Every successful
+/// CoInitializeEx, `S_FALSE` included, adds to the thread's count and
+/// wants its CoUninitialize; none was ever made (Gemini's review, B-94).
+/// Declared before the COM objects it serves, so it drops after them.
+struct ComInit {
+    /// False when COM was already set up in another mode: that call
+    /// failed, and so has nothing to undo.
+    counted: bool,
+}
+
+impl Drop for ComInit {
+    fn drop(&mut self) {
+        if self.counted {
+            // SAFETY: pairs the CoInitializeEx that counted.
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
 /// Initialise COM on the current thread + the process security
-/// model on first call. Idempotent; subsequent calls are no-ops.
-fn ensure_com_initialised() -> Result<(), String> {
+/// model on first call, until the returned guard drops.
+fn ensure_com_initialised() -> Result<ComInit, String> {
     // SAFETY: CoInitializeEx is documented to be safe to call
     // multiple times per thread; the second-and-later calls
     // return S_FALSE which means "already initialised in this
     // mode", which is what we want.
     let hr = unsafe { CoInitializeEx(ptr::null_mut(), COINIT_MULTITHREADED) };
+    let com = ComInit {
+        counted: hr == S_OK || hr == S_FALSE,
+    };
     if hr != S_OK && hr != S_FALSE {
         // RPC_E_CHANGED_MODE (0x80010106) — another part of the
         // process initialised COM in STA. We can still proceed
@@ -174,7 +196,7 @@ fn ensure_com_initialised() -> Result<(), String> {
             eprintln!("[vss-com] CoInitializeSecurity hr=0x{:x}", hr as u32);
         }
     });
-    Ok(())
+    Ok(com)
 }
 
 /// Wait for an IVssAsync to complete. Returns Ok when status is
@@ -318,7 +340,7 @@ unsafe fn wide_to_string(p: *const u16) -> String {
 /// responsible for validating; this function trusts the input.
 #[allow(dead_code)]
 pub fn create_shadow_via_com(volume: &str) -> Result<(String, String), String> {
-    ensure_com_initialised()?;
+    let _com = ensure_com_initialised()?;
 
     // 1. Create the IVssBackupComponents instance.
     let mut backup_ptr: *mut IVssBackupComponents = ptr::null_mut();
@@ -426,7 +448,27 @@ pub fn create_shadow_via_com(volume: &str) -> Result<(String, String), String> {
         )
     };
     if hr != S_OK {
-        return Err(format!("GetSnapshotProperties hr=0x{:x}", hr as u32));
+        // The shadow exists now, and is persistent: failing here left it
+        // on the volume for good. It goes before the error is told
+        // (Gemini's review, B-94).
+        let mut deleted: LONG = 0;
+        let mut nondeleted_id: GUID = unsafe { std::mem::zeroed() };
+        // SAFETY: the live backup instance that made the shadow, and two
+        // out-params of the documented types.
+        let _ = unsafe {
+            ((*(*backup.ptr).lpVtbl).DeleteSnapshots)(
+                backup.ptr,
+                shadow_id,
+                VSS_OBJECT_SNAPSHOT,
+                TRUE,
+                &mut deleted,
+                &mut nondeleted_id,
+            )
+        };
+        return Err(format!(
+            "GetSnapshotProperties hr=0x{:x} (the shadow was removed: {deleted})",
+            hr as u32
+        ));
     }
     props_holder.populated = true;
 
@@ -445,7 +487,7 @@ pub fn create_shadow_via_com(volume: &str) -> Result<(String, String), String> {
 /// the PowerShell path uses (`{GUID}` shadow id).
 #[allow(dead_code)]
 pub fn release_shadow_via_com(shadow_id_str: &str) -> Result<(), String> {
-    ensure_com_initialised()?;
+    let _com = ensure_com_initialised()?;
     let shadow_id = parse_guid(shadow_id_str)?;
 
     let mut backup_ptr: *mut IVssBackupComponents = ptr::null_mut();
@@ -506,6 +548,26 @@ pub fn release_shadow_via_com(shadow_id_str: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B-94 (Gemini, 2026-12-01): every CoInitializeEx, `S_FALSE`
+    /// included, adds to the thread's count and wants its CoUninitialize;
+    /// none was ever made. A thread is left as it was found.
+    #[test]
+    fn com_is_left_as_it_was_found() {
+        std::thread::spawn(|| {
+            {
+                let _com = ensure_com_initialised().expect("COM");
+            }
+            // Balanced: the thread has no COM again, so this is S_OK, not
+            // the S_FALSE of a thread still holding a count.
+            // SAFETY: this test thread's own COM, undone below.
+            let hr = unsafe { CoInitializeEx(ptr::null_mut(), COINIT_MULTITHREADED) };
+            assert_eq!(hr, S_OK);
+            unsafe { winapi::um::combaseapi::CoUninitialize() };
+        })
+        .join()
+        .unwrap();
+    }
 
     #[test]
     fn format_guid_round_trips_through_parse_guid() {
