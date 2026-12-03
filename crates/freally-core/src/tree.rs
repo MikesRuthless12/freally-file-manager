@@ -658,25 +658,50 @@ async fn copy_tree_inner(
         )
     });
 
+    // ⛔ The walk runs ahead of the copy, so the job's totals are whole
+    // early. The dispatcher below waits for a copy permit before each file's
+    // task (O-2), and while it held the walker's two-chunk channel the
+    // totals grew with the copy: a copy's percent read 96 % of the first
+    // chunk, then fell to 34 % when the rest was found (the app leg's
+    // copy.verify-progress, 2026-12-03). A forwarder takes each chunk the
+    // moment the walker sends it, counts its totals, and queues its entries:
+    // small, with no task each, so O-2's saving stands. It stops when the
+    // dispatcher lets go of the queue (an Abort), and the walker at its next
+    // send.
+    let (plan_tx, mut plan_rx) = mpsc::unbounded_channel::<Plan>();
+    let forwarder = {
+        let files_total = files_total_so_far.clone();
+        let bytes_total = bytes_total_so_far.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    chunk = chunk_rx.recv() => {
+                        let Some(chunk) = chunk else { break };
+                        files_total.fetch_add(chunk.total_files, Ordering::Relaxed);
+                        bytes_total.fetch_add(chunk.total_bytes, Ordering::Relaxed);
+                        if plan_tx.send(chunk).is_err() {
+                            break;
+                        }
+                    }
+                    () = plan_tx.closed() => break,
+                }
+            }
+        })
+    };
+
     let mut aborted = false;
     let mut first_error: Option<CopyError> = None;
 
-    // Consume chunks as the walker produces them.
+    // Consume chunks as the walker produces them (through the forwarder).
     // Each file's own journal row: every file of a tree reported itself
     // as file 0, so their rows overwrote one another (Gemini's review, B-9).
     // From the caller's number on: a job of several items gives each item
     // numbers of its own (owner, 2026-12-02). Zero for a tree on its own.
     let mut next_journal_idx: u64 = opts.file.journal_file_idx;
-    while let Some(chunk) = chunk_rx.recv().await {
+    while let Some(chunk) = plan_rx.recv().await {
         if ctrl.is_cancelled() {
             break;
         }
-
-        // Grow the discovered totals. Per-file TreeProgress events
-        // read these atomics as the denominator, so by the time the
-        // user sees "X / Y" the Y is always ≥ what's been discovered.
-        files_total_so_far.fetch_add(chunk.total_files, Ordering::Relaxed);
-        bytes_total_so_far.fetch_add(chunk.total_bytes, Ordering::Relaxed);
 
         // Recreate this chunk's directories. Walkdir yields dirs
         // shallow-first within each chunk, so create_dir_all
@@ -722,8 +747,7 @@ async fn copy_tree_inner(
             }
             // A permit before the task, so no more tasks are alive than
             // run: every file the walk found got a task first, all of them
-            // waiting, and a million-file tree held a million (O-2). The
-            // wait holds the walker back through its two-chunk channel.
+            // waiting, and a million-file tree held a million (O-2).
             let Ok(permit) = semaphore.clone().acquire_owned().await else {
                 first_error.get_or_insert_with(|| CopyError {
                     kind: CopyErrorKind::IoOther,
@@ -883,13 +907,13 @@ async fn copy_tree_inner(
         );
     }
 
-    // Close the channel before joining. Every `break` above leaves the
-    // walker blocked in `blocking_send` on a receiver that still
-    // exists, so it never observes the disconnect and never returns —
-    // and with a chunk capacity of 2 it blocks almost immediately.
-    // `walker_handle.await` then waits forever, which is what a
-    // cancelled tree copy actually did.
-    drop(chunk_rx);
+    // Let go of the queue before joining: the forwarder then stops, and
+    // drops the walker's channel, so a walker blocked in `blocking_send`
+    // sees the disconnect and returns. Every `break` above left it blocked
+    // on a receiver that still existed, and `walker_handle.await` waited
+    // forever, which is what a cancelled tree copy once did.
+    drop(plan_rx);
+    let _ = forwarder.await;
 
     // Join the walker task itself so we can surface walker errors
     // (permission-denied on the root, non-dir source, etc.).
