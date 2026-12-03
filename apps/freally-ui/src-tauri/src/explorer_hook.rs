@@ -283,6 +283,25 @@ mod unix_loader {
     }
 }
 
+/// A value loaded once: tried again only while loading fails, then kept.
+#[cfg(any(windows, test))]
+struct LoadOnce<T>(std::sync::Mutex<Option<T>>);
+
+#[cfg(any(windows, test))]
+impl<T: Copy> LoadOnce<T> {
+    const fn new() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    fn get(&self, load: impl FnOnce() -> Option<T>) -> Option<T> {
+        let mut slot = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.is_none() {
+            *slot = load();
+        }
+        *slot
+    }
+}
+
 /// Start the watcher (Windows, an installed copy only). `engine` reads the
 /// live setting each round.
 pub fn start(engine: impl Fn() -> PasteEngine + Send + 'static) {
@@ -309,7 +328,7 @@ pub fn start(engine: impl Fn() -> PasteEngine + Send + 'static) {
 mod windows_impl {
     use std::collections::HashSet;
 
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowThreadProcessId, HOOKPROC, PostThreadMessageW,
@@ -372,26 +391,37 @@ mod windows_impl {
         Some(copy)
     }
 
+    /// The handler's DLL and its hook procedure, loaded into this process
+    /// once: it was loaded again every round, a LoadLibraryW with no
+    /// FreeLibrary and the loader lock taken twice a second, and its copy
+    /// looked up on disk each time (Gemini's review, O-8). It stays loaded
+    /// for the life of the process, as it always did. Kept as addresses:
+    /// the module handle and the procedure are not `Send` as types.
+    fn hook() -> Option<(HMODULE, HOOKPROC)> {
+        static HOOK: super::LoadOnce<(usize, usize)> = super::LoadOnce::new();
+        let (module, proc) = HOOK.get(|| {
+            let dll = handler_copy()?;
+            // SAFETY: loads our own DLL into this process to name its hook.
+            let module = unsafe { LoadLibraryW(&HSTRING::from(dll.as_os_str())) }.ok()?;
+            // SAFETY: the export is `FreallyExplorerHook`, a hook procedure.
+            let proc = unsafe { GetProcAddress(module, s!("FreallyExplorerHook")) }?;
+            Some((module.0 as usize, proc as usize))
+        })?;
+        // SAFETY: both addresses came from the loads above, of a module
+        // never freed; the export is a hook procedure.
+        let hook_proc: HOOKPROC = Some(unsafe {
+            std::mem::transmute::<usize, unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT>(
+                proc,
+            )
+        });
+        Some((HMODULE(module as *mut core::ffi::c_void), hook_proc))
+    }
+
     /// Load the copy handler into every Explorer process not reached yet.
     pub fn reach_every_explorer(done: &mut HashSet<u32>) {
-        let Some(dll) = handler_copy() else {
+        let Some((module, hook_proc)) = hook() else {
             return;
         };
-        // SAFETY: loads our own DLL into this process to name its hook;
-        // it stays loaded (cheap) for the next rounds.
-        let Ok(module) = (unsafe { LoadLibraryW(&HSTRING::from(dll.as_os_str())) }) else {
-            return;
-        };
-        // SAFETY: the export is `FreallyExplorerHook`, a hook procedure.
-        let Some(proc) = (unsafe { GetProcAddress(module, s!("FreallyExplorerHook")) }) else {
-            return;
-        };
-        let hook_proc: HOOKPROC = Some(unsafe {
-            std::mem::transmute::<
-                unsafe extern "system" fn() -> isize,
-                unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT,
-            >(proc)
-        });
         let live = explorer_threads();
         done.retain(|pid| live.iter().any(|(p, _)| p == pid));
         for (pid, tid) in live {
@@ -469,6 +499,38 @@ fn registered_exe() -> Option<std::path::PathBuf> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    /// O-8 (Gemini, 2026-12-01): the watcher loaded the handler's DLL again
+    /// every half second, a LoadLibraryW with no FreeLibrary and the loader
+    /// lock taken twice a second. It's loaded once, and tried again only
+    /// while loading fails.
+    #[test]
+    fn the_hook_is_loaded_once_and_retried_only_while_it_fails() {
+        let hook = LoadOnce::new();
+        let mut loads = 0;
+        assert_eq!(
+            hook.get(|| {
+                loads += 1;
+                None::<u32>
+            }),
+            None
+        );
+        assert_eq!(
+            hook.get(|| {
+                loads += 1;
+                Some(7)
+            }),
+            Some(7)
+        );
+        assert_eq!(
+            hook.get(|| {
+                loads += 1;
+                Some(8)
+            }),
+            Some(7)
+        );
+        assert_eq!(loads, 2);
+    }
 
     /// S-15 (Gemini, 2026-12-01): the autostart entry's `Exec=` line was
     /// written indented, with the path as it came; autostart never found
