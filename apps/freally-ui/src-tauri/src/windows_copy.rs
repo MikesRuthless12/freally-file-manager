@@ -124,6 +124,7 @@ fn explorer_icon_png() -> Option<Vec<u8>> {
                 return None;
             }
             let (w, h) = (bm.bmWidth, bm.bmHeight);
+            let len = icon_buffer_len(w, h)?;
             let mut bmi = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -136,7 +137,7 @@ fn explorer_icon_png() -> Option<Vec<u8>> {
                 },
                 ..Default::default()
             };
-            let mut bgra = vec![0u8; (w * h * 4) as usize];
+            let mut bgra = vec![0u8; len];
             let dc = GetDC(None);
             let lines = GetDIBits(
                 dc,
@@ -156,6 +157,13 @@ fn explorer_icon_png() -> Option<Vec<u8>> {
         let (w, h, bgra) = pixels?;
         encode_png(w, h, bgra_to_rgba(bgra))
     }
+}
+
+/// The bytes a `w`×`h` 32-bit icon takes, or `None` for a size no icon
+/// has: zero, negative, or past 1024 a side (Gemini's review, B-77).
+pub fn icon_buffer_len(w: i32, h: i32) -> Option<usize> {
+    let side = |n: i32| usize::try_from(n).ok().filter(|n| (1..=1024).contains(n));
+    Some(side(w)? * side(h)? * 4)
 }
 
 /// Windows hands 32-bit icons over as BGRA; an icon with no alpha at all
@@ -192,6 +200,25 @@ mod tests {
             bgra_to_rgba(vec![1, 2, 3, 0, 4, 5, 6, 0]),
             vec![3, 2, 1, 255, 6, 5, 4, 255]
         );
+    }
+
+    /// B-77 (Gemini, 2026-12-01): the icon's width and height went into
+    /// `(w * h * 4) as usize` unchecked; a zero, negative or huge size from a
+    /// malformed icon overflowed or asked for a vast buffer.
+    #[test]
+    fn an_icon_buffer_is_sized_only_for_a_sane_icon() {
+        assert_eq!(icon_buffer_len(64, 64), Some(64 * 64 * 4));
+        assert_eq!(icon_buffer_len(1024, 1024), Some(1024 * 1024 * 4));
+        for (w, h) in [
+            (0, 64),
+            (64, 0),
+            (-64, 64),
+            (64, -64),
+            (1025, 64),
+            (i32::MAX, i32::MAX),
+        ] {
+            assert_eq!(icon_buffer_len(w, h), None, "{w}x{h}");
+        }
     }
 
     #[cfg(windows)]
