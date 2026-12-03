@@ -131,7 +131,15 @@ pub async fn sync(
 
     // Collect the universe of relpaths seen on either side + any
     // relpath with a live baseline row.
-    let db_keys: Vec<String> = db.all_files()?.into_iter().map(|(k, _)| k).collect();
+    //
+    // Every baseline row, read once: the keys, the decisions and the
+    // apply pass each read them all (Gemini's review, O-18). A path's row
+    // is written only by its own action, after that action has read it,
+    // so this is what each read would have found.
+    let all_baselines = db.all_files()?;
+    let db_keys: Vec<String> = all_baselines.iter().map(|(k, _)| k.clone()).collect();
+    let baselines: std::collections::HashMap<String, FileRecord> =
+        all_baselines.into_iter().collect();
 
     // On a case-insensitive volume two spellings name one file, and the
     // two sides are walked independently, so nothing stops them
@@ -156,7 +164,7 @@ pub async fn sync(
     let device_self = db.device_id();
     for relpath in &relpaths {
         ctrl.wait_while_paused().await?;
-        let baseline = db.get_file(relpath)?;
+        let baseline = baselines.get(relpath).cloned();
         let l = left.get(relpath).cloned().unwrap_or(SideState {
             relpath: relpath.clone(),
             meta: None,
@@ -250,7 +258,7 @@ pub async fn sync(
                     _ => None,
                 };
                 if let Some(meta) = agreed_meta {
-                    let baseline = db.get_file(relpath)?;
+                    let baseline = baselines.get(relpath).cloned();
                     let needs_update = match &baseline {
                         Some(b) => b.blake3 != meta.blake3 || b.size != meta.size,
                         None => true,
@@ -271,7 +279,7 @@ pub async fn sync(
                 } else if left_meta.is_none() && right_meta.is_none() {
                     // Both absent but baseline row existed —
                     // prune it so the state store stays compact.
-                    if db.get_file(relpath)?.is_some() {
+                    if baselines.contains_key(relpath) {
                         db.delete_file(relpath)?;
                     }
                 }
@@ -287,7 +295,7 @@ pub async fn sync(
                 // Bump vv on the *source* device (that's us on a
                 // local-initiated sync). The DB records the merged
                 // view so next round sees the propagated vv.
-                let baseline = db.get_file(relpath)?;
+                let baseline = baselines.get(relpath).cloned();
                 let mut vv = baseline.map(|b| b.vv).unwrap_or_default();
                 vv.increment(device_self);
                 let rec = FileRecord {
@@ -319,7 +327,7 @@ pub async fn sync(
                 // baseline is needed inside `apply_delete` to decide
                 // whether the re-created content is "new" relative to
                 // the last-synced state.
-                let baseline = db.get_file(relpath)?;
+                let baseline = baselines.get(relpath).cloned();
                 let outcome = apply_delete(pair, relpath, *direction, baseline.as_ref()).await?;
                 match outcome {
                     // Nothing changed on disk — leave the baseline,
@@ -383,7 +391,7 @@ pub async fn sync(
                 // see it as descending both ancestors.
                 let left_meta = left.get(relpath).and_then(|s| s.meta.clone());
                 let right_meta = right.get(relpath).and_then(|s| s.meta.clone());
-                let baseline = db.get_file(relpath)?;
+                let baseline = baselines.get(relpath).cloned();
                 let mut vv_left = baseline.as_ref().map(|b| b.vv.clone()).unwrap_or_default();
                 if left_meta.is_some() {
                     vv_left.increment(device_self);
@@ -1401,6 +1409,18 @@ impl CopyHookFactory for DefaultCopyHookFactory {
 mod tests {
     use super::*;
     use crate::clock::VersionVector;
+
+    /// O-18 (Gemini, 2026-12-01): a pass read every baseline row three
+    /// times: all of them for their keys, then each again to decide, and
+    /// again to apply. It reads them once.
+    #[test]
+    fn a_pass_reads_the_baselines_once() {
+        let src = include_str!("engine.rs");
+        let start = src.find("pub async fn sync(").unwrap();
+        let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+        assert_eq!(body.matches("db.all_files()").count(), 1);
+        assert!(!body.contains("db.get_file("));
+    }
 
     fn meta(blake3_byte: u8, mtime_ms: i64) -> FileMeta {
         FileMeta {

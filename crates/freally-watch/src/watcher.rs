@@ -78,6 +78,9 @@ pub struct Watcher {
     /// `_notify` is deliberately named-unused to signal "keep alive
     /// for side effects".
     _notify: RecommendedWatcher,
+    /// A sender on the pump's raw channel, for the drop's wake-up: an idle
+    /// pump sleeps until a message comes (Gemini's review, O-18).
+    wake: std::sync::mpsc::Sender<notify::Result<Event>>,
     /// Join handle for the background pump thread. Dropped on
     /// Watcher drop; the thread exits cleanly via the `stop` flag.
     pump: Option<thread::JoinHandle<()>>,
@@ -106,6 +109,7 @@ impl Watcher {
         }
 
         let (raw_tx, raw_rx) = std::sync::mpsc::channel::<notify::Result<Event>>();
+        let wake = raw_tx.clone();
         let mut notify_watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
             let _ = raw_tx.send(res);
         })?;
@@ -134,6 +138,7 @@ impl Watcher {
             rx: out_rx,
             stop,
             _notify: notify_watcher,
+            wake,
             pump: Some(pump),
         })
     }
@@ -159,6 +164,11 @@ impl Drop for Watcher {
         if let Ok(mut stop) = self.stop.lock() {
             *stop = true;
         }
+        // An idle pump sleeps until a message comes: this one wakes it to
+        // see the flag (O-18).
+        let _ = self
+            .wake
+            .send(Err(notify::Error::generic("watcher dropped")));
         // Closed before the join: a pump blocked sending into a full
         // channel then gets an error and ends. Joined with the receiver
         // still open, it waited for room that nothing would make, and the
@@ -184,6 +194,9 @@ fn run_pump(
     let mut queue = DebounceQueue::new(opts.debounce);
     let mut atomic = AtomicSaveTracker::new(opts.atomic_window);
     let flush_interval = opts.flush_interval;
+    // The watch root resolved once: every raw event canonicalised it again
+    // (Gemini's review, O-18).
+    let canon_root = root.canonicalize().unwrap_or_else(|_| root.clone());
 
     loop {
         if *stop.lock().unwrap() {
@@ -194,9 +207,22 @@ fn run_pump(
         // blocking past `flush_interval`. Using `recv_timeout` means
         // one slow event doesn't starve the flush cadence; if a
         // burst lands, we pick them all up on the next poll below.
-        match raw_rx.recv_timeout(flush_interval) {
+        // With nothing waiting to ripen there is no cadence to keep: the
+        // pump sleeps until an event comes (a drop sends one), where the
+        // 50 ms tick woke it twenty times a second for good (O-18).
+        let next = if queue.is_empty() {
+            raw_rx
+                .recv()
+                .map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected)
+        } else {
+            raw_rx.recv_timeout(flush_interval)
+        };
+        if *stop.lock().unwrap() {
+            break;
+        }
+        match next {
             Ok(Ok(evt)) => {
-                handle_raw_event(evt, &mut queue, &mut atomic, &opts, &root);
+                handle_raw_event(evt, &mut queue, &mut atomic, &opts, &root, &canon_root);
             }
             Ok(Err(backend_err)) => {
                 // Windows ReadDirectoryChangesW buffer overflow
@@ -219,7 +245,9 @@ fn run_pump(
         // flushing. Keeps the burst-coalesce behaviour tight.
         loop {
             match raw_rx.try_recv() {
-                Ok(Ok(evt)) => handle_raw_event(evt, &mut queue, &mut atomic, &opts, &root),
+                Ok(Ok(evt)) => {
+                    handle_raw_event(evt, &mut queue, &mut atomic, &opts, &root, &canon_root)
+                }
                 Ok(Err(backend_err)) => {
                     if is_overflow_error(&backend_err) {
                         rescan_into(&root, &mut queue, Instant::now());
@@ -252,6 +280,7 @@ fn handle_raw_event(
     atomic: &mut AtomicSaveTracker,
     opts: &WatcherOptions,
     root: &Path,
+    canon_root: &Path,
 ) {
     // Containment guard: a backend that surfaces an out-of-root
     // path (Windows ReadDirectoryChangesW with a crossed-junction,
@@ -266,7 +295,7 @@ fn handle_raw_event(
     let inside: Vec<bool> = evt
         .paths
         .iter()
-        .map(|p| path_inside_root(p, root))
+        .map(|p| path_inside_root(p, root, canon_root))
         .collect();
     if inside.contains(&false) {
         use notify::event::{ModifyKind, RenameMode};
@@ -595,14 +624,13 @@ fn canonicalize_cached(cache: &mut HashMap<PathBuf, PathBuf>, path: &Path) -> Pa
 /// inspection — the path has already been deleted). A path judged
 /// that way must hold no `..`: `root/gone/../../x` starts with the
 /// root and lies outside it (Gemini's review, S-62).
-fn path_inside_root(p: &Path, root: &Path) -> bool {
-    let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+fn path_inside_root(p: &Path, root: &Path, canon_root: &Path) -> bool {
     if let Ok(canon_p) = p.canonicalize() {
-        canon_p.starts_with(&canon_root)
+        canon_p.starts_with(canon_root)
     } else {
         !p.components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
-            && (p.starts_with(&canon_root) || p.starts_with(root))
+            && (p.starts_with(canon_root) || p.starts_with(root))
     }
 }
 
@@ -649,6 +677,41 @@ mod tests {
             done_rx.recv_timeout(Duration::from_secs(10)).is_ok(),
             "dropping the watcher hung"
         );
+    }
+
+    /// O-18 (Gemini, 2026-12-01): the pump woke every 50 ms for good,
+    /// twenty times a second with nothing to do. With nothing waiting to
+    /// ripen it sleeps until an event comes, and a drop wakes it.
+    #[test]
+    fn an_idle_watcher_sleeps_and_still_drops_at_once() {
+        let src = include_str!("watcher.rs");
+        let start = src.find("fn run_pump(").unwrap();
+        let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+        let flat: String = body.split_whitespace().collect();
+        assert!(flat.contains("queue.is_empty()") && flat.contains("raw_rx.recv()"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let watcher = Watcher::new(dir.path()).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(watcher);
+            let _ = done_tx.send(());
+        });
+        assert!(
+            done_rx.recv_timeout(Duration::from_secs(2)).is_ok(),
+            "dropping an idle watcher hung"
+        );
+    }
+
+    /// O-18: every raw event canonicalised the watch root again, a walk
+    /// of its whole path through the kernel; the pump resolves it once.
+    #[test]
+    fn the_root_is_resolved_once() {
+        let src = include_str!("watcher.rs");
+        let start = src.find("fn path_inside_root(").unwrap();
+        let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+        assert!(!body.contains("root.canonicalize()"));
     }
 
     #[test]
@@ -739,7 +802,8 @@ mod containment_tests {
         let opts = WatcherOptions::default();
         let mut queue = DebounceQueue::new(opts.debounce);
         let mut atomic = AtomicSaveTracker::new(opts.atomic_window);
-        handle_raw_event(evt, &mut queue, &mut atomic, &opts, root);
+        let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        handle_raw_event(evt, &mut queue, &mut atomic, &opts, root, &canon_root);
         queue.drain_all()
     }
 
@@ -789,13 +853,14 @@ mod containment_tests {
         let (dir, canonical, _outside) = root_and_outside();
         // The root as a caller passes it, and in its canonical form.
         for root in [dir.path().join("root"), canonical] {
+            let canon_root = root.canonicalize().unwrap();
             let climbing = root.join("gone").join("..").join("..").join("x.txt");
             assert!(
-                !path_inside_root(&climbing, &root),
+                !path_inside_root(&climbing, &root, &canon_root),
                 "{}",
                 climbing.display()
             );
-            assert!(path_inside_root(&root.join("gone.txt"), &root));
+            assert!(path_inside_root(&root.join("gone.txt"), &root, &canon_root));
         }
     }
 }

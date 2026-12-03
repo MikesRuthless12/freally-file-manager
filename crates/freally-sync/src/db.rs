@@ -271,18 +271,18 @@ impl SyncDb {
         self.commit(txn)
     }
 
-    /// Read the most recent `limit` history rows, newest first.
+    /// Read the most recent `limit` history rows, newest first. The keys
+    /// sort as (timestamp, seq), newest last, so it reads from the end and
+    /// stops at `limit`: it parsed and sorted the whole table, which only
+    /// grows (Gemini's review, O-18).
     pub fn recent_history(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
         let txn = self.inner.begin_read()?;
         let t = txn.open_table(HISTORY)?;
-        let mut out: Vec<HistoryEntry> = Vec::new();
-        for entry in t.iter()? {
+        let mut out: Vec<HistoryEntry> = Vec::with_capacity(limit.min(1024));
+        for entry in t.iter()?.rev().take(limit) {
             let (_, v) = entry?;
-            let parsed: HistoryEntry = serde_json::from_str(v.value())?;
-            out.push(parsed);
+            out.push(serde_json::from_str(v.value())?);
         }
-        out.sort_by(|a, b| b.timestamp_ms.cmp(&a.timestamp_ms).then(b.seq.cmp(&a.seq)));
-        out.truncate(limit);
         Ok(out)
     }
 }
@@ -414,6 +414,42 @@ mod tests {
         assert_eq!(recent.len(), 2);
         assert_eq!(recent[0].relpath, "c");
         assert_eq!(recent[1].relpath, "b");
+    }
+
+    /// O-18 (Gemini, 2026-12-01): recent_history parsed and sorted the
+    /// whole history table, which only grows, to return its last few rows.
+    /// Its keys sort as (timestamp, seq), the order it wanted: it reads
+    /// from the end and stops at `limit`.
+    #[test]
+    fn recent_history_reads_only_what_it_returns() {
+        let src = include_str!("db.rs");
+        let start = src.find("pub fn recent_history(").unwrap();
+        let body = &src[start..start + src[start..].find("\n    }\n").unwrap()];
+        assert!(body.contains(".rev()") && body.contains(".take(limit)"));
+        assert!(!body.contains("sort_by"));
+
+        // Within one millisecond, the later seq is the newer.
+        let d = tempdir().unwrap();
+        let db = SyncDb::open(&d.path().join("s.db")).unwrap();
+        for (ts, seq, label) in [(100, 1, "a"), (100, 2, "b"), (90, 7, "c")] {
+            db.append_history(&HistoryEntry {
+                timestamp_ms: ts,
+                seq,
+                relpath: label.to_string(),
+                kind: HistoryKind::Noop,
+                direction: None,
+                vv_before: None,
+                vv_after: None,
+            })
+            .unwrap();
+        }
+        let order: Vec<String> = db
+            .recent_history(10)
+            .unwrap()
+            .into_iter()
+            .map(|h| h.relpath)
+            .collect();
+        assert_eq!(order, ["b", "a", "c"]);
     }
 
     #[test]
