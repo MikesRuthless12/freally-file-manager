@@ -20,8 +20,6 @@
   the desktop matches against `MobileSettings::pairings`.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
-
   import { computeSasEmoji, getOrMintPhoneIdentity } from "../identity";
 
   type StoredPair = {
@@ -34,6 +32,8 @@
   let {
     onPaired,
     onVerifyReady,
+    onCancel,
+    initialUrl = "",
   }: {
     onPaired: (pair: StoredPair) => void;
     /** Fired as soon as the token parses, so the desktop can be told this
@@ -41,9 +41,17 @@
      *  has nothing to display until after the user has already tapped
      *  Match here — and this screen tells them not to. */
     onVerifyReady: (peerId: string, deviceLabel: string) => void;
+    /** Cancel tapped: the app hangs up the connection Continue opened. */
+    onCancel: () => void;
+    /** The pairing URL a scanned QR opened this app with (App.svelte takes
+     *  it out of the address). It fills the field; nothing is dialled until
+     *  the person taps Continue. */
+    initialUrl?: string;
   } = $props();
 
-  let pairUrl = $state("");
+  // The first value only, on purpose: after that the field is the person's.
+  // svelte-ignore state_referenced_locally
+  let pairUrl = $state(initialUrl);
   let deviceLabel = $state(autoLabel());
   let parsing = $state<{
     peerId: string;
@@ -114,20 +122,11 @@
     return hash === -1 ? trimmed : trimmed.slice(hash + 1);
   }
 
-  /** Fill the field from the address bar when the app was opened by
-   *  scanning the pairing QR, then parse straight away so the SAS emoji
-   *  are on screen without a second tap.
-   *
-   *  The token lives in the fragment precisely so it never reaches the
-   *  server hosting this app; clearing it afterwards keeps it out of the
-   *  address bar and out of anything the browser records. */
-  onMount(() => {
-    const fragment = window.location.hash;
-    if (!fragment.startsWith("#cthat-pair://")) return;
-    pairUrl = fragment.slice(1);
-    history.replaceState(null, "", window.location.pathname + window.location.search);
-    void tryParse();
-  });
+  // ⛔ A scanned link fills the field and waits for Continue. It used to be
+  // parsed and dialled at once, so a crafted link opened on the phone
+  // reached the peer it named, with the phone's permanent key and its
+  // network addresses, before the person had done anything (Gemini's
+  // review, S-24).
 
   async function tryParse() {
     error = null;
@@ -253,7 +252,15 @@
     </p>
     <div class="row">
       <button type="button" onclick={confirmPair}>Match</button>
-      <button type="button" class="secondary" onclick={() => { parsing = null; sasEmoji = null; }}>
+      <button
+        type="button"
+        class="secondary"
+        onclick={() => {
+          parsing = null;
+          sasEmoji = null;
+          onCancel();
+        }}
+      >
         Cancel
       </button>
     </div>

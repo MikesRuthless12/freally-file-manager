@@ -15,6 +15,7 @@
   import Unreachable from "./views/Unreachable.svelte";
   import { getOrMintPhoneIdentity } from "./identity";
   import { PeerLink, type PeerStatus } from "./peer";
+  import { takePairFragment } from "./pair-link";
 
   type StoredPair = {
     desktopPeerId: string;
@@ -24,6 +25,9 @@
   };
 
   const STORAGE_KEY = "freally.pair.v1";
+
+  // On every start, paired or not: the token never stays in the address.
+  const scannedPairUrl = takePairFragment() ?? "";
 
   let link = new PeerLink();
   let status = $state<PeerStatus>({ kind: "idle" });
@@ -136,6 +140,12 @@
     });
   }
 
+  /** Cancel on the pairing screen hangs up: the connection its Continue
+   *  opened stayed open (Gemini's review, S-24). */
+  function handlePairingCancelled() {
+    void link.disconnect();
+  }
+
   function handlePaired(stored: StoredPair) {
     pair = stored;
     persistPair(stored);
@@ -182,7 +192,12 @@
 
 <main>
   {#if !pair}
-    <Pairing onPaired={handlePaired} onVerifyReady={handleVerifyReady} />
+    <Pairing
+      onPaired={handlePaired}
+      onVerifyReady={handleVerifyReady}
+      onCancel={handlePairingCancelled}
+      initialUrl={scannedPairUrl}
+    />
   {:else if status.kind === "connecting" || status.kind === "idle"}
     <p class="muted">Connecting to {pair.desktopPeerId}…</p>
   {:else if status.kind === "connected"}

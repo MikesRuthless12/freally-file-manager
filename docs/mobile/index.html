@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Gemini's review, S-24: the page had no Content-Security-Policy and
+         sent its address as a referrer. The same rules as the app's own. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://*.peerjs.com https://*.peerjs.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'self'; object-src 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
     <link rel="icon" type="image/png" href="/freally-file-manager/mobile/icons/icon-128.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#3b82f6" />
@@ -9,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="apple-touch-icon" href="/freally-file-manager/mobile/icons/icon-512.png" />
     <title>Freally File Manager — Mobile</title>
-    <script type="module" crossorigin src="/freally-file-manager/mobile/assets/index-xbxnIGMb.js"></script>
+    <script type="module" crossorigin src="/freally-file-manager/mobile/assets/index-CqmDScpe.js"></script>
     <link rel="stylesheet" crossorigin href="/freally-file-manager/mobile/assets/index-ndPBo3ki.css">
   <link rel="manifest" href="/freally-file-manager/mobile/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/freally-file-manager/mobile/registerSW.js"></script></head>
   <body>
