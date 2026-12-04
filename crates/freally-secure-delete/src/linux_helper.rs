@@ -31,7 +31,9 @@
 //! the helper spawns the sanitize command in a separate thread and
 //! polls `nvme sanitize-log <dev> --output-format=json` once per
 //! second. The `sprog` field (0-65535) is mapped to the 0-100
-//! percent the trait contract requires.
+//! percent the trait contract requires. An NVMe sanitize is waited for
+//! until the log's `sstat` says it ended (S-43): `nvme sanitize` itself
+//! returns as soon as the drive has started.
 
 #![cfg(target_os = "linux")]
 
@@ -40,7 +42,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::sanitize::{SanitizeCapabilities, SanitizeHelper, SsdSanitizeMode};
 
@@ -118,10 +120,22 @@ impl SanitizeHelper for LinuxSanitizeHelper {
             }
             SsdSanitizeMode::NvmeSanitizeBlock => {
                 run_command("nvme", &["sanitize", "-a", "1"], device)?;
+                wait_for_sanitize(
+                    device,
+                    nvme_sanitize_log,
+                    Duration::from_secs(1),
+                    SANITIZE_LIMIT,
+                )?;
                 Ok(SsdSanitizeMode::NvmeSanitizeBlock)
             }
             SsdSanitizeMode::NvmeSanitizeCrypto => {
                 run_command("nvme", &["sanitize", "-a", "2"], device)?;
+                wait_for_sanitize(
+                    device,
+                    nvme_sanitize_log,
+                    Duration::from_secs(1),
+                    SANITIZE_LIMIT,
+                )?;
                 Ok(SsdSanitizeMode::NvmeSanitizeCrypto)
             }
             SsdSanitizeMode::AtaSecureErase => {
@@ -453,18 +467,100 @@ fn parse_decimal_or_hex(s: &str) -> Option<u32> {
     }
 }
 
-/// Phase 44.1d — poll `nvme sanitize-log` and convert the SPROG
-/// (0-65535) field to a 0-100 percent. Returns `Err` when the
-/// command isn't available, blocks past a 2-second timeout, or
-/// the parse fails (caller swallows errors and tries again next
-/// tick).
-///
-/// Phase 44.1 post-review (H3) — wraps the spawn in a 2s timeout
-/// because `nvme sanitize-log` can block on a busy controller (the
-/// kernel NVMe driver may serialize the ioctl behind the active
-/// sanitize). The original implementation could leak processes
-/// indefinitely on a wedged drive.
+/// The longest a drive is waited for once it has started a sanitize. A block
+/// erase of a large drive takes hours; a crypto erase, seconds.
+const SANITIZE_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// What a drive's sanitize log says (`nvme sanitize-log`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SanitizeLog {
+    /// SPROG (0-65535) as 0-100.
+    percent: Option<u8>,
+    /// SSTAT's bits 2:0.
+    state: Option<SanitizeState>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SanitizeState {
+    /// 0: the drive has never been sanitized.
+    Never,
+    /// 1, or 4 (completed, media not deallocated).
+    Done,
+    /// 2.
+    InProgress,
+    /// 3.
+    Failed,
+}
+
+/// The sanitize log's progress and status, from nvme-cli's JSON (one field a
+/// line; a number may be decimal or `0x` hex).
+fn parse_sanitize_log(text: &str) -> SanitizeLog {
+    let field = |key: &str| {
+        let key = format!("\"{key}\"");
+        text.lines().find_map(|line| {
+            let rest = line.trim().strip_prefix(key.as_str())?;
+            let value = rest.split(':').nth(1)?;
+            parse_decimal_or_hex(value.trim().trim_end_matches(',').trim_matches('"'))
+        })
+    };
+    SanitizeLog {
+        percent: field("sprog").map(|n| ((u64::from(n) * 100) / 65_535).min(100) as u8),
+        state: field("sstat").and_then(|n| match n & 0x7 {
+            0 => Some(SanitizeState::Never),
+            1 | 4 => Some(SanitizeState::Done),
+            2 => Some(SanitizeState::InProgress),
+            3 => Some(SanitizeState::Failed),
+            _ => None,
+        }),
+    }
+}
+
+/// ⛔ Wait for a sanitize the drive has started to end. `nvme sanitize`
+/// returns as soon as the drive accepts it; the erase runs on inside the
+/// drive, for seconds or hours, and the job was reported done (its progress
+/// poller stopped with it) while the drive was still erasing (Gemini's
+/// review, S-43). Done is when the drive's log says so; a log the busy
+/// controller will not give is asked for again.
+fn wait_for_sanitize(
+    device: &Path,
+    read: impl Fn(&Path) -> Result<SanitizeLog, String>,
+    tick: Duration,
+    limit: Duration,
+) -> Result<(), String> {
+    let started = Instant::now();
+    loop {
+        if let Ok(log) = read(device) {
+            match log.state {
+                Some(SanitizeState::Done) => return Ok(()),
+                Some(SanitizeState::Failed) => {
+                    return Err("the drive reports that the sanitize failed".into());
+                }
+                _ => {}
+            }
+        }
+        if started.elapsed() >= limit {
+            return Err(format!(
+                "the drive was still sanitizing after {limit:?}: it may still be erasing"
+            ));
+        }
+        thread::sleep(tick);
+    }
+}
+
+/// Phase 44.1d — the progress the drive's sanitize log gives, 0-100, for the
+/// 1 Hz poller. `Err` when the log can't be read (the poller tries again).
 fn nvme_sanitize_log_percent(device: &Path) -> Result<u8, String> {
+    nvme_sanitize_log(device)?
+        .percent
+        .ok_or_else(|| "sprog field not found".into())
+}
+
+/// Phase 44.1 post-review (H3) — `nvme sanitize-log`, with a 2-second
+/// limit, because it can block on a busy controller (the kernel NVMe driver
+/// may serialize the ioctl behind the active sanitize). Its output is read
+/// while it runs: waiting for it to exit first left a child that filled its
+/// pipe blocked for good (S-43).
+fn nvme_sanitize_log(device: &Path) -> Result<SanitizeLog, String> {
     validate_device_path(device)?;
     let mut child = Command::new(system_tool("nvme"))
         .arg("sanitize-log")
@@ -472,53 +568,37 @@ fn nvme_sanitize_log_percent(device: &Path) -> Result<u8, String> {
         .arg("--")
         .arg(device)
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| format!("spawn nvme sanitize-log: {e}"))?;
+    let mut stdout = child.stdout.take().ok_or("nvme sanitize-log: no output")?;
+    let reader = thread::spawn(move || {
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut stdout, &mut text);
+        text
+    });
 
-    // Poll with a 2-second hard limit. Cheap busy-wait at 50ms
-    // resolution; this happens once per second from the parent
-    // poller so the busy-wait loop is bounded and short.
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let timeout = Duration::from_secs(2);
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_status)) => break,
+            Ok(Some(status)) => break status,
             Ok(None) => {
                 if started.elapsed() > timeout {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err("nvme sanitize-log exceeded 2s timeout".into());
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                thread::sleep(Duration::from_millis(50));
             }
             Err(e) => return Err(format!("nvme sanitize-log try_wait: {e}")),
         }
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|e| format!("wait_with_output: {e}"))?;
-    if !output.status.success() {
+    };
+    let text = reader.join().unwrap_or_default();
+    if !status.success() {
         return Err("nvme sanitize-log failed".into());
     }
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    for line in stdout.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("\"sprog\"")
-            && let Some(num_str) = rest.split(':').nth(1)
-        {
-            let cleaned: String = num_str
-                .trim()
-                .trim_end_matches(',')
-                .trim_matches('"')
-                .to_string();
-            if let Some(n) = parse_decimal_or_hex(&cleaned) {
-                let pct = ((n as u64 * 100) / 65_535) as u8;
-                return Ok(pct.min(100));
-            }
-        }
-    }
-    Err("sprog field not found".into())
+    Ok(parse_sanitize_log(&text))
 }
 
 /// Phase 44.1d — best-effort TRIM-support probe. Reads
@@ -577,6 +657,73 @@ fn hdparm_security_supported(device: &Path) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-43 (Gemini, 2026-12-01): `nvme sanitize` returns once the drive has
+    /// started, and the erase runs on. The sanitize log's status says when it
+    /// is over: in progress, then completed or failed.
+    #[test]
+    fn the_sanitize_log_gives_progress_and_status() {
+        let json = "{\n  \"nvme0\" : {\n    \"sprog\" : 32767,\n    \"sstat\" : 258,\n    \"cdw10_info\" : 0\n  }\n}\n";
+        let log = parse_sanitize_log(json);
+        assert_eq!(log.percent, Some(49));
+        assert_eq!(log.state, Some(SanitizeState::InProgress));
+        assert_eq!(
+            parse_sanitize_log("\"sstat\" : 1,").state,
+            Some(SanitizeState::Done)
+        );
+        assert_eq!(
+            parse_sanitize_log("\"sstat\" : 0x104,").state,
+            Some(SanitizeState::Done)
+        );
+        assert_eq!(
+            parse_sanitize_log("\"sstat\" : 3,").state,
+            Some(SanitizeState::Failed)
+        );
+        assert_eq!(parse_sanitize_log("{}").state, None);
+    }
+
+    /// S-43: the job is done when the drive says the sanitize is, not when
+    /// the command that started it returned.
+    #[test]
+    fn a_sanitize_is_waited_for_until_the_drive_says_it_ended() {
+        let log = |state| SanitizeLog {
+            percent: None,
+            state: Some(state),
+        };
+        let read = |answers: Vec<Result<SanitizeLog, String>>| {
+            let answers = std::sync::Mutex::new(answers.into_iter());
+            let asked = std::sync::atomic::AtomicUsize::new(0);
+            move |_: &Path| {
+                asked.fetch_add(1, Ordering::Relaxed);
+                answers.lock().unwrap().next().unwrap_or(Ok(SanitizeLog {
+                    percent: None,
+                    state: Some(SanitizeState::InProgress),
+                }))
+            }
+        };
+        let dev = Path::new("/dev/nvme0");
+        let tick = Duration::ZERO;
+        let long = Duration::from_secs(5);
+
+        let steps = vec![
+            Ok(log(SanitizeState::InProgress)),
+            Err("the controller is busy".to_string()),
+            Ok(log(SanitizeState::InProgress)),
+            Ok(log(SanitizeState::Done)),
+        ];
+        assert!(wait_for_sanitize(dev, read(steps), tick, long).is_ok());
+
+        let failed = vec![
+            Ok(log(SanitizeState::InProgress)),
+            Ok(log(SanitizeState::Failed)),
+        ];
+        let err = wait_for_sanitize(dev, read(failed), tick, long).unwrap_err();
+        assert!(err.contains("failed"), "{err}");
+
+        let err =
+            wait_for_sanitize(dev, read(vec![]), tick, Duration::from_millis(30)).unwrap_err();
+        assert!(err.contains("still"), "{err}");
+    }
 
     /// S-43 (Gemini, 2026-12-01): the path check was lexical only, so the
     /// root helper wiped whatever a `/dev/` path led to: a symlink in
