@@ -8,9 +8,250 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-317 fixes, the newest on 2026-12-03.
+327 fixes, the newest on 2026-12-04.
 
 ## 2026-12
+
+### Filename doctor and undo: no rename through a linked folder out of the scanned root, and a dangling link counts as something there (Gemini's review, S-47)
+
+`0ad27df`, 2026-12-04
+
+What broke:
+- the filename doctor's "both ends under the scanned root" check was
+  lexical, so a folder inside the root that links (a symlink or a
+  junction) to another folder had files outside the root renamed
+  through it;
+- its "already exists" check, and undo's "missing" and "original path
+  now occupied" checks, used exists(), which follows links: a dangling
+  link was nothing, and undo would move a file back onto it.
+
+The fix: apply_renames also requires the rename's parent folder, once
+its links are resolved, to sit under the resolved root, and checks the
+target with symlink_metadata. move_back checks both ends with
+symlink_metadata: the moved file must be there and not a link, and
+anything at the original path, a dangling link included, is "occupied".
+
+Left as it was (the earlier verdict): filelist_plan only computes, and
+its sub-folder command already refuses rel_dirs leaving the destination;
+its manifest is one the user picks.
+
+Tests, watched failing first: a_rename_through_a_linked_folder_is_refused
+(a junction on Windows: the outside file was renamed), a_dangling_link_
+at_the_original_path_counts_as_occupied (red with exists()).
+
+### Cloud and audit settings: a backend's secret is stored before its settings, an edit keeps its pins, and the audit log path takes the path guard (Gemini's review, S-49)
+
+`8e1b47d`, 2026-12-04
+
+What broke, the rest of S-49 (0af3ccb validated the sync, mount,
+LocalFs, cache and object-key paths):
+- add_backend and update_backend saved settings first and stored the
+  secret after, so a refused or locked credential store left a backend
+  in settings with no secret;
+- the wizard carries no pinning fields, so editing a backend wiped an
+  SFTP known_hosts file or an FTPS CA bundle set by hand in
+  settings.toml;
+- the audit log's path in settings skipped the IPC path guard every
+  other path takes.
+
+The fix: the secret is stored first (add checks the name is free before,
+so it never overwrites another backend's secret), then the settings.
+keep_pins carries known_hosts_path and ca_bundle_path into an edit that
+left them empty, and the live backend is built from the entry as kept.
+audit_path() runs the settings' path through validate_ipc_path and falls
+back to the default if it is refused; a network share stays allowed (a
+central audit log on one is a real use).
+
+Not changed, by the owner's rule of 2026-12-04 (only plugin URLs refuse
+local addresses): cloud endpoints and the TSA URL may name the local
+network (a self-hosted MinIO, a local TSA).
+
+(the rest: `git show 8e1b47d`)
+
+### Compare view and thumbnails: pictures, audio and PDFs are read within limits (Gemini's review, S-42)
+
+`78b6c4f`, 2026-12-04
+
+What broke, the rest of S-42 (5578edd bounded the MP4 sample loop):
+- pictures (the compare view, perceptual hashing, thumbnails) were
+  decoded with image's defaults, which cap allocation at 512 MiB but not
+  the size a header claims;
+- decoded audio was held whole whatever its length, and the waveform
+  allocated as many buckets as the caller asked (usize::MAX overflowed);
+- a PDF of any size was walked to its last page.
+
+The fix: image::Limits at all three decode sites: 16384 pixels a side
+and 512 MiB decoded, refused before a pixel is read. Audio decodes to at
+most an hour at 48 kHz mono (decode_within), and the envelope draws at
+most 16,384 buckets. A PDF over 256 MiB or 20,000 pages is not compared
+(info_within).
+
+Left: a PSD layer with no red channel still panics inside the psd crate
+(get_channel(Red).unwrap(); its channels are private), recorded in
+docs/SECURITY_BACKLOG.md; PSD positions are already bounds-checked.
+
+(the rest: `git show 78b6c4f`)
+
+### Backup importers: walks and objects within a node budget, Kopia's blob scan follows no links and resolves IZ objects, and Borg chunks are checked against their ids (Gemini's review, S-36)
+
+`ff90d1d`, 2026-12-04
+
+What broke, the rest of S-36 (231d65f capped decompression and KDF work):
+- the Kopia and restic tree walks, and Kopia's indirect objects, walked a
+  DAG as a tree: subtrees or objects referenced twice at every level are
+  2^depth visits, and an import ran for ever;
+- Kopia's BlobStore::build followed symlinks, out of the repository or
+  round in a loop;
+- Kopia's IZ objects (compressed indirect) dropped their Z when looking
+  for their seek-table, so they never resolved;
+- Borg never checked that a chunk's data is what its id says
+  (id = HMAC-SHA256(id_key, data)), so a repository could serve one
+  chunk under another's id.
+
+The fix: migrate::Budget, 100 million visits per import, spent per tree
+entry (Kopia and restic) and per object piece (Kopia's resolve_object).
+BlobStore::build reads each entry's own type and skips links.
+indirect_inner_id keeps everything after the first I. BorgKey reads
+id_key; read_chunk checks each chunk's HMAC against its id (the
+manifest's fixed all-zero id excepted).
+
+(the rest: `git show ff90d1d`)
+
+### S3 server: a signed streaming upload has every chunk's signature checked, and a Complete body is held to its payload hash (Gemini's review, S-21)
+
+`62cb329`, 2026-12-04
+
+What broke, the rest of S-21 (718a452 fixed the absent and unknown
+payload hashes and the staging folder):
+- STREAMING-AWS4-HMAC-SHA256-PAYLOAD uploads were de-framed but their
+  chunk signatures never checked, so on this plain-HTTP surface a signed
+  upload's body could be changed on the way;
+- a CompleteMultipartUpload body was never hashed against the
+  x-amz-content-sha256 the request was signed over, so a captured,
+  signed Complete could carry another part list.
+
+Why: the decoder's note judged the chain not worth checking; the Complete
+handler read its body without the payload-hash step PutObject has.
+
+The fix: ChunkSigner, the chain AWS defines: each chunk signs
+AWS4-HMAC-SHA256-PAYLOAD, the request's date and scope, the previous
+signature (the Authorization signature for the first), the empty hash
+and the chunk's SHA-256, with the request's signing key; the final empty
+chunk is signed too. A signed streaming upload (with or without a
+trailer) gets a decoder that checks every chunk and refuses a chunk
+without a signature or with a wrong one; the unsigned forms carry none.
+complete_multipart compares the body's SHA-256 with a claimed hash.
+
+(the rest: `git show 62cb329`)
+
+### Collaboration: revocations name their roster and the removed key, the SAS ignores Bech32 case, and the admin seed is wiped (Gemini's review, S-32)
+
+`b60deca`, 2026-12-04
+
+What broke, the rest of S-32 (the admin check, duplicate recipients and
+strict verification were fixed in 25d4557):
+- a RevocationToken signed only (label, epoch), so one admin key's
+  removal of "bob" in one roster was accepted in another roster sharing
+  that admin key, where "bob" may be someone else;
+- sas() hashed the age keys' letters as given, but Bech32 is the same
+  key in either case: the same two keys could give two codes;
+- AdminKey::generate left its 32-byte seed on the stack.
+
+The fix: a roster gets a random id (Roster::id; one from before gets one
+when loaded or on its next removal). A new token (version 2, its own
+domain) signs the roster id, the label, the removed member's key and the
+epoch, and carries the id and key; verify_revocations accepts it only in
+the roster it names (verify_in). A token from before still verifies as
+it was signed: it cannot be bound after the fact. sas() lower-cases each
+key before hashing. generate zeroizes the seed (zeroize, already in the
+tree through ed25519-dalek).
+
+(the rest: `git show b60deca`)
+
+### Provenance verify: strict signatures, file sizes checked, manifests read through a cap, the stamp time bound to its token, and no TSA redirects (Gemini's review, S-30)
+
+`1a85080`, 2026-12-04
+
+What broke, the rest of S-30 (the failed-signature oracle was fixed in
+b1f0740):
+- signatures were checked with ed25519's lax verify: a small-order
+  public key with the identity as R and zero as s "verifies" any message,
+  so a forged manifest could pass as signed;
+- a file's byte count was never compared with its record's size;
+- a manifest was read whole whatever its size;
+- the time kept beside an RFC 3161 token (stamped_at) was never compared
+  with the token's own genTime, so it could be backdated;
+- the TSA request followed redirects.
+
+The fix: verify_strict in check_signature and sign::verify_detached;
+verify_one counts the bytes it hashes and calls a file tampered unless
+both its root and its size match; read_manifest_bytes reads through
+take(512 MiB + 1) and refuses past it; timestamp::verify refuses a token
+whose genTime is not the recorded stamped_at; the TSA client follows no
+redirect.
+
+(the rest: `git show 1a85080`)
+
+### Plugins: a name differing only in case from an installed plugin is refused (Gemini's review, S-19)
+
+`133147e`, 2026-12-04
+
+What broke: on Windows and macOS (case-insensitive file systems) a plugin
+named EXIF-Rename installed into exif-rename's folder, replacing its code
+while keeping its enable bit and, with the same capabilities, its grants.
+
+Why: install_from_bytes compared nothing but the exact name.
+
+The fix: before writing, the store is read, and a name that equals an
+installed plugin's only when case is ignored is refused, on every system
+alike. The same name exactly is an update, as before.
+
+Left as it was, for the owner: an update with the same capabilities keeps
+its grants and enable bit (pinned by install_from_bytes_preserves_grants_
+when_capabilities_unchanged, a deliberate auto-update choice); the review
+asked for grants to be revoked whenever the code changes.
+
+Test, watched failing first: a_name_differing_only_in_case_from_an_
+installed_plugin_is_refused.
+
+### Plugins: an install URL never reaches this machine or the local network, by its address, its resolved name, or a redirect (Gemini's review, S-19)
+
+`3a8abe3`, 2026-12-04
+
+What broke: plugin_install_from_url took any https:// URL, so it would
+fetch from 127.0.0.1, the local network, or the cloud metadata address
+(169.254.169.254), directly or through any of its 5 redirects, or through
+a host name that resolves there (localhost, an intranet name).
+
+Why: validate_install_url checked the scheme only, and the client used
+the system resolver and a plain redirect limit.
+
+The fix (the owner, 2026-12-04: "Plugins only"; webhooks keep local
+addresses, as a local ntfy server is a real use): is_public_ip refuses
+loopback, private, link-local, shared (100.64/10), unspecified,
+broadcast, multicast and reserved addresses, IPv4 inside IPv6 (mapped
+and NAT64) included. validate_install_url refuses an IP-literal URL that
+is not public; the redirect policy does the same at every hop and keeps
+the limit; and the client's resolver (PublicOnlyResolver) gives the
+connection only a name's public addresses, refusing a name with none.
+
+Tests, watched failing first: only_public_addresses_count_as_public,
+an_install_url_naming_a_local_address_is_refused,
+a_name_resolving_only_to_local_addresses_is_refused.
+
+### Provenance: a portable install's signing key lives in the stick's credential vault, and the plain key file is wiped (Gemini's review, S-48)
+
+`fce86f7`, 2026-12-04
+
+What broke: the forensic signing key (ed25519) was a plain PEM file
+beside settings.toml, so on a portable install it sat unencrypted on the
+USB stick: anyone holding the stick could sign manifests as its owner.
+
+Why: the key had one store, the file, on every kind of install; the
+portable credential vault (credentials.age, the user's passphrase) that
+cloud secrets already use was never used for it.
+
+(the rest: `git show fce86f7`)
 
 ### Report a bug: issues where anyone can file them, a picture of the window on send, the crash simulator for the developer only (the owner, 2026-12-03)
 
