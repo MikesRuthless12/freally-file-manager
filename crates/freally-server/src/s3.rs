@@ -478,14 +478,76 @@ enum ChunkState {
 /// before this existed — stores the framing *inside* the object, so
 /// every upload from a default-configured `aws-cli` landed corrupt.
 ///
-/// Per-chunk signatures are not verified. That chain re-derives the
-/// signing key for every frame, and the resulting trust level would
-/// still be the one the server already grants `UNSIGNED-PAYLOAD`.
-/// `x-amz-decoded-content-length` is enforced by the caller instead, so
-/// a truncated or padded body is still rejected.
+/// On a signed upload (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`, with or
+/// without a trailer) every chunk's signature is checked, chained from the
+/// request's own, as AWS computes it ([`ChunkSigner`]); a chunk without one,
+/// or with a wrong one, ends the upload (Gemini's review, S-21: they were
+/// never checked, so a signed body could be changed on the way). The
+/// unsigned forms carry none. `x-amz-decoded-content-length` is enforced by
+/// the caller, so a truncated or padded body is rejected either way.
 struct AwsChunkedDecoder {
     state: ChunkState,
     header: Vec<u8>,
+    /// Present on a signed upload: the chain every chunk is checked against.
+    signer: Option<ChunkSigner>,
+}
+
+/// The signature chain of a signed `aws-chunked` upload (S-21). Each chunk
+/// signs `AWS4-HMAC-SHA256-PAYLOAD`, the request's date and scope, the
+/// previous signature (the request's own, for the first chunk), the empty
+/// hash and the chunk's own SHA-256, with the request's signing key.
+struct ChunkSigner {
+    signing_key: Vec<u8>,
+    amz_date: String,
+    scope: String,
+    previous: String,
+    /// The SHA-256 of the chunk being read, and the signature it claimed.
+    chunk: Sha256,
+    claimed: Option<String>,
+}
+
+impl ChunkSigner {
+    fn new(
+        secret: &str,
+        amz_date: &str,
+        date: &str,
+        region: &str,
+        service: &str,
+        seed_signature: &str,
+    ) -> Self {
+        Self {
+            signing_key: derive_signing_key(secret, date, region, service),
+            amz_date: amz_date.to_string(),
+            scope: format!("{date}/{region}/{service}/aws4_request"),
+            previous: seed_signature.to_ascii_lowercase(),
+            chunk: Sha256::new(),
+            claimed: None,
+        }
+    }
+
+    /// A chunk begins, claiming `signature`.
+    fn begin(&mut self, signature: Option<&str>) -> Result<(), &'static str> {
+        let signature = signature.ok_or("a signed upload's chunk carries no signature")?;
+        self.claimed = Some(signature.to_ascii_lowercase());
+        self.chunk = Sha256::new();
+        Ok(())
+    }
+
+    /// The chunk is whole: its signature must be the one the chain gives.
+    fn end(&mut self) -> Result<(), &'static str> {
+        let digest = hex::encode(std::mem::take(&mut self.chunk).finalize());
+        let string_to_sign = format!(
+            "AWS4-HMAC-SHA256-PAYLOAD\n{}\n{}\n{}\n{EMPTY_PAYLOAD_SHA256}\n{digest}",
+            self.amz_date, self.scope, self.previous
+        );
+        let signature = hex::encode(hmac_sha256(&self.signing_key, string_to_sign.as_bytes()));
+        let claimed = self.claimed.take().unwrap_or_default();
+        if !ct_eq(&signature, &claimed) {
+            return Err("a chunk's signature does not match");
+        }
+        self.previous = signature;
+        Ok(())
+    }
 }
 
 impl AwsChunkedDecoder {
@@ -493,6 +555,15 @@ impl AwsChunkedDecoder {
         Self {
             state: ChunkState::Header,
             header: Vec::new(),
+            signer: None,
+        }
+    }
+
+    /// A decoder for a signed upload: every chunk is checked by `signer`.
+    fn signed(signer: ChunkSigner) -> Self {
+        Self {
+            signer: Some(signer),
+            ..Self::new()
         }
     }
 
@@ -523,14 +594,24 @@ impl AwsChunkedDecoder {
                         continue;
                     }
                     // `<hex-size>` optionally followed by `;chunk-signature=...`.
-                    let size_part = match line.iter().position(|&b| b == b';') {
-                        Some(i) => &line[..i],
-                        None => line,
+                    let (size_part, extension) = match line.iter().position(|&b| b == b';') {
+                        Some(i) => (&line[..i], &line[i + 1..]),
+                        None => (line, &[][..]),
                     };
                     let size_str = std::str::from_utf8(size_part)
                         .map_err(|_| "aws-chunked size is not valid utf-8")?;
                     let size = u64::from_str_radix(size_str.trim(), 16)
                         .map_err(|_| "aws-chunked size is not valid hex")?;
+                    if let Some(signer) = self.signer.as_mut() {
+                        let signature = std::str::from_utf8(extension)
+                            .ok()
+                            .and_then(|ext| ext.trim().strip_prefix("chunk-signature="));
+                        signer.begin(signature)?;
+                        // The final, empty chunk is signed too.
+                        if size == 0 {
+                            signer.end()?;
+                        }
+                    }
                     self.state = if size == 0 {
                         ChunkState::Trailer
                     } else {
@@ -543,9 +624,15 @@ impl AwsChunkedDecoder {
                     }
                     let take = std::cmp::min(remaining, rest.len() as u64);
                     let take_usize = usize::try_from(take).unwrap_or(usize::MAX);
+                    if let Some(signer) = self.signer.as_mut() {
+                        signer.chunk.update(&rest[..take_usize]);
+                    }
                     out.extend_from_slice(&rest[..take_usize]);
                     rest = &rest[take_usize..];
                     self.state = if remaining == take {
+                        if let Some(signer) = self.signer.as_mut() {
+                            signer.end()?;
+                        }
                         ChunkState::DataCrlf
                     } else {
                         ChunkState::Data(remaining - take)
@@ -1320,6 +1407,14 @@ async fn complete_multipart(st: S3State, req: Request, upload_id: &str) -> Respo
         );
     };
 
+    // The body's hash, as the signature covered it (S-21: it was never
+    // checked, so a captured Complete could carry another part list).
+    let claimed_sha256 = match claimed_payload_hash(&st, &req) {
+        Ok(claimed) => claimed,
+        Err(msg) => {
+            return s3_error(StatusCode::BAD_REQUEST, "InvalidArgument", msg);
+        }
+    };
     // Read the part list the client is asking us to assemble.
     let body = match axum::body::to_bytes(req.into_body(), 1 << 20).await {
         Ok(b) => b,
@@ -1331,6 +1426,17 @@ async fn complete_multipart(st: S3State, req: Request, upload_id: &str) -> Respo
             );
         }
     };
+    if let Some(want) = claimed_sha256
+        .as_deref()
+        .filter(|c| c.len() == 64 && c.bytes().all(|b| b.is_ascii_hexdigit()))
+        && !ct_eq(&hex::encode(Sha256::digest(&body)), want)
+    {
+        return s3_error(
+            StatusCode::BAD_REQUEST,
+            "XAmzContentSHA256Mismatch",
+            "the provided x-amz-content-sha256 does not match the body",
+        );
+    }
     let requested = parse_complete_parts(&String::from_utf8_lossy(&body));
     if requested.is_empty() {
         return s3_error(
@@ -1569,6 +1675,27 @@ struct BodyOutcome {
     sha256_hex: String,
 }
 
+/// The chunk-signature chain for a signed streaming upload: the request's
+/// signing key, date and scope, seeded with its Authorization signature.
+/// `None` when the server has no signed access, or the request's headers do
+/// not give the chain (they were already checked by `authorize`).
+fn chunk_signer(st: &S3State, req: &Request) -> Option<ChunkSigner> {
+    let AuthMode::Basic { password, .. } = &*st.auth else {
+        return None;
+    };
+    let headers = req.headers();
+    let auth = parse_auth_header(headers.get(header::AUTHORIZATION)?.to_str().ok()?)?;
+    let amz_date = headers.get("x-amz-date")?.to_str().ok()?;
+    Some(ChunkSigner::new(
+        password,
+        amz_date,
+        &auth.date,
+        &auth.region,
+        &auth.service,
+        &auth.signature,
+    ))
+}
+
 /// Stream `req`'s body into `file`, undoing `aws-chunked` framing and
 /// enforcing whatever the client claimed about the payload.
 ///
@@ -1605,6 +1732,22 @@ async fn stream_body_into(
     let mut chunked = claimed_sha256
         .is_some_and(|c| c.starts_with("streaming-"))
         .then(AwsChunkedDecoder::new);
+    // A signed streaming upload has every chunk checked (S-21).
+    if claimed_sha256.is_some_and(|c| c.starts_with("streaming-aws4-hmac-sha256-payload")) {
+        match chunk_signer(st, &req) {
+            Some(signer) => chunked = Some(AwsChunkedDecoder::signed(signer)),
+            None => {
+                st.metrics.record_error();
+                drop(file);
+                let _ = tokio::fs::remove_file(staging).await;
+                return Err(s3_error(
+                    StatusCode::FORBIDDEN,
+                    "AccessDenied",
+                    "a signed streaming upload needs the server's signed access",
+                ));
+            }
+        }
+    }
     // The object length the client promises, once the framing is off.
     let decoded_len: Option<u64> = req
         .headers()
@@ -2010,6 +2153,61 @@ mod tests {
         assert_eq!(out, b"hello world");
     }
 
+    /// AWS's own example of a signed streaming upload ("Signature
+    /// Calculations for the Authorization Header: Transferring Payload in
+    /// Multiple Chunks"): 64 KiB then 1 KiB of `a`, then the final chunk.
+    fn aws_example() -> (ChunkSigner, Vec<u8>, Vec<u8>) {
+        let signer = ChunkSigner::new(
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "20130524T000000Z",
+            "20130524",
+            "us-east-1",
+            "s3",
+            "4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9",
+        );
+        let first = vec![b'a'; 65536];
+        let second = vec![b'a'; 1024];
+        let mut body = Vec::new();
+        body.extend_from_slice(b"10000;chunk-signature=ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648\r\n");
+        body.extend_from_slice(&first);
+        body.extend_from_slice(b"\r\n400;chunk-signature=0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497\r\n");
+        body.extend_from_slice(&second);
+        body.extend_from_slice(b"\r\n0;chunk-signature=b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9\r\n\r\n");
+        let mut object = first;
+        object.extend_from_slice(&second);
+        (signer, body, object)
+    }
+
+    /// S-21 (Gemini, 2026-12-01): a signed streaming upload's chunk
+    /// signatures were never checked, so its body could be changed on the
+    /// way. Each chunk's signature now chains from the request's, as AWS
+    /// computes it.
+    #[test]
+    fn signed_chunks_are_checked_against_aws_own_example() {
+        let (signer, body, object) = aws_example();
+        let mut d = AwsChunkedDecoder::signed(signer);
+        let mut out = Vec::new();
+        d.push(&body, &mut out).expect("AWS's example verifies");
+        assert!(d.finished());
+        assert_eq!(out, object);
+    }
+
+    #[test]
+    fn a_changed_chunk_or_a_missing_signature_is_refused() {
+        let (signer, mut body, _) = aws_example();
+        let at = body.len() - 200;
+        body[at] = b'b';
+        let mut d = AwsChunkedDecoder::signed(signer);
+        assert!(d.push(&body, &mut Vec::new()).is_err(), "a changed byte");
+
+        let (signer, _, _) = aws_example();
+        let mut d = AwsChunkedDecoder::signed(signer);
+        assert!(
+            d.push(b"5\r\nhello\r\n0\r\n\r\n", &mut Vec::new()).is_err(),
+            "no signature"
+        );
+    }
+
     /// `STREAMING-UNSIGNED-PAYLOAD-TRAILER` omits the signature suffix
     /// and appends trailer headers after the zero chunk.
     #[test]
@@ -2061,6 +2259,45 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = std::fs::canonicalize(dir.path()).unwrap();
         (dir, root)
+    }
+
+    /// S-21 (Gemini, 2026-12-01): a CompleteMultipartUpload body was never
+    /// hashed, so a captured, signed Complete could carry another part list.
+    #[tokio::test]
+    async fn a_complete_body_is_held_to_its_payload_hash() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "0123456789abcdef0123456789abcdef";
+        let dir = root.path().join(MULTIPART_DIR).join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("key"), "object").unwrap();
+        let state = S3State {
+            root: Arc::new(root.path().to_path_buf()),
+            auth: Arc::new(AuthMode::Basic {
+                user: "u".into(),
+                password: "p".into(),
+            }),
+            readonly: false,
+            metrics: Arc::new(MetricsRegistry::default()),
+        };
+        let signed_for = hex::encode(Sha256::digest(b"<CompleteMultipartUpload/>"));
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!("/bucket/object?uploadId={id}"))
+            .header("x-amz-content-sha256", signed_for)
+            .body(axum::body::Body::from(
+                "<CompleteMultipartUpload><Part><PartNumber>1</PartNumber></Part></CompleteMultipartUpload>",
+            ))
+            .unwrap();
+        let resp = complete_multipart(state, req, id).await;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&body).contains("XAmzContentSHA256Mismatch"),
+            "{}",
+            String::from_utf8_lossy(&body)
+        );
     }
 
     /// S-21 (Gemini, 2026-12-01): a signed write without
