@@ -689,6 +689,21 @@ pub fn install_from_bytes(
     let new_manifest =
         PluginManifest::parse(manifest_text).map_err(|e| format!("validate manifest: {e}"))?;
     let dir = plugin_dir(root, &new_manifest.name)?;
+    // On Windows and macOS a name differing only in case is the installed
+    // plugin's folder: its code would be replaced under its enable bit and
+    // grants (Gemini's review, S-19). Refused on every system alike.
+    if let Ok(entries) = std::fs::read_dir(root) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name != new_manifest.name.as_str() && name.eq_ignore_ascii_case(&new_manifest.name) {
+                return Err(format!(
+                    "a plugin named `{name}` is already installed; `{}` differs from it only in case",
+                    new_manifest.name
+                ));
+            }
+        }
+    }
 
     // Capture the existing manifest's capability set before we write
     // the new one, so we can decide whether the user's existing
@@ -1421,6 +1436,28 @@ capabilities = ["network", "read_fs:source"]
             "grants must reset on capability set change, got: {:?}",
             dto.granted_capabilities
         );
+    }
+
+    /// S-19 (Gemini, 2026-12-01): on Windows and macOS a name differing only
+    /// in case lands in the installed plugin's folder, replacing its code
+    /// while keeping its enable bit and grants. It is refused instead.
+    #[test]
+    fn a_name_differing_only_in_case_from_an_installed_plugin_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = tmp.path();
+        install_from_bytes(store, b"\0asm", SAMPLE_MANIFEST).unwrap();
+        set_enabled(store, "exif-rename", true).unwrap();
+        let imposter = SAMPLE_MANIFEST.replace("exif-rename", "EXIF-Rename");
+        let err = install_from_bytes(store, b"\0asm-imposter", &imposter).unwrap_err();
+        assert!(err.contains("exif-rename"), "{err}");
+        let kept = read_entry(&store.join("exif-rename")).unwrap();
+        assert!(kept.enabled);
+        assert_eq!(
+            fs::read(wasm_path(&store.join("exif-rename"))).unwrap(),
+            b"\0asm"
+        );
+        // The same name again is an update, as before.
+        install_from_bytes(store, b"\0asm-v2", SAMPLE_MANIFEST).unwrap();
     }
 
     #[test]
