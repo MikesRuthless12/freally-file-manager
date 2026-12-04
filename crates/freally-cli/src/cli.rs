@@ -157,6 +157,11 @@ pub struct MigrateArgs {
     /// back to the `RESTIC_PASSWORD` environment variable.
     #[arg(long)]
     pub password: Option<String>,
+    /// The CDR repository's own passphrase, when it has one (the
+    /// destination of a migrate, the source of an export); falls back
+    /// to `FREALLY_REPO_PASSWORD` (Gemini's review, S-34).
+    #[arg(long)]
+    pub repo_password: Option<String>,
 }
 
 /// `freally export <cdr-repo> <to-tool> <to-repo>` — Phase 50 inverse.
@@ -173,6 +178,11 @@ pub struct ExportArgs {
     /// `BORG_PASSPHRASE`).
     #[arg(long)]
     pub password: Option<String>,
+    /// The CDR repository's own passphrase, when it has one (the
+    /// destination of a migrate, the source of an export); falls back
+    /// to `FREALLY_REPO_PASSWORD` (Gemini's review, S-34).
+    #[arg(long)]
+    pub repo_password: Option<String>,
 }
 
 /// `freally serve <…>` — Phase 48 headless server mode.
@@ -459,6 +469,10 @@ pub enum KeyOp {
     Remove {
         #[arg(long, value_name = "LABEL")]
         label: String,
+        /// An existing credential that already grants access (Gemini's
+        /// review, S-34: removing a key asked for none).
+        #[arg(long)]
+        auth: Option<String>,
     },
     /// Mint a recovery key. Printed once — only its verifier is stored,
     /// so it cannot be shown again. Replaces any prior recovery slot.

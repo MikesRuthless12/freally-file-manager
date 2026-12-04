@@ -1505,6 +1505,7 @@ repo-remote-not-empty = Este repositório já contém dados. O armazenamento de 
 
 repo-replicate-done = Replicado: { $copied } instantâneo(s) copiados, { $skipped } já presentes
 repo-replicate-same-path = O destino é o mesmo repositório da origem.
+repo-replicate-password = Frase secreta do destino (se tiver uma)
 
 repo-recovery-once = Guarde agora — é exibida apenas uma vez:
 

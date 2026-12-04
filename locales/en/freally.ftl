@@ -1502,6 +1502,7 @@ repo-remote-not-empty = This repository already holds data. Pack storage can onl
 
 repo-replicate-done = Replicated: { $copied } snapshot(s) copied, { $skipped } already present
 repo-replicate-same-path = The destination is the same repository as the source.
+repo-replicate-password = Destination's passphrase (if it has one)
 
 repo-recovery-once = Store this now — it is shown only once:
 

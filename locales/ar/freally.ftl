@@ -1505,6 +1505,7 @@ repo-remote-not-empty = يحتوي هذا المستودع على بيانات �
 
 repo-replicate-done = تم النسخ: { $copied } لقطة منسوخة، { $skipped } موجودة بالفعل
 repo-replicate-same-path = الوجهة هي نفس مستودع المصدر.
+repo-replicate-password = عبارة مرور الوجهة (إن كانت لها واحدة)
 
 repo-recovery-once = احفظه الآن — يُعرض مرة واحدة فقط:
 

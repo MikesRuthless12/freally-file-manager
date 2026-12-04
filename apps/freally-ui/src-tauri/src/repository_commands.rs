@@ -676,14 +676,18 @@ fn open_or_reuse(
 ) -> Result<std::sync::Arc<freally_chunk::Repository>, String> {
     let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let want = canon(std::path::Path::new(path));
+    // ⛔ a handle already open is reused only through its gate: reusing it
+    // skipped the passphrase (Gemini's review, S-34)
     if let Some(def) = state.default_repository()
         && canon(def.root()) == want
     {
+        def.unlock(password).map_err(|e| e.to_string())?;
         return Ok(def);
     }
     if let Some(active) = state.repository()
         && canon(active.root()) == want
     {
+        active.unlock(password).map_err(|e| e.to_string())?;
         return Ok(active);
     }
     let mut repo = freally_chunk::Repository::open_existing(std::path::Path::new(path), password)
@@ -890,7 +894,9 @@ pub async fn repository_add_key(
         .map_err(|e| e.to_string())
 }
 
-/// `repository_remove_key(label)` — revoke one credential.
+/// `repository_remove_key(label, auth)` — revoke one credential. `auth`
+/// must already grant access, as adding a key asks (Gemini's review,
+/// S-34: removing one asked for nothing).
 ///
 /// `false` means there was no such slot. Removing the *last* slot is
 /// refused by the keyfile layer and surfaces here as an error, because
@@ -899,10 +905,12 @@ pub async fn repository_add_key(
 pub async fn repository_remove_key(
     state: tauri::State<'_, AppState>,
     label: String,
+    auth: Option<String>,
 ) -> Result<bool, String> {
     on_blocking_pool(&state, move |state| {
         let repo = state.repository().ok_or("repository-unavailable")?;
-        repo.remove_key(&label).map_err(|e| e.to_string())
+        repo.remove_key(auth.as_deref(), &label)
+            .map_err(|e| e.to_string())
     })
     .await
 }
@@ -952,6 +960,7 @@ pub async fn repository_replicate(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     dst: String,
+    dst_password: Option<String>,
 ) -> Result<ReplicateReportDto, String> {
     let src = state.repository().ok_or("repository-unavailable")?;
     // Phase 17e — `dst` arrives raw off the wire and is created if it
@@ -974,7 +983,8 @@ pub async fn repository_replicate(
     tasks.started(&app, task);
 
     let outcome = tokio::task::spawn_blocking(move || {
-        let dst_repo = freally_chunk::Repository::open(&dst_path)?;
+        // the destination's own gate, when it has one (Gemini's review, S-34)
+        let dst_repo = freally_chunk::Repository::open_gated(&dst_path, dst_password.as_deref())?;
         src.replicate_to(&dst_repo)
     })
     .await;

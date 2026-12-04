@@ -132,7 +132,7 @@
   async function removeKey(label: string) {
     if (!(await askConfirm(t("repo-key-remove-confirm", { name: label })))) return;
     try {
-      await repositoryRemoveKey(label);
+      await repositoryRemoveKey(label, keyAuth.length > 0 ? keyAuth : null);
       await refreshKeys();
     } catch (e) {
       // The backend refuses to drop the last slot — surfacing the

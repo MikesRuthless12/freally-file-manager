@@ -1505,6 +1505,7 @@ repo-remote-not-empty = Bu depo zaten veri içeriyor. Paket depolama yalnızca b
 
 repo-replicate-done = Çoğaltıldı: { $copied } anlık görüntü kopyalandı, { $skipped } zaten mevcut
 repo-replicate-same-path = Hedef, kaynakla aynı depo.
+repo-replicate-password = Hedefin parolası (varsa)
 
 repo-recovery-once = Şimdi kaydedin — yalnızca bir kez gösterilir:
 

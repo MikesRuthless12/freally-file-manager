@@ -1505,6 +1505,7 @@ repo-remote-not-empty = У цьому репозиторії вже є дані.
 
 repo-replicate-done = Репліковано: скопійовано знімків — { $copied }, вже було — { $skipped }
 repo-replicate-same-path = Призначення збігається з вихідним репозиторієм.
+repo-replicate-password = Парольна фраза призначення (якщо є)
 
 repo-recovery-once = Збережіть зараз — показується лише один раз:
 

@@ -1505,6 +1505,7 @@ repo-remote-not-empty = Deze repository bevat al gegevens. De pakketopslag kan a
 
 repo-replicate-done = Gerepliceerd: { $copied } momentopname(n) gekopieerd, { $skipped } al aanwezig
 repo-replicate-same-path = De bestemming is dezelfde repository als de bron.
+repo-replicate-password = Wachtwoordzin van de bestemming (als die er een heeft)
 
 repo-recovery-once = Bewaar deze nu — hij wordt maar één keer getoond:
 

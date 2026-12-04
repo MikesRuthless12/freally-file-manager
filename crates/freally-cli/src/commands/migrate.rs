@@ -35,11 +35,23 @@ pub(crate) async fn run(
             RepoFormat::Restic => "RESTIC_PASSWORD",
             RepoFormat::Borg => "BORG_PASSPHRASE",
             RepoFormat::Kopia => "KOPIA_PASSWORD",
+            // a CDR source's own gate (Gemini's review, S-34)
+            RepoFormat::Cdr => "FREALLY_REPO_PASSWORD",
             _ => return None,
         };
         std::env::var(env_var).ok()
     });
-    match migrate(from, &args.src, &args.dst, pw.as_deref()) {
+    let repo_pw = args
+        .repo_password
+        .clone()
+        .or_else(|| std::env::var("FREALLY_REPO_PASSWORD").ok());
+    match migrate(
+        from,
+        &args.src,
+        &args.dst,
+        pw.as_deref(),
+        repo_pw.as_deref(),
+    ) {
         Ok(report) => {
             let skipped = if report.skipped > 0 {
                 format!(
@@ -88,7 +100,10 @@ pub(crate) async fn run_export(
                 from: "cdr".to_string(),
                 src: args.src,
                 dst: args.dst,
-                password: None,
+                // export's source is migrate's source, and export's target
+                // passphrase the destination's (Gemini's review, S-34)
+                password: args.repo_password.clone(),
+                repo_password: args.password.clone(),
             },
             writer,
         )
@@ -103,7 +118,11 @@ pub(crate) async fn run_export(
         };
         std::env::var(env_var).ok()
     });
-    match export(to, &args.src, &args.dst, pw.as_deref()) {
+    let repo_pw = args
+        .repo_password
+        .clone()
+        .or_else(|| std::env::var("FREALLY_REPO_PASSWORD").ok());
+    match export(to, &args.src, &args.dst, pw.as_deref(), repo_pw.as_deref()) {
         Ok(report) => {
             writer.say(&format!(
                 "Exported {} snapshot(s) / {} file(s) into the {} repository at {}",

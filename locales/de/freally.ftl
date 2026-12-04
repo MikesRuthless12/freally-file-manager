@@ -1505,6 +1505,7 @@ repo-remote-not-empty = Dieses Repository enthält bereits Daten. Der Speicheror
 
 repo-replicate-done = Repliziert: { $copied } Snapshot(s) kopiert, { $skipped } bereits vorhanden
 repo-replicate-same-path = Das Ziel ist dasselbe Repository wie die Quelle.
+repo-replicate-password = Passphrase des Ziels (falls es eine hat)
 
 repo-recovery-once = Jetzt sichern — wird nur einmal angezeigt:
 

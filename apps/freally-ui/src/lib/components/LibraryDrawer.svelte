@@ -214,12 +214,18 @@
 
   // Phase 50h — the 3-2-1 push. `replicate_to` shipped with 50h but was
   // reachable only from a smoke test; this is the affordance.
+  // the destination's own passphrase, when it has one (Gemini's review, S-34)
+  let replicatePassword = $state("");
+
   async function doReplicate() {
     try {
       const dst = await openDialog({ directory: true, multiple: false });
       if (typeof dst !== "string") return;
       openTaskCenter();
-      const r = await repositoryReplicate(dst);
+      const r = await repositoryReplicate(
+        dst,
+        replicatePassword.length > 0 ? replicatePassword : null,
+      );
       pushToast(
         "success",
         t("repo-replicate-done", {
@@ -562,6 +568,10 @@
               <button type="button" onclick={() => void doReplicate()}>
                 {t("repo-action-replicate")}
               </button>
+              <label class="pack-remote">
+                {t("repo-replicate-password")}
+                <input type="password" autocomplete="off" bind:value={replicatePassword} />
+              </label>
               <label class="pack-remote">
                 {t("repo-remote-label")}
                 <select

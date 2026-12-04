@@ -1505,6 +1505,7 @@ repo-remote-not-empty = Kho lưu trữ này đã có dữ liệu. Chỉ có th�
 
 repo-replicate-done = Đã sao chép: { $copied } ảnh chụp, { $skipped } đã có sẵn
 repo-replicate-same-path = Đích đến trùng với kho nguồn.
+repo-replicate-password = Cụm mật khẩu của đích (nếu có)
 
 repo-recovery-once = Hãy lưu ngay — chỉ hiển thị một lần:
 

@@ -294,12 +294,15 @@ pub(super) fn safe_path(raw: &str) -> String {
 
 /// Migrate a source repository at `src` into a CDR-0 repository at
 /// `dst_root` (created if absent). `from` must match the format detected
-/// at `src`. `passphrase` is required for encrypted sources (restic).
+/// at `src`. `passphrase` is required for encrypted sources (restic), and
+/// is a CDR source's own passphrase; `repo_password` is the destination's,
+/// when it already exists behind a gate (Gemini's review, S-34).
 pub fn migrate(
     from: RepoFormat,
     src: &Path,
     dst_root: &Path,
     passphrase: Option<&str>,
+    repo_password: Option<&str>,
 ) -> std::result::Result<MigrateReport, MigrateError> {
     let detected = RepoFormat::detect(src);
     if detected == RepoFormat::Unknown {
@@ -311,6 +314,10 @@ pub fn migrate(
             detected: detected.as_str(),
             path: src.to_path_buf(),
         });
+    }
+    crate::keyfile::verify(dst_root, repo_password)?;
+    if from == RepoFormat::Cdr {
+        crate::keyfile::verify(src, passphrase)?;
     }
     match from {
         RepoFormat::Cdr => migrate_cdr_to_cdr(src, dst_root),
@@ -335,12 +342,20 @@ pub fn migrate(
 /// so each file is re-chunked with the target's CDC and re-sealed with the
 /// target's crypto; the result round-trips through that tool's importer.
 /// `kopia` is not yet supported (returns `SourceUnsupported`). (Phase 50e.)
+///
+/// `repo_password` is the CDR source's own passphrase, and `passphrase`
+/// a CDR destination's (each gate asked: Gemini's review, S-34).
 pub fn export(
     to: RepoFormat,
     src_cdr: &Path,
     dst: &Path,
     passphrase: Option<&str>,
+    repo_password: Option<&str>,
 ) -> std::result::Result<MigrateReport, MigrateError> {
+    crate::keyfile::verify(src_cdr, repo_password)?;
+    if to == RepoFormat::Cdr {
+        crate::keyfile::verify(dst, passphrase)?;
+    }
     match to {
         RepoFormat::Restic => {
             let pw = passphrase.ok_or(MigrateError::NeedsPassphrase { tool: "restic" })?;
@@ -497,7 +512,7 @@ mod tests {
             b
         };
 
-        let report = migrate(RepoFormat::Cdr, &src, &dst, None).unwrap();
+        let report = migrate(RepoFormat::Cdr, &src, &dst, None, None).unwrap();
         assert_eq!(report.snapshots, 1);
         assert_eq!(report.files, 1);
         assert!(dst.join("cdr.toml").is_file());
@@ -520,7 +535,14 @@ mod tests {
         std::fs::create_dir_all(restic.join("data")).unwrap();
         std::fs::create_dir_all(restic.join("snapshots")).unwrap();
         std::fs::write(restic.join("config"), b"x").unwrap();
-        let err = migrate(RepoFormat::Restic, &restic, &tmp.path().join("o1"), None).unwrap_err();
+        let err = migrate(
+            RepoFormat::Restic,
+            &restic,
+            &tmp.path().join("o1"),
+            None,
+            None,
+        )
+        .unwrap_err();
         assert!(matches!(
             err,
             MigrateError::NeedsPassphrase { tool: "restic" }
@@ -531,20 +553,50 @@ mod tests {
         std::fs::create_dir_all(borg.join("data")).unwrap();
         std::fs::write(borg.join("README"), b"borg").unwrap();
         std::fs::write(borg.join("config"), b"[repository]").unwrap();
-        let err = migrate(RepoFormat::Borg, &borg, &tmp.path().join("o2"), None).unwrap_err();
+        let err = migrate(RepoFormat::Borg, &borg, &tmp.path().join("o2"), None, None).unwrap_err();
         assert!(matches!(
             err,
             MigrateError::NeedsPassphrase { tool: "borg" }
         ));
 
         // Format mismatch: ask for borg, point at restic.
-        let err = migrate(RepoFormat::Borg, &restic, &tmp.path().join("o3"), None).unwrap_err();
+        let err = migrate(
+            RepoFormat::Borg,
+            &restic,
+            &tmp.path().join("o3"),
+            None,
+            None,
+        )
+        .unwrap_err();
         assert!(matches!(err, MigrateError::FormatMismatch { .. }));
 
         // Nothing there.
         let empty = tmp.path().join("empty");
         std::fs::create_dir_all(&empty).unwrap();
-        let err = migrate(RepoFormat::Cdr, &empty, &tmp.path().join("o4"), None).unwrap_err();
+        let err = migrate(RepoFormat::Cdr, &empty, &tmp.path().join("o4"), None, None).unwrap_err();
         assert!(matches!(err, MigrateError::Unrecognized(_)));
+    }
+
+    /// S-34 (Gemini, 2026-12-01): migrate and export opened a keyed CDR
+    /// repository without its passphrase. Each side asks its own: a CDR
+    /// source by `passphrase` (as every source tool's), the CDR destination
+    /// of a migrate and the CDR source of an export by `repo_password`.
+    #[test]
+    fn migrate_and_export_ask_a_keyed_repository_for_its_passphrase() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        drop(Repository::create(&src, Some("source")).unwrap());
+        let dst = tmp.path().join("dst");
+        assert!(migrate(RepoFormat::Cdr, &src, &dst, None, None).is_err());
+        migrate(RepoFormat::Cdr, &src, &dst, Some("source"), None).unwrap();
+
+        let keyed = tmp.path().join("keyed-dst");
+        drop(Repository::create(&keyed, Some("dest")).unwrap());
+        assert!(migrate(RepoFormat::Cdr, &src, &keyed, Some("source"), None).is_err());
+        migrate(RepoFormat::Cdr, &src, &keyed, Some("source"), Some("dest")).unwrap();
+
+        let out = tmp.path().join("out");
+        assert!(export(RepoFormat::Cdr, &src, &out, None, None).is_err());
+        export(RepoFormat::Cdr, &src, &out, None, Some("source")).unwrap();
     }
 }

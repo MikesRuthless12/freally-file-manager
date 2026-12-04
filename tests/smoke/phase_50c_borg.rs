@@ -26,7 +26,7 @@ fn case1_import_borg_fixture_restores_byte_identical() {
     let tmp = tempfile::tempdir().unwrap();
     let cdr = tmp.path().join("cdr");
 
-    let report = migrate(RepoFormat::Borg, &repo, &cdr, Some("testpass")).unwrap();
+    let report = migrate(RepoFormat::Borg, &repo, &cdr, Some("testpass"), None).unwrap();
     assert!(
         report.snapshots >= 1,
         "expected >=1 archive, got {}",
@@ -66,6 +66,7 @@ fn case2_wrong_passphrase_rejected() {
         &repo,
         &tmp.path().join("cdr"),
         Some("wrong"),
+        None,
     )
     .expect_err("wrong passphrase must fail");
     let msg = format!("{err}").to_lowercase();
@@ -79,7 +80,7 @@ fn case2_wrong_passphrase_rejected() {
 fn case3_missing_passphrase_is_typed() {
     let repo = fixtures().join("borg-repo");
     let tmp = tempfile::tempdir().unwrap();
-    let err = migrate(RepoFormat::Borg, &repo, &tmp.path().join("cdr"), None)
+    let err = migrate(RepoFormat::Borg, &repo, &tmp.path().join("cdr"), None, None)
         .expect_err("missing passphrase must fail");
     assert!(matches!(
         err,

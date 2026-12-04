@@ -51,9 +51,9 @@ fn restic_export_round_trips() {
     let src = tmp.path().join("src");
     let (a, b) = build_src(&src);
     let restic_dir = tmp.path().join("restic-out");
-    export(RepoFormat::Restic, &src, &restic_dir, Some("pw")).unwrap();
+    export(RepoFormat::Restic, &src, &restic_dir, Some("pw"), None).unwrap();
     let back = tmp.path().join("back");
-    migrate(RepoFormat::Restic, &restic_dir, &back, Some("pw")).unwrap();
+    migrate(RepoFormat::Restic, &restic_dir, &back, Some("pw"), None).unwrap();
     assert_roundtrip(&back, &a, &b, tmp.path());
 }
 
@@ -63,9 +63,9 @@ fn borg_export_round_trips() {
     let src = tmp.path().join("src");
     let (a, b) = build_src(&src);
     let borg_dir = tmp.path().join("borg-out");
-    export(RepoFormat::Borg, &src, &borg_dir, Some("pw")).unwrap();
+    export(RepoFormat::Borg, &src, &borg_dir, Some("pw"), None).unwrap();
     let back = tmp.path().join("back");
-    migrate(RepoFormat::Borg, &borg_dir, &back, Some("pw")).unwrap();
+    migrate(RepoFormat::Borg, &borg_dir, &back, Some("pw"), None).unwrap();
     assert_roundtrip(&back, &a, &b, tmp.path());
 }
 
@@ -76,7 +76,7 @@ fn kopia_export_is_unsupported() {
     build_src(&src);
     let out = tmp.path().join("kopia-out");
     assert!(matches!(
-        export(RepoFormat::Kopia, &src, &out, Some("pw")),
+        export(RepoFormat::Kopia, &src, &out, Some("pw"), None),
         Err(MigrateError::SourceUnsupported { .. })
     ));
 }

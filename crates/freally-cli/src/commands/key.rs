@@ -79,19 +79,21 @@ pub(crate) async fn run(
             }
         }
 
-        KeyOp::Remove { label } => match repo.remove_key(&label) {
-            Ok(true) => {
-                let _ = writer.human(&format!("removed key slot `{label}`"));
-                ExitCode::Success
+        KeyOp::Remove { label, auth } => {
+            match repo.remove_key(resolve(auth, "FREALLY_REPO_PASSWORD").as_deref(), &label) {
+                Ok(true) => {
+                    let _ = writer.human(&format!("removed key slot `{label}`"));
+                    ExitCode::Success
+                }
+                // Nothing was revoked. An offboarding script chaining on
+                // `&&` must not read a typo'd label as a completed
+                // revocation, so this is a failure, not a no-op.
+                Ok(false) => fail(&writer, format!("no key slot named `{label}`")),
+                // The last-slot refusal lands here: removing it would leave
+                // the repository permanently unopenable.
+                Err(e) => fail(&writer, format!("remove key: {e}")),
             }
-            // Nothing was revoked. An offboarding script chaining on
-            // `&&` must not read a typo'd label as a completed
-            // revocation, so this is a failure, not a no-op.
-            Ok(false) => fail(&writer, format!("no key slot named `{label}`")),
-            // The last-slot refusal lands here: removing it would leave
-            // the repository permanently unopenable.
-            Err(e) => fail(&writer, format!("remove key: {e}")),
-        },
+        }
 
         KeyOp::Recovery { auth } => {
             // Minting replaces any previous recovery slot and only the

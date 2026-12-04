@@ -1505,6 +1505,7 @@ repo-remote-not-empty = 이 저장소에는 이미 데이터가 있습니다. �
 
 repo-replicate-done = 복제 완료: 스냅샷 { $copied }개 복사, { $skipped }개는 이미 존재
 repo-replicate-same-path = 대상이 원본과 같은 저장소입니다.
+repo-replicate-password = 대상의 암호(있는 경우)
 
 repo-recovery-once = 지금 저장하세요 — 한 번만 표시됩니다:
 

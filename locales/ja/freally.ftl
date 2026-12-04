@@ -1505,6 +1505,7 @@ repo-remote-not-empty = このリポジトリにはすでにデータがあり�
 
 repo-replicate-done = 複製しました: { $copied } 件のスナップショットをコピー、{ $skipped } 件は既存
 repo-replicate-same-path = コピー先がコピー元と同じリポジトリです。
+repo-replicate-password = 保存先のパスフレーズ（ある場合）
 
 repo-recovery-once = 今すぐ保存してください — 表示は一度きりです:
 

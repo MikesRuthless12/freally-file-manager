@@ -740,6 +740,22 @@ impl Repository {
         Self::open(root)
     }
 
+    /// Open the repository at `root` through the passphrase gate, creating
+    /// it when it does not exist yet (a new destination has no gate). The
+    /// replication destination opened without the gate (Gemini's review,
+    /// S-34).
+    pub fn open_gated(root: &Path, password: Option<&str>) -> Result<Self> {
+        crate::keyfile::verify(root, password)?;
+        Self::open(root)
+    }
+
+    /// Ask the gate of this already-open repository: `Ok` when `password`
+    /// unlocks it (or it has no gate). An open handle reused for a second
+    /// connection skipped the gate (Gemini's review, S-34).
+    pub fn unlock(&self, password: Option<&str>) -> Result<()> {
+        crate::keyfile::verify(&self.root, password)
+    }
+
     /// True if a passphrase verifier exists at `root` (UI: show the unlock
     /// field). Static — checkable before opening. (Phase 49k.)
     #[must_use]
@@ -768,10 +784,12 @@ impl Repository {
         crate::keyfile::add_slot(&self.root, auth, new_password, label)
     }
 
-    /// Phase 50i — remove the key slot named `label`. Returns `false` if no
-    /// such slot exists; errors if it is the last slot (removing it would
-    /// silently unlock the repository).
-    pub fn remove_key(&self, label: &str) -> Result<bool> {
+    /// Phase 50i — remove the key slot named `label`. `auth` must already
+    /// grant access, as adding one asks (it asked nothing: Gemini's review,
+    /// S-34). Returns `false` if no such slot exists; errors if it is the
+    /// last slot (removing it would silently unlock the repository).
+    pub fn remove_key(&self, auth: Option<&str>, label: &str) -> Result<bool> {
+        crate::keyfile::verify(&self.root, auth)?;
         crate::keyfile::remove_slot(&self.root, label)
     }
 
@@ -2135,6 +2153,52 @@ fn files_by_path(files: &[FileEntry]) -> HashMap<&str, &FileEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-34 (Gemini, 2026-12-01; the owner chose "ask for it", 2026-12-04):
+    /// a key could be removed, and an open handle reused, with no
+    /// passphrase. Both now ask the gate, as adding a key always did.
+    #[test]
+    fn removing_a_key_and_reusing_a_handle_ask_for_the_passphrase() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = Repository::create(dir.path(), Some("first")).expect("created");
+        repo.add_key(Some("first"), "second", "laptop")
+            .expect("added");
+        assert!(matches!(
+            repo.remove_key(None, "laptop"),
+            Err(ChunkStoreError::Locked)
+        ));
+        assert!(matches!(
+            repo.remove_key(Some("wrong"), "laptop"),
+            Err(ChunkStoreError::BadPassphrase)
+        ));
+        assert!(repo.remove_key(Some("second"), "laptop").expect("removed"));
+        assert!(matches!(repo.unlock(None), Err(ChunkStoreError::Locked)));
+        assert!(matches!(
+            repo.unlock(Some("wrong")),
+            Err(ChunkStoreError::BadPassphrase)
+        ));
+        repo.unlock(Some("first")).expect("unlocked");
+
+        // a repository with no gate asks nothing
+        let open = tempfile::tempdir().expect("tempdir");
+        let free = Repository::create(open.path(), None).expect("created");
+        free.unlock(None).expect("no gate");
+    }
+
+    /// S-34: replication opened its destination without the gate.
+    /// `open_gated` asks it, and still creates a destination that is new.
+    #[test]
+    fn a_gated_open_asks_a_keyed_destination_for_its_passphrase() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        drop(Repository::create(dir.path(), Some("dest")).expect("created"));
+        assert!(matches!(
+            Repository::open_gated(dir.path(), None),
+            Err(ChunkStoreError::Locked)
+        ));
+        Repository::open_gated(dir.path(), Some("dest")).expect("opened");
+        let fresh = tempfile::tempdir().expect("tempdir");
+        Repository::open_gated(&fresh.path().join("new"), None).expect("created on first open");
+    }
 
     /// O-17 (Gemini, 2026-12-01): restore_paths and restore_preview
     /// scanned every file of the snapshot for each path asked for, so a

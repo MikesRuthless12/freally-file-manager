@@ -1505,6 +1505,7 @@ repo-remote-not-empty = इस रिपॉज़िटरी में पह�
 
 repo-replicate-done = प्रतिकृति पूर्ण: { $copied } स्नैपशॉट कॉपी, { $skipped } पहले से मौजूद
 repo-replicate-same-path = गंतव्य स्रोत के समान रिपॉज़िटरी है।
+repo-replicate-password = गंतव्य का पासफ़्रेज़ (यदि हो)
 
 repo-recovery-once = अभी सहेजें — यह केवल एक बार दिखाई जाती है:
 

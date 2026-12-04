@@ -80,8 +80,11 @@ fn multiple_slots_recovery_and_revocation() {
     // Revoke the primary slot; alpha2 stops working, the others remain.
     {
         let repo = Repository::open_existing(root, Some("bravo")).unwrap();
-        assert!(repo.remove_key("primary").unwrap());
-        assert!(!repo.remove_key("primary").unwrap(), "already gone");
+        assert!(repo.remove_key(Some("bravo"), "primary").unwrap());
+        assert!(
+            !repo.remove_key(Some("bravo"), "primary").unwrap(),
+            "already gone"
+        );
         assert_eq!(repo.list_keys().unwrap().len(), 2);
     }
     assert!(!unlocks(root, "alpha2"), "revoked primary no longer opens");
@@ -93,10 +96,10 @@ fn multiple_slots_recovery_and_revocation() {
     // Remove the recovery slot, then refuse to remove the final slot.
     {
         let repo = Repository::open_existing(root, Some("bravo")).unwrap();
-        assert!(repo.remove_key("recovery").unwrap());
+        assert!(repo.remove_key(Some("bravo"), "recovery").unwrap());
         assert_eq!(repo.list_keys().unwrap().len(), 1);
         assert!(
-            repo.remove_key("laptop").is_err(),
+            repo.remove_key(Some("bravo"), "laptop").is_err(),
             "must refuse to remove the last key slot"
         );
     }

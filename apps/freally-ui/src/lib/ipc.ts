@@ -257,10 +257,7 @@ export async function deleteProfile(name: string): Promise<void> {
   await invoke("delete_profile", { name });
 }
 
-export async function exportProfile(
-  name: string,
-  dest: string,
-): Promise<void> {
+export async function exportProfile(name: string, dest: string): Promise<void> {
   await invoke("export_profile", { name, dest });
 }
 
@@ -272,11 +269,7 @@ export async function importProfile(
 }
 
 export type PostCompletionAction =
-  | "keep-open"
-  | "exit"
-  | "shutdown"
-  | "logoff"
-  | "sleep";
+  "keep-open" | "exit" | "shutdown" | "logoff" | "sleep";
 
 export async function postCompletionAction(
   action: PostCompletionAction,
@@ -286,7 +279,9 @@ export async function postCompletionAction(
 
 // Phase 14 — preflight space checks.
 /** Free bytes on `path`'s volume; `null` when it can't be read (B-107). */
-export async function destinationFreeBytes(path: string): Promise<number | null> {
+export async function destinationFreeBytes(
+  path: string,
+): Promise<number | null> {
   return invoke<number | null>("destination_free_bytes", { path });
 }
 
@@ -413,8 +408,13 @@ export async function currentConflictRules(
 
 /** The saved conflict profiles (names, alphabetical) and the one every
  *  new job starts with (`null`: none, every clash is asked). */
-export async function listConflictProfiles(): Promise<{ names: string[]; active: string | null }> {
-  return invoke<{ names: string[]; active: string | null }>("list_conflict_profiles");
+export async function listConflictProfiles(): Promise<{
+  names: string[];
+  active: string | null;
+}> {
+  return invoke<{ names: string[]; active: string | null }>(
+    "list_conflict_profiles",
+  );
 }
 
 /** Save `profile` under `name`, replacing any existing entry. */
@@ -545,7 +545,9 @@ export async function portableCredentialsStatus(): Promise<PortableCredentialsSt
 /** Hold the passphrase for the rest of this session. When a credential
  *  file already exists the passphrase is checked against it, so a typo
  *  fails here rather than as a backend with no secret. */
-export async function portableCredentialsUnlock(passphrase: string): Promise<void> {
+export async function portableCredentialsUnlock(
+  passphrase: string,
+): Promise<void> {
   await invoke("portable_credentials_unlock", { passphrase });
 }
 
@@ -633,10 +635,7 @@ export function defaultOffloadOpts(): OffloadOptsDto {
 /** Stable wire string for the four output formats. Matches the
  *  Rust `OffloadTemplateFormat` enum's serde rename. */
 export type OffloadTemplateFormat =
-  | "cloud-init"
-  | "aws-terraform"
-  | "az-arm"
-  | "gcp-deployment";
+  "cloud-init" | "aws-terraform" | "az-arm" | "gcp-deployment";
 
 /** Render a single deployment template body. Pure function —
  *  no side effects, no network. The returned string is what the
@@ -768,7 +767,10 @@ export async function mountBackendName(): Promise<string> {
 
 /** Phase 49m — mount repository snapshot `snapshotId` at `mountpoint`
  *  (only where the build has a mount backend). */
-export async function mountRepoSnapshot(snapshotId: number, mountpoint: string): Promise<MountDto> {
+export async function mountRepoSnapshot(
+  snapshotId: number,
+  mountpoint: string,
+): Promise<MountDto> {
   return invoke<MountDto>("mount_repo_snapshot", { snapshotId, mountpoint });
 }
 
@@ -1135,12 +1137,19 @@ export async function mergeDetect(path: string): Promise<MergeFormatDto> {
   return invoke<MergeFormatDto>("merge_detect", { path });
 }
 
-export async function mergeImageCompare(a: string, b: string): Promise<ImageCompareDto> {
+export async function mergeImageCompare(
+  a: string,
+  b: string,
+): Promise<ImageCompareDto> {
   return invoke<ImageCompareDto>("merge_image_compare", { a, b });
 }
 
 /** `alpha` is b's weight: 0 = all a, 1 = all b. */
-export async function mergeImageBlend(a: string, b: string, alpha: number): Promise<string> {
+export async function mergeImageBlend(
+  a: string,
+  b: string,
+  alpha: number,
+): Promise<string> {
   return invoke<string>("merge_image_blend", { a, b, alpha });
 }
 
@@ -1156,7 +1165,10 @@ export async function mergeAudioCompare(
   return invoke<unknown>("merge_audio_compare", { a, b, buckets });
 }
 
-export async function mergeVideoCompare(a: string, b: string): Promise<unknown> {
+export async function mergeVideoCompare(
+  a: string,
+  b: string,
+): Promise<unknown> {
   return invoke<unknown>("merge_video_compare", { a, b });
 }
 
@@ -1175,12 +1187,17 @@ export async function mergeFfmpegPrefsGet(): Promise<MergeFfmpegPrefsDto> {
   return invoke<MergeFfmpegPrefsDto>("merge_ffmpeg_prefs_get");
 }
 
-export async function mergeFfmpegPrefsSet(prefs: MergeFfmpegPrefsDto): Promise<void> {
+export async function mergeFfmpegPrefsSet(
+  prefs: MergeFfmpegPrefsDto,
+): Promise<void> {
   await invoke("merge_ffmpeg_prefs_set", { prefs });
 }
 
 /** Decoded frames as data: URLs. Requires the opt-in and a present ffmpeg. */
-export async function mergeVideoThumbnails(path: string, count: number): Promise<string[]> {
+export async function mergeVideoThumbnails(
+  path: string,
+  count: number,
+): Promise<string[]> {
   return invoke<string[]>("merge_video_thumbnails", { path, count });
 }
 
@@ -1199,7 +1216,10 @@ export async function collabRoster(): Promise<CollabRosterDto> {
   return invoke<CollabRosterDto>("collab_roster");
 }
 
-export async function collabAddMember(label: string, recipient: string): Promise<void> {
+export async function collabAddMember(
+  label: string,
+  recipient: string,
+): Promise<void> {
   await invoke("collab_add_member", { label, recipient });
 }
 
@@ -1234,7 +1254,9 @@ export async function repositoryRemoteGet(): Promise<RepoRemoteDto> {
 
 /** Persist the selection. Applies at the next launch — the store's
  *  backend is fixed when it opens. */
-export async function repositoryRemoteSet(remote: RepoRemoteDto): Promise<void> {
+export async function repositoryRemoteSet(
+  remote: RepoRemoteDto,
+): Promise<void> {
   await invoke("repository_remote_set", { remote });
 }
 
@@ -1249,8 +1271,15 @@ export type ReplicateReportDto = {
 
 /** Push every snapshot into the repository at `dst`, creating it if
  *  needed. Dedup-aware and idempotent; progress rides the task centre. */
-export async function repositoryReplicate(dst: string): Promise<ReplicateReportDto> {
-  return invoke<ReplicateReportDto>("repository_replicate", { dst });
+export async function repositoryReplicate(
+  dst: string,
+  dstPassword: string | null = null,
+): Promise<ReplicateReportDto> {
+  // the destination's own passphrase, when it has one (Gemini's review, S-34)
+  return invoke<ReplicateReportDto>("repository_replicate", {
+    dst,
+    dstPassword,
+  });
 }
 
 /** Phase 50i — one access key slot. Never carries secret material. */
@@ -1275,12 +1304,18 @@ export async function repositoryAddKey(
 }
 
 /** Revoke one credential. Removing the last slot is refused by the backend. */
-export async function repositoryRemoveKey(label: string): Promise<boolean> {
-  return invoke<boolean>("repository_remove_key", { label });
+export async function repositoryRemoveKey(
+  label: string,
+  auth: string | null,
+): Promise<boolean> {
+  // a credential that already grants access, as adding a key asks (S-34)
+  return invoke<boolean>("repository_remove_key", { label, auth });
 }
 
 /** Mint a recovery key. Returned once — only its verifier is stored. */
-export async function repositoryGenerateRecoveryKey(auth: string | null): Promise<string> {
+export async function repositoryGenerateRecoveryKey(
+  auth: string | null,
+): Promise<string> {
   return invoke<string>("repository_generate_recovery_key", { auth });
 }
 
@@ -1288,7 +1323,10 @@ export async function repositoryChangePassword(
   oldPass: string | null,
   newPass: string,
 ): Promise<void> {
-  return invoke<void>("repository_change_password", { old: oldPass, new: newPass });
+  return invoke<void>("repository_change_password", {
+    old: oldPass,
+    new: newPass,
+  });
 }
 
 /** One source-dashboard row (Phase 49l). Mirrors `RepoSourceDto`. */
@@ -1313,7 +1351,12 @@ export type VerifyReportDto = {
   isClean: boolean;
   missing: number;
   corrupt: number;
-  damage: { snapshotId: number; path: string; chunkHashHex: string; kind: string }[];
+  damage: {
+    snapshotId: number;
+    path: string;
+    chunkHashHex: string;
+    kind: string;
+  }[];
 };
 
 /** A repair (quarantine) result (Phase 49n). Mirrors `RepairReportDto`. */
@@ -1330,7 +1373,10 @@ export async function repositoryVerify(
   return invoke<VerifyReportDto>("repository_verify", { snapshotId, deep });
 }
 
-export async function repositoryRepair(deep: boolean, apply: boolean): Promise<RepairReportDto> {
+export async function repositoryRepair(
+  deep: boolean,
+  apply: boolean,
+): Promise<RepairReportDto> {
   return invoke<RepairReportDto>("repository_repair", { deep, apply });
 }
 
@@ -1346,7 +1392,6 @@ export type RepositorySnapshotDto = {
   description: string;
   tags: string[];
 };
-
 
 /** Repository dedup stats for the Library "hero" readout. */
 export async function repositoryStats(): Promise<RepositoryStatsDto> {
@@ -1390,7 +1435,11 @@ export async function repositoryDiff(
 }
 
 /** Per-kind breakdown row (Phase 49r). */
-export type KindBreakdownDto = { kind: string; count: number; effectiveBytes: number };
+export type KindBreakdownDto = {
+  kind: string;
+  count: number;
+  effectiveBytes: number;
+};
 /** Storage-growth point (Phase 49r). */
 export type GrowthPointDto = {
   tsMs: number;
@@ -1424,12 +1473,18 @@ export async function repositoryExportReport(
 }
 
 /** Pin/unpin a snapshot (pinned survives prune). Phase 49p. */
-export async function repositorySetPinned(snapshotId: number, pinned: boolean): Promise<boolean> {
+export async function repositorySetPinned(
+  snapshotId: number,
+  pinned: boolean,
+): Promise<boolean> {
   return invoke<boolean>("repository_set_pinned", { snapshotId, pinned });
 }
 
 /** Rename a snapshot. Phase 49p. */
-export async function repositorySetLabel(snapshotId: number, label: string): Promise<boolean> {
+export async function repositorySetLabel(
+  snapshotId: number,
+  label: string,
+): Promise<boolean> {
   return invoke<boolean>("repository_set_label", { snapshotId, label });
 }
 
@@ -1438,11 +1493,17 @@ export async function repositorySetDescription(
   snapshotId: number,
   description: string,
 ): Promise<boolean> {
-  return invoke<boolean>("repository_set_description", { snapshotId, description });
+  return invoke<boolean>("repository_set_description", {
+    snapshotId,
+    description,
+  });
 }
 
 /** Set a snapshot's tags. Phase 49p. */
-export async function repositorySetTags(snapshotId: number, tags: string[]): Promise<boolean> {
+export async function repositorySetTags(
+  snapshotId: number,
+  tags: string[],
+): Promise<boolean> {
   return invoke<boolean>("repository_set_tags", { snapshotId, tags });
 }
 
@@ -1455,9 +1516,11 @@ export async function repositoryPrunePolicy(
   keepLast: number | null,
   keepWithinMs: number | null,
 ): Promise<number[]> {
-  return invoke<number[]>("repository_prune_policy", { keepLast, keepWithinMs });
+  return invoke<number[]>("repository_prune_policy", {
+    keepLast,
+    keepWithinMs,
+  });
 }
-
 
 /**
  * A backup source's retention policy (Phase 49e). Mirrors
@@ -1468,7 +1531,13 @@ export type RetentionSettings =
   | { kind: "keep-all" }
   | { kind: "last-n"; n: number }
   | { kind: "older-than-days"; days: number }
-  | { kind: "gfs"; hourly: number; daily: number; weekly: number; monthly: number };
+  | {
+      kind: "gfs";
+      hourly: number;
+      daily: number;
+      weekly: number;
+      monthly: number;
+    };
 
 /** One configured backup source. Mirrors `backup_commands::SourceConfigDto`. */
 export type SourceConfigDto = {
@@ -1580,7 +1649,11 @@ export async function sourcesSetSchedule(
   schedule: string,
   enabled: boolean,
 ): Promise<SourceConfigDto> {
-  return invoke<SourceConfigDto>("sources_set_schedule", { id, schedule, enabled });
+  return invoke<SourceConfigDto>("sources_set_schedule", {
+    id,
+    schedule,
+    enabled,
+  });
 }
 
 /** Per-source schedule status (last/next run + due flag). */
@@ -1589,18 +1662,27 @@ export async function backupSourcesStatus(): Promise<BackupSourceStatusDto[]> {
 }
 
 /** Notification toggles (Phase 49q). Mirrors `notifications::NotificationSettingsDto`. */
-export type NotificationSettingsDto = { onSuccess: boolean; onFailure: boolean };
+export type NotificationSettingsDto = {
+  onSuccess: boolean;
+  onFailure: boolean;
+};
 
 export async function notificationsGet(): Promise<NotificationSettingsDto> {
   return invoke<NotificationSettingsDto>("notifications_get");
 }
 
-export async function notificationsSet(onSuccess: boolean, onFailure: boolean): Promise<void> {
+export async function notificationsSet(
+  onSuccess: boolean,
+  onFailure: boolean,
+): Promise<void> {
   return invoke<void>("notifications_set", { onSuccess, onFailure });
 }
 
 /** The system's own notice (Settings → Shell → Notify on job completion). */
-export async function showDesktopNotice(title: string, body: string): Promise<void> {
+export async function showDesktopNotice(
+  title: string,
+  body: string,
+): Promise<void> {
   return invoke<void>("show_desktop_notice", { title, body });
 }
 
@@ -1740,7 +1822,9 @@ export async function shellPackageStatus(): Promise<ShellPackageStatusDto> {
 }
 
 /** Add Freally to Windows 11's first menu (Windows asks once) or take it out. */
-export async function shellPackageSet(on: boolean): Promise<ShellPackageStatusDto> {
+export async function shellPackageSet(
+  on: boolean,
+): Promise<ShellPackageStatusDto> {
   return invoke<ShellPackageStatusDto>("shell_package_set", { on });
 }
 
@@ -1760,7 +1844,9 @@ export async function pasteChoiceRequest(): Promise<ShellEnqueueDto | null> {
 }
 
 /** The chooser window's answer; the window closes. */
-export async function pasteChoose(engine: "windows" | "freally"): Promise<void> {
+export async function pasteChoose(
+  engine: "windows" | "freally",
+): Promise<void> {
   return invoke<void>("paste_choose", { engine });
 }
 
@@ -2074,7 +2160,10 @@ export async function filelistPlan(
 }
 
 /** Make the sub-folders a structure-preserving import copies into. */
-export async function filelistPrepareDirs(destination: string, relDirs: string[]): Promise<void> {
+export async function filelistPrepareDirs(
+  destination: string,
+  relDirs: string[],
+): Promise<void> {
   return invoke<void>("filelist_prepare_dirs", { destination, relDirs });
 }
 
@@ -2115,7 +2204,9 @@ export interface BatchApplyReport {
 }
 
 /** Enumerate a job's permission-denied paths. Read-only. */
-export async function elevateBatchLedger(jobId: number): Promise<ConsentLedger> {
+export async function elevateBatchLedger(
+  jobId: number,
+): Promise<ConsentLedger> {
   return invoke<ConsentLedger>("elevate_batch_ledger", { jobId });
 }
 
@@ -2288,7 +2379,9 @@ export async function provenanceKeygen(): Promise<ProvenanceKeyDto> {
 }
 
 /** Take a PKCS#8 PEM ed25519 key from `path` as the signing key. */
-export async function provenanceImportKey(path: string): Promise<ProvenanceKeyDto> {
+export async function provenanceImportKey(
+  path: string,
+): Promise<ProvenanceKeyDto> {
   return invoke<ProvenanceKeyDto>("provenance_import_key", { path });
 }
 

@@ -1505,6 +1505,7 @@ repo-remote-not-empty = Repositori ini sudah berisi data. Penyimpanan paket hany
 
 repo-replicate-done = Direplikasi: { $copied } snapshot disalin, { $skipped } sudah ada
 repo-replicate-same-path = Tujuan sama dengan repositori sumber.
+repo-replicate-password = Frasa sandi tujuan (jika ada)
 
 repo-recovery-once = Simpan sekarang — hanya ditampilkan sekali:
 

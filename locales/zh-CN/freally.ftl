@@ -1505,6 +1505,7 @@ repo-remote-not-empty = 此仓库中已有数据。只能在仓库为空时选�
 
 repo-replicate-done = 已复制：{ $copied } 个快照，{ $skipped } 个已存在
 repo-replicate-same-path = 目标与源是同一个仓库。
+repo-replicate-password = 目标的口令（如有）
 
 repo-recovery-once = 请立即保存——只显示一次：
 
