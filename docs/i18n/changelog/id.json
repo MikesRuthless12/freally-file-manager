@@ -1,4 +1,8 @@
 {
+  "changelog.69c6a54708de": "[Belum dirilis]",
+  "changelog.f3ec8e880a46": "Lisensi",
+  "changelog.aa782337ef3c": "**AGPL-3.0-only sejak 2026-12-04, dengan lisensi komersial sumber tertutup atas permintaan** (freallyproducts@gmail.com). Tetap gratis untuk semua orang, selamanya. Versi yang diterbitkan sebelumnya tetap memakai lisensi saat diterbitkan.",
+  "changelog.e11730432e3f": "Perjanjian lisensi ditampilkan sekali lagi saat aplikasi dimulai berikutnya, karena kata-katanya berubah.",
   "changelog.92cb9e5e7bed": "[1.1.0] — 2026-11-18 — Jendela baru, dan salinan dari Explorer",
   "changelog.5c5b77e54418": "Freally File Manager punya jendela utama baru, mengambil alih salinan dari Explorer saat Anda memintanya, dan setiap pengaturan serta setiap tombol kini melakukan apa yang dikatakannya. Sebelum versi ini, setiap bagian aplikasi ditelusuri dari tombolnya sampai kode di baliknya, dan yang kurang diselesaikan atau dihapus.",
   "changelog.6b02e0d363a4": "Ditambahkan",

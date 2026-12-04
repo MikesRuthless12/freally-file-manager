@@ -4,6 +4,13 @@ All notable changes to Freally File Manager are recorded here.
 
 ## [Unreleased]
 
+### Licence
+
+- **AGPL-3.0-only from 2026-12-04, with a closed-source commercial licence on request**
+  (freallyproducts@gmail.com). It stays free for everyone, forever. Before, it was All Rights
+  Reserved and source-visible in a private repository; nothing was released under that licence.
+- The licence agreement is shown once more at the next start, since its wording changed.
+
 - **A copy cut short by a crash finishes whole.** After the app was
   killed mid-copy and resumed it, a few files the crash had left empty
   were skipped as "already there", and the copy said it had succeeded.

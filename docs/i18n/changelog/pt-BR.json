@@ -1,4 +1,8 @@
 {
+  "changelog.69c6a54708de": "[Não lançado]",
+  "changelog.f3ec8e880a46": "Licença",
+  "changelog.aa782337ef3c": "**AGPL-3.0-only desde 2026-12-04, com uma licença comercial de código fechado sob pedido** (freallyproducts@gmail.com). Continua gratuito para todos, para sempre. As versões publicadas antes mantêm a licença com que foram publicadas.",
+  "changelog.e11730432e3f": "O contrato de licença é mostrado mais uma vez na próxima inicialização, porque seu texto mudou.",
   "changelog.92cb9e5e7bed": "[1.1.0] — 2026-11-18 — A nova janela, e as cópias do Explorador",
   "changelog.5c5b77e54418": "O Freally File Manager tem uma nova janela principal, assume as cópias do Explorador quando você pede, e cada configuração e cada botão agora faz o que diz. Antes desta versão, cada parte do app foi seguida do seu botão até o código por trás dele, e o que faltava foi concluído ou removido.",
   "changelog.6b02e0d363a4": "Adicionado",

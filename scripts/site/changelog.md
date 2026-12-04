@@ -2,6 +2,16 @@
 
 All notable changes to Freally File Manager, newest first. Every version here is built and tagged; there are no downloads on this site yet.
 
+
+## [Unreleased]
+
+### Licence
+
+- **AGPL-3.0-only from 2026-12-04, with a closed-source commercial licence on request**
+  (freallyproducts@gmail.com). It stays free for everyone, forever. Versions published before
+  this keep the licence they were published with.
+- The licence agreement is shown once more at the next start, since its wording changed.
+
 ## [1.1.0] — 2026-11-18 — The new window, and Explorer's copies
 
 Freally File Manager has a new main window, takes over Explorer's copies when you ask it to, and every setting and button in it now does what it says. Before this release, every part of the app was traced from its button to the code behind it, and what was missing was finished or taken out.

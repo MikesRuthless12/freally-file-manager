@@ -1,4 +1,8 @@
 {
+  "changelog.69c6a54708de": "[Yayımlanmadı]",
+  "changelog.f3ec8e880a46": "Lisans",
+  "changelog.aa782337ef3c": "**2026-12-04 itibarıyla AGPL-3.0-only; istek üzerine kapalı kaynak ticari lisans** (freallyproducts@gmail.com). Herkes için sonsuza dek ücretsiz kalır. Bundan önce yayımlanan sürümler, yayımlandıkları lisansı korur.",
+  "changelog.e11730432e3f": "Metni değiştiği için lisans sözleşmesi bir sonraki açılışta bir kez daha gösterilir.",
   "changelog.92cb9e5e7bed": "[1.1.0] — 2026-11-18 — Yeni pencere ve Gezgin'in kopyaları",
   "changelog.5c5b77e54418": "Freally File Manager'ın yeni bir ana penceresi var, istediğinizde Gezgin'in kopyalarını üstleniyor ve her ayar ile her düğme artık söylediği şeyi yapıyor. Bu sürümden önce uygulamanın her parçası düğmesinden ardındaki koda kadar izlendi; eksik olan tamamlandı ya da kaldırıldı.",
   "changelog.6b02e0d363a4": "Eklenenler",

@@ -10,6 +10,8 @@ workloads.
 ![Languages](https://img.shields.io/badge/languages-18-brightgreen)
 ![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-red)
 
+
+**Licence: [AGPL-3.0-only](LICENSE), dual-licensed.** A closed-source commercial licence on request: freallyproducts@gmail.com.
 ## Features
 
 ### Copy engine
@@ -381,7 +383,7 @@ timeout, blocking_send → try_send) before commit.
 | Persistence    | `rusqlite` (bundled SQLite)             |
 | i18n           | Fluent (`.ftl`), 18 locales             |
 | Packaging      | `tauri bundle` (MSI / NSIS / DMG / AppImage / deb / rpm) |
-| License        | All Rights Reserved (proprietary; source-visible) |
+| License        | AGPL-3.0-only, with a commercial licence on request |
 
 Every dependency is permissively licensed. `cargo deny check` runs in CI and
 fails the build if any transitive dependency falls outside the allowlist
@@ -556,8 +558,15 @@ Package channel manifests:
 
 ## License
 
-**All Rights Reserved.** Copyright (c) 2026 Mike Weaver. See [`LICENSE`](LICENSE)
-for the full terms.
+**AGPL-3.0-only, dual-licensed.** Copyright (c) 2026 Mike Weaver. Free software under the GNU Affero General
+Public License, version 3 only ([`LICENSE`](LICENSE)): use it, study it, change it and share it, with your source
+always offered to your users, a network service included. For anyone who wants to build it into a closed-source
+product instead, a commercial licence is available on request from freallyproducts@gmail.com; it covers the
+author's own code only (third-party parts keep their own terms) and never the Freally name or icons
+([`TRADEMARKS.md`](TRADEMARKS.md)). File Manager stays free for everyone, forever. The repository stays private
+until its turn to go public; code from others can't be merged until a contributor licence agreement exists
+([`CONTRIBUTING.md`](CONTRIBUTING.md)). [`EULA.md`](EULA.md) is the agreement the app shows the first time it
+opens.
 
 This repository is publicly visible for reference and review only. No license
 or permission is granted to use, copy, modify, distribute, or sell the code,

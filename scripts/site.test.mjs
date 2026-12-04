@@ -13,8 +13,9 @@
  *    same keys, actually translated, no mojibake), English is exactly what the
  *    pages say, and the changelog is translated whole in every language;
  *  - the owner's site rules (2026-10-01): dark only in the Freally lime, a
- *    language picker of all 18, "Done" pills, no Report-a-bug link, never "free
- *    forever" and "future versions may be sold" on every page, no downloads
+ *    language picker of all 18, "Done" pills, no Report-a-bug link, free,
+ *    forever (2026-11-30: never "free today" or "may be sold"), free software
+ *    under the GNU AGPL (2026-12-04), no downloads
  *    (with `check-no-downloads.mjs`), every page keeps the Features page's
  *    comparison with the commercial tools, and none of the words that must
  *    never be written.
@@ -264,10 +265,13 @@ describe("the owner's site rules", () => {
     }
   });
 
-  it('never promises "free forever", and every page says future versions may be sold', () => {
-    // "might not be free forever" is the owner's own wording; a promise is not.
-    assert.doesNotMatch(everything(), /(?<!not be )free forever|forever free|always be free|free for ever/i);
-    for (const page of PAGES) assert.match(html[page], /future versions may be sold/, page);
+  // ⛔ Owner, 2026-11-30: free, forever, never "free today" or "may be sold" (this test said the
+  // opposite until 2026-12-04); free software under the GNU AGPL since 2026-12-04.
+  it('says free, forever and the GNU AGPL on every page, and never that it is free only today', () => {
+    assert.doesNotMatch(everything(), /free today|free to use today|may be sold|might not be free|all rights reserved|proprietary/i);
+    for (const page of PAGES) {
+      assert.match(html[page], /Free software under the GNU AGPL, version 3\. © Mike Weaver\. Free to use, forever\./, page);
+    }
   });
 
   it('says there are no downloads, and offers none (check-no-downloads.mjs scans every file)', () => {
@@ -369,11 +373,14 @@ describe('the changelog', () => {
 
   it('lists each version once, newest first', () => {
     assert.equal(new Set(headings).size, headings.length);
+    // `[Unreleased]` is newer than every version: it sorts first.
     const order = (v) =>
-      v
-        .slice(1)
-        .split(/[.-]/)
-        .map((n) => Number.parseInt(n, 10) || 0);
+      /unreleased/i.test(v)
+        ? [Infinity, Infinity, Infinity]
+        : v
+            .slice(1)
+            .split(/[.-]/)
+            .map((n) => Number.parseInt(n, 10) || 0);
     const sorted = [...headings].sort((a, b) => {
       const [x, y] = [order(a), order(b)];
       for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return y[i] - x[i];

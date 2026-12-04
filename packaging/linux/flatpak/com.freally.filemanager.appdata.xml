@@ -5,7 +5,7 @@
 <component type="desktop-application">
   <id>com.freally.filemanager</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-AllRightsReserved</project_license>
+  <project_license>AGPL-3.0-only</project_license>
   <name>Freally File Manager v1.1.0</name>
   <summary>Byte-exact cross-platform file copier</summary>
   <description>

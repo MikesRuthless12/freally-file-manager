@@ -162,7 +162,7 @@ The rule in full is in `~/.claude/CLAUDE.md` › *The local CI runner stays, alw
   - `ci:local` and the CDP/Playwright app leg on the laptop;
   - the hosted Linux and macOS runs, read and reported;
   - every run reported gate by gate.
-- **Free:** every repo goes public under GPL-3.0, and GitHub's standard runners cost nothing on public repositories. Until then, the runs use the account's monthly allowance with the budget at $0: never charged; the runs just stop when the allowance is used up.
+- **Free:** every repo goes public under AGPL-3.0-only (GPL-3.0 until 2026-12-04), and GitHub's standard runners cost nothing on public repositories. Until then, the runs use the account's monthly allowance with the budget at $0: never charged; the runs just stop when the allowance is used up.
 
 - [ ] **TASK-CI1 — switch this repo over** (once this app has its repo). The steps are in `Havoc Software\HANDOFF.md` › *TASK-CI1*:
   1. the Linux and macOS workflow on push, proved with one push;

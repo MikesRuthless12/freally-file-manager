@@ -1,4 +1,8 @@
 {
+  "changelog.69c6a54708de": "[Niewydane]",
+  "changelog.f3ec8e880a46": "Licencja",
+  "changelog.aa782337ef3c": "**AGPL-3.0-only od 2026-12-04, z komercyjną licencją o zamkniętym kodzie na życzenie** (freallyproducts@gmail.com). Oprogramowanie pozostaje bezpłatne dla wszystkich, na zawsze. Wersje opublikowane wcześniej zachowują licencję, na której je opublikowano.",
+  "changelog.e11730432e3f": "Umowa licencyjna pojawi się jeszcze raz przy następnym uruchomieniu, ponieważ zmieniło się jej brzmienie.",
   "changelog.92cb9e5e7bed": "[1.1.0] — 2026-11-18 — Nowe okno i kopie Eksploratora",
   "changelog.5c5b77e54418": "Freally File Manager ma nowe okno główne, przejmuje kopie Eksploratora, gdy o to poprosisz, a każde ustawienie i każdy przycisk robi teraz to, co mówi. Przed tą wersją każdą część aplikacji prześledzono od jej przycisku do kodu za nim, a to, czego brakowało, dokończono albo usunięto.",
   "changelog.6b02e0d363a4": "Dodano",

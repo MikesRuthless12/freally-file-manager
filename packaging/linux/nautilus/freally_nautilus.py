@@ -12,7 +12,7 @@
 #   - python3-gi (GObject bindings)
 #   - `freally` binary in PATH (resolved lazily at click time)
 #
-# Licence: proprietary (same as the rest of this repo), source-visible.
+# Licence: AGPL-3.0-only (same as the rest of this repo).
 
 import gi
 

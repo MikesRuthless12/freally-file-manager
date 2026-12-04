@@ -6,7 +6,7 @@ PublisherUrl: https://github.com/MikesRuthless12/freally-file-manager
 PublisherSupportUrl: https://github.com/MikesRuthless12/freally-file-manager/issues
 PackageName: Freally File Manager v1.1.0
 PackageUrl: https://github.com/MikesRuthless12/freally-file-manager
-License: LicenseRef-AllRightsReserved
+License: AGPL-3.0-only
 LicenseUrl: https://github.com/MikesRuthless12/freally-file-manager/blob/main/LICENSE
 ShortDescription: Byte-exact cross-platform file copier (Rust + Tauri 2).
 Description: |

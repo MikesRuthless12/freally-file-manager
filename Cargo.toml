@@ -44,12 +44,12 @@ edition = "2024"
 # 1.85 until 2026-11-18, it kept the resolver on old releases with open
 # advisories (wasmtime, russh, zip, suppaftp: roadmap 17.5u).
 rust-version = "1.97"
-license = "LicenseRef-AllRightsReserved"
+license = "AGPL-3.0-only"
 authors = ["Freally File Manager Contributors"]
 repository = "https://github.com/MikesRuthless12/freally-file-manager"
 homepage = "https://github.com/MikesRuthless12/freally-file-manager"
 readme = "README.md"
-# Proprietary, source-visible: workspace crates are not for crates.io.
+# AGPL-3.0-only (2026-12-04): workspace crates are not for crates.io.
 # Combined with `[licenses] private.ignore = true` in deny.toml so the
 # license gate skips our own All-Rights-Reserved crates and only checks
 # third-party dependencies.

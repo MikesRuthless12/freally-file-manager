@@ -1,4 +1,8 @@
 {
+  "changelog.69c6a54708de": "[Chưa phát hành]",
+  "changelog.f3ec8e880a46": "Giấy phép",
+  "changelog.aa782337ef3c": "**AGPL-3.0-only từ 2026-12-04, kèm giấy phép thương mại mã nguồn đóng theo yêu cầu** (freallyproducts@gmail.com). Vẫn miễn phí cho mọi người, mãi mãi. Các phiên bản phát hành trước đó giữ nguyên giấy phép khi được phát hành.",
+  "changelog.e11730432e3f": "Thỏa thuận cấp phép sẽ hiện thêm một lần ở lần khởi động tới, vì nội dung của nó đã thay đổi.",
   "changelog.92cb9e5e7bed": "[1.1.0] — 2026-11-18 — Cửa sổ mới, và các bản sao của Explorer",
   "changelog.5c5b77e54418": "Freally File Manager có một cửa sổ chính mới, đảm nhận các bản sao của Explorer khi bạn yêu cầu, và mọi cài đặt cùng mọi nút giờ đây làm đúng như nó nói. Trước phiên bản này, mọi phần của ứng dụng đã được lần theo từ nút bấm đến mã phía sau, và những gì còn thiếu đã được hoàn thiện hoặc gỡ bỏ.",
   "changelog.6b02e0d363a4": "Đã thêm",
