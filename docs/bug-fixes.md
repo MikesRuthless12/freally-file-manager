@@ -8,9 +8,120 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-327 fixes, the newest on 2026-12-04.
+332 fixes, the newest on 2026-12-04.
 
 ## 2026-12
+
+### Elevation on Linux and macOS: the peer on the loopback port proves it runs as root before it hears a path (Gemini's review, S-17)
+
+`bfdc94c`, 2026-12-04
+
+What broke: on Linux and macOS the app waits for the root helper on a
+127.0.0.1 port, and anything on the machine can connect to it. A peer
+that connected first and answered the handshake was sent the paths and
+its answers were believed: "ElevatedRetryOk { bytes: 0 }" dropped files
+silently. A secret on the helper's command line proves nothing, since
+any account can read another process's arguments.
+
+The fix: protocol version 2 adds ProveRoot { dir, nonce } / RootProven.
+For each peer that connects, the app makes a fresh 0700 directory of its
+own and a random nonce; right after Hello the peer must write the nonce
+into a new file there (freally_helper::root_proof::write_proof: only a
+real, non-root, owner-only directory; create_new, so no name already
+there and no link), and the app accepts only a regular file root owns
+holding that nonce, checked on the file it opened (verify_proof). Another
+account can't write in the directory; a process of the app's own account
+can't make a file root owns. The directory and the proof are removed
+afterwards. Windows is unchanged: its pipe admits administrators only.
+
+(the rest: `git show bfdc94c`)
+
+### Sanitize: the disk Linux or macOS runs from is never wiped, and a disk that can't be asked is refused (Gemini's review, S-50)
+
+`e17cc84`, 2026-12-04
+
+What broke: refuse_system_disk checked Windows only (f7593c9); on Linux
+and macOS a whole-drive sanitize of the system disk went ahead.
+
+The fix:
+- Linux: the devices mounted at /, /boot and /boot/efi, read from
+  /proc/self/mountinfo (not the root's device number, which on btrfs
+  names no block device), taken back to whole disks through sysfs: a
+  partition's disk is the directory above it; a device-mapper volume's
+  (LVM, LUKS) are those under its slaves/. The device asked for is taken
+  to its whole disks the same way and refused if it shares one.
+- macOS: the disks / is on, from `diskutil info -plist` (the volume's
+  ParentWholeDisk, and the disk of each APFSPhysicalStore under it, the
+  drive itself); /dev/rdiskN is compared as diskN.
+- Both fail closed: no system disk found, or a device that can't be
+  traced, and nothing is wiped. Free-space TRIM stays allowed on the
+  system disk: it erases no file.
+
+(the rest: `git show e17cc84`)
+
+### Linux sanitize: an NVMe sanitize is waited for until the drive says it ended, and the log is read while nvme-cli runs (Gemini's review, S-43)
+
+`c8c4236`, 2026-12-04
+
+What broke: `nvme sanitize -a 1|2` returns as soon as the drive accepts
+the command; the erase runs on inside the drive for seconds or hours.
+The helper reported the job done at that point, and the progress poller
+stopped with it, while the drive was still erasing. And the sanitize-log
+reader waited for nvme-cli to exit before reading its pipe, so a child
+that filled the pipe could never exit.
+
+The fix: parse_sanitize_log reads SSTAT (bits 2:0: never, done, in
+progress, failed) beside SPROG; after a sanitize, wait_for_sanitize asks
+the drive's log once a second until it says done (Ok) or failed (Err),
+asking again when the busy controller refuses the log, for at most 24
+hours. nvme_sanitize_log reads stdout on its own thread while it waits
+(stderr discarded), and the 1 Hz progress poller now runs for the whole
+erase.
+
+Tests, watched failing first (they did not build without the new code),
+run on Linux in WSL: the_sanitize_log_gives_progress_and_status;
+a_sanitize_is_waited_for_until_the_drive_says_it_ended (in progress, a
+refused read, done; failed; never ending). The helper's 10 Linux tests
+pass; clippy clean for Linux. Not run on a real NVMe drive.
+
+### Phone app: a scanned pairing link waits for Continue, Cancel hangs up, the token leaves the address on every start, and the page has a CSP (Gemini's review, S-24)
+
+`8522fe6`, 2026-12-04
+
+What broke:
+- A pairing link opened on the phone was parsed and dialled at once, so
+  a crafted link reached the peer it named, with the phone's permanent
+  key and its network addresses, before the person had done anything.
+- Cancel reset the screen and left the connection open.
+- Only the pairing screen took the #cthat-pair:// token out of the
+  address, so a phone already paired kept it in the address bar and its
+  history.
+- The web page had no Content-Security-Policy and sent its address as a
+  referrer; the app's own CSP had no base-uri.
+
+(the rest: `git show 8522fe6`)
+
+### Phone pairing: each connection keeps its own identity, and a key that is not hex is refused without a panic (Gemini's review, S-23)
+
+`d9f88a4`, 2026-12-04
+
+What broke: the desktop's pairing server kept one phonePubkeyHex for
+every PeerJS connection. A second peer that never said hello had its
+commands run with the identity of the phone that had, and its connection
+closing wiped that phone's key. In Rust, decode_pubkey_hex checked the
+byte length (64) and then sliced two bytes at a time, so a 64-byte
+string of multi-byte characters in a phone's hello panicked.
+
+The fix: the key is kept per DataConnection (identities), and the phone
+the panel shows for confirming is the connection that said hello
+(pairing); another peer closing leaves it alone. decode_pubkey_hex
+refuses a key that is not ASCII before slicing.
+
+Tests, watched failing first: mobile-transport-per-connection.test.ts
+(a stranger's command carried the phone's key; a stranger's close wiped
+it); a_key_that_is_not_hex_is_refused_without_a_panic (panicked with the
+guard lifted). 371 UI tests and 496 backend tests pass; svelte-check and
+clippy clean. Not yet run with a real phone.
 
 ### Filename doctor and undo: no rename through a linked folder out of the scanned root, and a dangling link counts as something there (Gemini's review, S-47)
 
