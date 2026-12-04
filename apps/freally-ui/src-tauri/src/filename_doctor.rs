@@ -435,7 +435,20 @@ fn apply_renames(
             push_problem(&mut report, rel, format!("escapes the scanned root: {rel}"));
             continue;
         }
-        if to.exists() {
+        // And where they really are: a folder inside the root that links
+        // elsewhere passed the lexical check, and the rename happened
+        // outside the root (Gemini's review, S-47). Both ends share
+        // `parent`, so its real place decides.
+        let inside = match (parent.canonicalize(), anchor.canonicalize()) {
+            (Ok(real_parent), Ok(real_anchor)) => real_parent.starts_with(real_anchor),
+            _ => false,
+        };
+        if !inside {
+            push_problem(&mut report, rel, format!("escapes the scanned root: {rel}"));
+            continue;
+        }
+        // A dangling link is something there too: `exists()` said no.
+        if to.symlink_metadata().is_ok() {
             push_problem(&mut report, rel, format!("already exists: {new_name}"));
             continue;
         }
@@ -547,6 +560,44 @@ async fn record_history(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A link at `link` to the folder `target`: a junction on Windows (no
+    /// privilege needed), a symlink elsewhere. `false` when none could be
+    /// made.
+    fn link_dir(target: &Path, link: &Path) -> bool {
+        #[cfg(windows)]
+        {
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .output()
+                .is_ok_and(|o| o.status.success())
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
+    }
+
+    /// S-47 (Gemini, 2026-12-01): the rename's "under the scanned root"
+    /// check was lexical, so a folder inside the root that links to
+    /// another folder had files outside the root renamed through it.
+    #[test]
+    fn a_rename_through_a_linked_folder_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("a.txt"), b"not the root's").unwrap();
+        if !link_dir(outside.path(), &root.path().join("linked")) {
+            eprintln!("skipped: no link could be made");
+            return;
+        }
+        let renames = vec![("linked/a.txt".to_string(), "b.txt".to_string())];
+        let (report, applied) = apply_renames(root.path(), &renames);
+        assert!(applied.is_empty(), "{applied:?}");
+        assert_eq!(report.renamed, 0);
+        assert!(outside.path().join("a.txt").exists(), "left where it was");
+    }
 
     fn plan(names: &[&str], target: Target) -> Vec<DoctorRowDto> {
         let rels: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();

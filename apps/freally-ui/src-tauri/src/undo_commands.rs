@@ -381,10 +381,14 @@ fn move_back(
     row_dst: &str,
     row_src: &str,
 ) -> Result<(), String> {
-    if !dst.exists() {
-        return Err(format!("missing: {row_dst}"));
+    // Links are not followed here (Gemini's review, S-47): `exists()` said
+    // a dangling link at the original path was nothing, and a link in the
+    // moved file's place counted as the file.
+    match dst.symlink_metadata() {
+        Ok(meta) if !meta.file_type().is_symlink() => {}
+        _ => return Err(format!("missing: {row_dst}")),
     }
-    if src.exists() {
+    if src.symlink_metadata().is_ok() {
         return Err(format!("original path now occupied: {row_src}"));
     }
     if let Some(parent) = src.parent() {
@@ -413,6 +417,35 @@ fn move_back(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-47 (Gemini, 2026-12-01): a dangling link at the original path
+    /// "did not exist", so moving back wrote onto it. It is occupied.
+    #[test]
+    fn a_dangling_link_at_the_original_path_counts_as_occupied() {
+        let dir = tempfile::tempdir().unwrap();
+        let moved = dir.path().join("moved.txt");
+        std::fs::write(&moved, b"the file").unwrap();
+        let gone = dir.path().join("gone");
+        std::fs::create_dir(&gone).unwrap();
+        let original = dir.path().join("original");
+        #[cfg(windows)]
+        let linked = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&original)
+            .arg(&gone)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&gone, &original).is_ok();
+        if !linked {
+            eprintln!("skipped: no link could be made");
+            return;
+        }
+        std::fs::remove_dir(&gone).unwrap();
+        let err = move_back(&moved, &original, "moved.txt", "original").unwrap_err();
+        assert!(err.contains("occupied"), "{err}");
+        assert!(moved.exists(), "the file stays where it is");
+    }
 
     /// B-82 (Gemini, 2026-12-01): Ctrl+Z offered the newest copy or move
     /// again once it was undone, with nothing left ready, so no older job
