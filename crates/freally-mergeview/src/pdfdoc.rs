@@ -39,8 +39,23 @@ pub struct PdfDiff {
     pub rotated_pages: Vec<usize>,
 }
 
+/// The largest PDF read (256 MiB) and the most pages walked (20,000): a
+/// crafted document could ask for unbounded work (Gemini's review, S-42).
+const MAX_PDF_BYTES: usize = 256 * 1024 * 1024;
+const MAX_PDF_PAGES: usize = 20_000;
+
 /// Read a document's page geometry.
 pub fn info(bytes: &[u8]) -> Result<PdfInfo> {
+    info_within(bytes, MAX_PDF_BYTES, MAX_PDF_PAGES)
+}
+
+/// [`info`], refusing past `max_bytes` of input or `max_pages` pages.
+fn info_within(bytes: &[u8], max_bytes: usize, max_pages: usize) -> Result<PdfInfo> {
+    if bytes.len() > max_bytes {
+        return Err(MergeError::Decode(format!(
+            "a PDF larger than {max_bytes} bytes is not compared"
+        )));
+    }
     let file =
         pdf::file::FileOptions::cached()
             .load(bytes)
@@ -51,6 +66,11 @@ pub fn info(bytes: &[u8]) -> Result<PdfInfo> {
 
     let mut pages = Vec::new();
     for (index, page) in file.pages().enumerate() {
+        if index >= max_pages {
+            return Err(MergeError::Decode(format!(
+                "a PDF of more than {max_pages} pages is not compared"
+            )));
+        }
         let page = page.map_err(|e| MergeError::Decode(e.to_string()))?;
         // A page without its own MediaBox inherits one; a missing box
         // is reported as zero rather than guessed at.
@@ -102,6 +122,13 @@ pub fn diff(a: &[u8], b: &[u8]) -> Result<PdfDiff> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-42 (Gemini, 2026-12-01): a PDF of any size was walked whole.
+    #[test]
+    fn a_pdf_past_its_size_limit_is_refused_unread() {
+        let err = info_within(&[b'%'; 64], 63, 10).unwrap_err().to_string();
+        assert!(err.contains("larger than"), "{err}");
+    }
 
     #[test]
     fn a_non_pdf_is_rejected_with_the_format_named() {

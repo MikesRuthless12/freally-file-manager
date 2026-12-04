@@ -50,8 +50,25 @@ pub struct AudioDiff {
     pub max_rms_delta: f32,
 }
 
+/// The most mono samples one file decodes to: an hour at 48 kHz, about
+/// 690 MB of f32. A crafted file declaring more is refused, not decoded
+/// into memory without end (Gemini's review, S-42).
+const MAX_SAMPLES: usize = 48_000 * 60 * 60;
+
+/// The most envelope buckets drawn: far past any screen's width.
+const MAX_BUCKETS: usize = 16_384;
+
 /// Decode to mono f32 samples plus the stream's parameters.
 fn decode(bytes: Vec<u8>, ext_hint: Option<&str>) -> Result<(Vec<f32>, u32, usize)> {
+    decode_within(bytes, ext_hint, MAX_SAMPLES)
+}
+
+/// [`decode`], refusing past `max_samples` mono samples.
+fn decode_within(
+    bytes: Vec<u8>,
+    ext_hint: Option<&str>,
+    max_samples: usize,
+) -> Result<(Vec<f32>, u32, usize)> {
     let src = std::io::Cursor::new(bytes);
     let mss = MediaSourceStream::new(Box::new(src), Default::default());
     let mut hint = Hint::new();
@@ -116,6 +133,11 @@ fn decode(bytes: Vec<u8>, ext_hint: Option<&str>) -> Result<(Vec<f32>, u32, usiz
                     let sum: f32 = frame.iter().copied().sum();
                     samples.push(sum / channels as f32);
                 }
+                if samples.len() > max_samples {
+                    return Err(MergeError::Decode(format!(
+                        "the audio is longer than the {max_samples} samples a comparison decodes"
+                    )));
+                }
             }
             // A single corrupt packet should not abandon the whole
             // comparison; keep what decoded.
@@ -139,7 +161,8 @@ pub fn waveform(bytes: &[u8], ext_hint: Option<&str>, buckets: usize) -> Result<
 
 /// Decoded samples bucketed into a drawable envelope.
 fn envelope(samples: &[f32], rate: u32, channels: usize, buckets: usize) -> Waveform {
-    let buckets = buckets.max(1);
+    // Asked for by the caller; held to a drawable count (S-42).
+    let buckets = buckets.clamp(1, MAX_BUCKETS);
     let per = samples.len().div_ceil(buckets).max(1);
     let mut peaks = Vec::with_capacity(buckets);
     let mut rms = Vec::with_capacity(buckets);
@@ -249,6 +272,17 @@ fn diff_of(wa: &Waveform, wb: &Waveform) -> AudioDiff {
 mod tests {
     use super::*;
 
+    /// S-42 (Gemini, 2026-12-01): decoded audio was held whole whatever its
+    /// length, and the envelope allocated as many buckets as it was asked.
+    #[test]
+    fn audio_is_decoded_and_drawn_within_bounds() {
+        let bytes = wav(&tone(4096, 1000), 8000);
+        assert!(decode_within(bytes.clone(), Some("wav"), 1000).is_err());
+        assert!(decode_within(bytes.clone(), Some("wav"), 10_000).is_ok());
+        let drawn = waveform(&bytes, Some("wav"), usize::MAX).unwrap();
+        assert!(drawn.peaks.len() <= MAX_BUCKETS, "{}", drawn.peaks.len());
+    }
+
     /// A minimal 16-bit PCM WAV, so the decode path is exercised
     /// without shipping a binary fixture.
     fn wav(samples: &[i16], rate: u32) -> Vec<u8> {
@@ -296,8 +330,9 @@ mod tests {
             &src[start..start + src[start..].find("\n}\n").unwrap()]
         };
         assert_eq!(body("compare").matches("decode(").count(), 2);
-        assert!(!body("decode").contains("to_vec()"));
-        assert!(body("decode").contains("sample_buf"));
+        // The decoding itself lives in `decode_within` (bounded, S-42).
+        assert!(!body("decode_within").contains("to_vec()"));
+        assert!(body("decode_within").contains("sample_buf"));
     }
 
     /// B-102 (Gemini, 2026-12-01): "identical samples" compared each

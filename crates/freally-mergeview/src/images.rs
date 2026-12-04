@@ -24,8 +24,25 @@ pub struct ImageDiffStats {
     pub mean_channel_delta: f32,
 }
 
+/// The largest picture compared: 16384 pixels a side and 512 MiB decoded.
+/// A few hundred bytes of crafted header could ask for gigabytes (Gemini's
+/// review, S-42); the decoder now refuses before it allocates.
+pub(crate) fn image_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16_384);
+    limits.max_image_height = Some(16_384);
+    limits.max_alloc = Some(512 * 1024 * 1024);
+    limits
+}
+
 fn decode(bytes: &[u8]) -> Result<DynamicImage> {
-    image::load_from_memory(bytes).map_err(|e| MergeError::Decode(e.to_string()))
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| MergeError::Decode(e.to_string()))?;
+    reader.limits(image_limits());
+    reader
+        .decode()
+        .map_err(|e| MergeError::Decode(e.to_string()))
 }
 
 fn encode_png(img: &RgbaImage) -> Result<Vec<u8>> {
@@ -174,6 +191,31 @@ pub fn stats(a: &[u8], b: &[u8]) -> Result<ImageDiffStats> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 54-byte BMP header claiming `width` x `height` 24-bit pixels, and
+    /// no pixels at all.
+    fn bmp_header(width: i32, height: i32) -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend_from_slice(b"BM");
+        b.extend_from_slice(&54u32.to_le_bytes());
+        b.extend_from_slice(&[0; 4]);
+        b.extend_from_slice(&54u32.to_le_bytes());
+        b.extend_from_slice(&40u32.to_le_bytes());
+        b.extend_from_slice(&width.to_le_bytes());
+        b.extend_from_slice(&height.to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&24u16.to_le_bytes());
+        b.extend_from_slice(&[0; 24]);
+        b
+    }
+
+    /// S-42 (Gemini, 2026-12-01): a few bytes of header could ask for any
+    /// size; a picture wider than 16384 pixels is refused before decoding.
+    #[test]
+    fn a_picture_past_the_size_limit_is_refused_unread() {
+        let err = decode(&bmp_header(20_000, 10)).unwrap_err().to_string();
+        assert!(err.to_lowercase().contains("limit"), "{err}");
+    }
 
     fn png(w: u32, h: u32, px: [u8; 4]) -> Vec<u8> {
         let mut img = RgbaImage::new(w, h);

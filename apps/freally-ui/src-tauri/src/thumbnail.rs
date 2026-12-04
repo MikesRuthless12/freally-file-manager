@@ -140,7 +140,10 @@ fn render_thumbnail(path: &Path, max_dim: u32) -> Result<Vec<u8>, image::ImageEr
     // `with_guessed_format()` reads the first few bytes to detect
     // the actual container (so a `.jpg` that's actually a PNG still
     // decodes). The stream is rewound internally.
-    let reader = image::ImageReader::open(path)?.with_guessed_format()?;
+    let mut reader = image::ImageReader::open(path)?.with_guessed_format()?;
+    // Within limits (Gemini's review, S-42): a crafted header asked for
+    // gigabytes before a pixel was read.
+    reader.limits(thumbnail_limits());
     let img = reader.decode()?;
     let thumb = img.thumbnail(max_dim, max_dim);
     let mut out = Vec::with_capacity(16 * 1024);
@@ -233,6 +236,16 @@ fn sweep_dir(dir: &Path, max_age_ms: u64, now_ms: u64) {
             let _ = fs::remove_file(&p);
         }
     }
+}
+
+/// The largest picture a thumbnail is made from: 16384 pixels a side and
+/// 512 MiB decoded (Gemini's review, S-42).
+fn thumbnail_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16_384);
+    limits.max_image_height = Some(16_384);
+    limits.max_alloc = Some(512 * 1024 * 1024);
+    limits
 }
 
 #[cfg(test)]

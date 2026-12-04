@@ -123,7 +123,15 @@ fn hasher() -> image_hasher::Hasher {
 }
 
 fn image_hash(path: &Path) -> Result<u64, PerceptualError> {
-    let img = image::open(path).map_err(|e| PerceptualError::DecodeFailed(e.to_string()))?;
+    // Within limits (Gemini's review, S-42): a crafted header asked for
+    // gigabytes before a pixel was read.
+    let mut reader = image::ImageReader::open(path)
+        .and_then(|r| r.with_guessed_format())
+        .map_err(|e| PerceptualError::DecodeFailed(e.to_string()))?;
+    reader.limits(decode_limits());
+    let img = reader
+        .decode()
+        .map_err(|e| PerceptualError::DecodeFailed(e.to_string()))?;
     let hash = hasher().hash_image(&img);
     let bytes = hash.as_bytes();
     // Phase 42 post-review (M1) — defend the discrimination floor.
@@ -177,6 +185,16 @@ fn fold_to_u64(bytes: &[u8]) -> u64 {
 pub fn similarity(a: u64, b: u64) -> f32 {
     let differing_bits = (a ^ b).count_ones() as f32;
     (differing_bits / HASH_BITS as f32).min(1.0)
+}
+
+/// The largest picture hashed: 16384 pixels a side and 512 MiB decoded
+/// (Gemini's review, S-42).
+fn decode_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16_384);
+    limits.max_image_height = Some(16_384);
+    limits.max_alloc = Some(512 * 1024 * 1024);
+    limits
 }
 
 #[cfg(test)]
