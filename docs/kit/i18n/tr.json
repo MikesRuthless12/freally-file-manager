@@ -13,7 +13,7 @@
   "kit.footer.thisApp": "Bu uygulama",
   "kit.footer.family": "Freally ailesi",
   "kit.price": "{name} sonsuza dek ücretsiz: ücretli plan yok, reklam yok, satın alınacak bir şey yok.",
-  "kit.noDownloads": "Henüz indirme yok ve kaynak kodu gizlidir.",
+  "kit.noDownloads": "Henüz indirme yok.",
   "kit.status.dev": "Geliştiriliyor",
   "kit.status.devVersion": "Geliştiriliyor · {version}",
   "kit.badge.progress": "{done} tamamlandı · sırada {next} var",

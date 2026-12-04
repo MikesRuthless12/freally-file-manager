@@ -13,7 +13,7 @@
   "kit.footer.thisApp": "Aplikasi ini",
   "kit.footer.family": "Keluarga Freally",
   "kit.price": "{name} gratis selamanya: tanpa paket berbayar, tanpa iklan, tidak ada yang perlu dibeli.",
-  "kit.noDownloads": "Belum ada unduhan, dan kode sumbernya bersifat pribadi.",
+  "kit.noDownloads": "Belum ada unduhan.",
   "kit.status.dev": "Dalam pengembangan",
   "kit.status.devVersion": "Dalam pengembangan · {version}",
   "kit.badge.progress": "{done} selesai · berikutnya {next}",

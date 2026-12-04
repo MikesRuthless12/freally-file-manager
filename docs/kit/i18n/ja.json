@@ -13,7 +13,7 @@
   "kit.footer.thisApp": "このアプリ",
   "kit.footer.family": "Freally ファミリー",
   "kit.price": "{name} はずっと無料。有料プランも広告もなく、買うものはありません。",
-  "kit.noDownloads": "ダウンロードはまだありません。ソースコードは非公開です。",
+  "kit.noDownloads": "ダウンロードはまだありません。",
   "kit.status.dev": "開発中",
   "kit.status.devVersion": "開発中 · {version}",
   "kit.badge.progress": "{done} 完了 · 次は {next}",

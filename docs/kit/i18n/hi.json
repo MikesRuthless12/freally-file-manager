@@ -13,7 +13,7 @@
   "kit.footer.thisApp": "यह ऐप",
   "kit.footer.family": "Freally परिवार",
   "kit.price": "{name} हमेशा के लिए मुफ़्त है: कोई पेड प्लान नहीं, कोई विज्ञापन नहीं, कुछ ख़रीदना नहीं।",
-  "kit.noDownloads": "अभी कोई डाउनलोड नहीं है, और सोर्स कोड निजी है।",
+  "kit.noDownloads": "अभी कोई डाउनलोड नहीं है।",
   "kit.status.dev": "विकास में",
   "kit.status.devVersion": "विकास में · {version}",
   "kit.badge.progress": "{done} पूरा · आगे {next}",

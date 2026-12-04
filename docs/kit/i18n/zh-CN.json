@@ -13,7 +13,7 @@
   "kit.footer.thisApp": "本应用",
   "kit.footer.family": "Freally 家族",
   "kit.price": "{name} 永久免费：没有付费套餐，没有广告，无需购买任何东西。",
-  "kit.noDownloads": "目前还没有下载，源代码为私有。",
+  "kit.noDownloads": "目前还没有下载。",
   "kit.status.dev": "开发中",
   "kit.status.devVersion": "开发中 · {version}",
   "kit.badge.progress": "{done} 已完成 · 下一个是 {next}",

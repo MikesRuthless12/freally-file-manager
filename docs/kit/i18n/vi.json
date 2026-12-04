@@ -13,7 +13,7 @@
   "kit.footer.thisApp": "Ứng dụng này",
   "kit.footer.family": "Gia đình Freally",
   "kit.price": "{name} miễn phí mãi mãi: không gói trả phí, không quảng cáo, không có gì phải mua.",
-  "kit.noDownloads": "Hiện chưa có bản tải xuống, và mã nguồn là riêng tư.",
+  "kit.noDownloads": "Hiện chưa có bản tải xuống.",
   "kit.status.dev": "Đang phát triển",
   "kit.status.devVersion": "Đang phát triển · {version}",
   "kit.badge.progress": "{done} đã xong · tiếp theo là {next}",

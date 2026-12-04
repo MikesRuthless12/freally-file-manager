@@ -13,7 +13,7 @@
   "kit.footer.thisApp": "Esta app",
   "kit.footer.family": "La familia Freally",
   "kit.price": "{name} es gratis para siempre: sin planes de pago, sin anuncios, nada que comprar.",
-  "kit.noDownloads": "Todavía no hay descargas, y el código fuente es privado.",
+  "kit.noDownloads": "Todavía no hay descargas.",
   "kit.status.dev": "En desarrollo",
   "kit.status.devVersion": "En desarrollo · {version}",
   "kit.badge.progress": "{done} está hecha · {next} es la siguiente",

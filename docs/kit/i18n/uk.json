@@ -13,7 +13,7 @@
   "kit.footer.thisApp": "Цей застосунок",
   "kit.footer.family": "Родина Freally",
   "kit.price": "{name} безкоштовний назавжди: жодних платних тарифів, жодної реклами, нічого купувати не треба.",
-  "kit.noDownloads": "Завантажень поки немає, а вихідний код закритий.",
+  "kit.noDownloads": "Завантажень поки немає.",
   "kit.status.dev": "У розробці",
   "kit.status.devVersion": "У розробці · {version}",
   "kit.badge.progress": "{done} готова · далі {next}",
