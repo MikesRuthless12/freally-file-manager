@@ -335,7 +335,9 @@ fn validate_plugin_name(name: &str) -> Result<(), String> {
 /// Reject install URLs that aren't `https://`. HTTP would let a
 /// network MITM swap the plugin payload before the user ever sees
 /// the preview hash, defeating the bundle-hash gate on the very
-/// first round-trip.
+/// first round-trip. A URL naming a local or private address is refused
+/// too (Gemini's review, S-19): no plugin is hosted on this machine or the
+/// local network, and the installer must not be a way to reach them.
 fn validate_install_url(raw: &str) -> Result<(), String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -346,7 +348,93 @@ fn validate_install_url(raw: &str) -> Result<(), String> {
             "install URL must use `https://` scheme (got `{trimmed}`)"
         ));
     }
-    Ok(())
+    let url = reqwest::Url::parse(trimmed).map_err(|e| format!("install URL `{trimmed}`: {e}"))?;
+    match local_address_refusal(&url) {
+        Some(why) => Err(why),
+        None => Ok(()),
+    }
+}
+
+/// Whether `ip` is a public internet address: not loopback, private,
+/// link-local (169.254.169.254, the cloud metadata service, among them),
+/// shared (100.64/10), unspecified, broadcast, multicast or reserved, in
+/// IPv4 or IPv6, an IPv4 address inside IPv6 (mapped or NAT64) included.
+fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    use std::net::{IpAddr, Ipv4Addr};
+    fn public_v4(v4: Ipv4Addr) -> bool {
+        let o = v4.octets();
+        !(v4.is_loopback()
+            || v4.is_private()
+            || v4.is_link_local()
+            || v4.is_unspecified()
+            || v4.is_broadcast()
+            || v4.is_multicast()
+            || o[0] == 0
+            || (o[0] == 100 && (o[1] & 0xc0) == 64)
+            || o[0] >= 240)
+    }
+    match ip {
+        IpAddr::V4(v4) => public_v4(v4),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return public_v4(v4);
+            }
+            let seg = v6.segments();
+            if seg[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                let [a, b] = [seg[6], seg[7]];
+                return public_v4(Ipv4Addr::from((u32::from(a) << 16) | u32::from(b)));
+            }
+            !(v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (seg[0] & 0xfe00) == 0xfc00
+                || (seg[0] & 0xffc0) == 0xfe80
+                || (seg[0] & 0xffc0) == 0xfec0)
+        }
+    }
+}
+
+/// Why `url`, naming an IP address, may not be fetched (S-19); `None` for
+/// a public address or a host name (whose addresses the resolver checks).
+fn local_address_refusal(url: &reqwest::Url) -> Option<String> {
+    let host = url.host_str()?;
+    let ip: std::net::IpAddr = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse()
+        .ok()?;
+    (!is_public_ip(ip))
+        .then(|| format!("a plugin is never fetched from a local or private address ({host})"))
+}
+
+/// The public addresses among those `host` resolved to (S-19); refused
+/// when there are none.
+fn public_addrs(
+    host: &str,
+    addrs: Vec<std::net::SocketAddr>,
+) -> Result<Vec<std::net::SocketAddr>, String> {
+    let public: Vec<_> = addrs.into_iter().filter(|a| is_public_ip(a.ip())).collect();
+    if public.is_empty() {
+        return Err(format!(
+            "{host} resolves only to local or private addresses; a plugin is never fetched from them"
+        ));
+    }
+    Ok(public)
+}
+
+/// The plugin client's resolver (S-19): every host name, on every request
+/// and every redirect, resolves to its public addresses only.
+struct PublicOnlyResolver;
+
+impl reqwest::dns::Resolve for PublicOnlyResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            let addrs: Vec<_> = tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+            let public = public_addrs(&host, addrs)?;
+            Ok(Box::new(public.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
 }
 
 /// Compose `<root>/<name>` after running [`validate_plugin_name`].
@@ -730,7 +818,19 @@ async fn fetch_with_cap(
 fn build_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS))
-        .redirect(reqwest::redirect::Policy::limited(HTTP_REDIRECT_LIMIT))
+        // Each redirect is looked at too (S-19): a redirect to a local or
+        // private IP address is refused, and host names go through the
+        // resolver below.
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= HTTP_REDIRECT_LIMIT {
+                return attempt.error("too many redirects");
+            }
+            match local_address_refusal(attempt.url()) {
+                Some(why) => attempt.error(why),
+                None => attempt.follow(),
+            }
+        }))
+        .dns_resolver(std::sync::Arc::new(PublicOnlyResolver))
         // `https_only` rejects any request whose final URL (after
         // redirects) is HTTP. Combined with `validate_install_url`
         // checking the *initial* URL is HTTPS, this closes the
@@ -928,6 +1028,84 @@ version = "0.1.0"
 hooks = ["after_file"]
 capabilities = ["read_fs:source", "write_fs:dest"]
 "#;
+
+    /// S-19 (Gemini, 2026-12-01): a plugin URL could name this machine or
+    /// the local network (loopback, private ranges, the cloud metadata
+    /// address), so the installer could be made to fetch from them. No plugin
+    /// is hosted there (the owner, 2026-12-04: "Plugins only").
+    #[test]
+    fn only_public_addresses_count_as_public() {
+        use std::net::IpAddr;
+        for refused in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.9",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "255.255.255.255",
+            "224.0.0.1",
+            "240.0.0.1",
+            "::1",
+            "::",
+            "fc00::1",
+            "fd12::1",
+            "fe80::1",
+            "ff02::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "64:ff9b::a9fe:a9fe",
+        ] {
+            assert!(
+                !is_public_ip(refused.parse::<IpAddr>().unwrap()),
+                "{refused}"
+            );
+        }
+        for public in [
+            "93.184.215.14",
+            "1.1.1.1",
+            "2606:4700:4700::1111",
+            "::ffff:8.8.8.8",
+        ] {
+            assert!(is_public_ip(public.parse::<IpAddr>().unwrap()), "{public}");
+        }
+    }
+
+    /// S-19: an install URL naming a local or private address is refused
+    /// before anything is fetched; a public host name is not.
+    #[test]
+    fn an_install_url_naming_a_local_address_is_refused() {
+        for refused in [
+            "https://127.0.0.1/p.wasm",
+            "https://[::1]/p.wasm",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://192.168.1.10:8443/p.wasm",
+            "https://[::ffff:10.0.0.1]/p.wasm",
+        ] {
+            assert!(validate_install_url(refused).is_err(), "{refused}");
+        }
+        assert!(validate_install_url("https://plugins.example.com/p.wasm").is_ok());
+        assert!(validate_install_url("https://93.184.215.14/p.wasm").is_ok());
+    }
+
+    /// S-19: a host name is checked once resolved, on every request and
+    /// redirect: its local addresses are dropped, and a name with only local
+    /// ones is refused.
+    #[test]
+    fn a_name_resolving_only_to_local_addresses_is_refused() {
+        use std::net::SocketAddr;
+        let mixed: Vec<SocketAddr> = vec![
+            "127.0.0.1:443".parse().unwrap(),
+            "93.184.215.14:443".parse().unwrap(),
+        ];
+        assert_eq!(
+            public_addrs("mixed.example", mixed).unwrap(),
+            vec!["93.184.215.14:443".parse::<SocketAddr>().unwrap()]
+        );
+        let local: Vec<SocketAddr> = vec!["10.0.0.7:443".parse().unwrap()];
+        assert!(public_addrs("intranet.example", local).is_err());
+    }
 
     /// S-19 (Gemini, 2026-12-01): enabling (or revoking from) a plugin
     /// that is not installed wrote its state file anyway, so a later
