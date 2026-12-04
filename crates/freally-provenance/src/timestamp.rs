@@ -56,8 +56,11 @@ pub(crate) fn request(
     let imprint = imprint_of(manifest)?;
     let nonce: u64 = rand::random::<u64>() >> 1; // positive in a signed INTEGER
     let body = encode_request(&imprint, nonce);
+    // No redirect is followed (S-30): the TSA named in Settings answers, or
+    // nothing does.
     let client = reqwest::blocking::Client::builder()
         .timeout(TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| failed(format!("HTTP client: {e}")))?;
     let reply = client
@@ -101,6 +104,11 @@ pub(crate) fn verify(
     let info = parse_token(&token.token_der)?;
     if info.imprint != imprint_of(manifest)? {
         return Err(failed("the timestamp stamps another manifest"));
+    }
+    // The time kept beside the token is the token's own (Gemini's review,
+    // S-30: it was never compared, so it could be backdated).
+    if info.gen_time != token.stamped_at {
+        return Err(failed("the recorded stamp time is not the token's own"));
     }
     Ok(())
 }
@@ -445,6 +453,22 @@ mod tests {
             verify(&token, &changed).is_err(),
             "a changed manifest no longer matches"
         );
+    }
+
+    /// S-30 (Gemini, 2026-12-01): the time kept beside a token was never
+    /// compared with the token's own genTime, so it could be backdated.
+    #[test]
+    fn a_token_whose_recorded_time_is_not_its_own_is_refused() {
+        let manifest = crate::manifest::tests::sample_manifest();
+        let imprint = imprint_of(&manifest).unwrap();
+        let bytes = answer(0, &imprint, Some(5), "20261118153012Z");
+        let (token_der, info) = parse_response(&bytes).unwrap();
+        let backdated = Rfc3161Token {
+            tsa_url: "https://tsa.example/tsr".into(),
+            token_der,
+            stamped_at: info.gen_time - chrono::Duration::days(365),
+        };
+        assert!(verify(&backdated, &manifest).is_err());
     }
 
     /// The real thing, once, by hand: `cargo test -p freally-provenance

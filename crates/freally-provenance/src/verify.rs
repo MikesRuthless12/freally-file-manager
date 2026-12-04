@@ -14,8 +14,6 @@
 
 use std::path::{Path, PathBuf};
 
-use ed25519_dalek::Verifier;
-
 use crate::error::ProvenanceError;
 use crate::manifest::{
     FileRecord, ProvenanceManifest, manifest_root_blake3, manifest_signing_bytes,
@@ -102,10 +100,7 @@ pub fn verify_manifest(
     manifest_path: &Path,
     expected_public_key: Option<&[u8; 32]>,
 ) -> Result<VerifyReport, ProvenanceError> {
-    let bytes = std::fs::read(manifest_path).map_err(|e| ProvenanceError::Io {
-        path: manifest_path.to_path_buf(),
-        source: e,
-    })?;
+    let bytes = read_manifest_bytes(manifest_path, MANIFEST_LIMIT)?;
     let manifest = parse_manifest_cbor(&bytes)?;
 
     let merkle_root_ok = manifest.merkle_root == manifest_root_blake3(&manifest.files);
@@ -149,10 +144,38 @@ pub fn verify_manifest(
     })
 }
 
+/// The most a manifest is read: a record is a few hundred bytes, so this is
+/// room for millions of files. It was read whole whatever its size
+/// (Gemini's review, S-30).
+const MANIFEST_LIMIT: u64 = 512 * 1024 * 1024;
+
+/// The manifest at `path`, read to at most `limit` bytes; past it, an error
+/// and nothing more read.
+fn read_manifest_bytes(path: &Path, limit: u64) -> Result<Vec<u8>, ProvenanceError> {
+    use std::io::Read;
+    let io = |source| ProvenanceError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .map_err(io)?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io)?;
+    if bytes.len() as u64 > limit {
+        return Err(io(std::io::Error::other(format!(
+            "a manifest larger than {limit} bytes is not read"
+        ))));
+    }
+    Ok(bytes)
+}
+
 fn verify_one(path: &Path, record: &FileRecord) -> VerificationOutcome {
     match std::fs::File::open(path) {
         Ok(mut f) => {
             let mut hasher = blake3::Hasher::new();
+            let mut read = 0u64;
             // Use a 1 MiB read buffer to match the engine's default;
             // smaller buffers lose throughput on big files.
             let mut buf = vec![0u8; 1024 * 1024];
@@ -162,6 +185,7 @@ fn verify_one(path: &Path, record: &FileRecord) -> VerificationOutcome {
                     Ok(0) => break,
                     Ok(n) => {
                         hasher.update(&buf[..n]);
+                        read += n as u64;
                     }
                     Err(e) => {
                         return VerificationOutcome::Missing {
@@ -171,7 +195,8 @@ fn verify_one(path: &Path, record: &FileRecord) -> VerificationOutcome {
                 }
             }
             let actual: [u8; 32] = *hasher.finalize().as_bytes();
-            if actual == record.blake3_root {
+            // The size the record states is checked too (S-30: it was not).
+            if actual == record.blake3_root && read == record.size {
                 VerificationOutcome::Ok
             } else {
                 VerificationOutcome::Tampered {
@@ -207,7 +232,9 @@ fn check_signature(
         .map_err(|e| ProvenanceError::Ed25519Key(format!("invalid public key: {e}")))?;
     let signature = ed25519_dalek::Signature::from_bytes(&sig.sig);
     let signing_bytes = manifest_signing_bytes(manifest)?;
-    let ok = vk.verify(&signing_bytes, &signature).is_ok();
+    // Strict: a small-order key "verifies" forged signatures under the lax
+    // check (Gemini's review, S-30).
+    let ok = vk.verify_strict(&signing_bytes, &signature).is_ok();
     Ok(Some(ok))
 }
 
@@ -356,6 +383,55 @@ mod tests {
         assert_eq!(report.signature_ok, Some(false));
         assert!(report.per_file.is_empty(), "{:?}", report.per_file);
         assert!(!report.all_clean());
+    }
+
+    /// S-30 (Gemini, 2026-12-01): a file's byte count was never compared
+    /// with the size its record states.
+    #[test]
+    fn a_file_whose_size_differs_from_its_record_is_flagged() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("a.txt");
+        write_file(&path, b"alpha bytes");
+        let root: [u8; 32] = *blake3::hash(b"alpha bytes").as_bytes();
+        let honest = FileRecord {
+            rel_path: "a.txt".into(),
+            size: 11,
+            blake3_root: root,
+            bao_outboard: Vec::new(),
+        };
+        assert_eq!(verify_one(&path, &honest), VerificationOutcome::Ok);
+        let wrong = FileRecord { size: 12, ..honest };
+        assert!(matches!(
+            verify_one(&path, &wrong),
+            VerificationOutcome::Tampered { .. }
+        ));
+    }
+
+    /// S-30: a manifest is read through a cap, never whole whatever its size.
+    #[test]
+    fn a_manifest_past_its_cap_is_refused_unread() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("big.cbor");
+        std::fs::write(&path, vec![0u8; 64]).unwrap();
+        assert!(read_manifest_bytes(&path, 63).is_err());
+        assert_eq!(read_manifest_bytes(&path, 64).unwrap().len(), 64);
+    }
+
+    /// S-30: the signature check is strict: a small-order public key with
+    /// the identity as R and zero as s "verifies" any message under the
+    /// lax check, and is refused by the strict one.
+    #[test]
+    fn a_weak_key_signature_is_refused() {
+        let (_tmp, path, _report) = fixture_with_two_files(false, true);
+        let mut manifest = parse_manifest_cbor(&std::fs::read(&path).unwrap()).unwrap();
+        let mut identity = [0u8; 32];
+        identity[0] = 1;
+        let sig = manifest.signature.as_mut().unwrap();
+        sig.public_key = identity;
+        let mut forged = [0u8; 64];
+        forged[0] = 1;
+        sig.sig = forged;
+        assert_eq!(check_signature(&manifest, None).unwrap(), Some(false));
     }
 
     /// S-9 (Gemini, 2026-12-01): when the caller pins a key, a manifest with

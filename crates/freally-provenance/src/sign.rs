@@ -79,10 +79,10 @@ pub fn verify_detached(
     message: &[u8],
     signature: &[u8],
 ) -> Result<(), ProvenanceError> {
-    use ed25519_dalek::Verifier;
     let signature = ed25519_dalek::Signature::from_slice(signature)
         .map_err(|e| ProvenanceError::Ed25519Key(format!("malformed signature: {e}")))?;
-    key.verify(message, &signature)
+    // Strict: weak keys and malleable signatures refused (Gemini's review, S-30).
+    key.verify_strict(message, &signature)
         .map_err(|e| ProvenanceError::Ed25519Key(format!("signature check failed: {e}")))
 }
 
