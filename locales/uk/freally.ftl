@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Маніфест НЕДІЙСНИЙ — { $tampered
 provenance-job-completed-unsigned-body = Записано файлів: { $count }, без підпису → { $path }
 provenance-stamp-failed = Маніфест записано без мітки часу: { $reason }
 provenance-settings-keys-none = Ключа підпису ще немає: маніфести записуються без підпису.
+provenance-settings-keys-locked = Ключ підпису цього диска зберігається у файлі облікових даних: розблокуйте його на панелі «Хмара», щоб підписувати маніфести.
 provenance-settings-keys-replace-confirm = Замінити ключ підпису? Маніфести, підписані старим ключем, можна буде перевірити лише його відкритим ключем.
 provenance-settings-keys-made = Створено новий ключ підпису.
 provenance-settings-keys-imported = Ключ підпису імпортовано.

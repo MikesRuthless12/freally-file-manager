@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifest NIEPRAWIDŁOWY — zmanipulowanych { $tamp
 provenance-job-completed-unsigned-body = Zarejestrowano pliki: { $count }, bez podpisu → { $path }
 provenance-stamp-failed = Manifest zapisano bez znacznika czasu: { $reason }
 provenance-settings-keys-none = Brak klucza podpisu: manifesty są zapisywane bez podpisu.
+provenance-settings-keys-locked = Klucz podpisujący tego dysku jest przechowywany w pliku poświadczeń: odblokuj go w panelu Chmura, aby podpisywać manifesty.
 provenance-settings-keys-replace-confirm = Zastąpić klucz podpisu? Manifesty podpisane starym kluczem można zweryfikować tylko jego kluczem publicznym.
 provenance-settings-keys-made = Utworzono nowy klucz podpisu.
 provenance-settings-keys-imported = Zaimportowano klucz podpisu.

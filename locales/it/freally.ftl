@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifest NON VALIDO — { $tampered } manomessi, { 
 provenance-job-completed-unsigned-body = { $count } file registrati, non firmati → { $path }
 provenance-stamp-failed = Il manifesto è stato scritto senza marca temporale: { $reason }
 provenance-settings-keys-none = Ancora nessuna chiave di firma: i manifesti vengono scritti senza firma.
+provenance-settings-keys-locked = La chiave di firma di questa unità è nel suo file delle credenziali: sbloccalo nel pannello Cloud per firmare i manifest.
 provenance-settings-keys-replace-confirm = Sostituire la chiave di firma? I manifesti firmati con la vecchia chiave restano verificabili solo con la sua chiave pubblica.
 provenance-settings-keys-made = È stata creata una nuova chiave di firma.
 provenance-settings-keys-imported = La chiave di firma è stata importata.

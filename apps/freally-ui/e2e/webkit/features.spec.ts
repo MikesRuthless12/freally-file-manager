@@ -1089,8 +1089,8 @@ feature("settings.language", async ({ page, tauri }) => {
 
 feature("settings.forensic", async ({ page, tauri }) => {
   await boot(page, tauri);
-  await tauri.handle("provenance_key_status", () => ({ fingerprint: null }));
-  await tauri.handle("provenance_keygen", () => ({ fingerprint: "ed25519:0123456789abcdef0123456789abcdef" }));
+  await tauri.handle("provenance_key_status", () => ({ fingerprint: null, locked: false }));
+  await tauri.handle("provenance_keygen", () => ({ fingerprint: "ed25519:0123456789abcdef0123456789abcdef", locked: false }));
   const sheet = await openSettings(page, /Forensic/);
   await expect(sheet.getByTestId("provenance-fingerprint")).toHaveText(/No signing key yet/);
   await sheet.getByTestId("provenance-keygen").click();

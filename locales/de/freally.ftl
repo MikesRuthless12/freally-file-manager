@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifest UNGÜLTIG — { $tampered } manipuliert, {
 provenance-job-completed-unsigned-body = { $count } Dateien erfasst, unsigniert → { $path }
 provenance-stamp-failed = Das Manifest wurde ohne Zeitstempel geschrieben: { $reason }
 provenance-settings-keys-none = Noch kein Signaturschlüssel: Manifeste werden unsigniert geschrieben.
+provenance-settings-keys-locked = Der Signaturschlüssel dieses Laufwerks liegt in seiner Zugangsdatei: Entsperren Sie sie im Cloud-Bereich, um Manifeste zu signieren.
 provenance-settings-keys-replace-confirm = Signaturschlüssel ersetzen? Mit dem alten Schlüssel signierte Manifeste bleiben nur mit dessen öffentlichem Schlüssel prüfbar.
 provenance-settings-keys-made = Ein neuer Signaturschlüssel wurde erstellt.
 provenance-settings-keys-imported = Der Signaturschlüssel wurde importiert.

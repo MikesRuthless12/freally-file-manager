@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifiesto NO VÁLIDO — { $tampered } manipulados
 provenance-job-completed-unsigned-body = { $count } archivos registrados, sin firmar → { $path }
 provenance-stamp-failed = El manifiesto se escribió sin sello de tiempo: { $reason }
 provenance-settings-keys-none = Aún no hay clave de firma: los manifiestos se escriben sin firmar.
+provenance-settings-keys-locked = La clave de firma de esta unidad está en su archivo de credenciales: desbloquéalo en el panel Nube para firmar manifiestos.
 provenance-settings-keys-replace-confirm = ¿Reemplazar la clave de firma? Los manifiestos firmados con la clave anterior solo se pueden verificar con su clave pública.
 provenance-settings-keys-made = Se creó una nueva clave de firma.
 provenance-settings-keys-imported = Se importó la clave de firma.

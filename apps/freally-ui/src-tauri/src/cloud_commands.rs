@@ -135,6 +135,9 @@ pub fn portable_credentials_unlock(
         })?;
     }
     state.set_portable_credential_key(passphrase);
+    // A plain provenance key left on the stick moves into the vault now that
+    // it opens (Gemini's review, S-48).
+    let _ = crate::provenance_commands::key_store(&state);
     Ok(())
 }
 

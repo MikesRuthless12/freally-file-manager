@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifes TIDAK VALID — { $tampered } dirusak, { $m
 provenance-job-completed-unsigned-body = { $count } berkas dicatat, tanpa tanda tangan → { $path }
 provenance-stamp-failed = Manifes ditulis tanpa stempel waktu: { $reason }
 provenance-settings-keys-none = Belum ada kunci tanda tangan: manifes ditulis tanpa tanda tangan.
+provenance-settings-keys-locked = Kunci penandatanganan drive ini disimpan di berkas kredensialnya: buka kuncinya di panel Cloud untuk menandatangani manifes.
 provenance-settings-keys-replace-confirm = Ganti kunci tanda tangan? Manifes yang ditandatangani dengan kunci lama hanya dapat diverifikasi dengan kunci publiknya.
 provenance-settings-keys-made = Kunci tanda tangan baru telah dibuat.
 provenance-settings-keys-imported = Kunci tanda tangan telah diimpor.

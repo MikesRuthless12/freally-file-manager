@@ -50,11 +50,16 @@
   }
 
   let fingerprint = $state<string | null>(null);
+  // A portable install's key is in the drive's credential vault (S-48).
+  let locked = $state(false);
   let busy = $state(false);
 
   onMount(() => {
     provenanceKeyStatus()
-      .then((k) => (fingerprint = k.fingerprint))
+      .then((k) => {
+        fingerprint = k.fingerprint;
+        locked = k.locked;
+      })
       .catch(() => (fingerprint = null));
   });
 
@@ -159,7 +164,8 @@
     </button>
   </div>
   <p class="fingerprint" data-testid="provenance-fingerprint">
-    {fingerprint ?? t("provenance-settings-keys-none")}
+    {fingerprint ??
+      (locked ? t("provenance-settings-keys-locked") : t("provenance-settings-keys-none"))}
   </p>
 </section>
 

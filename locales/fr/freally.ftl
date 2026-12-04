@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifeste INVALIDE — { $tampered } altérés, { $
 provenance-job-completed-unsigned-body = { $count } fichiers enregistrés, non signés → { $path }
 provenance-stamp-failed = Le manifeste a été écrit sans horodatage : { $reason }
 provenance-settings-keys-none = Pas encore de clé de signature : les manifestes sont écrits non signés.
+provenance-settings-keys-locked = La clé de signature de ce lecteur est conservée dans son fichier d’identifiants : déverrouillez-le dans le volet Cloud pour signer les manifestes.
 provenance-settings-keys-replace-confirm = Remplacer la clé de signature ? Les manifestes signés avec l’ancienne clé ne restent vérifiables qu’avec sa clé publique.
 provenance-settings-keys-made = Une nouvelle clé de signature a été créée.
 provenance-settings-keys-imported = La clé de signature a été importée.

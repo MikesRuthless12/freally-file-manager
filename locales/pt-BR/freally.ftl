@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifesto INVÁLIDO — { $tampered } adulterados, 
 provenance-job-completed-unsigned-body = { $count } arquivos registrados, sem assinatura → { $path }
 provenance-stamp-failed = O manifesto foi gravado sem carimbo de tempo: { $reason }
 provenance-settings-keys-none = Ainda não há chave de assinatura: os manifestos são gravados sem assinatura.
+provenance-settings-keys-locked = A chave de assinatura desta unidade fica no arquivo de credenciais: desbloqueie-o no painel Nuvem para assinar manifestos.
 provenance-settings-keys-replace-confirm = Substituir a chave de assinatura? Manifestos assinados com a chave antiga só podem ser verificados com a chave pública dela.
 provenance-settings-keys-made = Uma nova chave de assinatura foi criada.
 provenance-settings-keys-imported = A chave de assinatura foi importada.

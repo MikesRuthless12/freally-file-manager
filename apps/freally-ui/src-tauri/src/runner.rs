@@ -381,9 +381,15 @@ pub(crate) async fn run_job(job: RunJob) {
                     && copy_opts_with_verify.transform.is_none() =>
             {
                 let src_is_dir = tokio::fs::metadata(&src).await.is_ok_and(|m| m.is_dir());
+                // A portable install's key is in its vault (S-48), opened with
+                // scrypt: off the async workers.
+                let store = crate::provenance_commands::key_store(&state);
+                let signing_key = crate::ipc_safety::off_main(move || Ok(store.load()))
+                    .await
+                    .unwrap_or(None);
                 let sink = crate::provenance_commands::sink_for_job(
                     &snap.provenance,
-                    &state.settings_path,
+                    signing_key,
                     &src,
                     dst_path,
                     src_is_dir,

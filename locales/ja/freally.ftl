@@ -1166,6 +1166,7 @@ provenance-verify-tampered = マニフェストが無効 — { $tampered } 件�
 provenance-job-completed-unsigned-body = { $count } 件のファイルを記録（署名なし）→ { $path }
 provenance-stamp-failed = マニフェストはタイムスタンプなしで書き込まれました: { $reason }
 provenance-settings-keys-none = 署名鍵はまだありません。マニフェストは署名なしで書き込まれます。
+provenance-settings-keys-locked = このドライブの署名鍵は資格情報ファイルに保管されています。マニフェストに署名するには、クラウドペインでロックを解除してください。
 provenance-settings-keys-replace-confirm = 署名鍵を置き換えますか？古い鍵で署名されたマニフェストは、その公開鍵でのみ検証できます。
 provenance-settings-keys-made = 新しい署名鍵を作成しました。
 provenance-settings-keys-imported = 署名鍵をインポートしました。

@@ -1166,6 +1166,7 @@ provenance-verify-tampered = 清单无效 — { $tampered } 项被篡改，{ $mi
 provenance-job-completed-unsigned-body = 已记录 { $count } 个文件，未签名 → { $path }
 provenance-stamp-failed = 清单已写入，但没有时间戳：{ $reason }
 provenance-settings-keys-none = 尚无签名密钥：清单将以未签名方式写入。
+provenance-settings-keys-locked = 此驱动器的签名密钥保存在其凭据文件中：在“云”窗格中解锁后即可签署清单。
 provenance-settings-keys-replace-confirm = 替换签名密钥？用旧密钥签名的清单将只能用其公钥验证。
 provenance-settings-keys-made = 已创建新的签名密钥。
 provenance-settings-keys-imported = 已导入签名密钥。

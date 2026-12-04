@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifest KHÔNG HỢP LỆ — { $tampered } bị g
 provenance-job-completed-unsigned-body = Đã ghi nhận { $count } tệp, không ký → { $path }
 provenance-stamp-failed = Bản kê khai đã được ghi mà không có dấu thời gian: { $reason }
 provenance-settings-keys-none = Chưa có khóa ký: bản kê khai được ghi mà không ký.
+provenance-settings-keys-locked = Khóa ký của ổ đĩa này được lưu trong tệp thông tin xác thực: hãy mở khóa trong ngăn Đám mây để ký các tệp kê khai.
 provenance-settings-keys-replace-confirm = Thay khóa ký? Các bản kê khai ký bằng khóa cũ chỉ còn kiểm chứng được bằng khóa công khai của nó.
 provenance-settings-keys-made = Đã tạo khóa ký mới.
 provenance-settings-keys-imported = Đã nhập khóa ký.

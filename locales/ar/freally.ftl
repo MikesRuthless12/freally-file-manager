@@ -1166,6 +1166,7 @@ provenance-verify-tampered = البيان غير صالح — { $tampered } تم
 provenance-job-completed-unsigned-body = تم تسجيل { $count } ملفات، دون توقيع ← { $path }
 provenance-stamp-failed = كُتب البيان دون ختم زمني: { $reason }
 provenance-settings-keys-none = لا يوجد مفتاح توقيع بعد: تُكتب البيانات دون توقيع.
+provenance-settings-keys-locked = مفتاح التوقيع على هذا المحرّك محفوظ في ملف بيانات الاعتماد: افتح قفله في جزء السحابة لتوقيع البيانات الوصفية.
 provenance-settings-keys-replace-confirm = استبدال مفتاح التوقيع؟ تبقى البيانات الموقعة بالمفتاح القديم قابلة للتحقق بمفتاحه العام فقط.
 provenance-settings-keys-made = تم إنشاء مفتاح توقيع جديد.
 provenance-settings-keys-imported = تم استيراد مفتاح التوقيع.

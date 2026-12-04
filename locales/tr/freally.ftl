@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Bildirim GEÇERSİZ — { $tampered } kurcalanmış
 provenance-job-completed-unsigned-body = { $count } dosya kaydedildi, imzasız → { $path }
 provenance-stamp-failed = Manifest zaman damgası olmadan yazıldı: { $reason }
 provenance-settings-keys-none = Henüz imza anahtarı yok: manifestler imzasız yazılır.
+provenance-settings-keys-locked = Bu sürücünün imzalama anahtarı kimlik bilgisi dosyasında saklanıyor: manifestleri imzalamak için Bulut bölmesinde kilidini açın.
 provenance-settings-keys-replace-confirm = İmza anahtarı değiştirilsin mi? Eski anahtarla imzalanan manifestler yalnızca onun açık anahtarıyla doğrulanabilir.
 provenance-settings-keys-made = Yeni bir imza anahtarı oluşturuldu.
 provenance-settings-keys-imported = İmza anahtarı içe aktarıldı.

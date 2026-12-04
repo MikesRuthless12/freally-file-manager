@@ -1166,6 +1166,7 @@ provenance-verify-tampered = मैनिफ़ेस्ट अमान्य �
 provenance-job-completed-unsigned-body = { $count } फ़ाइलें दर्ज, बिना हस्ताक्षर → { $path }
 provenance-stamp-failed = मैनिफ़ेस्ट बिना टाइमस्टैम्प के लिखा गया: { $reason }
 provenance-settings-keys-none = अभी कोई हस्ताक्षर कुंजी नहीं: मैनिफ़ेस्ट बिना हस्ताक्षर के लिखे जाते हैं।
+provenance-settings-keys-locked = इस ड्राइव की साइनिंग की उसकी क्रेडेंशियल फ़ाइल में रखी है: मैनिफ़ेस्ट साइन करने के लिए क्लाउड पैन में उसे अनलॉक करें।
 provenance-settings-keys-replace-confirm = हस्ताक्षर कुंजी बदलें? पुरानी कुंजी से हस्ताक्षरित मैनिफ़ेस्ट केवल उसकी सार्वजनिक कुंजी से सत्यापित हो सकेंगे।
 provenance-settings-keys-made = एक नई हस्ताक्षर कुंजी बनाई गई।
 provenance-settings-keys-imported = हस्ताक्षर कुंजी आयात की गई।

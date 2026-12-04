@@ -1166,6 +1166,7 @@ provenance-verify-tampered = 매니페스트 무효 — 변조 { $tampered }개,
 provenance-job-completed-unsigned-body = { $count }개 파일 기록됨, 서명 없음 → { $path }
 provenance-stamp-failed = 매니페스트가 타임스탬프 없이 기록되었습니다: { $reason }
 provenance-settings-keys-none = 아직 서명 키가 없습니다. 매니페스트는 서명 없이 기록됩니다.
+provenance-settings-keys-locked = 이 드라이브의 서명 키는 자격 증명 파일에 보관되어 있습니다. 매니페스트에 서명하려면 클라우드 창에서 잠금을 해제하세요.
 provenance-settings-keys-replace-confirm = 서명 키를 바꿀까요? 이전 키로 서명된 매니페스트는 그 공개 키로만 검증할 수 있습니다.
 provenance-settings-keys-made = 새 서명 키를 만들었습니다.
 provenance-settings-keys-imported = 서명 키를 가져왔습니다.

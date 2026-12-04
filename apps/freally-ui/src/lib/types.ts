@@ -942,6 +942,9 @@ export interface ProvenanceManifestDto {
 /** The signing key Settings → Forensic shows. */
 export interface ProvenanceKeyDto {
   fingerprint: string | null;
+  /** A portable install whose credential vault is locked: the key is in it
+   * and can be neither used nor replaced until it is unlocked (S-48). */
+  locked: boolean;
 }
 
 export interface CryptSettingsDto {

@@ -1160,6 +1160,7 @@ provenance-verify-tampered = Manifest INVALID — { $tampered } tampered, { $mis
 provenance-job-completed-unsigned-body = { $count } files recorded, unsigned → { $path }
 provenance-stamp-failed = The manifest was written without a timestamp: { $reason }
 provenance-settings-keys-none = No signing key yet: manifests are written unsigned.
+provenance-settings-keys-locked = This drive's signing key is kept in its credential file: unlock it in the Cloud pane to sign manifests.
 provenance-settings-keys-replace-confirm = Replace the signing key? Manifests signed with the old key stay verifiable only with its public key.
 provenance-settings-keys-made = A new signing key was made.
 provenance-settings-keys-imported = The signing key was imported.

@@ -1166,6 +1166,7 @@ provenance-verify-tampered = Manifest ONGELDIG — { $tampered } gemanipuleerd, 
 provenance-job-completed-unsigned-body = { $count } bestanden vastgelegd, niet ondertekend → { $path }
 provenance-stamp-failed = Het manifest is zonder tijdstempel geschreven: { $reason }
 provenance-settings-keys-none = Nog geen ondertekeningssleutel: manifesten worden niet ondertekend.
+provenance-settings-keys-locked = De ondertekeningssleutel van deze schijf staat in het referentiebestand: ontgrendel het in het Cloud-paneel om manifesten te ondertekenen.
 provenance-settings-keys-replace-confirm = Ondertekeningssleutel vervangen? Manifesten die met de oude sleutel zijn ondertekend, blijven alleen met de bijbehorende publieke sleutel controleerbaar.
 provenance-settings-keys-made = Er is een nieuwe ondertekeningssleutel gemaakt.
 provenance-settings-keys-imported = De ondertekeningssleutel is geïmporteerd.

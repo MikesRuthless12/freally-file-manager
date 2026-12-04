@@ -17,12 +17,19 @@
 //!
 //! # Where the key lives
 //!
-//! One file, `provenance-signing-key.pem`, beside `settings.toml` (so in
-//! portable mode beside the binary, with everything else), like an SSH
-//! private key: written whole and renamed into place, readable only by
-//! its owner on Unix, under the user's own profile on Windows. Only the
-//! public half ever leaves the machine, and only when exported. The
-//! settings never hold it.
+//! A normal install: one file, `provenance-signing-key.pem`, beside
+//! `settings.toml`, like an SSH private key: written whole and renamed into
+//! place, readable only by its owner on Unix, under the user's own profile
+//! on Windows.
+//!
+//! ⛔ A **portable** install keeps it in the stick's credential vault
+//! (`credentials.age`, the user's passphrase), never as a plain file on the
+//! stick (Gemini's review, S-48): a plain file there is readable by anyone
+//! who holds the stick. A plain file from before is moved into the vault
+//! when it is unlocked, read back, then overwritten and removed by the app
+//! (the owner, 2026-12-04: "App wipes it"). While the vault is locked no key
+//! is used or stored ([`KeyStore::Locked`]). Only the public half ever leaves
+//! the machine, and only when exported. The settings never hold it.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -101,6 +108,112 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::write(path, bytes)
 }
 
+/// The name the signing key is kept under in a portable install's vault.
+const VAULT_ENTRY: &str = "provenance-signing-key";
+
+/// Where this install keeps the signing key (S-48).
+pub enum KeyStore {
+    /// A normal install: the PEM file beside the settings.
+    File(PathBuf),
+    /// A portable install: the stick's credential vault.
+    Vault(freally_cloud::Credentials),
+    /// A portable install whose vault is not unlocked this session: no key
+    /// is used or stored, and the plain file is never read in its place.
+    Locked,
+}
+
+impl KeyStore {
+    /// The signing key, when one is kept and it reads.
+    pub fn load(&self) -> Option<SigningKey> {
+        match self {
+            Self::File(path) => load_signing_key(path),
+            Self::Vault(vault) => match vault.load(VAULT_ENTRY) {
+                Ok(Some(pem)) => match freally_provenance::signing_key_from_pem(&pem) {
+                    Ok(key) => Some(key),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "the vault's provenance signing key does not read");
+                        None
+                    }
+                },
+                Ok(None) => None,
+                Err(e) => {
+                    tracing::warn!(error = %e, "the credential vault did not read");
+                    None
+                }
+            },
+            Self::Locked => None,
+        }
+    }
+
+    /// Keep `key` as the signing key, replacing any before it.
+    pub fn save(&self, key: &SigningKey) -> Result<(), String> {
+        match self {
+            Self::File(path) => store_key(path, key),
+            Self::Vault(vault) => {
+                let pem = freally_provenance::signing_key_to_pem(key).map_err(|e| e.to_string())?;
+                vault.store(VAULT_ENTRY, &pem).map_err(|e| e.to_string())
+            }
+            Self::Locked => Err("cloud-error-credentials-locked".to_string()),
+        }
+    }
+}
+
+/// This install's key store. In portable mode a plain key file left from
+/// before is moved into the vault first, when it is unlocked.
+pub fn key_store(state: &AppState) -> KeyStore {
+    let path = key_path(&state.settings_path);
+    if freally_settings::portable::portable_root().is_none() {
+        return KeyStore::File(path);
+    }
+    match crate::cloud_commands::credential_store(state) {
+        Ok(vault) => {
+            if let Err(e) = migrate_into_vault(&path, &vault) {
+                tracing::warn!(path = %path.display(), error = %e, "the plain provenance key was not moved into the vault");
+            }
+            KeyStore::Vault(vault)
+        }
+        Err(_) => KeyStore::Locked,
+    }
+}
+
+/// Move a plain key file at `path` into `vault`: store it, read it back,
+/// and only then overwrite and remove the file. `Ok(false)` when there is
+/// no file; an error, leaving the file where it is, when it does not read
+/// as a key or the vault does not take it.
+pub fn migrate_into_vault(path: &Path, vault: &freally_cloud::Credentials) -> Result<bool, String> {
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let key = read_key_file(path)?;
+    let pem = freally_provenance::signing_key_to_pem(&key).map_err(|e| e.to_string())?;
+    vault.store(VAULT_ENTRY, &pem).map_err(|e| e.to_string())?;
+    let back = vault
+        .load(VAULT_ENTRY)
+        .map_err(|e| e.to_string())?
+        .ok_or("the vault did not keep the key")?;
+    let back = freally_provenance::signing_key_from_pem(&back).map_err(|e| e.to_string())?;
+    if back.verifying_key() != key.verifying_key() {
+        return Err("the vault gave back another key".to_string());
+    }
+    wipe_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    tracing::info!(path = %path.display(), "the provenance key moved into the vault; the plain file is wiped");
+    Ok(true)
+}
+
+/// Overwrite `path` with zeros, flush it, and remove it. On flash storage the
+/// old blocks may outlive the overwrite (wear levelling); this is the most a
+/// program can do. Only ever a key file, which `read_key_file` caps at 16 KiB.
+fn wipe_file(path: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    let len = std::fs::metadata(path)?.len().min(KEY_FILE_LIMIT);
+    {
+        let mut file = std::fs::OpenOptions::new().write(true).open(path)?;
+        file.write_all(&vec![0u8; len as usize])?;
+        file.sync_all()?;
+    }
+    std::fs::remove_file(path)
+}
+
 /// Where a job's manifest is written: beside its destination, never
 /// inside a copied tree (`D:\Backup\Photos` → `D:\Backup\Photos.freally-provenance.cbor`).
 pub fn manifest_path_for(dst: &Path) -> PathBuf {
@@ -148,14 +261,14 @@ pub fn roots_for(src: &Path, dst: &Path, src_is_dir: bool) -> (PathBuf, PathBuf)
 /// named.
 pub fn sink_for_job(
     settings: &ProvenanceSettings,
-    settings_path: &Path,
+    signing_key: Option<SigningKey>,
     src: &Path,
     dst: &Path,
     src_is_dir: bool,
 ) -> Arc<FreallyProvenanceSink> {
     let (src_root, dst_root) = roots_for(src, dst, src_is_dir);
     let mut config = SinkConfig::new(src_root, dst_root);
-    config.signing_key = load_signing_key(&key_path(settings_path));
+    config.signing_key = signing_key;
     let tsa = settings.tsa_url.trim();
     config.tsa_url = (!tsa.is_empty()).then(|| tsa.to_string());
     FreallyProvenanceSink::new(config)
@@ -199,31 +312,34 @@ pub async fn finish_job(
     }
 }
 
-/// The tab's key line: the stored key's fingerprint, or none.
+/// The tab's key line: the stored key's fingerprint, or none; `locked` when
+/// a portable install's vault must be unlocked first (S-48).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProvenanceKeyDto {
     pub fingerprint: Option<String>,
+    pub locked: bool,
 }
 
-fn key_dto(path: &Path) -> ProvenanceKeyDto {
+fn key_dto(store: &KeyStore) -> ProvenanceKeyDto {
     ProvenanceKeyDto {
-        fingerprint: load_signing_key(path).map(|k| fingerprint(&k.verifying_key())),
+        fingerprint: store.load().map(|k| fingerprint(&k.verifying_key())),
+        locked: matches!(store, KeyStore::Locked),
     }
 }
 
 /// The signing key the tab shows: its fingerprint, or none yet.
 #[tauri::command]
 pub fn provenance_key_status(state: State<'_, AppState>) -> ProvenanceKeyDto {
-    key_dto(&key_path(&state.settings_path))
+    key_dto(&key_store(&state))
 }
 
 /// Make a new signing key (replacing any before it: the tab asks first).
 #[tauri::command]
 pub fn provenance_keygen(state: State<'_, AppState>) -> Result<ProvenanceKeyDto, String> {
-    let path = key_path(&state.settings_path);
-    store_key(&path, &freally_provenance::generate_signing_key())?;
-    Ok(key_dto(&path))
+    let store = key_store(&state);
+    store.save(&freally_provenance::generate_signing_key())?;
+    Ok(key_dto(&store))
 }
 
 /// Take a PKCS#8 PEM ed25519 private key from a file (what
@@ -235,9 +351,9 @@ pub fn provenance_import_key(
 ) -> Result<ProvenanceKeyDto, String> {
     let from = validate_ipc_path(&path).map_err(|e| e.to_string())?;
     let key = read_key_file(&from)?;
-    let to = key_path(&state.settings_path);
-    store_key(&to, &key)?;
-    Ok(key_dto(&to))
+    let store = key_store(&state);
+    store.save(&key)?;
+    Ok(key_dto(&store))
 }
 
 fn read_key_file(from: &Path) -> Result<SigningKey, String> {
@@ -259,7 +375,8 @@ pub fn provenance_export_public_key(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let to = validate_ipc_path(&path).map_err(|e| e.to_string())?;
-    let key = load_signing_key(&key_path(&state.settings_path))
+    let key = key_store(&state)
+        .load()
         .ok_or("no signing key yet: generate or import one first")?;
     let pem = freally_provenance::verifying_key_to_pem(&key.verifying_key())
         .map_err(|e| e.to_string())?;
@@ -310,6 +427,79 @@ mod tests {
         store_key(&path, &freally_provenance::generate_signing_key()).unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    fn vault(dir: &Path) -> freally_cloud::Credentials {
+        freally_cloud::Credentials::EncryptedFile {
+            path: dir.join("credentials.age"),
+            passphrase: secrecy::SecretString::from("a test passphrase".to_string()),
+        }
+    }
+
+    /// S-48 (Gemini, 2026-12-01): a portable install kept the signing key as
+    /// a plain PEM file on the stick. It moves into the stick's credential
+    /// vault, is read back from there, and the plain file is overwritten and
+    /// removed (the owner, 2026-12-04: "App wipes it").
+    #[test]
+    fn a_portable_key_moves_into_the_vault_and_its_plain_file_is_wiped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(KEY_FILE);
+        let key = freally_provenance::generate_signing_key();
+        store_key(&path, &key).unwrap();
+        let vault = vault(dir.path());
+        assert!(migrate_into_vault(&path, &vault).unwrap(), "moved");
+        assert!(!path.exists(), "the plain file is gone");
+        let store = KeyStore::Vault(vault);
+        assert_eq!(
+            store
+                .load()
+                .expect("the key, from the vault")
+                .verifying_key(),
+            key.verifying_key()
+        );
+        assert!(
+            !migrate_into_vault(&path, &store_vault(&store)).unwrap(),
+            "nothing left to move"
+        );
+    }
+
+    fn store_vault(store: &KeyStore) -> freally_cloud::Credentials {
+        match store {
+            KeyStore::Vault(freally_cloud::Credentials::EncryptedFile { path, passphrase }) => {
+                freally_cloud::Credentials::EncryptedFile {
+                    path: path.clone(),
+                    passphrase: passphrase.clone(),
+                }
+            }
+            _ => panic!("not a vault"),
+        }
+    }
+
+    /// S-48: a file that is not a key is never wiped: nothing was moved.
+    #[test]
+    fn a_plain_file_that_does_not_read_is_left_where_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(KEY_FILE);
+        std::fs::write(&path, "not a key").unwrap();
+        assert!(migrate_into_vault(&path, &vault(dir.path())).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "not a key");
+    }
+
+    /// S-48: while a portable install's vault is locked, no key is used or
+    /// stored: the plain file is never read in its place.
+    #[test]
+    fn a_locked_vault_neither_gives_nor_takes_a_key() {
+        assert!(KeyStore::Locked.load().is_none());
+        assert!(
+            KeyStore::Locked
+                .save(&freally_provenance::generate_signing_key())
+                .is_err()
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let file = KeyStore::File(dir.path().join(KEY_FILE));
+        let key = freally_provenance::generate_signing_key();
+        file.save(&key).unwrap();
+        assert_eq!(file.load().unwrap().verifying_key(), key.verifying_key());
     }
 
     #[test]
