@@ -655,6 +655,11 @@ fn decode_pubkey_hex(s: &str) -> Result<[u8; 32], String> {
     if s.len() != 64 {
         return Err(format!("expected 64 hex chars, got {}", s.len()));
     }
+    // 64 bytes, but not 64 characters: a multi-byte character sliced in the
+    // middle below panicked, from a phone's `hello` (Gemini's review, S-23).
+    if !s.is_ascii() {
+        return Err("expected 64 hex chars".to_string());
+    }
     let mut out = [0u8; 32];
     for i in 0..32 {
         out[i] = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).map_err(|e| format!("hex: {e}"))?;
@@ -1023,6 +1028,16 @@ fn prompt_answer(action: CollisionAction) -> Option<(&'static str, bool)> {
 mod remote_queue_tests {
     use super::*;
     use freally_core::{JobKind, Queue, QueueId, QueueRegistry};
+
+    /// S-23 (Gemini, 2026-12-01): a phone's key of 64 bytes but not 64
+    /// characters is refused, never sliced in the middle of a character.
+    #[test]
+    fn a_key_that_is_not_hex_is_refused_without_a_panic() {
+        let not_ascii = format!("a{}", "\u{20ac}".repeat(21));
+        assert_eq!(not_ascii.len(), 64);
+        assert!(decode_pubkey_hex(&not_ascii).is_err());
+        assert!(decode_pubkey_hex(&"ab".repeat(32)).is_ok());
+    }
 
     fn desktop() -> (Queue, QueueRegistry) {
         let routed = QueueRegistry::new();

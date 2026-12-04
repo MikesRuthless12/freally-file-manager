@@ -149,9 +149,13 @@ export function startMobileTransport(opts: {
   const { peerId, brokerHost, onState } = opts;
 
   // The phone identifies itself on `hello`; every later command is
-  // authorised against this key by the Rust side.
-  let phonePubkeyHex: string | null = null;
-  let deviceLabel = "";
+  // authorised against this key by the Rust side. Kept per connection: one
+  // shared key let a second peer's commands run as the phone that had said
+  // `hello`, and that peer's closing wiped the phone's key (Gemini's
+  // review, S-23). `pairing` is the phone the panel shows for confirming.
+  const identities = new Map<DataConnection, string>();
+  let pairing: { conn: DataConnection; phonePubkeyHex: string; deviceLabel: string } | null =
+    null;
   let stopped = false;
 
   onState({ kind: "registering" });
@@ -176,9 +180,12 @@ export function startMobileTransport(opts: {
       void handle(conn, raw);
     });
     conn.on("close", () => {
+      identities.delete(conn);
+      // Another peer going leaves the phone being paired as it is.
+      if (pairing && pairing.conn !== conn) return;
+      pairing = null;
       // Back to waiting rather than idle: the pair-server is still
       // registered and another attempt can arrive.
-      phonePubkeyHex = null;
       if (!stopped) onState({ kind: "waiting" });
     });
   });
@@ -191,8 +198,10 @@ export function startMobileTransport(opts: {
 
     try {
       if (command.kind === "hello") {
-        phonePubkeyHex = String(command.phone_pubkey_hex ?? "");
-        deviceLabel = String(command.device_label ?? "");
+        const phonePubkeyHex = String(command.phone_pubkey_hex ?? "");
+        const deviceLabel = String(command.device_label ?? "");
+        identities.set(conn, phonePubkeyHex);
+        pairing = { conn, phonePubkeyHex, deviceLabel };
         // Derived in Rust against the pending token's seed — the same
         // function `mobile_pair_commit` will recompute, so the emoji the
         // user compares cannot disagree with the emoji that gates the
@@ -205,7 +214,7 @@ export function startMobileTransport(opts: {
 
       const responseJson = await invoke<string>("mobile_handle_remote_command", {
         commandJson: JSON.stringify(command),
-        authPubkeyHex: phonePubkeyHex,
+        authPubkeyHex: identities.get(conn) ?? null,
       });
       reply(conn, reqId, JSON.parse(responseJson) as Record<string, unknown>);
     } catch (e) {
@@ -221,10 +230,10 @@ export function startMobileTransport(opts: {
 
   return {
     async confirmPairing() {
-      if (!phonePubkeyHex) throw new Error("no phone has connected yet");
+      if (!pairing) throw new Error("no phone has connected yet");
       await invoke("mobile_pair_commit", {
-        phonePubkeyHex,
-        deviceLabel,
+        phonePubkeyHex: pairing.phonePubkeyHex,
+        deviceLabel: pairing.deviceLabel,
         pushTarget: null,
         // The phone does not send its own emoji back — there is no such
         // command in the wire vocabulary — so the comparison is the
