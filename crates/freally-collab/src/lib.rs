@@ -55,6 +55,9 @@ use thiserror::Error;
 /// Domain separator so a revocation signature can never be replayed as
 /// a signature over some other structure.
 const REVOKE_DOMAIN: &[u8] = b"freally-collab/revocation/v1";
+/// Version 2 also signs the roster's id and the removed member's key
+/// (Gemini's review, S-32).
+const REVOKE_DOMAIN_V2: &[u8] = b"freally-collab/revocation/v2";
 /// Domain separator for the SAS derivation, for the same reason.
 const SAS_DOMAIN: &[u8] = b"freally-collab/sas/v1";
 /// Number of decimal groups in a short authentication string. Five
@@ -125,9 +128,13 @@ pub struct AdminKey(SigningKey);
 impl AdminKey {
     /// Generate a fresh admin key from OS entropy.
     pub fn generate() -> Result<Self> {
+        use zeroize::Zeroize;
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).map_err(|e| CollabError::Entropy(e.to_string()))?;
-        Ok(Self(SigningKey::from_bytes(&seed)))
+        let key = Self(SigningKey::from_bytes(&seed));
+        // The seed is the private key: not left behind on the stack (S-32).
+        seed.zeroize();
+        Ok(key)
     }
 
     /// Rebuild from a stored 32-byte seed.
@@ -168,6 +175,13 @@ pub struct RevocationToken {
     pub epoch: u64,
     /// Hex ed25519 signature over the canonical encoding below.
     pub signature: String,
+    /// The roster it was issued in (version 2; empty in a token from
+    /// before, S-32).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub roster: String,
+    /// The removed member's `age1…` key (version 2; empty before).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub recipient: String,
 }
 
 impl RevocationToken {
@@ -182,8 +196,43 @@ impl RevocationToken {
         out
     }
 
-    /// Verify against the roster admin's public key.
+    /// Version 2's canonical bytes: the roster id, the label and the removed
+    /// key, each length-prefixed, then the epoch (S-32).
+    fn signing_input_v2(roster: &str, label: &str, recipient: &str, epoch: u64) -> Vec<u8> {
+        let mut out = Vec::with_capacity(REVOKE_DOMAIN_V2.len() + 64 + label.len());
+        out.extend_from_slice(REVOKE_DOMAIN_V2);
+        for part in [roster, label, recipient] {
+            out.extend_from_slice(&(part.len() as u64).to_le_bytes());
+            out.extend_from_slice(part.as_bytes());
+        }
+        out.extend_from_slice(&epoch.to_le_bytes());
+        out
+    }
+
+    /// Whether this token is from before version 2 (no roster, no key).
+    fn is_v1(&self) -> bool {
+        self.roster.is_empty() && self.recipient.is_empty()
+    }
+
+    /// Verify against the roster admin's public key, in the roster `roster_id`:
+    /// a version-2 token must name that roster (S-32). A token from before
+    /// names none, and is checked as it was signed.
+    pub fn verify_in(&self, admin_public: &[u8; 32], roster_id: &str) -> bool {
+        (self.is_v1() || self.roster == roster_id) && self.verify(admin_public)
+    }
+
+    /// Verify the signature against the roster admin's public key, over the
+    /// bytes of the token's own version.
     pub fn verify(&self, admin_public: &[u8; 32]) -> bool {
+        let input = if self.is_v1() {
+            Self::signing_input(&self.label, self.epoch)
+        } else {
+            Self::signing_input_v2(&self.roster, &self.label, &self.recipient, self.epoch)
+        };
+        self.verify_bytes(admin_public, &input)
+    }
+
+    fn verify_bytes(&self, admin_public: &[u8; 32], input: &[u8]) -> bool {
         let Ok(vk) = VerifyingKey::from_bytes(admin_public) else {
             return false;
         };
@@ -195,14 +244,18 @@ impl RevocationToken {
         };
         let sig = Signature::from_bytes(&bytes);
         // Strict: no weak or mixed-order key or signature passes (S-32).
-        vk.verify_strict(&Self::signing_input(&self.label, self.epoch), &sig)
-            .is_ok()
+        vk.verify_strict(input, &sig).is_ok()
     }
 }
 
 /// The set of people who can read items encrypted through this roster.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Roster {
+    /// This roster's own id, random: revocations name it, so one admin's
+    /// token for one roster is refused in another (S-32). Empty in a roster
+    /// from before, which gets one when it is next loaded.
+    #[serde(default)]
+    pub id: String,
     /// Bumped on every membership change. Encrypting stamps the epoch
     /// so a reader can tell which generation a file belongs to.
     pub epoch: u64,
@@ -218,6 +271,7 @@ impl Roster {
     /// A new, empty roster owned by `admin`.
     pub fn new(admin: &AdminKey) -> Self {
         Self {
+            id: new_roster_id(),
             epoch: 1,
             members: Vec::new(),
             admin_public: bytes_to_hex(&admin.public()),
@@ -269,15 +323,23 @@ impl Roster {
         if self.members.len() == 1 {
             return Err(CollabError::LastMember);
         }
-        self.members.remove(idx);
+        let removed = self.members.remove(idx);
         self.epoch += 1;
-        let sig = admin
-            .0
-            .sign(&RevocationToken::signing_input(label, self.epoch));
+        if self.id.is_empty() {
+            self.id = new_roster_id();
+        }
+        let sig = admin.0.sign(&RevocationToken::signing_input_v2(
+            &self.id,
+            label,
+            &removed.recipient,
+            self.epoch,
+        ));
         let token = RevocationToken {
             label: label.to_string(),
             epoch: self.epoch,
             signature: bytes_to_hex(&sig.to_bytes()),
+            roster: self.id.clone(),
+            recipient: removed.recipient,
         };
         self.revocations.push(token.clone());
         Ok(token)
@@ -316,7 +378,7 @@ impl Roster {
             });
         };
         for token in &self.revocations {
-            if !token.verify(&admin) {
+            if !token.verify_in(&admin, &self.id) {
                 return Err(CollabError::BadRevocation {
                     label: token.label.clone(),
                 });
@@ -330,7 +392,11 @@ impl Roster {
     }
 
     pub fn from_json(s: &str) -> Result<Self> {
-        Ok(serde_json::from_str(s)?)
+        let mut roster: Self = serde_json::from_str(s)?;
+        if roster.id.is_empty() {
+            roster.id = new_roster_id();
+        }
+        Ok(roster)
     }
 }
 
@@ -378,6 +444,21 @@ pub fn decrypt_with(identity_secret: &str, ciphertext: &[u8]) -> Result<Vec<u8>>
 }
 
 /// Generate a fresh member keypair: `(secret, recipient)`.
+/// A fresh roster id: 16 random bytes, hex.
+fn new_roster_id() -> String {
+    let mut bytes = [0u8; 16];
+    // A clock-derived id would still differ between rosters; entropy failing
+    // here is not worth refusing a roster over.
+    if getrandom::fill(&mut bytes).is_err() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default();
+        bytes = nanos.to_le_bytes();
+    }
+    bytes_to_hex(&bytes)
+}
+
 pub fn generate_member() -> (String, String) {
     let id = age::x25519::Identity::generate();
     let pubkey = id.to_public().to_string();
@@ -401,8 +482,11 @@ pub fn sas(recipient_a: &str, recipient_b: &str) -> String {
     // Sorting is what makes it order-independent. A BTreeSet also
     // collapses the degenerate a == b case to a single input, which is
     // fine: verifying a key against itself is meaningless anyway.
-    let ordered: BTreeSet<&str> = [recipient_a.trim(), recipient_b.trim()]
+    // Bech32 is one key in either case: lower-cased before hashing, or the
+    // same two keys gave two codes (S-32).
+    let ordered: BTreeSet<String> = [recipient_a, recipient_b]
         .into_iter()
+        .map(|key| key.trim().to_ascii_lowercase())
         .collect();
     let mut hasher = blake3::Hasher::new();
     hasher.update(SAS_DOMAIN);
@@ -457,6 +541,52 @@ use age::secrecy::ExposeSecret;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-32 (Gemini, 2026-12-01): an age key is Bech32, the same key in
+    /// either case, but the SAS hashed its letters as given: the same two
+    /// keys gave two codes.
+    #[test]
+    fn the_sas_is_the_same_whatever_the_case_of_the_keys() {
+        let (_, a) = generate_member();
+        let (_, b) = generate_member();
+        assert_eq!(sas(&a, &b), sas(&a.to_ascii_uppercase(), &b));
+    }
+
+    /// S-32: a revocation signed only (label, epoch), so one admin key's
+    /// removal of "bob" in one roster was accepted in another roster where
+    /// "bob" is someone else. A new token names its roster and the removed
+    /// person's key.
+    #[test]
+    fn a_revocation_from_another_roster_is_refused() {
+        let admin = AdminKey::generate().unwrap();
+        let mut first = Roster::new(&admin);
+        let mut second = Roster::new(&admin);
+        for roster in [&mut first, &mut second] {
+            roster.add_member("alice", &generate_member().1).unwrap();
+            roster.add_member("bob", &generate_member().1).unwrap();
+        }
+        assert_ne!(first.id, second.id);
+        let token = first.remove_member("bob", &admin).unwrap();
+        assert!(first.verify_revocations().is_ok());
+        second.revocations.push(token);
+        assert!(second.verify_revocations().is_err());
+    }
+
+    /// S-32: a token from before (label and epoch only) still verifies.
+    #[test]
+    fn a_revocation_from_before_still_verifies() {
+        let admin = AdminKey::generate().unwrap();
+        let mut roster = Roster::new(&admin);
+        let sig = admin.0.sign(&RevocationToken::signing_input("bob", 4));
+        roster.revocations.push(RevocationToken {
+            label: "bob".into(),
+            epoch: 4,
+            signature: bytes_to_hex(&sig.to_bytes()),
+            roster: String::new(),
+            recipient: String::new(),
+        });
+        assert!(roster.verify_revocations().is_ok());
+    }
 
     /// S-32 (Gemini, 2026-12-01): any admin key could remove a member,
     /// leaving a revocation the roster's own admin never signed.
