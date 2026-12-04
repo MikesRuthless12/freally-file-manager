@@ -18,7 +18,7 @@ use thiserror::Error;
 /// changes incompatibly. The handshake `Request::Hello` carries
 /// the caller's expected version; a mismatch surfaces as
 /// `Response::ProtocolMismatch`.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Every incoming request is one of these. The `tag = "kind"` +
 /// `rename_all = "snake_case"` shape means the wire form is
@@ -31,6 +31,10 @@ pub enum Request {
     /// confirm the helper is the build it expects before it dispatches
     /// any privileged work.
     Hello { version: u32 },
+    /// Unix only, right after `Hello`: write `nonce` into a new file in
+    /// `dir`, so the app knows the peer runs as root (`root_proof`;
+    /// Gemini's review, S-17). Protocol version 2.
+    ProveRoot { dir: PathBuf, nonce: String },
     /// Phase 8 elevated-retry path. The unprivileged engine hit a
     /// `PermissionDenied` on a per-file copy; the helper attempts
     /// the same copy with an Administrator / root token. Path
@@ -89,6 +93,8 @@ pub enum Response {
     /// version + a randomly-generated session id the caller can
     /// use to correlate subsequent responses.
     HelloOk { version: u32, session_id: String },
+    /// The proof `ProveRoot` asked for is written.
+    RootProven,
     /// `Hello` arrived with a version the helper doesn't speak.
     ProtocolMismatch {
         helper_version: u32,

@@ -63,6 +63,7 @@ pub fn handle_request(request: &Request, granted: &[Capability]) -> Response {
                 }
             }
         }
+        Request::ProveRoot { dir, nonce } => prove_root(dir, nonce),
         Request::Shutdown => Response::ShuttingDown,
         Request::ElevatedRetry { src, dst } => handle_elevated_retry(src, dst),
         Request::InstallShellExtension { target } => handle_install_shell_extension(*target),
@@ -92,8 +93,29 @@ pub fn handle_request(request: &Request, granted: &[Capability]) -> Response {
     }
 }
 
+#[cfg(unix)]
+fn prove_root(dir: &std::path::Path, nonce: &str) -> Response {
+    match crate::root_proof::write_proof(dir, nonce) {
+        Ok(()) => Response::RootProven,
+        Err(message) => Response::Failed {
+            localized_key: "err-helper-root-proof".to_string(),
+            message,
+        },
+    }
+}
+
+/// Windows needs no proof: its pipe admits administrators only.
+#[cfg(not(unix))]
+fn prove_root(_dir: &std::path::Path, _nonce: &str) -> Response {
+    Response::Failed {
+        localized_key: "err-helper-root-proof".to_string(),
+        message: "a root proof is asked for on Linux and macOS only".to_string(),
+    }
+}
+
 fn path_to_validate(req: &Request) -> Option<&std::path::Path> {
     match req {
+        Request::ProveRoot { dir, .. } => Some(dir.as_path()),
         Request::ElevatedRetry { src, .. } => Some(src.as_path()),
         Request::HardwareErase { device } => Some(device.as_path()),
         _ => None,

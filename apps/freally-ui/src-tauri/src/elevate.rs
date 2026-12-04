@@ -155,7 +155,7 @@ async fn elevated_retry_windows(
         .map_err(|_| ElevateError::Unavailable("connect timed out (consent cancelled?)".into()))?
         .map_err(|e| ElevateError::Unavailable(format!("connect: {e}")))?;
 
-    run_handshake(server, pairs).await
+    run_handshake(server, pairs, None).await
 }
 
 #[cfg(all(unix, not(windows)))]
@@ -242,7 +242,13 @@ async fn elevated_retry_unix(
         // Small newline-delimited frames, each one blocking someone.
         let _ = stream.set_nodelay(true);
 
-        match run_handshake(stream, pairs).await {
+        // A fresh proof directory and nonce for each peer: the peer must
+        // show it runs as root before it hears a path or answers for one
+        // (S-17).
+        let proof = RootProofDir::new()?;
+        let outcome = run_handshake(stream, pairs, Some((proof.dir(), proof.nonce()))).await;
+        drop(proof);
+        match outcome {
             Err(ElevateError::PeerRejected(why)) => {
                 tracing::warn!(
                     target: "freally::elevate",
@@ -269,6 +275,7 @@ async fn elevated_retry_unix(
 async fn run_handshake<S>(
     stream: S,
     pairs: &[(std::path::PathBuf, std::path::PathBuf)],
+    root_proof: Option<(&std::path::Path, &str)>,
 ) -> Result<Vec<Response>, ElevateError>
 where
     S: AsyncRead + AsyncWrite,
@@ -305,6 +312,25 @@ where
                 "expected HelloOk v{PROTOCOL_VERSION}, got {other:?}"
             )));
         }
+    }
+
+    // 1b. Unix: the peer proves it runs as root, before it hears a path.
+    if let Some((dir, nonce)) = root_proof {
+        match before_grant(Request::ProveRoot {
+            dir: dir.to_path_buf(),
+            nonce: nonce.to_string(),
+        })
+        .await?
+        {
+            Response::RootProven => {}
+            other => {
+                return Err(ElevateError::PeerRejected(format!(
+                    "expected RootProven, got {other:?}"
+                )));
+            }
+        }
+        #[cfg(unix)]
+        freally_helper::root_proof::verify_proof(dir, nonce).map_err(ElevateError::PeerRejected)?;
     }
 
     // 2. GrantCapabilities → CapabilitiesGranted (must include ElevatedRetry).
@@ -437,6 +463,44 @@ pub(crate) fn system32_tool(name: &str) -> std::path::PathBuf {
     std::path::Path::new(&root).join("System32").join(name)
 }
 
+/// A directory of this account's, open to it alone, for one peer's root
+/// proof, and the nonce that proof must hold. Taken away when dropped.
+#[cfg(all(unix, not(windows)))]
+struct RootProofDir {
+    dir: std::path::PathBuf,
+    nonce: String,
+}
+
+#[cfg(all(unix, not(windows)))]
+impl RootProofDir {
+    fn new() -> Result<Self, ElevateError> {
+        use std::os::unix::fs::DirBuilderExt;
+        let nonce = uuid::Uuid::new_v4().simple().to_string();
+        let dir = std::env::temp_dir().join(format!("freally-elevate-{nonce}"));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .map_err(|e| ElevateError::Unavailable(format!("proof directory: {e}")))?;
+        Ok(Self { dir, nonce })
+    }
+    fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+    fn nonce(&self) -> &str {
+        &self.nonce
+    }
+}
+
+#[cfg(all(unix, not(windows)))]
+impl Drop for RootProofDir {
+    fn drop(&mut self) {
+        // The app's own runtime files: the proof (root's, in our directory)
+        // and the directory it made for it.
+        let _ = std::fs::remove_file(self.dir.join(freally_helper::root_proof::PROOF_FILE));
+        let _ = std::fs::remove_dir(&self.dir);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -467,10 +531,55 @@ mod tests {
     async fn a_peer_that_hangs_up_before_answering_is_rejected() {
         let (ours, theirs) = tokio::io::duplex(1024);
         drop(theirs);
-        let outcome = run_handshake(ours, &[]).await;
+        let outcome = run_handshake(ours, &[], None).await;
         assert!(
             matches!(outcome, Err(ElevateError::PeerRejected(_))),
             "{outcome:?}"
         );
+    }
+
+    /// S-17 (Gemini, 2026-12-01): on Linux and macOS anything on the machine
+    /// can connect to the elevation port. A peer that answers the handshake
+    /// but can't write root's proof is refused before it hears a path.
+    #[cfg(all(unix, not(windows)))]
+    #[tokio::test]
+    async fn a_peer_that_cannot_prove_root_is_refused() {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let impostor = tokio::spawn(async move {
+            let (read_half, mut write_half) = tokio::io::split(theirs);
+            let mut lines = BufReader::new(read_half).lines();
+            let mut heard = Vec::new();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let answer = if line.contains("\"hello\"") {
+                    "{\"kind\":\"hello_ok\",\"version\":2,\"session_id\":\"x\"}"
+                } else if line.contains("\"prove_root\"") {
+                    // Claims it, writes nothing.
+                    "{\"kind\":\"root_proven\"}"
+                } else {
+                    heard.push(line);
+                    "{\"kind\":\"capabilities_granted\",\"granted\":[\"elevated_retry\"]}"
+                };
+                if write_half
+                    .write_all(format!("{answer}\n").as_bytes())
+                    .await
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            heard
+        });
+        let proof = RootProofDir::new().unwrap();
+        let pairs = [(
+            std::path::PathBuf::from("/etc/shadow"),
+            std::path::PathBuf::from("/tmp/x"),
+        )];
+        let outcome = run_handshake(ours, &pairs, Some((proof.dir(), proof.nonce()))).await;
+        assert!(
+            matches!(outcome, Err(ElevateError::PeerRejected(_))),
+            "{outcome:?}"
+        );
+        let heard = impostor.await.unwrap();
+        assert!(heard.is_empty(), "the impostor heard {heard:?}");
     }
 }

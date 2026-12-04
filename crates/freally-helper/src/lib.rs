@@ -81,6 +81,8 @@
 
 pub mod capability;
 pub mod handler;
+#[cfg(unix)]
+pub mod root_proof;
 pub mod rpc;
 pub mod spawn;
 pub mod transport;
