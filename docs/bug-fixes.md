@@ -8,9 +8,35 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-332 fixes, the newest on 2026-12-04.
+334 fixes, the newest on 2026-12-04.
 
 ## 2026-12
+
+### Repository keys: removing a key, migrating, exporting, replicating and reusing an open repository all ask for its passphrase (Gemini's review, S-34; the owner: "ask for it", 2026-12-04)
+
+`97464a4`, 2026-12-04
+
+What broke: the repository's passphrase gate guarded opening and adding
+a key, but not removing one (Repository::remove_key, the app command,
+the CLI), not migrate/export (they opened a keyed CDR repository with
+Repository::open), not replication's destination, and not
+open_or_reuse, which handed back an already-open handle (the default
+or the active repository) without asking.
+
+(the rest: `git show 97464a4`)
+
+### Licence: AGPL-3.0-only from 2026-12-04, with a closed-source commercial licence on request; the site's "free today / may be sold" lines say free, forever (the owner, 2026-12-04)
+
+`0ba7b58`, 2026-12-04
+
+The owner chose AGPL-3.0-only with dual licensing for every repository,
+public and private ("i want all my repos, public and private to adopt
+this dual-licensing"), and nothing of his to say All Rights Reserved or
+proprietary ("i am going to make mine free!!"). File Manager stays free
+for everyone; its repository stays private until its turn to go public.
+Nothing was ever released under the old licence.
+
+(the rest: `git show 0ba7b58`)
 
 ### Elevation on Linux and macOS: the peer on the loopback port proves it runs as root before it hears a path (Gemini's review, S-17)
 
