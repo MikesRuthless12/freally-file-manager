@@ -114,12 +114,25 @@ fn parse_audit_settings(cfg: &AuditSettings) -> (AuditFormat, WormMode, Rotation
     let rotation = RotationPolicy {
         max_size: cfg.max_size_bytes,
     };
-    let path = if cfg.file_path.is_empty() {
-        default_audit_path()
-    } else {
-        PathBuf::from(&cfg.file_path)
-    };
-    (format, worm, rotation, path)
+    (format, worm, rotation, audit_path(cfg))
+}
+
+/// The audit log's path: the one in settings when it passes the IPC path
+/// guard every other path takes (no `..`, NUL or control character, no
+/// malformed name), else the default (Gemini's review, S-49: the settings'
+/// path skipped it). A network share stays allowed: a central audit log on
+/// one is a real use.
+fn audit_path(cfg: &AuditSettings) -> PathBuf {
+    if cfg.file_path.is_empty() {
+        return default_audit_path();
+    }
+    match crate::ipc_safety::validate_ipc_path(&cfg.file_path) {
+        Ok(path) => path,
+        Err(e) => {
+            tracing::warn!(path = %cfg.file_path, error = %e, "the audit log path is refused; the default is used");
+            default_audit_path()
+        }
+    }
 }
 
 /// `<config-dir>/audit/freally-audit.log`. Mirrors the pattern
@@ -201,11 +214,7 @@ pub fn audit_status(state: tauri::State<'_, crate::state::AppState>) -> AuditSta
             .to_string(),
         ),
         None => {
-            let derived = if settings.audit.file_path.is_empty() {
-                default_audit_path().to_string_lossy().into_owned()
-            } else {
-                settings.audit.file_path.clone()
-            };
+            let derived = audit_path(&settings.audit).to_string_lossy().into_owned();
             (derived, 0, settings.audit.worm.clone())
         }
     };
@@ -257,11 +266,7 @@ pub async fn audit_verify(
 ) -> Result<AuditVerifyDto, String> {
     let settings = state.settings_snapshot();
     let format = AuditFormat::parse(&settings.audit.format).unwrap_or_default();
-    let path = if settings.audit.file_path.is_empty() {
-        default_audit_path()
-    } else {
-        PathBuf::from(&settings.audit.file_path)
-    };
+    let path = audit_path(&settings.audit);
     // The whole log read and its chain re-hashed: off the main thread
     // (Gemini's review, O-21).
     crate::ipc_safety::off_main(move || verify_dto(&path, format)).await
@@ -460,6 +465,28 @@ pub fn record_login(registry: &AuditRegistry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-49 (Gemini, 2026-12-01): the audit log's path in settings skipped
+    /// the IPC path guard; a path it refuses falls back to the default.
+    #[test]
+    fn a_refused_audit_path_falls_back_to_the_default() {
+        let cfg = |path: &str| AuditSettings {
+            file_path: path.into(),
+            ..AuditSettings::default()
+        };
+        assert_eq!(
+            audit_path(&cfg("C:/logs/../../elsewhere/audit.log")),
+            default_audit_path()
+        );
+        assert_eq!(
+            audit_path(&cfg("C:/logs/a\u{7}b.log")),
+            default_audit_path()
+        );
+        assert_eq!(audit_path(&cfg("")), default_audit_path());
+        let dir = tempfile::tempdir().unwrap();
+        let local = dir.path().join("audit.log");
+        assert_eq!(audit_path(&cfg(&local.to_string_lossy())), local);
+    }
     use tempfile::tempdir;
 
     #[test]

@@ -295,6 +295,23 @@ pub fn list_backends(state: tauri::State<'_, AppState>) -> Vec<BackendDto> {
     snap.remotes.backends.iter().map(entry_to_dto).collect()
 }
 
+/// Carry the pinning fields the wizard does not carry (an SFTP known_hosts
+/// file, an FTPS CA bundle, set by hand in settings.toml) from `old` into an
+/// edit of it that left them empty (Gemini's review, S-49: an edit wiped
+/// them).
+fn keep_pins(old: &BackendConfigEntry, new: &mut BackendConfigEntry) {
+    if let (Some(old), Some(new)) = (&old.sftp, &mut new.sftp)
+        && new.known_hosts_path.is_empty()
+    {
+        new.known_hosts_path = old.known_hosts_path.clone();
+    }
+    if let (Some(old), Some(new)) = (&old.ftp, &mut new.ftp)
+        && new.ca_bundle_path.is_none()
+    {
+        new.ca_bundle_path = old.ca_bundle_path.clone();
+    }
+}
+
 /// Insert a new backend entry. Rejects with a typed error when a
 /// backend with the same name already exists. Secret (when `Some`) is
 /// written to the OS keychain under `freally-cloud/<name>`.
@@ -325,6 +342,25 @@ pub fn add_backend(
     let entry = dto_to_entry(&dto).ok_or_else(|| "invalid backend config".to_string())?;
     let backend = entry_to_cloud_backend(&entry).map_err(|e| e.to_string())?;
 
+    // The name must be free before anything is written: storing the secret
+    // first would overwrite another backend's under the same name.
+    {
+        let guard = state.settings.read().map_err(|e| e.to_string())?;
+        if guard.remotes.backends.iter().any(|b| b.name == entry.name) {
+            return Err(format!("backend `{}` already exists", entry.name));
+        }
+    }
+    // The secret first (Gemini's review, S-49): settings were saved before
+    // it, so a refused or locked credential store left a backend in
+    // settings with no secret, and the two out of step.
+    if let Some(s) = secret.as_deref()
+        && !s.is_empty()
+    {
+        credential_store(&state)?
+            .store(&backend.name, s)
+            .map_err(|e| e.to_string())?;
+    }
+
     // Mutate persisted settings.
     let mut guard = state.settings.write().map_err(|e| e.to_string())?;
     if guard.remotes.backends.iter().any(|b| b.name == entry.name) {
@@ -336,17 +372,6 @@ pub fn add_backend(
     drop(guard);
     if !path.as_os_str().is_empty() {
         snapshot.save_to(&path).map_err(|e| e.to_string())?;
-    }
-
-    // Store the secret (if any) before touching the in-memory
-    // registry so a keychain failure leaves settings untouched — we
-    // already saved above, so rollback here is best-effort.
-    if let Some(s) = secret
-        && !s.is_empty()
-    {
-        credential_store(&state)?
-            .store(&backend.name, &s)
-            .map_err(|e| e.to_string())?;
     }
 
     state.cloud_backends.upsert(backend);
@@ -374,8 +399,16 @@ pub fn update_backend(
         return Err("err-empty-secret".into());
     }
 
-    let entry = dto_to_entry(&dto).ok_or_else(|| "invalid backend config".to_string())?;
-    let backend = entry_to_cloud_backend(&entry).map_err(|e| e.to_string())?;
+    let mut entry = dto_to_entry(&dto).ok_or_else(|| "invalid backend config".to_string())?;
+
+    // The secret first, so settings never get ahead of it (S-49).
+    if let Some(s) = secret.as_deref()
+        && !s.is_empty()
+    {
+        credential_store(&state)?
+            .store(&entry.name, s)
+            .map_err(|e| e.to_string())?;
+    }
 
     let mut guard = state.settings.write().map_err(|e| e.to_string())?;
     if let Some(slot) = guard
@@ -384,6 +417,8 @@ pub fn update_backend(
         .iter_mut()
         .find(|b| b.name == entry.name)
     {
+        // The pins the form does not carry stay as they were (S-49).
+        keep_pins(slot, &mut entry);
         *slot = entry.clone();
     } else {
         guard.remotes.backends.push(entry.clone());
@@ -395,14 +430,8 @@ pub fn update_backend(
         snapshot.save_to(&path).map_err(|e| e.to_string())?;
     }
 
-    if let Some(s) = secret
-        && !s.is_empty()
-    {
-        credential_store(&state)?
-            .store(&backend.name, &s)
-            .map_err(|e| e.to_string())?;
-    }
-
+    // Built from the entry as kept, pins included.
+    let backend = entry_to_cloud_backend(&entry).map_err(|e| e.to_string())?;
     state.cloud_backends.upsert(backend);
     Ok(entry_to_dto(&entry))
 }
@@ -1043,6 +1072,48 @@ fn oauth_to_cloud(c: Option<&OAuthBackendConfig>) -> OAuthConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S-49 (Gemini, 2026-12-01): the wizard carries no pinning fields, so
+    /// editing a backend wiped the SFTP known_hosts file and the FTPS CA
+    /// bundle set by hand in settings.toml. An edit keeps them.
+    #[test]
+    fn an_edit_keeps_the_pins_it_does_not_carry() {
+        let old = BackendConfigEntry {
+            sftp: Some(SftpBackendConfig {
+                host: "h".into(),
+                port: 22,
+                username: "u".into(),
+                root: "/".into(),
+                known_hosts_path: "C:/keys/known_hosts".into(),
+            }),
+            ftp: Some(FtpBackendConfig {
+                host: "h".into(),
+                port: 21,
+                username: "u".into(),
+                root: "/".into(),
+                ca_bundle_path: Some("C:/keys/ca.pem".into()),
+            }),
+            ..BackendConfigEntry::default()
+        };
+        let mut edited = old.clone();
+        edited.sftp.as_mut().unwrap().known_hosts_path = String::new();
+        edited.ftp.as_mut().unwrap().ca_bundle_path = None;
+        edited.sftp.as_mut().unwrap().host = "new-host".into();
+        keep_pins(&old, &mut edited);
+        assert_eq!(
+            edited.sftp.as_ref().unwrap().known_hosts_path,
+            "C:/keys/known_hosts"
+        );
+        assert_eq!(
+            edited.ftp.as_ref().unwrap().ca_bundle_path.as_deref(),
+            Some(std::path::Path::new("C:/keys/ca.pem"))
+        );
+        assert_eq!(
+            edited.sftp.as_ref().unwrap().host,
+            "new-host",
+            "the edit itself stands"
+        );
+    }
 
     /// S-49 (Gemini, 2026-12-01): only NUL was refused; a line break or
     /// an escape in a key reached logs, listings and remote names.
