@@ -230,6 +230,38 @@ pub(super) fn read_bounded(
 
 /// Constant-time byte-slice equality for MAC verification (shared by the
 /// restic + Borg importers so the security-sensitive compare lives once).
+/// How many tree entries and object pieces one import may visit. A real
+/// snapshot of tens of millions of files fits; a repository whose trees or
+/// objects reuse each other level after level (a DAG walked as a tree is
+/// 2^depth visits) stops here instead of running for ever (Gemini's
+/// review, S-36).
+pub(super) const IMPORT_NODE_BUDGET: u64 = 100_000_000;
+
+/// The visits an import has left; each walker spends one per tree entry or
+/// object piece.
+pub(super) struct Budget(std::cell::Cell<u64>);
+
+impl Budget {
+    pub(super) fn new(visits: u64) -> Self {
+        Self(std::cell::Cell::new(visits))
+    }
+
+    /// Spend one visit; an error once there are none left.
+    pub(super) fn spend(&self) -> Result<(), MigrateError> {
+        match self.0.get().checked_sub(1) {
+            Some(left) => {
+                self.0.set(left);
+                Ok(())
+            }
+            None => Err(MigrateError::Format(
+                "the repository names more entries than an import walks \
+                 (shared trees or objects repeated level after level?)"
+                    .into(),
+            )),
+        }
+    }
+}
+
 pub(super) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -393,6 +425,17 @@ fn migrate_cdr_to_cdr(
 mod tests {
     use super::*;
     use crate::repository::SnapshotKind;
+
+    /// S-36 (Gemini, 2026-12-01): a walk over shared subtrees is 2^depth
+    /// visits. The budget ends it.
+    #[test]
+    fn an_import_budget_runs_out() {
+        let budget = Budget::new(2);
+        assert!(budget.spend().is_ok());
+        assert!(budget.spend().is_ok());
+        assert!(budget.spend().is_err());
+        assert!(budget.spend().is_err(), "and stays spent");
+    }
 
     #[test]
     fn parse_and_as_str_round_trip() {

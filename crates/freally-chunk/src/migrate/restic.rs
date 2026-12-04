@@ -457,6 +457,8 @@ struct ImportCtx<'a> {
     index: &'a HashMap<String, BlobLoc>,
     dest: &'a Repository,
     chunker: Chunker,
+    /// The visits this import has left (S-36).
+    budget: super::Budget,
 }
 
 /// Recursively reconstruct every file under `tree_id`, **ingesting each
@@ -482,6 +484,7 @@ fn walk_tree(
     let tree: TreeJson =
         serde_json::from_slice(&tree_bytes).map_err(|e| dec_err("tree json", e))?;
     for node in tree.nodes {
+        ctx.budget.spend()?;
         let path = format!("{prefix}/{}", node.name);
         match node.typ.as_str() {
             "dir" => match node.subtree.as_deref() {
@@ -530,6 +533,7 @@ pub(super) fn import_restic(
         index: &index,
         dest: &dest,
         chunker: Chunker::default(),
+        budget: super::Budget::new(super::IMPORT_NODE_BUDGET),
     };
 
     let snaps_dir = repo.join("snapshots");

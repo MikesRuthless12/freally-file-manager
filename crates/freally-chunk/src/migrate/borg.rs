@@ -292,6 +292,8 @@ fn lz4_block_decompress(src: &[u8]) -> Result<Vec<u8>, MigrateError> {
 struct BorgKey {
     enc_key: [u8; 32],
     mac_key: [u8; 32],
+    /// What a chunk's id is keyed with: id = HMAC-SHA256(id_key, data).
+    id_key: [u8; 32],
 }
 
 pub(super) fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
@@ -423,7 +425,15 @@ fn load_borg_key(repo: &Path, password: &str) -> Result<BorgKey, MigrateError> {
         .get("enc_hmac_key")
         .and_then(Mp::id32)
         .ok_or_else(|| mp_err("inner enc_hmac_key not 32 bytes"))?;
-    Ok(BorgKey { enc_key, mac_key })
+    let id_key = inner
+        .get("id_key")
+        .and_then(Mp::id32)
+        .ok_or_else(|| mp_err("inner id_key not 32 bytes"))?;
+    Ok(BorgKey {
+        enc_key,
+        mac_key,
+        id_key,
+    })
 }
 
 /// Decrypt + decompress one Borg chunk (`0x03 || HMAC || IV || ct`).
@@ -638,7 +648,24 @@ fn read_chunk(key: &BorgKey, segs: &Segments, id: &[u8; 32]) -> Result<Vec<u8>, 
         path: path.clone(),
         source: e,
     })?;
-    decrypt_chunk(key, &buf)
+    let plain = decrypt_chunk(key, &buf)?;
+    check_chunk_id(key, id, &plain)?;
+    Ok(plain)
+}
+
+/// A chunk's id is the HMAC-SHA256 of its data under the repository's
+/// `id_key`; a chunk that is not what its id says is refused (Gemini's
+/// review, S-36: the id was never checked). The manifest's id is fixed
+/// (all zeros) and names no content.
+fn check_chunk_id(key: &BorgKey, id: &[u8; 32], plain: &[u8]) -> Result<(), MigrateError> {
+    if *id == MANIFEST_ID || super::ct_eq(&hmac_sha256(&key.id_key, plain), id) {
+        Ok(())
+    } else {
+        Err(MigrateError::Decrypt(format!(
+            "borg chunk {} is not what its id says",
+            crate::types::hex_of(id)
+        )))
+    }
 }
 
 // ----------------------------------------------------------------------
@@ -768,4 +795,29 @@ fn import_archive(
     report.snapshots += 1;
     report.files += n;
     Ok(())
+}
+
+#[cfg(test)]
+mod id_tests {
+    use super::*;
+
+    /// S-36 (Gemini, 2026-12-01): a Borg chunk's id was never checked
+    /// against its content, so a repository could serve one chunk's data
+    /// under another's id. id = HMAC-SHA256(id_key, data).
+    #[test]
+    fn a_chunk_that_is_not_what_its_id_says_is_refused() {
+        let key = BorgKey {
+            enc_key: [1; 32],
+            mac_key: [2; 32],
+            id_key: [3; 32],
+        };
+        let data = b"the chunk's data";
+        let id = hmac_sha256(&key.id_key, data);
+        assert!(check_chunk_id(&key, &id, data).is_ok());
+        assert!(check_chunk_id(&key, &id, b"other data").is_err());
+        assert!(
+            check_chunk_id(&key, &MANIFEST_ID, b"the manifest").is_ok(),
+            "the manifest's fixed id names no content"
+        );
+    }
 }

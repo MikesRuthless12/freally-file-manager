@@ -179,13 +179,18 @@ impl BlobStore {
                 source: e,
             })?;
             for e in entries {
-                let p = e
-                    .map_err(|e| MigrateError::Io {
-                        path: dir.clone(),
-                        source: e,
-                    })?
-                    .path();
-                if p.is_dir() {
+                let e = e.map_err(|e| MigrateError::Io {
+                    path: dir.clone(),
+                    source: e,
+                })?;
+                // The entry's own type, links not followed (S-36): a link to
+                // a folder walked out of the repository, or round in a loop.
+                let Ok(kind) = e.file_type() else { continue };
+                if kind.is_symlink() {
+                    continue;
+                }
+                let p = e.path();
+                if kind.is_dir() {
                     stack.push(p);
                 } else if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
                     // Only `.f` blob files; reconstruct the blob name by
@@ -539,13 +544,22 @@ struct IndirectEntry {
 
 /// Resolve an object ID to its full bytes (handles `I…` indirection +
 /// `Z…` object-level compression; `D` is a dropped legacy prefix).
+/// The id of the seek-table an indirect object `obj_id` points at: one `I`
+/// fewer, and its `Z` kept (S-36: an `IZ…` object's table was looked for
+/// uncompressed, so it never resolved). `None` for a direct object.
+fn indirect_inner_id(obj_id: &str) -> Option<String> {
+    obj_id.strip_prefix('I').map(str::to_string)
+}
+
 fn resolve_object(
     store: &BlobStore,
     index: &HashMap<Vec<u8>, ContentInfo>,
     kds: &[u8],
     obj_id: &str,
     depth: u32,
+    budget: &super::Budget,
 ) -> Result<Vec<u8>, MigrateError> {
+    budget.spend()?;
     if depth > 64 {
         return Err(MigrateError::Format(
             "kopia object indirection too deep".into(),
@@ -562,14 +576,14 @@ fn resolve_object(
     s = s.strip_prefix('D').unwrap_or(s);
 
     if indirection > 0 {
-        // `s` is the content id of a seek-table; read it (one level down).
-        let inner_id = format!("{}{}", "I".repeat((indirection - 1) as usize), s);
-        let table_bytes = resolve_object(store, index, kds, &inner_id, depth + 1)?;
+        // The seek-table, one level down: one `I` fewer, its `Z` kept.
+        let inner_id = indirect_inner_id(obj_id).expect("an indirect object");
+        let table_bytes = resolve_object(store, index, kds, &inner_id, depth + 1, budget)?;
         let table: IndirectObject =
             serde_json::from_slice(&table_bytes).map_err(|e| dec("indirect json", e))?;
         let mut out = Vec::new();
         for e in &table.entries {
-            out.extend_from_slice(&resolve_object(store, index, kds, &e.o, depth + 1)?);
+            out.extend_from_slice(&resolve_object(store, index, kds, &e.o, depth + 1, budget)?);
         }
         return Ok(out);
     }
@@ -717,6 +731,8 @@ struct Ctx<'a> {
     kds: &'a [u8],
     dest: &'a Repository,
     chunker: Chunker,
+    /// The visits this import has left (S-36).
+    budget: super::Budget,
 }
 
 fn walk_dir(
@@ -732,18 +748,20 @@ fn walk_dir(
             "kopia directory nesting too deep".into(),
         ));
     }
-    let raw = resolve_object(ctx.store, ctx.index, ctx.kds, dir_obj, 0)?;
+    let raw = resolve_object(ctx.store, ctx.index, ctx.kds, dir_obj, 0, &ctx.budget)?;
     let manifest: DirManifest =
         serde_json::from_slice(&raw).map_err(|e| dec("directory json", e))?;
     if manifest.stream != "kopia:directory" {
         return Err(MigrateError::Format("kopia: not a directory stream".into()));
     }
     for entry in &manifest.entries {
+        ctx.budget.spend()?;
         let path = format!("{prefix}/{}", entry.name);
         match entry.typ.as_str() {
             "d" => walk_dir(ctx, &entry.obj, &path, depth + 1, out, skipped)?,
             "f" => {
-                let bytes = resolve_object(ctx.store, ctx.index, ctx.kds, &entry.obj, 0)?;
+                let bytes =
+                    resolve_object(ctx.store, ctx.index, ctx.kds, &entry.obj, 0, &ctx.budget)?;
                 let manifest = crate::manifest::chunk_into_store(
                     ctx.dest.store(),
                     &ctx.chunker,
@@ -787,6 +805,7 @@ pub(super) fn import_kopia(
         kds: &kds,
         dest: &dest,
         chunker: Chunker::default(),
+        budget: super::Budget::new(super::IMPORT_NODE_BUDGET),
     };
 
     let mut report = MigrateReport::default();
@@ -812,6 +831,43 @@ pub(super) fn import_kopia(
 #[cfg(test)]
 mod bound_tests {
     use super::*;
+
+    /// S-36 (Gemini, 2026-12-01): an `IZ` object (a compressed indirect
+    /// object) looked for its seek-table without its `Z`, so it never
+    /// resolved.
+    #[test]
+    fn an_indirect_object_keeps_its_tables_compression() {
+        assert_eq!(indirect_inner_id("IZabc").as_deref(), Some("Zabc"));
+        assert_eq!(indirect_inner_id("IIabc").as_deref(), Some("Iabc"));
+        assert_eq!(indirect_inner_id("Iabc").as_deref(), Some("abc"));
+        assert_eq!(indirect_inner_id("Zabc"), None);
+    }
+
+    /// S-36: a symlink inside the repository is not followed (it could
+    /// lead out of it, or round in a loop).
+    #[test]
+    fn the_blob_scan_does_not_follow_links() {
+        let repo = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(repo.path().join("p0")).unwrap();
+        std::fs::write(repo.path().join("p0").join("abc.f"), b"blob").unwrap();
+        std::fs::write(outside.path().join("secret.f"), b"not the repo's").unwrap();
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(outside.path(), repo.path().join("out"));
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_dir(outside.path(), repo.path().join("out"));
+        if linked.is_err() {
+            eprintln!("skipped: this account may not make symlinks");
+            return;
+        }
+        let store = BlobStore::build(repo.path()).unwrap();
+        assert!(store.map.contains_key("p0abc"), "{:?}", store.map.keys());
+        assert!(
+            store.map.keys().all(|name| !name.contains("secret")),
+            "{:?}",
+            store.map.keys()
+        );
+    }
 
     /// S-36 (Gemini, 2026-12-01): an imported archive is untrusted, and a
     /// few hundred bytes of crafted zstd expanded without bound.
