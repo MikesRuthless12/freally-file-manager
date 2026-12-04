@@ -297,8 +297,9 @@ fn disk_number(path: &str) -> Option<u32> {
 
 /// Refuse the disk the system runs from: nothing stopped a wipe of it
 /// (Gemini's review, S-50). A device whose disk can't be asked is refused
-/// too; an irreversible wipe fails closed. On Windows only for now: the
-/// check is a disk number, and Linux and macOS need their own.
+/// too; an irreversible wipe fails closed. Windows compares disk numbers;
+/// Linux the whole disks behind `/`, `/boot` and `/boot/efi`; macOS the
+/// disks `/` is on, its APFS physical store included.
 fn refuse_system_disk(device: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -321,11 +322,202 @@ fn refuse_system_disk(device: &str) -> Result<(), String> {
             )),
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        let _ = device;
+        let unsure = || {
+            format!(
+                "could not tell whether {device} is the disk Linux runs from, so it is not wiped"
+            )
+        };
+        let system = linux_system_disks()?;
+        if system.is_empty() {
+            return Err(
+                "could not tell which disk Linux runs from, so no disk is wiped".to_string(),
+            );
+        }
+        let target = std::fs::canonicalize(device).map_err(|_| unsure())?;
+        let name = target
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(unsure)?;
+        let disks = whole_disks_under(std::path::Path::new("/sys/class/block"), &name);
+        if disks.is_empty() {
+            return Err(unsure());
+        }
+        if disks.iter().any(|d| system.contains(d)) {
+            return Err(format!(
+                "{device} is on the disk Linux runs from; it is never wiped"
+            ));
+        }
         Ok(())
     }
+    #[cfg(target_os = "macos")]
+    {
+        let system = macos_system_disks();
+        if system.is_empty() {
+            return Err(
+                "could not tell which disk macOS runs from, so no disk is wiped".to_string(),
+            );
+        }
+        let id = device
+            .trim_start_matches("/dev/")
+            .replacen("rdisk", "disk", 1);
+        if system.contains(&id) {
+            return Err(format!(
+                "{device} is the disk macOS runs from; it is never wiped"
+            ));
+        }
+        Ok(())
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        Err(format!(
+            "could not tell whether {device} is the system disk, so it is not wiped"
+        ))
+    }
+}
+
+/// The devices mounted at `/`, `/boot` and `/boot/efi`, read from
+/// `/proc/self/mountinfo` (the source follows the filesystem type after the
+/// ` - `). Not the root's device number: a btrfs root's names no block
+/// device.
+#[cfg(target_os = "linux")]
+fn system_mount_sources(mountinfo: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in mountinfo.lines() {
+        let fields: Vec<&str> = line.split(' ').collect();
+        if !matches!(fields.get(4), Some(&("/" | "/boot" | "/boot/efi"))) {
+            continue;
+        }
+        let Some(dash) = fields.iter().position(|f| *f == "-") else {
+            continue;
+        };
+        if let Some(source) = fields.get(dash + 2).filter(|s| s.starts_with("/dev/")) {
+            out.push((*source).to_string());
+        }
+    }
+    out
+}
+
+/// The whole disks under block device `name`, through sysfs (`class` is
+/// `/sys/class/block`): a partition's disk is the directory above it; a
+/// device-mapper volume's (LVM, LUKS) are those of each device under it.
+#[cfg(target_os = "linux")]
+fn whole_disks_under(class: &std::path::Path, name: &str) -> Vec<String> {
+    fn walk(class: &std::path::Path, name: &str, depth: u8, out: &mut Vec<String>) {
+        let Ok(dir) = std::fs::canonicalize(class.join(name)) else {
+            return;
+        };
+        let under: Vec<String> = std::fs::read_dir(dir.join("slaves"))
+            .map(|r| {
+                r.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let disk = if !under.is_empty() {
+            if depth < 8 {
+                for below in under {
+                    walk(class, &below, depth + 1, out);
+                }
+            }
+            return;
+        } else if dir.join("partition").exists() {
+            dir.parent().and_then(|p| p.file_name())
+        } else {
+            dir.file_name()
+        };
+        if let Some(disk) = disk.map(|d| d.to_string_lossy().into_owned())
+            && !out.contains(&disk)
+        {
+            out.push(disk);
+        }
+    }
+    let mut out = Vec::new();
+    walk(class, name, 0, &mut out);
+    out
+}
+
+/// The whole disks Linux runs from.
+#[cfg(target_os = "linux")]
+fn linux_system_disks() -> Result<Vec<String>, String> {
+    let info = std::fs::read_to_string("/proc/self/mountinfo")
+        .map_err(|e| format!("could not read the mounts ({e}), so no disk is wiped"))?;
+    let class = std::path::Path::new("/sys/class/block");
+    let mut disks = Vec::new();
+    for source in system_mount_sources(&info) {
+        // `/dev/mapper/…` is a link to its `/dev/dm-N`.
+        let dev = std::fs::canonicalize(&source).unwrap_or_else(|_| PathBuf::from(&source));
+        let Some(name) = dev.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        for disk in whole_disks_under(class, &name) {
+            if !disks.contains(&disk) {
+                disks.push(disk);
+            }
+        }
+    }
+    Ok(disks)
+}
+
+/// Every `<string>` value right after `<key>{key}</key>` in a plist.
+#[cfg(any(target_os = "macos", test))]
+fn plist_strings(plist: &str, key: &str) -> Vec<String> {
+    let tag = format!("<key>{key}</key>");
+    let mut out = Vec::new();
+    let mut rest = plist;
+    while let Some(at) = rest.find(&tag) {
+        rest = &rest[at + tag.len()..];
+        if let Some((value, _)) = rest
+            .trim_start()
+            .strip_prefix("<string>")
+            .and_then(|v| v.split_once("</string>"))
+        {
+            out.push(value.to_string());
+        }
+    }
+    out
+}
+
+/// `diskutil info -plist <target>`, or `None`.
+#[cfg(target_os = "macos")]
+fn diskutil_info(target: &str) -> Option<String> {
+    let out = std::process::Command::new("/usr/sbin/diskutil")
+        .args(["info", "-plist", target])
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The disks macOS runs from: the whole disk `/` is on (for APFS, a
+/// synthesized disk) and the disk of each APFS physical store under it, the
+/// drive itself.
+#[cfg(target_os = "macos")]
+fn macos_system_disks() -> Vec<String> {
+    let Some(root) = diskutil_info("/") else {
+        return Vec::new();
+    };
+    let mut disks: Vec<String> = Vec::new();
+    let mut infos = vec![root];
+    while let Some(info) = infos.pop() {
+        let mut found = plist_strings(&info, "ParentWholeDisk");
+        for store in plist_strings(&info, "APFSPhysicalStore") {
+            if let Some(store_info) = diskutil_info(&store) {
+                found.extend(plist_strings(&store_info, "ParentWholeDisk"));
+            }
+        }
+        for disk in found {
+            if !disks.contains(&disk) && disks.len() < 8 {
+                if let Some(next) = diskutil_info(&disk) {
+                    infos.push(next);
+                }
+                disks.push(disk);
+            }
+        }
+    }
+    disks
 }
 
 /// The third confirmation: the model typed must be the drive's own.
@@ -481,6 +673,87 @@ mod tests {
         // A device that can't be asked is refused too: an irreversible
         // wipe fails closed.
         assert!(refuse_system_disk(r"\\.\PhysicalDrive97").is_err());
+    }
+
+    /// S-50 (Gemini, 2026-12-01), Linux: the devices behind `/`, `/boot` and
+    /// `/boot/efi`, from mountinfo (a btrfs root's own device number names no
+    /// block device), taken back to their whole disks through sysfs.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_linux_system_disks_are_found_through_partitions_and_mappers() {
+        let info = "\
+22 1 259:3 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p3 rw\n\
+30 22 259:1 / /boot/efi rw shared:5 - vfat /dev/nvme0n1p1 rw\n\
+31 22 0:40 / /home rw shared:6 - ext4 /dev/sdb1 rw\n\
+32 22 0:41 / /proc rw - proc proc rw\n";
+        assert_eq!(
+            system_mount_sources(info),
+            vec!["/dev/nvme0n1p3".to_string(), "/dev/nvme0n1p1".to_string()]
+        );
+
+        // A fake /sys/class/block: a partition under its disk, and an LVM
+        // volume over a LUKS mapping over a partition of another disk.
+        let sys = tempfile::tempdir().unwrap();
+        let dev = sys.path().join("devices");
+        std::fs::create_dir_all(dev.join("nvme0n1/nvme0n1p3")).unwrap();
+        std::fs::write(dev.join("nvme0n1/nvme0n1p3/partition"), "3").unwrap();
+        std::fs::create_dir_all(dev.join("sda/sda2")).unwrap();
+        std::fs::write(dev.join("sda/sda2/partition"), "2").unwrap();
+        for (name, under) in [("dm-0", "sda2"), ("dm-1", "dm-0")] {
+            std::fs::create_dir_all(dev.join(name).join("slaves").join(under)).unwrap();
+        }
+        let class = sys.path().join("class");
+        std::fs::create_dir_all(&class).unwrap();
+        for (name, at) in [
+            ("nvme0n1", "nvme0n1"),
+            ("nvme0n1p3", "nvme0n1/nvme0n1p3"),
+            ("sda", "sda"),
+            ("sda2", "sda/sda2"),
+            ("dm-0", "dm-0"),
+            ("dm-1", "dm-1"),
+        ] {
+            std::os::unix::fs::symlink(dev.join(at), class.join(name)).unwrap();
+        }
+        assert_eq!(
+            whole_disks_under(&class, "nvme0n1p3"),
+            vec!["nvme0n1".to_string()]
+        );
+        assert_eq!(whole_disks_under(&class, "dm-1"), vec!["sda".to_string()]);
+        assert_eq!(whole_disks_under(&class, "sda"), vec!["sda".to_string()]);
+    }
+
+    /// S-50 on this machine: the disk `/` lives on is refused, and so is a
+    /// device that can't be asked.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_linux_system_disk_is_never_wiped() {
+        let disks = linux_system_disks().expect("the disks behind /");
+        assert!(!disks.is_empty());
+        for disk in &disks {
+            assert!(
+                refuse_system_disk(&format!("/dev/{disk}")).is_err(),
+                "{disk}"
+            );
+        }
+        assert!(refuse_system_disk("/dev/no-such-disk").is_err());
+    }
+
+    /// S-50, macOS: the disks `/` is on, read from `diskutil info -plist`
+    /// (the APFS volume's own disk, and the physical store's disk).
+    #[test]
+    fn a_plist_answer_gives_its_disks() {
+        let info = "<dict>\n<key>ParentWholeDisk</key>\n<string>disk3</string>\n\
+<key>APFSPhysicalStores</key>\n<array>\n<dict>\n<key>APFSPhysicalStore</key>\n\
+<string>disk0s2</string>\n</dict>\n</array>\n</dict>";
+        assert_eq!(
+            plist_strings(info, "ParentWholeDisk"),
+            vec!["disk3".to_string()]
+        );
+        assert_eq!(
+            plist_strings(info, "APFSPhysicalStore"),
+            vec!["disk0s2".to_string()]
+        );
+        assert!(plist_strings(info, "VolumeName").is_empty());
     }
 
     /// S-50 (Gemini, 2026-12-01): a drive that reported no model was
