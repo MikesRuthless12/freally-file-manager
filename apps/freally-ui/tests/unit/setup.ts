@@ -29,3 +29,23 @@ Object.defineProperty(globalThis, "localStorage", {
   configurable: true,
   writable: true,
 });
+
+// jsdom has no Web Animations, and a Svelte transition calls element.animate():
+// every component test that opens a dialog with one needs it. Found 2026-12-05:
+// drop-staging-cancel.test.ts raised two unhandled "element.animate is not a
+// function" errors, which fail the run though every test passed. One that
+// finishes at once, here for all (two tests kept their own copy before).
+Element.prototype.animate ??= function () {
+  return {
+    cancel() {},
+    finish() {},
+    currentTime: 0,
+    playbackRate: 1,
+    set onfinish(done: (() => void) | null) {
+      if (done) queueMicrotask(done);
+    },
+    get onfinish() {
+      return null;
+    },
+  } as unknown as Animation;
+};
