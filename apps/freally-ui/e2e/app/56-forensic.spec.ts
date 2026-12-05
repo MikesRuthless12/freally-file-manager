@@ -43,6 +43,11 @@ test("settings: the forensic tab makes, exports and imports its signing key, and
   pickers,
 }) => {
   const { photos, dest } = paths("forensic");
+  // A portable install keeps the signing key in its credential vault (fce86f7,
+  // Gemini's S-48); the leg's earlier specs made that vault, so it is unlocked
+  // first with the leg's own passphrase, as the collab and remotes specs do
+  // (found 2026-12-05: the pane said "kept in its credential file" instead).
+  await invoke(page, "portable_credentials_unlock", { passphrase: "leg-collab-passphrase" }).catch(() => {});
   let modal = await forensicTab(page);
   const fingerprint = modal.getByTestId("provenance-fingerprint");
   await expect(fingerprint, "no key on a fresh profile").toHaveText(/No signing key yet/);
