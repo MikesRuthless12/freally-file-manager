@@ -85,6 +85,20 @@ async fn connect_helper(caps: &str) -> (impl AsyncRead + AsyncWrite, std::proces
     (stream, child)
 }
 
+/// A temporary folder with no link or junction anywhere above it: the elevated
+/// copy refuses one anywhere on either path (S-4), and GitHub's Windows
+/// runner's temp folder has one (OS error 1920, found 2026-12-05). The base is
+/// the workspace's own target folder, named without `..`.
+fn plain_tempdir() -> tempfile::TempDir {
+    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(std::path::Path::parent)
+        .unwrap();
+    let base = workspace.join("target").join("helper-test-tmp");
+    std::fs::create_dir_all(&base).unwrap();
+    tempfile::tempdir_in(&base).unwrap()
+}
+
 /// Since S-17 (662fcfc) a Windows helper pipe admits elevated processes only
 /// (`an_unelevated_process_cannot_connect` proves the refusal), so the
 /// handshake below can be proved only from an elevated run; anywhere else it
@@ -116,7 +130,7 @@ async fn elevated_retry_handshake_copies_file_non_elevated() {
     if needs_elevation("handshake") {
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = plain_tempdir();
     let src = dir.path().join("src.bin");
     let dst = dir.path().join("dst.bin");
     let payload = b"phase-17d-spawn-payload";
@@ -174,7 +188,7 @@ async fn elevated_retry_denied_before_grant() {
     if needs_elevation("denied-before-grant") {
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = plain_tempdir();
     let src = dir.path().join("src.bin");
     let dst = dir.path().join("dst.bin");
     std::fs::write(&src, b"x").unwrap();
