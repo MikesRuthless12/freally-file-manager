@@ -1136,8 +1136,16 @@ mod tests {
             },
             enabled_in_build: true,
         };
-        assert!(validate_local_root(&dto(r"C:\backups\..\Windows")).is_err());
-        assert!(validate_local_root(&dto(r"C:\backups")).is_ok());
+        // A traversal as this OS spells one: on Linux and macOS `\` is no
+        // separator, so `C:\backups\..\Windows` is a single (odd) name there,
+        // not a way out (found 2026-12-05 on the hosted Linux run).
+        let (escape, plain) = if cfg!(windows) {
+            (r"C:\backups\..\Windows", r"C:\backups")
+        } else {
+            ("/backups/../etc", "/backups")
+        };
+        assert!(validate_local_root(&dto(escape)).is_err());
+        assert!(validate_local_root(&dto(plain)).is_ok());
     }
 
     #[test]
