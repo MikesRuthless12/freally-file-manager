@@ -66,6 +66,11 @@ export function problems(dir = KIT) {
   const manifest = JSON.parse(readFileSync(at, 'utf8'));
   const out = [];
   for (const [path, hash] of Object.entries(manifest.files)) {
+    // ⛔ A manifest path stays inside the kit (Gemini's review of Flipcopy, S-9).
+    if (/^[\\/]|^[a-z]:/i.test(path) || path.includes('\\') || path.split('/').includes('..')) {
+      out.push(`${path} is not a path inside the kit`);
+      continue;
+    }
     const file = join(dir, ...path.split('/'));
     if (!existsSync(file)) out.push(`${path} is missing`);
     else if (sha256(readFileSync(file)) !== hash)

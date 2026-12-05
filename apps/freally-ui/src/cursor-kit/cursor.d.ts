@@ -48,4 +48,6 @@ export declare function follow(
   reach: number,
   followMs?: number,
 ): Point;
+/** Puts the cursor's box on top of the top layer (above a modal dialog); false where the browser has no popovers. */
+export declare function toTopLayer(box: HTMLElement): boolean;
 export declare function mountCursor(options?: CursorOptions): () => void;
