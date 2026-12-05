@@ -161,10 +161,15 @@ Every release binary (the app, the `freally` CLI and the elevated helper) is bui
 
 - **`[profile.release]`** (workspace `Cargo.toml`): `lto = "fat"` and `codegen-units = 1`, so the optimizer prunes unreachable code paths across crates (fewer gadgets), and `panic = "abort"`, so a panic inside an `unsafe` block can't be caught and resumed: no `_Unwind_*` frames in a release build.
 - **Linux linker flags** (each crate's `build.rs`): full RELRO (`-Wl,-z,relro` with `-Wl,-z,now`, so the GOT is read-only after start-up and every symbol is bound before `main`) and a non-executable stack (`-Wl,-z,noexecstack`).
-- **Windows:** the MSVC linker's defaults, ASLR with high entropy (`/DYNAMICBASE`, `/HIGHENTROPYVA`) and DEP (`/NXCOMPAT`). Control Flow Guard is **not** on: rustc emits it only with `-C control-flow-guard`, which no build sets yet (the CLI's `build.rs` comment says otherwise and is wrong; a follow-up).
-- **macOS:** Apple's linker defaults, a position-independent executable and a non-executable stack. Pointer authentication is not on: `aarch64-apple-darwin` is plain arm64, not arm64e (the helper's `build.rs` comment says otherwise; a follow-up).
+- **Windows:** the MSVC linker's defaults, ASLR with high entropy (`/DYNAMICBASE`, `/HIGHENTROPYVA`) and DEP (`/NXCOMPAT`). Control Flow Guard is **not** on: rustc emits it only with `-C control-flow-guard`, which no build sets yet (each `build.rs` says so).
+- **macOS:** Apple's linker defaults, a position-independent executable and a non-executable stack. Pointer authentication is not on: `aarch64-apple-darwin` is plain arm64, not arm64e (each `build.rs` says so).
 
 `tests/smoke/phase_17g_hardening.rs` pins the profile, the three build scripts' flags and this section.
+
+## Phase 17b — supply chain (live)
+
+- **`cargo audit` runs on every push** (the hosted `cargo-audit` job, and `ci:local` where it is installed): any RustSec vulnerability in `Cargo.lock` fails the run. The few exceptions, each with its reason, are kept in three places that must agree: `deny.toml`'s `[advisories] ignore`, the job's `--ignore` flags in `.github/workflows/ci.yml`, and `auditIgnores` in `scripts/ci-local.mjs` (`tests/smoke/phase_17b_supply_chain.rs` holds all three together). cargo-deny's advisories, licences, bans and sources run beside it.
+- **`cargo vet` runs on every push**, non-blocking there (`continue-on-error`) while the backlog of unaudited versions is audited, and **blocking at a tagged release** (`release.yml`'s cargo-vet gate). The trust imports are in `supply-chain/config.toml`. A version is vetted by an audit, never by a blanket exemption.
 
 ## What we will not do
 
