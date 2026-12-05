@@ -240,6 +240,15 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
+    # curve25519-dalek 4.1.3 (RUSTSEC-2026-0620, found 2026-12-05): a scalar
+    # multiplication bug in its AVX-512 IFMA backend. That backend is compiled
+    # only on a nightly compiler (its build.rs sets `cfg(nightly)` for the
+    # nightly channel alone; every AVX-512 path is
+    # `cfg(all(curve25519_dalek_backend = "simd", nightly))`), and this
+    # workspace builds on the pinned stable toolchain, so no build here holds
+    # it. Only 5.1 is fixed, and 4.x comes with `age` 0.11 (freally-crypt,
+    # freally-collab); the 5.x copy is on 5.1.0. Drop this when `age` moves.
+    "RUSTSEC-2026-0620",
     # `arrayref` — the ENTIRE 0.3.x line was yanked by the author on
     # 2026-08-20, and the one non-yanked release, 0.3.10, declares a
     # dependency on `proc-macro1`: a name that does not exist on

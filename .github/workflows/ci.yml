@@ -129,7 +129,8 @@ jobs:
             --ignore RUSTSEC-2026-0370 \
             --ignore RUSTSEC-2026-0371 \
             --ignore RUSTSEC-2026-0372 \
-            --ignore RUSTSEC-2026-0195
+            --ignore RUSTSEC-2026-0195 \
+            --ignore RUSTSEC-2026-0620
 
   # Phase 17b — supply-chain trust audits via cargo-vet. Tagged
   # releases require a vet-clean tree; on every push we run the
