@@ -274,6 +274,16 @@ mod tests {
 
     /// S-42 (Gemini, 2026-12-01): decoded audio was held whole whatever its
     /// length, and the envelope allocated as many buckets as it was asked.
+    /// No AAC decoder is built in (TASK-LEGAL1, 2026-12-05): AAC's later patents may still run, and
+    /// the fleet's rule is the clean alternative over a question only a lawyer could answer (as
+    /// MIDI Master took AAC out of its extractor). An AAC file is refused as a format this preview
+    /// can't decode; `deny.toml` bans the crate so it can't come back by a feature.
+    #[test]
+    fn no_aac_decoder_is_built_in() {
+        use symphonia::core::codecs::CODEC_TYPE_AAC;
+        assert!(symphonia::default::get_codecs().get_codec(CODEC_TYPE_AAC).is_none());
+    }
+
     #[test]
     fn audio_is_decoded_and_drawn_within_bounds() {
         let bytes = wav(&tone(4096, 1000), 8000);

@@ -14,7 +14,8 @@ serde = { version = "1", features = ["derive"] }
 # Already in-tree via Phase 22 thumbnails.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "tiff", "webp"] }
 psd = "0.3"
-symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "mp3", "flac", "isomp4", "aac"] }
+# No AAC (TASK-LEGAL1, 2026-12-05): its later patents may still run; deny.toml bans the codec crate.
+symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "mp3", "flac"] }
 mp4 = "0.14"
 pdf = "0.9"
 
