@@ -483,6 +483,16 @@ export interface GeneralSettingsDto {
   jobsAtOnce?: number;
 }
 
+/** Settings ▸ Accessibility (2026-12-05): the UI kit's ids (`ui-kit/a11y.js`),
+ *  a group of its own (`AccessibilityDto` in ipc.rs). */
+export interface AccessibilitySettingsDto {
+  colorVision: "none" | "red-green" | "blue-yellow" | "mono";
+  contrast: "system" | "normal" | "high";
+  reduceMotion: "system" | "on" | "off";
+  /** The whole interface's size, 100 to 200 (%). */
+  textSize: number;
+}
+
 /** Phase-post-12 — fired when the clipboard watcher sees new files land
  *  on the OS clipboard. The UI surfaces a toast hint; the user can then
  *  press the configured paste shortcut to open the staging dialog. */
@@ -798,6 +808,8 @@ export interface DiagDto {
 
 export interface SettingsDto {
   general: GeneralSettingsDto;
+  /** Settings ▸ Accessibility (2026-12-05); an older reply may lack it. */
+  accessibility?: AccessibilitySettingsDto;
   transfer: TransferSettingsDto;
   pathTranslation: PathTranslationDto;
   shell: ShellSettingsDto;

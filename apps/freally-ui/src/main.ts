@@ -3,6 +3,8 @@ import { mount } from "svelte";
 // ⛔ The Freally UI kit's two themes come first (`src/ui-kit`, synced from
 // `Freally Bugs/ui-kit`): light and dark on Freally green, as tokens.
 import "./ui-kit/theme.css";
+// Settings ▸ Accessibility: the kit's colour-vision, high-contrast, motion and forced-colours layer.
+import "./ui-kit/a11y.css";
 // ⛔ The fleet's cursor, the ring and its dot (`src/cursor-kit`, synced from
 // `Freally Bugs/cursor-kit`). Its ink is the kit's `--color-primary-ink`.
 import "./cursor-kit/cursor.css";

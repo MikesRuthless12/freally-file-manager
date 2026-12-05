@@ -2025,3 +2025,21 @@ schedule-remove-confirm = Gỡ lịch này? Lịch cũng bị gỡ khỏi trình
 settings-profile-delete-confirm = Xóa hồ sơ “{ $name }”?
 resume-discard-one-confirm = Không tiếp tục lần truyền này? Tiến độ của nó bị bỏ và không thể tiếp tục sau này.
 resume-discard-all-confirm = Bỏ mọi lần truyền bị gián đoạn? Không lần nào có thể tiếp tục sau này.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Trợ năng
+settings-accessibility-hint = Các màu mang ý nghĩa được tô lại theo chế độ bạn chọn; mỗi ý nghĩa còn có một từ hoặc một dấu hiệu.
+settings-color-vision = Thị giác màu
+settings-color-vision-none = Tiêu chuẩn
+settings-color-vision-red-green = Đỏ-lục
+settings-color-vision-blue-yellow = Lam-vàng
+settings-color-vision-mono = Đơn sắc
+settings-contrast = Độ tương phản
+settings-contrast-system = Theo hệ thống
+settings-contrast-normal = Bình thường
+settings-contrast-high = Cao
+settings-motion = Chuyển động
+settings-motion-system = Theo hệ thống
+settings-motion-on = Giảm
+settings-motion-off = Đầy đủ
+settings-text-size = Cỡ chữ

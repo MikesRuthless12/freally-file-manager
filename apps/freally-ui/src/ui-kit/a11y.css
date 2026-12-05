@@ -1,0 +1,155 @@
+/*
+ * The Freally UI kit's accessibility layer (the owner, 2026-12-04: "REALLY GOOD"
+ * accessibility in every app, WCAG 2.2 AA, Settings ▸ Accessibility).
+ *
+ * Load it after theme.css. The app writes the attributes from Settings ▸
+ * Accessibility (a11y.js does it, following the OS by default):
+ *
+ *   html[data-color-vision='red-green' | 'blue-yellow' | 'mono']
+ *       repaints every colour that carries a meaning (success, warning, error,
+ *       stop, signal, the meters' LEDs) from the Okabe–Ito palette, or from
+ *       luminance steps alone; Freally green as a brand stays, and as a
+ *       meaning ("on") it is never the only cue (a word, a shape or a mark too).
+ *   html[data-contrast='high']   a high-contrast room for each theme;
+ *   html[data-reduce-motion='true']   transitions and animations cut to nothing;
+ *   html { zoom }   the text size, 100–200 %, set by a11y.js.
+ *
+ * Windows' own high-contrast mode (forced-colors) is respected below.
+ * Every pair here is measured by ui-kit/a11y.test.mjs: text 4.5:1 or more on
+ * its ground, signals and lines 3:1 or more, a lit LED 3:1 off its dark well,
+ * in both themes and every mode.
+ */
+
+/* ── Colour vision: red-green (protanopia, deuteranopia) ───────────────────── */
+:root[data-color-vision='red-green'],
+:root[data-color-vision='red-green'][data-theme='dark'] {
+  --color-success: #56b4e9; /* sky blue */
+  --color-warning: #f0e442; /* yellow */
+  --color-error: #e69f00; /* orange: told from yellow by luminance and its mark */
+  --color-stop: #e69f00;
+  --color-signal: #56b4e9;
+  --color-meter-green: #56b4e9;
+  --color-meter-yellow: #f0e442;
+  --color-meter-red: #e69f00;
+}
+:root[data-color-vision='red-green'][data-theme='light'] {
+  --color-success: #0072b2; /* blue */
+  --color-warning: #8a6100; /* dark yellow-orange, readable on light */
+  --color-error: #b84f00; /* vermilion, darkened for 4.5:1 */
+  --color-stop: #b84f00;
+  --color-signal: #0072b2;
+  /* the meters stay bright: they sit in a dark LED well in both themes */
+  --color-meter-green: #56b4e9;
+  --color-meter-yellow: #f0e442;
+  --color-meter-red: #e69f00;
+}
+
+/* ── Colour vision: blue-yellow (tritanopia) ──────────────────────────────── */
+:root[data-color-vision='blue-yellow'],
+:root[data-color-vision='blue-yellow'][data-theme='dark'] {
+  --color-success: #2ec4a0; /* bluish green, lightened for the dark ground */
+  --color-warning: #e48bbd; /* reddish purple */
+  --color-error: #ff7a45; /* vermilion */
+  --color-stop: #ff7a45;
+  --color-signal: #2ec4a0;
+  --color-meter-green: #2ec4a0;
+  --color-meter-yellow: #e48bbd;
+  --color-meter-red: #ff7a45;
+}
+:root[data-color-vision='blue-yellow'][data-theme='light'] {
+  --color-success: #007d5b;
+  --color-warning: #a0447a;
+  --color-error: #b84f00;
+  --color-stop: #b84f00;
+  --color-signal: #007d5b;
+  --color-meter-green: #2ec4a0;
+  --color-meter-yellow: #e48bbd;
+  --color-meter-red: #ff7a45;
+}
+
+/* ── Colour vision: monochrome-safe (meaning by luminance, and by the mark) ── */
+:root[data-color-vision='mono'],
+:root[data-color-vision='mono'][data-theme='dark'] {
+  --color-success: #d9d9d9;
+  --color-warning: #a6a6a6;
+  --color-error: #ffffff;
+  --color-stop: #ffffff;
+  --color-signal: #d9d9d9;
+  --color-primary-ink: #e8e8e8;
+  --color-meter-green: #8c8c8c;
+  --color-meter-yellow: #c4c4c4;
+  --color-meter-red: #ffffff;
+}
+:root[data-color-vision='mono'][data-theme='light'] {
+  --color-success: #333333;
+  --color-warning: #5c5c5c;
+  --color-error: #000000;
+  --color-stop: #000000;
+  --color-signal: #333333;
+  --color-primary-ink: #1a1a1a;
+  --color-meter-green: #8c8c8c;
+  --color-meter-yellow: #c4c4c4;
+  --color-meter-red: #ffffff;
+}
+
+/* ── High contrast ────────────────────────────────────────────────────────── */
+:root[data-contrast='high'],
+:root[data-contrast='high'][data-theme='dark'] {
+  --color-bg: #000000;
+  --color-bg-dim: #000000;
+  --color-surface: #000000;
+  --color-surface-2: #0d0d0d;
+  --color-border: #ffffff;
+  --color-text: #ffffff;
+  --color-text-2: #ffffff;
+  --color-text-3: #e6e6e6;
+  --color-primary-ink: #a6ff4d;
+  --color-focus: #ffff00;
+}
+:root[data-contrast='high'][data-theme='light'] {
+  --color-bg: #ffffff;
+  --color-bg-dim: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-2: #f2f2f2;
+  --color-border: #000000;
+  --color-text: #000000;
+  --color-text-2: #000000;
+  --color-text-3: #1a1a1a;
+  --color-primary-ink: #2b5c00;
+  --color-focus: #0000cc;
+}
+:root[data-contrast='high'] :focus-visible {
+  outline: 3px solid var(--color-focus) !important;
+  outline-offset: 2px;
+}
+
+/* ── Reduce motion: the choice in Settings (the OS's is respected by default) ─ */
+:root[data-reduce-motion='true'] *,
+:root[data-reduce-motion='true'] *::before,
+:root[data-reduce-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ── Windows' own high-contrast mode ──────────────────────────────────────── */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  [aria-pressed='true'],
+  [aria-checked='true'],
+  [aria-selected='true'],
+  [data-on='true'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+    border-color: Highlight !important;
+  }
+  [aria-disabled='true'],
+  :disabled {
+    color: GrayText !important;
+  }
+}

@@ -692,6 +692,9 @@ fn now_ms() -> u64 {
 #[serde(rename_all = "camelCase")]
 pub struct SettingsDto {
     pub general: GeneralDto,
+    /// Settings ▸ Accessibility (2026-12-05).
+    #[serde(default)]
+    pub accessibility: AccessibilityDto,
     pub transfer: TransferDto,
     pub shell: ShellDto,
     pub secure_delete: SecureDeleteDto,
@@ -1398,6 +1401,36 @@ pub struct GeneralDto {
     pub jobs_at_once: u8,
 }
 
+/// Settings ▸ Accessibility (2026-12-05): the UI kit's ids, a group of its own
+/// (`freally_settings::AccessibilitySettings`); an older page that sends none
+/// keeps the defaults.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AccessibilityDto {
+    pub color_vision: String,
+    pub contrast: String,
+    pub reduce_motion: String,
+    /// 100 to 200 (%).
+    pub text_size: u16,
+}
+
+impl Default for AccessibilityDto {
+    fn default() -> Self {
+        Self::from(&freally_settings::AccessibilitySettings::default())
+    }
+}
+
+impl From<&freally_settings::AccessibilitySettings> for AccessibilityDto {
+    fn from(a: &freally_settings::AccessibilitySettings) -> Self {
+        Self {
+            color_vision: a.color_vision.clone(),
+            contrast: a.contrast.clone(),
+            reduce_motion: a.reduce_motion.clone(),
+            text_size: a.text_size,
+        }
+    }
+}
+
 fn default_sound_volume() -> u8 {
     70
 }
@@ -1941,6 +1974,7 @@ impl From<&freally_settings::Settings> for SettingsDto {
                 interface_sounds_volume: s.general.interface_sounds_volume,
                 jobs_at_once: s.general.jobs_at_once,
             },
+            accessibility: AccessibilityDto::from(&s.accessibility),
             transfer: TransferDto {
                 buffer_size_bytes: s.transfer.buffer_size_bytes as u64,
                 verify: verify_wire(s.transfer.verify),
@@ -2153,6 +2187,13 @@ impl SettingsDto {
         s.general.interface_sounds = self.general.interface_sounds;
         s.general.interface_sounds_volume = self.general.interface_sounds_volume.min(100);
         s.general.jobs_at_once = self.general.jobs_at_once.min(16);
+        s.accessibility = freally_settings::AccessibilitySettings {
+            color_vision: self.accessibility.color_vision,
+            contrast: self.accessibility.contrast,
+            reduce_motion: self.accessibility.reduce_motion,
+            text_size: self.accessibility.text_size,
+        };
+        s.accessibility.clean();
 
         // Clamp at the IPC boundary so a hand-edited DTO (or a
         // future panel that forgets to clamp on the UI side) can't

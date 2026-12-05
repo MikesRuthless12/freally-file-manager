@@ -2025,3 +2025,21 @@ schedule-remove-confirm = Bu zamanlama kaldırılsın mı? Sistemin görev zaman
 settings-profile-delete-confirm = “{ $name }” profili silinsin mi?
 resume-discard-one-confirm = Bu aktarım sürdürülmesin mi? İlerlemesi atılır ve daha sonra sürdürülemez.
 resume-discard-all-confirm = Kesintiye uğrayan tüm aktarımlar atılsın mı? Hiçbiri daha sonra sürdürülemez.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Erişilebilirlik
+settings-accessibility-hint = Anlam taşıyan renkler seçtiğiniz moda göre yeniden boyanır; her anlamın ayrıca bir sözcüğü ya da işareti vardır.
+settings-color-vision = Renk görme
+settings-color-vision-none = Standart
+settings-color-vision-red-green = Kırmızı-yeşil
+settings-color-vision-blue-yellow = Mavi-sarı
+settings-color-vision-mono = Tek renkli
+settings-contrast = Kontrast
+settings-contrast-system = Sistemi izle
+settings-contrast-normal = Normal
+settings-contrast-high = Yüksek
+settings-motion = Hareket
+settings-motion-system = Sistemi izle
+settings-motion-on = Azaltılmış
+settings-motion-off = Tam
+settings-text-size = Metin boyutu

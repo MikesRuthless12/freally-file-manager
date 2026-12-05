@@ -2025,3 +2025,21 @@ schedule-remove-confirm = Supprimer cette planification ? Elle est aussi retiré
 settings-profile-delete-confirm = Supprimer le profil « { $name } » ?
 resume-discard-one-confirm = Ne pas reprendre ce transfert ? Sa progression est abandonnée et il ne pourra plus être repris.
 resume-discard-all-confirm = Abandonner tous les transferts interrompus ? Aucun ne pourra plus être repris.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Accessibilité
+settings-accessibility-hint = Les couleurs porteuses de sens sont repeintes selon le mode choisi ; chaque sens est aussi donné par un mot ou un signe.
+settings-color-vision = Vision des couleurs
+settings-color-vision-none = Standard
+settings-color-vision-red-green = Rouge-vert
+settings-color-vision-blue-yellow = Bleu-jaune
+settings-color-vision-mono = Monochrome
+settings-contrast = Contraste
+settings-contrast-system = Comme le système
+settings-contrast-normal = Normal
+settings-contrast-high = Élevé
+settings-motion = Mouvement
+settings-motion-system = Comme le système
+settings-motion-on = Réduit
+settings-motion-off = Complet
+settings-text-size = Taille du texte

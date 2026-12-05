@@ -2025,3 +2025,21 @@ schedule-remove-confirm = Usunąć ten harmonogram? Zostanie też usunięty z ha
 settings-profile-delete-confirm = Usunąć profil „{ $name }”?
 resume-discard-one-confirm = Nie wznawiać tego transferu? Jego postęp zostanie odrzucony i nie będzie można go później wznowić.
 resume-discard-all-confirm = Odrzucić wszystkie przerwane transfery? Żadnego nie będzie można później wznowić.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Dostępność
+settings-accessibility-hint = Kolory niosące znaczenie są przemalowywane dla wybranego trybu; każde znaczenie ma też słowo lub znak.
+settings-color-vision = Widzenie barw
+settings-color-vision-none = Standardowe
+settings-color-vision-red-green = Czerwono-zielone
+settings-color-vision-blue-yellow = Niebiesko-żółte
+settings-color-vision-mono = Monochromatyczne
+settings-contrast = Kontrast
+settings-contrast-system = Jak w systemie
+settings-contrast-normal = Normalny
+settings-contrast-high = Wysoki
+settings-motion = Ruch
+settings-motion-system = Jak w systemie
+settings-motion-on = Ograniczony
+settings-motion-off = Pełny
+settings-text-size = Rozmiar tekstu

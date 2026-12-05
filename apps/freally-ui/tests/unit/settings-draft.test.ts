@@ -72,7 +72,7 @@ describe("the Settings draft", () => {
 
   it("every tab with settings of its own is mapped", () => {
     expect(Object.keys(TAB_GROUPS).sort()).toEqual(
-      ["advanced", "general", "filters", "mobile", "network", "power", "provenance", "server", "shell", "transfer", "updater"].sort(),
+      ["accessibility", "advanced", "general", "filters", "mobile", "network", "power", "provenance", "server", "shell", "transfer", "updater"].sort(),
     );
   });
 

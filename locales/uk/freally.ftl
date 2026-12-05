@@ -2025,3 +2025,21 @@ schedule-remove-confirm = Вилучити цей розклад? Його та�
 settings-profile-delete-confirm = Видалити профіль «{ $name }»?
 resume-discard-one-confirm = Не відновлювати цю передачу? Її поступ буде відкинуто, і відновити її пізніше не вдасться.
 resume-discard-all-confirm = Відкинути всі перервані передачі? Жодну з них не вдасться відновити пізніше.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Доступність
+settings-accessibility-hint = Кольори, що несуть значення, перефарбовуються для обраного режиму; кожне значення має також слово або знак.
+settings-color-vision = Кольоровий зір
+settings-color-vision-none = Стандартний
+settings-color-vision-red-green = Червоно-зелений
+settings-color-vision-blue-yellow = Синьо-жовтий
+settings-color-vision-mono = Монохромний
+settings-contrast = Контраст
+settings-contrast-system = Як у системі
+settings-contrast-normal = Звичайний
+settings-contrast-high = Високий
+settings-motion = Анімація
+settings-motion-system = Як у системі
+settings-motion-on = Зменшена
+settings-motion-off = Повна
+settings-text-size = Розмір тексту

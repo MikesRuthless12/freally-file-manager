@@ -1,6 +1,9 @@
 {
-  "version": "69dbced86c7e",
+  "version": "a9302e145704",
   "files": {
-    "theme.css": "9a8b247e0914043e0909916eebb55d1db91579d533c121e25d7a8a229e706f55"
+    "a11y.css": "52af42e9b6db718ad4bf9191a73b532599189e24b66e5143c8e3752a176b87ca",
+    "a11y.d.ts": "2d104b4b6593e2bb95169f8280672646a117d43457a46f2d29bb097551e502be",
+    "a11y.js": "be8971525fbdeee49e8e37c35d455a190f33203eeb8e09b7ec5bcaafca64cd1f",
+    "theme.css": "6bf4a73d2da481a1b7890fb6afeb79c5f902ab1822a1db6da544c0fd7424e55f"
   }
 }

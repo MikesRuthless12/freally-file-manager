@@ -2025,3 +2025,21 @@ schedule-remove-confirm = यह शेड्यूल हटाएँ? इस�
 settings-profile-delete-confirm = प्रोफ़ाइल “{ $name }” हटाएँ?
 resume-discard-one-confirm = यह स्थानांतरण फिर से शुरू न करें? इसकी प्रगति छोड़ दी जाएगी और इसे बाद में फिर शुरू नहीं किया जा सकेगा।
 resume-discard-all-confirm = सभी रुके हुए स्थानांतरण छोड़ दें? इनमें से कोई भी बाद में फिर शुरू नहीं किया जा सकेगा।
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = सुलभता
+settings-accessibility-hint = अर्थ बताने वाले रंग आपके चुने मोड के लिए दोबारा रंगे जाते हैं; हर अर्थ के साथ एक शब्द या चिह्न भी होता है।
+settings-color-vision = रंग दृष्टि
+settings-color-vision-none = मानक
+settings-color-vision-red-green = लाल-हरा
+settings-color-vision-blue-yellow = नीला-पीला
+settings-color-vision-mono = एकरंगी
+settings-contrast = कंट्रास्ट
+settings-contrast-system = सिस्टम के अनुसार
+settings-contrast-normal = सामान्य
+settings-contrast-high = उच्च
+settings-motion = गति
+settings-motion-system = सिस्टम के अनुसार
+settings-motion-on = कम
+settings-motion-off = पूरी
+settings-text-size = टेक्स्ट का आकार

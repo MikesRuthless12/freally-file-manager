@@ -2025,3 +2025,21 @@ schedule-remove-confirm = 이 일정을 제거할까요? 시스템 작업 스케
 settings-profile-delete-confirm = 프로필 “{ $name }”을(를) 삭제할까요?
 resume-discard-one-confirm = 이 전송을 재개하지 않고 버릴까요? 진행 상황이 삭제되며 나중에 재개할 수 없습니다.
 resume-discard-all-confirm = 중단된 전송을 모두 버릴까요? 나중에 어느 것도 재개할 수 없습니다.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = 접근성
+settings-accessibility-hint = 의미를 담은 색은 선택한 모드에 맞게 다시 칠해지며, 모든 의미에는 단어나 표시도 함께 붙습니다.
+settings-color-vision = 색각
+settings-color-vision-none = 표준
+settings-color-vision-red-green = 적록
+settings-color-vision-blue-yellow = 청황
+settings-color-vision-mono = 흑백
+settings-contrast = 대비
+settings-contrast-system = 시스템 설정 따르기
+settings-contrast-normal = 보통
+settings-contrast-high = 높음
+settings-motion = 움직임
+settings-motion-system = 시스템 설정 따르기
+settings-motion-on = 줄이기
+settings-motion-off = 전체
+settings-text-size = 글자 크기

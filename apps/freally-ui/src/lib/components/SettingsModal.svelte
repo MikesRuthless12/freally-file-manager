@@ -27,6 +27,8 @@
   import { modalIn, modalOut } from "../fx/transitions";
   import { setInterfaceSounds } from "../fx/sound";
   import { setThemePreference } from "../theme";
+  import { setAccessibility } from "../accessibility";
+  import { TEXT_SCALES } from "../../ui-kit/a11y.js";
   import { save as saveDialog, open as openDialog } from "@tauri-apps/plugin-dialog";
   import { formatBytes } from "../format";
   import { escapeToClose } from "../a11y";
@@ -153,6 +155,7 @@
 
   type TabId =
     | "general"
+    | "accessibility"
     | "transfer"
     | "filters"
     | "shell"
@@ -229,6 +232,7 @@
     savedLocale = $locale.code;
     setInterfaceSounds(next.general.interfaceSounds ?? true, (next.general.interfaceSoundsVolume ?? 70) / 100);
     setThemePreference(next.general.theme);
+    setAccessibility(next.accessibility);
     setErrorDisplayMode(next.general.errorDisplayMode);
   }
 
@@ -273,6 +277,7 @@
   function preview() {
     if (!settings) return;
     setThemePreference(settings.general.theme);
+    setAccessibility(settings.accessibility);
     setInterfaceSounds(settings.general.interfaceSounds ?? true, (settings.general.interfaceSoundsVolume ?? 70) / 100);
   }
 
@@ -314,6 +319,7 @@
     if (saved && settingsDirty) {
       settings = snap(saved);
       setThemePreference(saved.general.theme);
+      setAccessibility(saved.accessibility);
       setInterfaceSounds(saved.general.interfaceSounds ?? true, (saved.general.interfaceSoundsVolume ?? 70) / 100);
     }
     if (ffmpegSaved && ffmpegDirty) {
@@ -1357,7 +1363,7 @@
       {:else}
         <div class="body">
           <div class="tabs" role="tablist" aria-label={t("settings-title")}>
-            {#each [["general", "settings-tab-general"], ["transfer", "settings-tab-transfer"], ["filters", "settings-tab-filters"], ["shell", "settings-tab-shell"], ["advanced", "settings-tab-advanced"], ["updater", "settings-tab-updater"], ["network", "settings-tab-network"], ["power", "settings-tab-power"], ["remotes", "settings-tab-remotes"], ["mobile", "settings-tab-mobile"], ["provenance", "provenance-settings-heading"], ["sanitize", "sanitize-heading"], ["plugins", "settings-tab-plugins"], ["server", "settings-tab-server"], ["schedules", "settings-tab-schedules"], ["queues", "settings-tab-queues"], ["favorites", "settings-tab-favorites"], ["profiles", "settings-tab-profiles"], ["bugreport", "settings-tab-bugreport"], ["collab", "settings-tab-collab"]] as const as [id, key] (id)}
+            {#each [["general", "settings-tab-general"], ["accessibility", "settings-tab-accessibility"], ["transfer", "settings-tab-transfer"], ["filters", "settings-tab-filters"], ["shell", "settings-tab-shell"], ["advanced", "settings-tab-advanced"], ["updater", "settings-tab-updater"], ["network", "settings-tab-network"], ["power", "settings-tab-power"], ["remotes", "settings-tab-remotes"], ["mobile", "settings-tab-mobile"], ["provenance", "provenance-settings-heading"], ["sanitize", "sanitize-heading"], ["plugins", "settings-tab-plugins"], ["server", "settings-tab-server"], ["schedules", "settings-tab-schedules"], ["queues", "settings-tab-queues"], ["favorites", "settings-tab-favorites"], ["profiles", "settings-tab-profiles"], ["bugreport", "settings-tab-bugreport"], ["collab", "settings-tab-collab"]] as const as [id, key] (id)}
               <button
                 type="button"
                 role="tab"
@@ -1666,6 +1672,44 @@
                   <span class="label">{t("settings-dnd-invalid-highlight")}</span>
                 </label>
               {/if}
+            {:else if activeTab === "accessibility" && settings.accessibility}
+              <!-- Settings ▸ Accessibility (the owner, 2026-12-04): shown while
+                   choosing like the theme, kept by Apply or OK, put back by
+                   Cancel. The logic is the UI kit's (lib/accessibility.ts). -->
+              <p class="hint">{t("settings-accessibility-hint")}</p>
+              <label class="row">
+                <span class="label">{t("settings-color-vision")}</span>
+                <select bind:value={settings.accessibility.colorVision} onchange={preview} data-testid="settings-color-vision">
+                  <option value="none">{t("settings-color-vision-none")}</option>
+                  <option value="red-green">{t("settings-color-vision-red-green")}</option>
+                  <option value="blue-yellow">{t("settings-color-vision-blue-yellow")}</option>
+                  <option value="mono">{t("settings-color-vision-mono")}</option>
+                </select>
+              </label>
+              <label class="row">
+                <span class="label">{t("settings-contrast")}</span>
+                <select bind:value={settings.accessibility.contrast} onchange={preview} data-testid="settings-contrast">
+                  <option value="system">{t("settings-contrast-system")}</option>
+                  <option value="normal">{t("settings-contrast-normal")}</option>
+                  <option value="high">{t("settings-contrast-high")}</option>
+                </select>
+              </label>
+              <label class="row">
+                <span class="label">{t("settings-motion")}</span>
+                <select bind:value={settings.accessibility.reduceMotion} onchange={preview} data-testid="settings-motion">
+                  <option value="system">{t("settings-motion-system")}</option>
+                  <option value="on">{t("settings-motion-on")}</option>
+                  <option value="off">{t("settings-motion-off")}</option>
+                </select>
+              </label>
+              <label class="row">
+                <span class="label">{t("settings-text-size")}</span>
+                <select bind:value={settings.accessibility.textSize} onchange={preview} data-testid="settings-text-size">
+                  {#each TEXT_SCALES as scale (scale)}
+                    <option value={Math.round(scale * 100)}>{Math.round(scale * 100)} %</option>
+                  {/each}
+                </select>
+              </label>
             {:else if activeTab === "transfer"}
               <!-- FFM-M23 — verify re-hashes the *current* source, so a
                    file rewritten mid-read verifies green. This is the

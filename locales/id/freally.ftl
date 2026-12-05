@@ -2025,3 +2025,21 @@ schedule-remove-confirm = Hapus jadwal ini? Jadwal ini juga dihapus dari penjadw
 settings-profile-delete-confirm = Hapus profil “{ $name }”?
 resume-discard-one-confirm = Jangan lanjutkan transfer ini? Kemajuannya dibuang dan tidak dapat dilanjutkan nanti.
 resume-discard-all-confirm = Buang semua transfer yang terputus? Tidak ada yang dapat dilanjutkan nanti.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Aksesibilitas
+settings-accessibility-hint = Warna yang membawa makna diwarnai ulang untuk mode yang Anda pilih; setiap makna juga punya kata atau tanda.
+settings-color-vision = Penglihatan warna
+settings-color-vision-none = Standar
+settings-color-vision-red-green = Merah-hijau
+settings-color-vision-blue-yellow = Biru-kuning
+settings-color-vision-mono = Monokrom
+settings-contrast = Kontras
+settings-contrast-system = Ikuti sistem
+settings-contrast-normal = Normal
+settings-contrast-high = Tinggi
+settings-motion = Gerakan
+settings-motion-system = Ikuti sistem
+settings-motion-on = Dikurangi
+settings-motion-off = Penuh
+settings-text-size = Ukuran teks

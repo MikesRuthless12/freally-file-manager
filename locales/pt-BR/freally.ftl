@@ -2025,3 +2025,21 @@ schedule-remove-confirm = Remover este agendamento? Ele também é removido do a
 settings-profile-delete-confirm = Excluir o perfil “{ $name }”?
 resume-discard-one-confirm = Não retomar esta transferência? O progresso dela é descartado, e ela não poderá ser retomada depois.
 resume-discard-all-confirm = Descartar todas as transferências interrompidas? Nenhuma poderá ser retomada depois.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Acessibilidade
+settings-accessibility-hint = As cores que têm um significado são repintadas para o modo escolhido; todo significado também tem uma palavra ou um sinal.
+settings-color-vision = Visão de cores
+settings-color-vision-none = Padrão
+settings-color-vision-red-green = Vermelho-verde
+settings-color-vision-blue-yellow = Azul-amarelo
+settings-color-vision-mono = Monocromático
+settings-contrast = Contraste
+settings-contrast-system = Seguir o sistema
+settings-contrast-normal = Normal
+settings-contrast-high = Alto
+settings-motion = Movimento
+settings-motion-system = Seguir o sistema
+settings-motion-on = Reduzido
+settings-motion-off = Completo
+settings-text-size = Tamanho do texto

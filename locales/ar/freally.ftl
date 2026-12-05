@@ -2025,3 +2025,21 @@ schedule-remove-confirm = إزالة هذا الجدول؟ يُزال أيضًا
 settings-profile-delete-confirm = حذف الملف الشخصي «{ $name }»؟
 resume-discard-one-confirm = عدم استئناف هذا النقل؟ يُتجاهل تقدّمه ولا يمكن استئنافه لاحقًا.
 resume-discard-all-confirm = تجاهل كل عمليات النقل المتوقفة؟ لا يمكن استئناف أيٍّ منها لاحقًا.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = إمكانية الوصول
+settings-accessibility-hint = يُعاد تلوين الألوان ذات المعنى وفق الوضع الذي تختاره؛ ولكل معنى كلمة أو علامة أيضًا.
+settings-color-vision = رؤية الألوان
+settings-color-vision-none = قياسي
+settings-color-vision-red-green = أحمر-أخضر
+settings-color-vision-blue-yellow = أزرق-أصفر
+settings-color-vision-mono = أحادي اللون
+settings-contrast = التباين
+settings-contrast-system = اتّباع النظام
+settings-contrast-normal = عادي
+settings-contrast-high = عالٍ
+settings-motion = الحركة
+settings-motion-system = اتّباع النظام
+settings-motion-on = مخفّضة
+settings-motion-off = كاملة
+settings-text-size = حجم النص

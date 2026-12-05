@@ -54,6 +54,8 @@ pub use profiles::{ProfileInfo, ProfileStore};
 #[serde(default, rename_all = "kebab-case")]
 pub struct Settings {
     pub general: GeneralSettings,
+    /// Settings ▸ Accessibility (2026-12-05). See [`AccessibilitySettings`].
+    pub accessibility: AccessibilitySettings,
     pub transfer: TransferSettings,
     pub shell: ShellSettings,
     pub secure_delete: SecureDeleteSettings,
@@ -621,6 +623,56 @@ pub struct GeneralSettings {
     /// How many jobs run at once; the others wait, queued, in order
     /// (owner, 2026-11-17: "it only does one at a time"). 0: no limit.
     pub jobs_at_once: u8,
+}
+
+/// Settings ▸ Accessibility (the owner, 2026-12-04: really good accessibility
+/// in every app). The ids are the UI kit's (`ui-kit/a11y.js`), which applies
+/// them; a group of its own, so its tab's Restore Defaults touches only these.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct AccessibilitySettings {
+    /// `none`, `red-green`, `blue-yellow` or `mono`: repaints every colour
+    /// that carries a meaning.
+    pub color_vision: String,
+    /// `system` follows the OS's increased-contrast setting; `normal`; `high`.
+    pub contrast: String,
+    /// `system` follows the OS's reduced-motion setting; `on` reduces; `off` doesn't.
+    pub reduce_motion: String,
+    /// The whole interface's size, 100 to 200 (%).
+    pub text_size: u16,
+}
+
+impl Default for AccessibilitySettings {
+    fn default() -> Self {
+        Self {
+            color_vision: "none".to_string(),
+            contrast: "system".to_string(),
+            reduce_motion: "system".to_string(),
+            text_size: 100,
+        }
+    }
+}
+
+const COLOR_VISIONS: [&str; 4] = ["none", "red-green", "blue-yellow", "mono"];
+const CONTRASTS: [&str; 3] = ["system", "normal", "high"];
+const MOTIONS: [&str; 3] = ["system", "on", "off"];
+
+impl AccessibilitySettings {
+    /// Within the kit's choices: an id it doesn't know goes back to its
+    /// default, the size within 100-200 %.
+    pub fn clean(&mut self) {
+        let defaults = Self::default();
+        if !COLOR_VISIONS.contains(&self.color_vision.as_str()) {
+            self.color_vision = defaults.color_vision;
+        }
+        if !CONTRASTS.contains(&self.contrast.as_str()) {
+            self.contrast = defaults.contrast;
+        }
+        if !MOTIONS.contains(&self.reduce_motion.as_str()) {
+            self.reduce_motion = defaults.reduce_motion;
+        }
+        self.text_size = self.text_size.clamp(100, 200);
+    }
 }
 
 impl Default for GeneralSettings {
@@ -3120,6 +3172,46 @@ impl From<io::ErrorKind> for SettingsError {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    /// Settings ▸ Accessibility (the owner, 2026-12-04; 2026-12-05): a new
+    /// file, and an older one without the fields, follows the OS with no colour
+    /// remap at 100 %; a value the UI kit does not know is put back to its
+    /// default, and the size kept within 100-200 %.
+    #[test]
+    fn accessibility_follows_the_os_by_default_and_keeps_to_the_kits_choices() {
+        let fresh = AccessibilitySettings::default();
+        assert_eq!(fresh.color_vision, "none");
+        assert_eq!(fresh.contrast, "system");
+        assert_eq!(fresh.reduce_motion, "system");
+        assert_eq!(fresh.text_size, 100);
+        let older: Settings = toml::from_str("[general]\nlanguage = \"en\"\n").unwrap();
+        assert_eq!(older.accessibility.color_vision, "none");
+        assert_eq!(older.accessibility.text_size, 100);
+        let mut odd = AccessibilitySettings {
+            color_vision: "sepia".into(),
+            contrast: "max".into(),
+            reduce_motion: "maybe".into(),
+            text_size: 250,
+            ..AccessibilitySettings::default()
+        };
+        odd.clean();
+        assert_eq!(
+            (
+                odd.color_vision.as_str(),
+                odd.contrast.as_str(),
+                odd.reduce_motion.as_str(),
+                odd.text_size
+            ),
+            ("none", "system", "system", 200)
+        );
+        let mut kept = AccessibilitySettings {
+            color_vision: "mono".into(),
+            text_size: 150,
+            ..AccessibilitySettings::default()
+        };
+        kept.clean();
+        assert_eq!((kept.color_vision.as_str(), kept.text_size), ("mono", 150));
+    }
 
     /// B-100 (Gemini, 2026-12-01): every save staged through one
     /// `settings.toml.tmp`, so two writers at once (the window and the

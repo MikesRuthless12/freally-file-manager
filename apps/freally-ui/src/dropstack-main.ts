@@ -3,6 +3,8 @@ import { mount } from "svelte";
 // ⛔ The Freally UI kit's two themes come first (`src/ui-kit`), then the
 // fleet's cursor (`src/cursor-kit`), as in the main window (`main.ts`).
 import "./ui-kit/theme.css";
+// Settings ▸ Accessibility: the kit's colour-vision, high-contrast, motion and forced-colours layer.
+import "./ui-kit/a11y.css";
 import "./cursor-kit/cursor.css";
 // Every checkbox and radio: off gray, under the pointer white, on green (17.5j).
 import "./styles/toggles.css";

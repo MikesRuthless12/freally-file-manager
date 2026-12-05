@@ -2017,3 +2017,21 @@ schedule-remove-confirm = Remove this schedule? It is taken off the system's tas
 settings-profile-delete-confirm = Delete the profile “{ $name }”?
 resume-discard-one-confirm = Don't resume this transfer? Its progress is discarded, and it cannot be resumed later.
 resume-discard-all-confirm = Discard every interrupted transfer? None of them can be resumed later.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Accessibility
+settings-accessibility-hint = Colours that carry a meaning are repainted for the mode you choose; every meaning also has a word or a mark.
+settings-color-vision = Colour vision
+settings-color-vision-none = Standard
+settings-color-vision-red-green = Red-green
+settings-color-vision-blue-yellow = Blue-yellow
+settings-color-vision-mono = Monochrome
+settings-contrast = Contrast
+settings-contrast-system = Follow the system
+settings-contrast-normal = Normal
+settings-contrast-high = High
+settings-motion = Motion
+settings-motion-system = Follow the system
+settings-motion-on = Reduced
+settings-motion-off = Full
+settings-text-size = Text size

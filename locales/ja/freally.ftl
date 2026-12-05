@@ -2025,3 +2025,21 @@ schedule-remove-confirm = このスケジュールを削除しますか？ シ�
 settings-profile-delete-confirm = プロファイル「{ $name }」を削除しますか？
 resume-discard-one-confirm = この転送を再開せずに破棄しますか？ 進行状況は失われ、後から再開できなくなります。
 resume-discard-all-confirm = 中断されたすべての転送を破棄しますか？ どれも後から再開できなくなります。
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = アクセシビリティ
+settings-accessibility-hint = 意味を持つ色は選んだモードに合わせて塗り直されます。どの意味にも言葉か記号が添えられます。
+settings-color-vision = 色覚
+settings-color-vision-none = 標準
+settings-color-vision-red-green = 赤緑
+settings-color-vision-blue-yellow = 青黄
+settings-color-vision-mono = モノクロ
+settings-contrast = コントラスト
+settings-contrast-system = システムに従う
+settings-contrast-normal = 通常
+settings-contrast-high = 高
+settings-motion = 動き
+settings-motion-system = システムに従う
+settings-motion-on = 減らす
+settings-motion-off = すべて
+settings-text-size = 文字サイズ

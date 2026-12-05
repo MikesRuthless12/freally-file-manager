@@ -2025,3 +2025,21 @@ schedule-remove-confirm = Diesen Zeitplan entfernen? Er wird auch aus der Aufgab
 settings-profile-delete-confirm = Das Profil „{ $name }“ löschen?
 resume-discard-one-confirm = Diese Übertragung nicht fortsetzen? Ihr Fortschritt wird verworfen, und sie lässt sich später nicht mehr fortsetzen.
 resume-discard-all-confirm = Alle unterbrochenen Übertragungen verwerfen? Keine davon lässt sich später fortsetzen.
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = Barrierefreiheit
+settings-accessibility-hint = Farben mit Bedeutung werden für den gewählten Modus neu eingefärbt; jede Bedeutung hat zusätzlich ein Wort oder ein Zeichen.
+settings-color-vision = Farbsehen
+settings-color-vision-none = Standard
+settings-color-vision-red-green = Rot-Grün
+settings-color-vision-blue-yellow = Blau-Gelb
+settings-color-vision-mono = Monochrom
+settings-contrast = Kontrast
+settings-contrast-system = Wie das System
+settings-contrast-normal = Normal
+settings-contrast-high = Hoch
+settings-motion = Bewegung
+settings-motion-system = Wie das System
+settings-motion-on = Reduziert
+settings-motion-off = Voll
+settings-text-size = Textgröße

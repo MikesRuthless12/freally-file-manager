@@ -2025,3 +2025,21 @@ schedule-remove-confirm = 移除此计划？它也会从系统的任务计划程
 settings-profile-delete-confirm = 删除配置“{ $name }”？
 resume-discard-one-confirm = 不恢复此传输？其进度将被丢弃，之后无法再恢复。
 resume-discard-all-confirm = 丢弃所有中断的传输？之后都无法再恢复。
+
+# Settings ▸ Accessibility (2026-12-05)
+settings-tab-accessibility = 无障碍
+settings-accessibility-hint = 带有含义的颜色会按你选择的模式重新着色；每种含义也都配有文字或标记。
+settings-color-vision = 色觉
+settings-color-vision-none = 标准
+settings-color-vision-red-green = 红绿
+settings-color-vision-blue-yellow = 蓝黄
+settings-color-vision-mono = 单色
+settings-contrast = 对比度
+settings-contrast-system = 跟随系统
+settings-contrast-normal = 正常
+settings-contrast-high = 高
+settings-motion = 动效
+settings-motion-system = 跟随系统
+settings-motion-on = 减少
+settings-motion-off = 完整
+settings-text-size = 文字大小

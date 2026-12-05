@@ -8,6 +8,7 @@
 
 import { setInterfaceSounds } from "./fx/sound";
 import { setThemePreference } from "./theme";
+import { setAccessibility } from "./accessibility";
 import { derived, get, writable, type Readable } from "svelte/store";
 
 import { t } from "./i18n";
@@ -1297,6 +1298,8 @@ export async function initStores(): Promise<() => void> {
     setInterfaceSounds(s.general.interfaceSounds ?? true, (s.general.interfaceSoundsVolume ?? 70) / 100);
     // The theme the person chose (Auto follows the OS).
     setThemePreference(s.general.theme);
+    // Settings ▸ Accessibility: colour vision, contrast, motion, text size.
+    setAccessibility(s.accessibility);
   } catch {
     // Non-fatal: Tauri may not be ready yet in test harnesses.
   }
