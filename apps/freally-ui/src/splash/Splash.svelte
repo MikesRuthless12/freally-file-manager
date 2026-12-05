@@ -1,6 +1,6 @@
 <script lang="ts">
   // ⛔⛔ THE FREALLY INTRO, from 2026-12-04: the app's logo with freallyproducts.com's scanner
-  // sweeping down it four times, silent, then the app (the owner: "the image for the actual intro
+  // sweeping down it twice (2 s each), silent, on the app's first run only, then the app (the owner: "the image for the actual intro
   // using the same thing as the website does on the freallyproducts.com main page with the logo
   // …, where that scanner type of bar goes down it and then starts back at the top, it can do that
   // like 4 times and then go right into the app"; "no music, nothing else"). The intro kit's `scan`

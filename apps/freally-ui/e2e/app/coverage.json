@@ -595,13 +595,12 @@
       ]
     },
     {
-      "id": "look.intro-skip",
-      "name": "Skip the splash screen: offered once the intro played through; chosen, the next start opens straight on the window",
+      "id": "look.intro-once",
+      "name": "The intro plays on the first run only: once it has played through, Settings offers no Skip and the next start opens straight on the window",
       "specs": [
         "intro/05-intro.spec.ts"
       ],
       "commands": [
-        "get_settings",
         "splash_seen"
       ]
     },

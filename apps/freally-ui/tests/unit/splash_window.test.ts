@@ -1,5 +1,5 @@
 // ⛔⛔ THE FREALLY INTRO, from 2026-12-04: the app's logo with freallyproducts.com's scanner
-// sweeping down it four times, silent, then the app (the owner: "the image for the actual intro
+// sweeping down it twice (2 s each), silent, on the first run only, then the app (the owner: "the image for the actual intro
 // using the same thing as the website does on the freallyproducts.com main page with the logo
 // …, where that scanner type of bar goes down it and then starts back at the top, it can do that
 // like 4 times and then go right into the app"; "no music, nothing else"). The intro kit's `scan`
@@ -28,9 +28,9 @@ describe("the Freally intro is the website's scanner over the icon", () => {
     expect(SVELTE).not.toMatch(/<canvas|intro-kit\/core|intro-kit\/scene-|\.wav|AudioContext|createIntro|HOLD_MS/);
   });
 
-  it("sweeps four times in six seconds, then hands over (the reduced-motion still from the kit)", () => {
-    expect(SWEEPS).toBe(4);
-    expect(SCAN_MS).toBe(6000);
+  it("sweeps twice in four seconds, then hands over (the reduced-motion still from the kit)", () => {
+    expect(SWEEPS).toBe(2);
+    expect(SCAN_MS).toBe(4000);
     expect(SVELTE).toMatch(/scanLength\(\{\s*reducedMotion/);
   });
 

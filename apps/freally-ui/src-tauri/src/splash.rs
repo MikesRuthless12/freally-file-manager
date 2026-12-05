@@ -12,8 +12,11 @@
 //! It plays on a plain launch only: a launch by a paste from Explorer, the context menu's verbs,
 //! the login item (minimized) or the copy handler's loader opens straight onto its work.
 //!
-//! *Skip the splash screen* (Settings ▸ General) is honoured only once the intro has played all
-//! the way through. That record is its own file, `splash.json` beside `settings.toml`.
+//! ⛔⛔ **It plays on the app's first run only, and never again** (the owner, 2026-12-04: "it can
+//! just be literally a first run splash screen and literally never show again", "for all my
+//! apps"): once it has played through, the record says so and every later start opens straight
+//! onto the app. No Skip setting: there is nothing left to skip. The record is its own file,
+//! `splash.json` beside `settings.toml`.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,10 +33,10 @@ pub const MAIN_WINDOW: &str = "main";
 /// The transparent window the intro plays in.
 pub const SPLASH_WINDOW: &str = "splash";
 
-/// The intro, plus its fade: the intro kit's `SCAN_MS` (four sweeps of the website's scanner over
-/// the icon, 6000 ms) + `LEAVE_MS` (420). ⛔ `splash_window.test.ts` fails the build if Rust, the
+/// The intro, plus its fade: the intro kit's `SCAN_MS` (two sweeps of the website's scanner over
+/// the icon, 4000 ms) + `LEAVE_MS` (420). ⛔ `splash_window.test.ts` fails the build if Rust, the
 /// kit and the stylesheet part (the owner, 2026-12-04: the scanner intro, silent).
-pub const SPLASH_MS: u64 = 6000 + 420;
+pub const SPLASH_MS: u64 = 4000 + 420;
 
 /// How long past the intro the watchdog waits before it hands over itself: a page that threw,
 /// a missing asset or a webview that never started must not leave the app without a window.
@@ -57,7 +60,7 @@ pub fn record_seen(path: &Path) -> std::io::Result<()> {
     let json =
         serde_json::to_string_pretty(&Record { seen: true }).map_err(std::io::Error::other)?;
     // On a fresh install the settings folder isn't there yet: the write failed, and the
-    // intro's Skip was never offered (Gemini's review, B-111).
+    // intro would have played again at the next start (Gemini's review, B-111).
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -66,20 +69,15 @@ pub fn record_seen(path: &Path) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-/// Whether the intro plays: always until it has played through once; after that, unless the
-/// person has chosen to skip it.
-pub fn plays(seen: bool, skip: bool) -> bool {
-    !(seen && skip)
+/// Whether the intro plays: on the first run only, until it has played through once; never
+/// after that (the owner, 2026-12-04).
+pub fn plays(seen: bool) -> bool {
+    !seen
 }
 
 fn record_path(app: &AppHandle) -> Option<PathBuf> {
     let state = app.try_state::<AppState>()?;
     Some(state.settings_path.parent()?.join("splash.json"))
-}
-
-fn skip_chosen(app: &AppHandle) -> bool {
-    app.try_state::<AppState>()
-        .is_some_and(|state| state.settings_snapshot().general.skip_splash)
 }
 
 /// Opens the intro's window if it plays, arming the watchdog. `false` when it does not play (or
@@ -89,7 +87,7 @@ fn skip_chosen(app: &AppHandle) -> bool {
 /// does not take; the Mac opens straight onto the app.
 pub fn open(app: &AppHandle) -> bool {
     let seen = record_path(app).is_some_and(|path| seen_in(&path));
-    if cfg!(target_os = "macos") || !plays(seen, skip_chosen(app)) {
+    if cfg!(target_os = "macos") || !plays(seen) {
         return false;
     }
     let Ok(window) =
@@ -110,7 +108,7 @@ pub fn open(app: &AppHandle) -> bool {
     // ⛔ Every click and every move goes through to whatever is under it: the window covers the
     // whole monitor, and it took the desktop and every other app from the person while it played
     // (owner, 2026-11-22: "still let's me click my desktop or other applications even when the
-    // intro is going on"). It has nothing to click; skipping it is a setting.
+    // intro is going on"). It has nothing to click, and it plays on the first run only.
     let _ = window.set_ignore_cursor_events(true);
     // The whole monitor, so the transparent window has no edge anywhere near the icon.
     if let Some(monitor) = window.primary_monitor().ok().flatten() {
@@ -198,14 +196,9 @@ mod tests {
     }
 
     #[test]
-    fn it_plays_until_seen_and_then_unless_skipped() {
-        assert!(plays(false, false));
-        assert!(
-            plays(false, true),
-            "the skip is not offered before it has played through"
-        );
-        assert!(plays(true, false));
-        assert!(!plays(true, true));
+    fn it_plays_on_the_first_run_only() {
+        assert!(plays(false), "the first run: not yet seen");
+        assert!(!plays(true), "never again once it has played through");
     }
 
     #[test]

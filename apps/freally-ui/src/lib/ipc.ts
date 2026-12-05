@@ -1802,11 +1802,6 @@ export async function openFolders(): Promise<string[]> {
 }
 
 /** Freally in Windows 11's first right-click menu: is it, can it be. */
-/** Whether the Freally intro has played all the way through (its Skip is offered only then). */
-export async function splashSeen(): Promise<boolean> {
-  return invoke<boolean>("splash_seen");
-}
-
 /** Windows' own long paths, on or off (Settings ▸ Transfer). */
 export async function longPathsStatus(): Promise<LongPathsStatusDto> {
   return invoke<LongPathsStatusDto>("long_paths_status");

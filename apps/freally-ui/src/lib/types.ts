@@ -481,8 +481,6 @@ export interface GeneralSettingsDto {
   interfaceSoundsVolume?: number;
   /** Jobs at once (0: no limit); the others wait, queued, in order. */
   jobsAtOnce?: number;
-  /** Skip the Freally intro at launch (offered once it has played through). */
-  skipSplash?: boolean;
 }
 
 /** Phase-post-12 — fired when the clipboard watcher sees new files land

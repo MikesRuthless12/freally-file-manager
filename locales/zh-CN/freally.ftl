@@ -1901,8 +1901,6 @@ settings-win11-menu-remove = 移除
 settings-win11-menu-failed = 无法更改 Windows 11 的菜单：{ $error }
 settings-jobs-at-once = 同时运行的任务数
 settings-jobs-at-once-hint = 其余任务排队等待，按顺序开始。0 表示全部同时运行。
-settings-skip-splash = 跳过启动画面
-settings-skip-splash-hint = 直接打开应用，不播放 Freally 开场动画。开场动画完整播放过一次后可选。
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = 完成

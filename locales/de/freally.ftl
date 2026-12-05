@@ -1901,8 +1901,6 @@ settings-win11-menu-remove = Entfernen
 settings-win11-menu-failed = Das Menü von Windows 11 konnte nicht geändert werden: { $error }
 settings-jobs-at-once = Aufträge gleichzeitig
 settings-jobs-at-once-hint = Die übrigen warten in der Warteschlange und starten der Reihe nach. 0 startet alle sofort.
-settings-skip-splash = Startbildschirm überspringen
-settings-skip-splash-hint = Direkt in der App öffnen, ohne das Freally-Intro. Angeboten, sobald es einmal ganz gelaufen ist.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = Fertig

@@ -1,13 +1,13 @@
 /*
  * ⛔⛔ THE FREALLY INTRO'S WINDOW: transparent, frameless, the icon with the website's scanner
- * sweeping down it four times, and nothing else (the owner, 2026-12-04; the intro kit's `scan`
+ * sweeping down it twice, and nothing else (the owner, 2026-12-04; the intro kit's `scan`
  * layer draws the logo and the band: `src/intro-kit/scan/scan.css`).
  */
 
 :root {
   /* ⛔ Plain values: this document loads no design system. `splash_window.test.ts` holds them
    * to `Splash.svelte` and Rust's `SPLASH_MS`. */
-  --play-duration: 6000ms;
+  --play-duration: 4000ms;
   --leave-duration: 420ms;
 }
 

@@ -6,19 +6,21 @@
  * "less "flashy" and more commercial looking"; "no music, nothing else").
  *
  * The app's logo, still and at one size, inside a transparent, frameless window centred on the
- * screen; the scanner band of freallyproducts.com's home page sweeps down over it four times,
+ * screen; the scanner band of freallyproducts.com's home page sweeps down over it twice,
  * then the window fades and the app opens. No sound, no scene, no WebGL. The intro takes no
- * mouse (the window ignores the cursor; this page mounts no cursor kit); *Skip the splash
- * screen* stays in Settings ▸ General, kept in the app's own preferences. Reduced motion: the
- * still logo, briefly, with no sweep (`scan.css`).
+ * mouse (the window ignores the cursor; this page mounts no cursor kit). It plays on the app's
+ * first run only, and never again (the owner: "literally a first run splash screen and literally
+ * never show again", "for all my apps"): no Skip setting. Reduced motion: the still logo,
+ * briefly, with no sweep (`scan.css`).
  *
  * ⛔ Synced into each app, never edited there (check-intro-kit.mjs).
  */
 
-/** How many times the band sweeps down over the logo. */
-export const SWEEPS = 4;
+/** How many times the band sweeps down over the logo (the owner, 2026-12-04: "let's make it 2
+ * times … so it's 2 seconds for each one, that would be 4 seconds"). */
+export const SWEEPS = 2;
 /** One sweep, top to bottom, ms. */
-export const SWEEP_MS = 1500;
+export const SWEEP_MS = 2000;
 /** The whole scan, ms: then the window leaves. */
 export const SCAN_MS = SWEEPS * SWEEP_MS;
 /** Reduced motion: the still logo, this long. */

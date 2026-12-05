@@ -1,13 +1,13 @@
 /**
  * The Freally intro from 2026-12-04, typed: the app's logo with the website's scanner sweeping
- * down over it four times, silent. See `scan.js`. ⛔ Synced, never edited (`check-intro-kit.mjs`).
+ * down over it twice, silent. See `scan.js`. ⛔ Synced, never edited (`check-intro-kit.mjs`).
  */
 
-/** How many times the band sweeps down over the logo (4). */
+/** How many times the band sweeps down over the logo (2). */
 export const SWEEPS: number;
-/** One sweep, ms (1500). */
+/** One sweep, ms (2000). */
 export const SWEEP_MS: number;
-/** The whole scan, ms (6000): then the window leaves. */
+/** The whole scan, ms (4000): then the window leaves. */
 export const SCAN_MS: number;
 /** Reduced motion: the still logo, this long, ms. */
 export const STILL_MS: number;

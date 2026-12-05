@@ -7,14 +7,14 @@
  * from the intro's first second.
  *
  *  - `@look.intro`: the intro's own transparent window shows the app's icon
- *    with the website's scanner sweeping down it four times, silent (the owner,
+ *    with the website's scanner sweeping down it twice, silent (the owner,
  *    2026-12-04), the main window waits hidden behind it,
  *    the intro is photographed, and it hands over: its window
  *    gone, the main window shown, the intro recorded as played through
  *    (`splash_finished`, `splash_seen`);
- *  - `@look.intro-skip`: Settings ▸ General then offers *Skip the splash
- *    screen*; chosen and applied, the next start shows the main window at
- *    once and no intro.
+ *  - `@look.intro-once`: it plays on the first run only (the owner,
+ *    2026-12-04): Settings offers no Skip, and the next start shows the main
+ *    window at once and no intro.
  *
  * The scanner, its size and its schedule are pinned by the unit tests
  * (`splash_window.test.ts`, `splash_resume.test.ts`).
@@ -70,14 +70,14 @@ test("the Freally intro: a plain start plays File Manager's own intro in its win
   }
 
   // The hand-over: the intro's window gone, the main window shown, the
-  // intro recorded as played through (Settings offers its Skip from now).
+  // intro recorded as played through (it never plays again).
   await expect.poll(() => introWindow(page) === undefined, { timeout: 15_000, message: "the intro's window closed" }).toBe(true);
   await expect.poll(() => mainShown(page), { message: "the main window, shown at the hand-over" }).toBe(true);
   expect(await invoke<boolean>(page, "splash_seen"), "recorded as played through").toBe(true);
   expect(faults).toEqual([]);
 });
 
-test("the Freally intro: Settings ▸ General offers Skip the splash screen, and the next start opens straight on the window @look.intro-skip", async ({
+test("the Freally intro plays on the first run only: no Skip in Settings, and the next start opens straight on the window @look.intro-once", async ({
   app,
   page,
 }) => {
@@ -85,15 +85,9 @@ test("the Freally intro: Settings ▸ General offers Skip the splash screen, and
   const modal = page.getByRole("dialog").filter({ hasText: "Settings" }).first();
   await expect(modal).toBeVisible();
   await modal.locator(".tabs button").filter({ hasText: /^\s*General\b/ }).click();
-  const skip = modal.getByTestId("settings-skip-splash");
-  await expect(skip, "offered once the intro has played through").toBeVisible();
-  await skip.check();
-  // Not saved before Apply (the fleet's Settings rule).
-  expect((await invoke<{ general: { skipSplash?: boolean } }>(page, "get_settings")).general.skipSplash).toBe(false);
-  await modal.getByRole("button", { name: "OK", exact: true }).click();
-  await expect
-    .poll(async () => (await invoke<{ general: { skipSplash?: boolean } }>(page, "get_settings")).general.skipSplash)
-    .toBe(true);
+  await expect(modal.getByTestId("settings-skip-splash"), "nothing to skip: it plays once").toHaveCount(0);
+  expect(await invoke<boolean>(page, "splash_seen"), "recorded as played through").toBe(true);
+  await modal.getByRole("button", { name: "Cancel", exact: true }).click();
 
   // Closed, and opened again: no intro, the main window at once.
   app.stop();
@@ -115,7 +109,7 @@ test("the Freally intro: Settings ▸ General offers Skip the splash screen, and
     while (Date.now() < until) {
       expect(
         pages().some((p) => /splash/.test(p.url())),
-        "no intro once Skip the splash screen is chosen",
+        "no intro: it played on the first run only",
       ).toBe(false);
       await shown.waitForTimeout(250);
     }

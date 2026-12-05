@@ -1,7 +1,7 @@
 /* ⛔⛔ THE FREALLY INTRO, from 2026-12-04: the app's logo with freallyproducts.com's scanner
- * sweeping down over it four times, then the app (scan.js). Silent. The band is the home
+ * sweeping down over it twice, 2 s each, then the app (scan.js). Silent. The band is the home
  * page's own (site kit: `.hero__core::after`), the logo at the size every Freally intro drew
- * it: 84 % of the window. ⛔ Synced into each app, never edited there. */
+ * it: 470 px. ⛔ Synced into each app, never edited there. */
 
 .freally-scan {
   position: fixed;
@@ -13,9 +13,12 @@
   user-select: none;
 }
 
+/* 470 px, every Freally intro's size (84 % of the 560 px window the intros were drawn in), in
+ * any window: an app's intro window may cover the whole monitor, so the logo never grows with
+ * it; a window smaller than 560 px scales it down. */
 .freally-scan__frame {
   position: relative;
-  width: 84%;
+  width: min(470px, 84vmin);
   aspect-ratio: 1;
 }
 
@@ -27,7 +30,7 @@
 }
 
 /* The band: a soft stripe of the accent, three times the logo's height, carried from above the
- * logo to below it, once a sweep, four sweeps, then it rests out of sight. */
+ * logo to below it, once a sweep, two sweeps, then it rests out of sight. */
 .freally-scan__frame::after {
   content: '';
   position: absolute;
@@ -45,7 +48,7 @@
   background-size: 100% 300%;
   background-position: 0 0%;
   mix-blend-mode: screen;
-  animation: freally-scan-sweep var(--freally-scan-sweep, 1500ms) linear 4 both;
+  animation: freally-scan-sweep var(--freally-scan-sweep, 2000ms) linear 2 both;
 }
 
 @keyframes freally-scan-sweep {

@@ -75,7 +75,6 @@
     mergeFfmpegStatus,
     mergeFfmpegPrefsGet,
     mergeFfmpegPrefsSet,
-    splashSeen,
     type FfmpegStatusDto,
     type CollabRosterDto,
   } from "../ipc";
@@ -384,14 +383,7 @@
   let portable = $state<PortableStatusDto | null>(null);
   let autostart = $state<AutostartStatusDto | null>(null);
   let autostartError = $state("");
-  // The Freally intro's Skip is offered once it has played through (the
-  // fleet's staple, 2026-11-17).
-  let introSeen = $state(false);
-
   async function loadSystemStatus() {
-    void splashSeen()
-      .then((seen) => (introSeen = seen === true))
-      .catch(() => (introSeen = false));
     try {
       // Normalise to `null`: every reader below guards on `!== null`,
       // and a probe that resolves with nothing would otherwise sail
@@ -1447,22 +1439,6 @@
                 />
               </label>
               <p class="hint">{t("settings-jobs-at-once-hint")}</p>
-
-              <!-- THE FREALLY INTRO: skip it, once it has played through. -->
-              {#if introSeen}
-                <label class="row check">
-                  <input
-                    type="checkbox"
-                    class="hw-switch"
-                    role="switch"
-                    bind:checked={settings.general.skipSplash}
-                    onchange={preview}
-                    data-testid="settings-skip-splash"
-                  />
-                  <span class="label">{t("settings-skip-splash")}</span>
-                </label>
-                <p class="hint">{t("settings-skip-splash-hint")}</p>
-              {/if}
 
               <!-- FFM-M24 — this used to be a persisted preference with
                    nothing behind it. It now registers a real login item

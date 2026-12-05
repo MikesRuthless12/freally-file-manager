@@ -1901,8 +1901,6 @@ settings-win11-menu-remove = Hapus
 settings-win11-menu-failed = Tidak dapat mengubah menu Windows 11: { $error }
 settings-jobs-at-once = Tugas sekaligus
 settings-jobs-at-once-hint = Yang lain menunggu dalam antrean dan mulai berurutan. 0 menjalankan semuanya sekaligus.
-settings-skip-splash = Lewati layar pembuka
-settings-skip-splash-hint = Langsung buka aplikasi, tanpa intro Freally. Tersedia setelah intro diputar sampai selesai.
 
 ## The main window, TeraCopy-style (2026-11-17)
 history-status-succeeded = Selesai

@@ -1646,11 +1646,11 @@ feature("look.intro", async ({ page }) => {
   await expect(page.locator(".splash-stage")).toBeAttached();
 });
 
-feature("look.intro-skip", async ({ page, tauri }) => {
+feature("look.intro-once", async ({ page, tauri }) => {
+  // First run only, so nothing to skip: Settings offers no Skip (the owner, 2026-12-04).
   await boot(page, tauri);
-  await tauri.handle("splash_seen", () => true);
   const sheet = await openSettings(page, /^\s*General\b/);
-  await expect(sheet.getByTestId("settings-skip-splash")).toBeVisible();
+  await expect(sheet.getByTestId("settings-skip-splash")).toHaveCount(0);
 });
 
 // ── WebKit's own rules (Freally Flipcopy's TASK-097), each pinned ──────────
