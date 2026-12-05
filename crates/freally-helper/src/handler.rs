@@ -353,9 +353,26 @@ mod tests {
     /// refused a link only at the path's last part, so a junction above it
     /// redirected an elevated read or write anywhere on the disk.
     #[cfg(windows)]
+    /// A temporary folder with no link or junction anywhere above it: these
+    /// tests make their own junctions, and S-4's "no link anywhere on either
+    /// path" refuses a base that already has one. GitHub's Windows runner's
+    /// temp folder does (OS error 1920, found 2026-12-05), so the base is the
+    /// build tree's own `target/helper-test-tmp`.
+    fn plain_tempdir() -> tempfile::TempDir {
+        // The workspace's own target folder, named without `..` (the helper
+        // refuses a parent step anywhere in a path).
+        let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .unwrap();
+        let base = workspace.join("target").join("helper-test-tmp");
+        std::fs::create_dir_all(&base).unwrap();
+        tempfile::tempdir_in(&base).unwrap()
+    }
+
     #[test]
     fn the_elevated_copy_refuses_a_junction_above_either_end() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = plain_tempdir();
         let real = tmp.path().join("real");
         std::fs::create_dir(&real).unwrap();
         std::fs::write(real.join("victim.txt"), b"keep me").unwrap();
@@ -497,7 +514,7 @@ mod tests {
 
     #[test]
     fn elevated_retry_round_trips_a_real_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = plain_tempdir();
         let src = dir.path().join("src.bin");
         let dst = dir.path().join("dst.bin");
         std::fs::write(&src, b"hello").unwrap();
