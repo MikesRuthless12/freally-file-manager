@@ -1,8 +1,53 @@
 # Legal review — Freally File Manager
 
-Kept under the owner's rule *Always legal, always disclosed* (2026-11-30). Claude is not a lawyer: this records
-what was checked, against which licence or rule, and what was done. The full register (every feature's verdict
-and the whole history) is TASK-LEGAL1, still to write; this file starts with the licence.
+Kept under the owner's rule *Always legal, always disclosed* (2026-11-30). Claude is not a lawyer: this records what was checked, against which licence or rule, and what was done. It is clean by construction: the owner's own work, others' only under a licence the AGPL-3.0 can include, everything disclosed. Rebuilt in full on 2026-12-05 (TASK-LEGAL1, the owner's word of 2026-12-04 night: *"yes, both tonight"*). **The gate:** nothing flagged is released. `scripts/check-legal-flags.mjs` reads the register below and refuses while any row says *flagged*; the release workflow and `ci:local` run it, and `scripts/check-legal-flags.test.mjs` pins it. The repository is private; going public waits for the owner's review of this audit (his word, 2026-12-04 night).
+
+## The register (2026-12-05)
+
+| What | Verdict | Why |
+|---|---|---|
+| The copy engine, verify after copy, hashing and checksum files, crash and reboot resume, history, re-runs and undo (`freally-core`, `freally-hash`, `freally-journal`, `freally-history`) | cleared | the owner's own code over the operating systems' documented file APIs and their own fast paths (copy offload, clone, sparse files) |
+| Being Explorer's copy handler (`freally-shellext`) | cleared | the shell's documented, public extension points (`IFileOperation`, `ICopyHook`), installed only when the user chooses; nothing of Windows is altered or bypassed |
+| Sync and live mirror, the folder watcher (`freally-sync`, `freally-watch`) | cleared | the owner's own code; the user's own folders |
+| The built-in file server (`freally serve`, `freally-server`) | cleared | off until the user starts it; serves only what the user shares, with the authentication described in `docs/SECURITY.md` |
+| Snapshots, backups and their repository format (`freally-snapshot`, `freally-chunk`, `freally-chunk-remote`, CDR-0 and its Python reader `cdr-py`) | cleared | the owner's own code and format; `cdr-py` is the owner's own, dual MIT/Apache-2.0 so anyone can read their own backups |
+| Cloud targets (`freally-cloud`: SFTP and object stores) | cleared | the user's own accounts and keys, kept in the operating system's store; no service of the owner's |
+| Encryption (`freally-crypt`) | cleared | standard algorithms from the RustCrypto and dalek crates and `age` (AES-GCM, X25519, Ed25519, scrypt, BLAKE2/BLAKE3, SHA-1/SHA-2 for checksums and the formats that need them, HMAC, RSA where a cloud protocol requires it; MIT/Apache-2.0). **Export:** open source with standard cryptography only; under the US EAR (§ 740.13(e), as amended 2021) publicly available source using only standard cryptography needs no notification. Nothing proprietary or non-standard |
+| Secure delete (`freally-secure-delete`) and the planned default delete handler (TASK-DH1) | cleared | the owner's own code; the user's own files, on their command |
+| Disk rescue (`freally-recovery`) | cleared | reads the user's own failing disk; no protection or encryption is bypassed |
+| The visual-duplicate warning (`freally-perceptual`) | cleared | a gradient ("dHash") perceptual hash from the `image-hasher` crate (MIT/Apache-2.0): an old, published, well-known technique with no patent known to the review |
+| Merge previews (`freally-mergeview`) | changed | images, PSD, PDF and audio previews of the user's own files. **2026-12-05:** the AAC decoder was taken out (later AAC patents may still run; the clean alternative, as MIDI Master did); `deny.toml` bans it; the preview reads WAV, MP3 (patents expired 2017) and FLAC. **Video thumbnails** run a copy of FFmpeg the user installed, only when they turn it on: nothing of FFmpeg is shipped, linked or distributed |
+| Mounting a backup as a drive (`freally-mount`) | cleared | `fuser` (MIT) on Linux and macOS; on Windows `winfsp_wrs` (MIT), and the WinFsp driver the user installs themselves (GPL-3.0 with its FLOSS exception); the GPL `winfsp-sys` is deliberately not used |
+| Plugins (`freally-plugin`) | cleared | WebAssembly run in `wasmtime` (Apache-2.0 with the LLVM exception), sandboxed; plugin downloads refuse loopback, private and link-local addresses (S-19/S-22) |
+| The phone companion (`freally-mobile`, `docs/mobile/`) | cleared | WebRTC between the user's own devices; the meeting point is PeerJS's free public broker (no account, nobody's renewal, the rule *Nothing to pay for, renew or remember*) or one the user sets; PeerJS is MIT. **Data:** the broker sees two connection ids and network addresses, never a file |
+| Collaboration (`freally-collab`) and webhooks | cleared | peer-to-peer between the user's own invitees; webhooks go where the user points them (a local ntfy included) |
+| Provenance signing (`freally-provenance`) | cleared | Ed25519 signatures with keys in the operating system's store (S-48: the portable plain key is moved and wiped) |
+| Keep-awake, paste catcher, diagnostics, settings, the CLI (`freally-power`, `freally-paste-catch`, `freally-diag`, `freally-settings`, `freally-cli`) | cleared | the owner's own code over documented OS APIs; diagnostics stay on the machine unless the user sends a report |
+| The Report button | cleared | the fleet's no-server report: a GitHub issue or an email the person reads and sends; a private app's issues go to the public `freally-bugs` |
+| The interface sounds (`public/ui/sfx/ui/`) | cleared | synthesised in code by the playbook's `blender/ui_sfx.py` (numpy DSP, no samples), held byte for byte to the set's manifest |
+| The hardware art, cursor, plot, EULA, UI and intro kits | cleared | the owner's own (Freally Bugs and the playbook), synced, never edited here |
+| The intro | cleared | the owner's own logo and the fleet's scanner, silent (intro kit `f1e814712e6c`); the old trap-beat intro, made from purchased sample packs, was removed on 2026-11-30 under the rule *No purchased sample, ever* |
+| Fonts | cleared | Inter and JetBrains Mono on the docs site (SIL OFL 1.1, with their licences); the app uses the system's own faces |
+| The docs site (`docs/`) | cleared | the fleet's site kit; the features page compares six commercial tools from their makers' own pages, checked 2026-10-02, with its sources listed (nominative and dated; to be re-checked or dropped when stale); no download is offered (`scripts/check-no-downloads.mjs`) |
+| Names of products and companies | cleared | plain factual mentions (Windows, Explorer, macOS, Linux, the compared tools, cloud providers, FFmpeg, WinFsp, PeerJS); no logo of theirs. The supply-chain audit records (`supply-chain/imports.lock`) name the auditors of other organisations' published `cargo vet` audits, as that format requires |
+| `.claude/skills/` (`frontend-design`, `ui-ux-pro-max`, `security-audit-skill-main`) | cleared | development aids for Claude, not shipped: Anthropic's (Apache-2.0), and two under MIT with their `LICENSE` files beside them |
+
+## Third-party code
+
+1,615 packages (the Rust and npm lock files, read 2026-12-05 by `Havoc Software\tools\agpl\licence_compat.py`): 1,597 permissive (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CC0, OFL and the like), 18 under MPL-2.0 or GPL-3.0 that the AGPL-3.0 can include (Tauri's `cssparser` and `selectors`, `symphonia`'s remaining crates, `option-ext`, `dtoa-short`, the build-time `lightningcss`, and the fleet's own `freally-window-picture`, GPL-3.0 at its `window-picture-v1` tag), none that it can't. `cargo deny check licenses` enforces the allow-list on every build.
+
+## The history (every pushed commit, every branch; checked 2026-12-05)
+
+- **Authors:** all 738 pushed commits are the owner's (his own addresses and his GitHub account) or Claude's at his direction; no outside contribution was ever merged.
+- **No secret or key:** the scan's seven hits are the strings `BEGIN … PRIVATE KEY` in doc comments and in a test that builds a dummy key (`AAAA`), not keys; no key file was ever committed. **No personal data** beyond the owner's commit address, which he has said may be public (2026-11-30), and freallyproducts@gmail.com; the other addresses are placeholders in tests and docs (`attacker.com`, a service-account example) and the PeerJS bundle's own. **No real person's name** (the 2,352 names of MIDI Master's former roster, exact case: the matches are ordinary words and translations, "Total", "Case", "Future", German "Solange" and "Metrik"); **no sample-pack name**; **no paid-plan wording** at the tip.
+- **Media:** the seven interface sounds (above), nothing else.
+- **Releases:** five, all drafts. No Actions artifact is live.
+
+## Found and changed
+
+- **2026-11-30 — the intro's trap beat** was built from purchased sample packs, whose terms don't allow them in software; removed, and the intro replaced (now the silent scanner).
+- **2026-12-05 — the merge preview decoded AAC**, whose later patents may still run: the decoder is out and banned (above).
+- **2026-12-05 — `docs/SECURITY.md` had lost its build-hardening section** in the November recovery, and the build scripts' comments claimed Control Flow Guard and pointer authentication that aren't on. Both now say what is true.
 
 ## The licence: AGPL-3.0-only, with a commercial licence on request (2026-12-04)
 

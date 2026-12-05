@@ -117,6 +117,10 @@ const auditIgnores = [
   "RUSTSEC-2026-0543", "RUSTSEC-2026-0370", "RUSTSEC-2026-0371", "RUSTSEC-2026-0372",
 ];
 
+// The legal gate: nothing flagged is released (TASK-LEGAL1), and its own test.
+step("legal: no open flag", "node scripts/check-legal-flags.mjs", repoRoot);
+step("legal: gate test", "node --test scripts/check-legal-flags.test.mjs", repoRoot);
+
 if (!uiOnly && hasRust) {
   // job: rustfmt
   // FIRST, ahead of clippy and test. Tauri validates

@@ -55,6 +55,9 @@ jobs:
           tool: cargo-vet@0.10.2
       - name: Run cargo vet
         run: cargo vet --locked
+      # The legal gate: nothing flagged is released (TASK-LEGAL1).
+      - name: Nothing flagged in the legal register
+        run: node scripts/check-legal-flags.mjs
 
   build:
     name: Build (${{ matrix.target.label }})
