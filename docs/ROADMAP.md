@@ -1,3 +1,10 @@
+## ▶▶▶ NEXT SESSION, FIRST — 2026-12-05, overnight (from the Havoc Software session)
+
+Read `Havoc Software\HANDOFF.md` › *HANDOFF 2026-12-05, overnight* first. **Held private for the owner's review** (`freally-private-docs\Havoc Software\audits\file-manager-and-sourcerer-before-public-2026-12-05.md`). This app's part:
+
+- **Done:** TASK-LEGAL1 (`docs/legal-review.md` + the flag gate); AAC out of the merge preview and banned; **Settings ▸ Accessibility** (`3106247`: its own tab over its own `[accessibility]` group); fixed: the helper's root-proof error had no words (`379ce7b`), security updates (`4c79b6d`), GNOME Files' background menu with no folder (`40b8b4a`), key actions sending the old passphrase after a change (`544d7f9`, found by the app leg), rustfmt and clippy (`728930d`, `f061b97`), the cursor kit behind (`5547544`). The hosted CI had not run green since 2026-09-28; it does again (cargo-vet is non-blocking: its backlog of unaudited versions is to audit, never to rubber-stamp).
+- **The app leg:** `--own-target` builds into `target/e2e-build` beside a running release; the leg now **refuses to start its app while any other File Manager runs** (`162b8fd`: they share the one-instance lock, the paste pipe and Explorer's entries; tonight a spec drove the owner's own build through Explorer). Last full run 110/113: `@library.keys` (the app, fixed), `@settings.forensic` (the spec, fixed `8805dfd`), `@look.caption` (a Windows Firewall prompt left the window inactive: environment). Re-run it when nothing else of File Manager is open.
+
 ## ▶▶▶ NEXT SESSION, FIRST — 2026-12-04, toward midnight (from the Havoc Software session): three new fleet rules
 
 The owner set three fleet rules tonight; each is in the global CLAUDE.md with his words. Each is a task here, in this order, after the work in hand:
