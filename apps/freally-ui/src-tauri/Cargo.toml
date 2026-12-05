@@ -35,7 +35,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # ⛔ A picture of this app's own window on the clipboard when the person sends a
 # report (the owner, 2026-12-03): the public Freally Bugs repository.
-freally-window-picture = { git = "https://github.com/MikesRuthless12/freally-bugs", tag = "window-picture-v1" }
+freally-window-picture = { version = "1.0.0", git = "https://github.com/MikesRuthless12/freally-bugs", tag = "window-picture-v1" }
 freally-core = { path = "../../../crates/freally-core", version = "1.0" }
 freally-hash = { path = "../../../crates/freally-hash", version = "1.0" }
 freally-history = { path = "../../../crates/freally-history", version = "1.0" }
