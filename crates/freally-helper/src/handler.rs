@@ -349,10 +349,6 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    /// ⛔ S-4 (Gemini's review, 2026-12-01; critical): the elevated copy
-    /// refused a link only at the path's last part, so a junction above it
-    /// redirected an elevated read or write anywhere on the disk.
-    #[cfg(windows)]
     /// A temporary folder with no link or junction anywhere above it: these
     /// tests make their own junctions, and S-4's "no link anywhere on either
     /// path" refuses a base that already has one. GitHub's Windows runner's
@@ -370,6 +366,10 @@ mod tests {
         tempfile::tempdir_in(&base).unwrap()
     }
 
+    /// ⛔ S-4 (Gemini's review, 2026-12-01; critical): the elevated copy
+    /// refused a link only at the path's last part, so a junction above it
+    /// redirected an elevated read or write anywhere on the disk.
+    #[cfg(windows)]
     #[test]
     fn the_elevated_copy_refuses_a_junction_above_either_end() {
         let tmp = plain_tempdir();
