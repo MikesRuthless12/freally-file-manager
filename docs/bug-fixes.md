@@ -8,9 +8,30 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-360 fixes, the newest on 2026-12-05.
+361 fixes, the newest on 2026-12-05.
 
 ## 2026-12
+
+### fix: the two ACL-count tests make their files in an ordinary folder
+
+`1a1588b`, 2026-12-05
+
+What broke: hosted run on a970653, clippy + test (windows-latest), the first
+run to reach freally-platform: nt_acl's
+a_files_own_entries_reach_its_copy_and_inherited_ones_stay_the_folders
+("the two entries set above", left 5, right 2) and meta's
+preserve_acls_reaches_a_copy_even_with_the_metadata_switch_off (left 4,
+right 1).
+
+Cause: each count is the set entries plus three, the runner's temp folder's
+own entries, which a file made there took as its own once icacls touched it.
+The same unusual folder as the OS error 1920 fixes before it.
+
+Fix: these two tests take their folder under the workspace's
+target/acl-test-tmp; their counts stay strict. The two ACL tests that passed
+on the runner are unchanged.
+
+Test: both pass here; clippy clean. The hosted Windows run proves the runner.
 
 ### fix: the last two smoke tests with an elevated copy use a plain folder too
 
