@@ -487,9 +487,6 @@
    * between them) in a translation and from `data-words` in English. Re-queried
    * every turn, because a translation rewrites the headline around it.
    */
-  var cycleTimer = null;
-  var cycleIndex = 0;
-
   function cycleWords(el) {
     var english = el.getAttribute('data-words') || el.textContent;
     var key = el.getAttribute('data-cycle');
@@ -504,36 +501,17 @@
       });
   }
 
-  function restartCycles() {
-    if (cycleTimer !== null) window.clearInterval(cycleTimer);
-    cycleTimer = null;
-    cycleIndex = 0;
-    if (reduceMotion || document.querySelector('.cycle') === null) return;
-    cycleTimer = window.setInterval(turnCycles, 2600);
-  }
-
-  function turnCycles() {
-    var items = document.querySelectorAll('.cycle');
-    cycleIndex += 1;
-    for (var i = 0; i < items.length; i += 1) turnOne(items[i]);
-  }
-
   /**
-   * Out and in again, by opacity: the phrase is inline (it wraps with the
-   * headline), and an inline box does not take a transform.
+   * Still since 2026-12-05 (the owner: nothing on a site loops but the scanner):
+   * each cycling phrase holds its first word, in the page's language, and no
+   * timer turns it.
    */
-  function turnOne(el) {
-    var words = cycleWords(el);
-    if (words.length < 2) return;
-    el.style.transition = 'opacity 300ms ease';
-    el.style.opacity = '0';
-    window.setTimeout(function () {
-      el.textContent = words[cycleIndex % words.length];
-      window.requestAnimationFrame(function () {
-        el.style.transition = 'opacity 380ms ease';
-        el.style.opacity = '1';
-      });
-    }, 320);
+  function restartCycles() {
+    var items = document.querySelectorAll('.cycle');
+    for (var i = 0; i < items.length; i += 1) {
+      var words = cycleWords(items[i]);
+      if (words.length > 0) items[i].textContent = words[0];
+    }
   }
 
   /** The cards' pointer spotlight. */

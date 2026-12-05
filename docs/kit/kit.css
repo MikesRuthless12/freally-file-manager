@@ -475,7 +475,6 @@ li::marker {
 .btn-primary {
   border-color: var(--accent);
   box-shadow: var(--glow-rest);
-  animation: btn-pulse 2.8s ease-in-out infinite;
 }
 
 .btn-primary:hover {
@@ -483,16 +482,6 @@ li::marker {
   border-color: var(--accent-bright);
   transform: translateY(-1px);
   box-shadow: var(--glow-hover);
-}
-
-@keyframes btn-pulse {
-  0%,
-  100% {
-    box-shadow: var(--glow-rest);
-  }
-  50% {
-    box-shadow: var(--glow-peak);
-  }
 }
 
 .btn-secondary {
@@ -915,18 +904,6 @@ main {
     rgba(80, 160, 20, 0.12) 36%,
     transparent 70%
   );
-  animation: orb-breathe 8s ease-in-out infinite alternate;
-}
-
-@keyframes orb-breathe {
-  from {
-    opacity: 0.8;
-    transform: translateX(-50%) scale(1);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) scale(1.08);
-  }
 }
 
 .hero__inner {
@@ -967,17 +944,6 @@ main {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18), 0 0 12px rgba(var(--accent-rgb), 0.9);
-  animation: dot-pulse 2.4s ease-in-out infinite;
-}
-
-@keyframes dot-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18), 0 0 10px rgba(var(--accent-rgb), 0.7);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0.08), 0 0 16px rgba(var(--accent-rgb), 1);
-  }
 }
 
 .hero__brand {
@@ -1063,13 +1029,6 @@ main {
   inset: 0;
   width: 100%;
   height: 100%;
-  animation: orbit-turn 120s linear infinite;
-}
-
-@keyframes orbit-turn {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .hero__core {
@@ -1080,7 +1039,6 @@ main {
   place-items: center;
   border-radius: 30%;
   background: radial-gradient(circle at 50% 42%, rgba(var(--accent-rgb), 0.16), transparent 70%);
-  animation: art-float 9s ease-in-out infinite alternate;
 }
 
 .hero__core img {
@@ -1108,15 +1066,6 @@ main {
   background-size: 100% 300%;
   mix-blend-mode: screen;
   animation: scan 5.5s linear infinite;
-}
-
-@keyframes art-float {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-12px);
-  }
 }
 
 @keyframes scan {
@@ -1468,17 +1417,6 @@ main {
 
 .rung--next::before {
   box-shadow: inset 0 0 0 2px var(--accent);
-  animation: rung-next 2.4s ease-in-out infinite;
-}
-
-@keyframes rung-next {
-  0%,
-  100% {
-    box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 0 rgba(var(--accent-rgb), 0.35);
-  }
-  50% {
-    box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 7px rgba(var(--accent-rgb), 0);
-  }
 }
 
 .rung--goal::before {
@@ -2553,22 +2491,20 @@ td.price {
 
 .marquee {
   overflow: hidden;
-  mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
   padding-block: 8px;
 }
 
 .marquee__track {
   display: flex;
-  width: max-content;
-  animation: marquee 45s linear infinite;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 16px;
 }
 
-.marquee:hover .marquee__track {
-  animation-play-state: paused;
-}
-
-[dir='rtl'] .marquee__track {
-  animation-name: marquee-rtl;
+/* Still since 2026-12-05 (the owner: nothing but the scanner loops): one copy of
+   the family, wrapped; the second copy only ever made the loop seamless. */
+.marquee__group[aria-hidden='true'] {
+  display: none;
 }
 
 .marquee__group {
@@ -2606,18 +2542,6 @@ td.price {
   color: var(--text-primary);
 }
 
-@keyframes marquee {
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-@keyframes marquee-rtl {
-  to {
-    transform: translateX(50%);
-  }
-}
-
 /* ── the turning wordmark (freallyproducts.com) ────────────────────────────
    ⛔ The owner, 2026-10-01: "the spinning on the Y-Axis that all my apps have,
    but ensure it says 'Freally Products' … keep it the same font size and green
@@ -2637,11 +2561,13 @@ td.price {
   line-height: 1.1;
 }
 
+/* ⛔⛔ The wordmark never turns, not even once (the owner, 2026-12-04: "ensure
+ * that the wordmark always stays still and never turns", every app and site):
+ * carved in depth, facing front. `site-kit/kit-still.test.mjs`. */
 .wordmark__spin {
   transform-style: preserve-3d;
   display: grid;
   place-items: center;
-  animation: wordmark-turn 7000ms cubic-bezier(0.62, 0, 0.38, 1) infinite;
 }
 
 .wordmark__layer {
@@ -2709,27 +2635,6 @@ td.price {
 
 .wordmark__layer[data-depth='1'] {
   text-shadow: 0 0 14px rgba(var(--accent-rgb), 0.5);
-}
-
-@keyframes wordmark-turn {
-  0%,
-  14% {
-    transform: rotateY(0deg);
-  }
-  50%,
-  64% {
-    transform: rotateY(180deg);
-  }
-  100% {
-    transform: rotateY(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wordmark__spin {
-    animation: none !important;
-    transform: rotateY(-22deg);
-  }
 }
 
 /* ── the product grid (freallyproducts.com) ────────────────────────────── */
@@ -2937,14 +2842,6 @@ td.price {
   border-radius: 50%;
   background: var(--success);
   box-shadow: 0 0 10px rgba(74, 222, 128, 0.9);
-  animation: dot-pulse-green 2.4s ease-in-out infinite;
-}
-
-@keyframes dot-pulse-green {
-  50% {
-    box-shadow: 0 0 16px rgba(74, 222, 128, 1);
-    opacity: 0.75;
-  }
 }
 
 /* ── motion: reveals on scroll (only when the script runs) ─────────────── */

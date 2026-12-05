@@ -77,18 +77,19 @@ export const LANGS = [
   'uk', 'vi', 'zh-CN',
 ];
 
-/** ⚠ The family, in the main site's order. Links are absolute: other sites. */
+/** ⚠ The family, in the main site's order. Links are absolute: other sites.
+ *  ⛔ One music product (the owner, 2026-12-04): MIDI Master and Takelight are
+ *  Freally Wavelyne's stock plugins, Handscore folds into it, Unloop's arranging
+ *  goes into MIDI Master, and Flipcopy retires; their own pages come off the site
+ *  (*"don't forget to remove the web site's pages for just "Takelight", "Unloop",
+ *  "Handscore", and "Flipcopy""*, *"and MIDI Master"*), so none is in the family. */
 export const FAMILY = [
-  { slug: 'midi-master', name: 'Freally MIDI Master' },
-  { slug: 'flipcopy', name: 'Freally Flipcopy' },
   { slug: 'wavelyne', name: 'Freally Wavelyne' },
-  { slug: 'unloop', name: 'Freally Unloop' },
-  { slug: 'handscore', name: 'Freally Handscore' },
-  { slug: 'takelight', name: 'Freally Takelight' },
   { slug: 'sourcerer', name: 'Freally Sourcerer' },
   { slug: 'teleprompt', name: 'Freally Teleprompt' },
   { slug: 'file-manager', name: 'Freally File Manager' },
   { slug: 'capture', name: 'Freally Capture' },
+  { slug: 'os', name: 'Freally OS' },
 ];
 const DOMAIN = 'https://freallyproducts.com/';
 
