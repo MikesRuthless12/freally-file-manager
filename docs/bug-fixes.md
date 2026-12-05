@@ -8,9 +8,50 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-357 fixes, the newest on 2026-12-05.
+359 fixes, the newest on 2026-12-05.
 
 ## 2026-12
+
+### fix: the helper program's and spawn tests' elevated copies use a plain folder too
+
+`7335156`, 2026-12-05
+
+What broke: hosted run on 6bec401, clippy + test (windows-latest), once the
+library's two tests passed: crates/freally-helper/src/bin/helper.rs:333,
+"expected ElevatedRetryOk after grant, got ElevatedRetryFailed { ... os
+error 1920 }".
+
+Cause: as in 6bec401, an elevated copy built under the system's temp folder,
+which on the runner has a component S-4's no-link walk refuses. The two spawn
+tests (phase_17d_spawn.rs), which run for real on the elevated runner, made
+their files the same way.
+
+Fix: each takes its folder under the workspace's target/helper-test-tmp, as
+the library's tests do (a small helper per file: the library's test helper is
+not visible from a program's or an integration test).
+
+Test: freally-helper's tests here (29, 7, 6, 11, 2 passed); clippy clean for
+Windows and for x86_64-unknown-linux-gnu.
+
+### fix: the junction test is Windows-only again, and its folder helper is on every OS
+
+`77a6c07`, 2026-12-05
+
+What broke: hosted run on 6bec401, clippy + test (ubuntu-latest): two E0425
+errors; clippy stopped.
+
+Cause: 6bec401 inserted plain_tempdir() between the junction test's S-4 doc
+comment and `#[cfg(windows)]` and the test itself, so the attribute gated the
+helper (Windows-only) and the junction test, which runs `mklink`, lost its
+Windows-only gate and its doc comment. Windows compiled; Linux did not.
+
+Fix: the helper above the test's own header, ungated; the S-4 doc comment,
+`#[cfg(windows)]` and `#[test]` back together on the junction test. The diff
+against the version before 6bec401 is now only the helper and the two
+tempdir lines.
+
+Test: freally-helper's tests 29/29 here; `cargo clippy -p freally-helper
+--tests --target x86_64-unknown-linux-gnu -- -D warnings` clean.
 
 ### fix: the elevated helper's two copy tests make their folders where no link sits above them
 
