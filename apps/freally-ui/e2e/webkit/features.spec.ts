@@ -1655,13 +1655,7 @@ feature("look.intro-skip", async ({ page, tauri }) => {
 
 // ── WebKit's own rules (Freally Flipcopy's TASK-097), each pinned ──────────
 
-test("WebKit: the wordmark stands still where WebKit cannot composite in 3D", async ({ page, tauri }) => {
+test("WebKit: no wordmark; the app's name is the title bar's (the owner, 2026-12-04)", async ({ page, tauri }) => {
   await boot(page, tauri);
-  const mark = page.locator(".wordmark, [data-wordmark]").first();
-  await expect(mark).toBeVisible();
-  const animation = await mark.evaluate((el) => {
-    const turning = [el, ...el.querySelectorAll("*")].map((n) => getComputedStyle(n).animationName).filter((a) => a && a !== "none");
-    return turning;
-  });
-  expect(animation, "nothing turns in 3D forever in WebKit").toEqual([]);
+  await expect(page.locator(".wordmark, [data-wordmark]")).toHaveCount(0);
 });

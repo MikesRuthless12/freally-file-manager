@@ -2162,11 +2162,11 @@
     },
     {
       "id": "look.still-while-copying",
-      "name": "The window draws nothing endlessly; the wordmark never turns",
+      "name": "The window draws nothing endlessly (the wordmark is retired: the name is the title bar's)",
       "specs": [
         "69-still-while-copying.spec.ts"
       ],
-      "webkit": "never: WebKit never turns the wordmark (no 3D compositing there), so there is nothing to rest; the window-wide animation check needs the real window",
+      "webkit": "never: the window-wide animation check needs the real window",
       "commands": [
         "bug_report_context",
         "destination_free_bytes",

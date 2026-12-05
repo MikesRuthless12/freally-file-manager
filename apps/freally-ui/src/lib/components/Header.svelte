@@ -7,7 +7,6 @@
 -->
 <script lang="ts">
   import ThroughputSpark from "./ThroughputSpark.svelte";
-  import Wordmark from "./Wordmark.svelte";
   import Icon from "../icons/Icon.svelte";
   import HardButton from "./controls/HardButton.svelte";
   import WindowIcon from "./window/Icon.svelte";
@@ -284,8 +283,6 @@
     <div class="brand" aria-hidden="true" aria-label={t("window-title")}>
       <Icon name="rocket" size={22} />
     </div>
-    <!-- The family's turning wordmark is the window's title (17.5f). -->
-    <Wordmark />
     <div class="summary">
       <StateBadge state={g.state} size="md" />
       <div class="metrics">
@@ -433,8 +430,9 @@
     height: 56px;
     min-height: 56px;
     display: grid;
-    /* The icon, the turning wordmark (17.5f), the summary, the actions. */
-    grid-template-columns: 28px auto 1fr auto;
+    /* The icon, the summary, the actions. The app's name is the title bar's
+       (caption.rs): no wordmark (the owner, 2026-12-04). */
+    grid-template-columns: 28px 1fr auto;
     align-items: center;
     gap: 12px;
     padding: 0 14px;

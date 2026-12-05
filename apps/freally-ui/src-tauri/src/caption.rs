@@ -1,17 +1,19 @@
-//! Roadmap 17.5f — the title bar: dark in dark mode, no title.
+//! Roadmap 17.5f — the title bar: dark in dark mode, and the app's name in it.
 //!
 //! The main window keeps its native frame and follows the active theme:
 //! the window's theme is set from it (`set_theme`, so the caption's
 //! glyphs and buttons are dark or light), and on Windows 11 the caption
 //! itself is painted the theme's ground, dark or light (`DWMWA_CAPTION_COLOR`; Windows 10
 //! ignores the colour and keeps the plain dark caption, the documented
-//! fallback). In the family the turning wordmark is the title, so the
-//! caption draws none (`WTNCA_NODRAWCAPTION`): the window keeps its title
-//! for the taskbar and Alt-Tab. Freally Flipcopy's TASK-083W design, built
-//! here in File Manager's own Tauri shell.
+//! fallback). ⛔⛔ The caption draws the window's title, plain text, as any
+//! desktop app's does (the owner, 2026-12-04: *"keep the titlebar that
+//! changes color with the app and keep the name inside the titlebar"*,
+//! *"Plain text"*): the family's wordmark, which stood in for the title while
+//! the caption drew none (`WTNCA_NODRAWCAPTION`), is retired, and `paint`
+//! clears that flag explicitly, so no window keeps it.
 //!
-//! macOS hides the title from the window's configuration (`hiddenTitle`);
-//! Linux gets what GTK honours (the dark preference through `set_theme`).
+//! macOS shows the title too (`hiddenTitle: false`); Linux gets what GTK
+//! honours (the dark preference through `set_theme`).
 
 /// `#rrggbb` (or `rgb(r, g, b)`) as a Windows `COLORREF`, `0x00BBGGRR`.
 pub fn colorref(css: &str) -> Option<u32> {
@@ -106,13 +108,14 @@ mod win {
     const WTA_NONCLIENT: i32 = 1;
     const WTNCA_NODRAWCAPTION: u32 = 0x1;
 
-    /// Paint the caption `colour` (the system's own when `None`) and stop it
-    /// drawing the title. Failures are ignored: Windows 10 refuses the
-    /// colour, which is the documented fallback rather than an error.
+    /// Paint the caption `colour` (the system's own when `None`), with the
+    /// title drawn: the no-draw-caption flag is masked and cleared. Failures
+    /// are ignored: Windows 10 refuses the colour, which is the documented
+    /// fallback rather than an error.
     pub fn paint(hwnd: *mut c_void, colour: Option<u32>) {
         let colour = colour.unwrap_or(DWMWA_COLOR_DEFAULT);
         let options = WtaOptions {
-            flags: WTNCA_NODRAWCAPTION,
+            flags: 0,
             mask: WTNCA_NODRAWCAPTION,
         };
         // SAFETY: documented dwmapi / uxtheme entry points on the top-level

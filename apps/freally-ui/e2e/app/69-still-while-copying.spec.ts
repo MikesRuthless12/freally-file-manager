@@ -3,8 +3,8 @@
  * waiting ring left spinning behind the job pane's hidden totals, and the
  * wordmark's turn, kept the window drawing forever, and every copy on the
  * PC ran slower while the app was open (10,000 small files: 5.59 s with
- * them turning, 4.35 s with them still). Idle, the only endless animation is
- * the wordmark's turn; while a copy runs, the wordmark rests too.
+ * them turning, 4.35 s with them still). The wordmark is retired since
+ * 2026-12-04 (the app's name is the title bar's); nothing turns forever.
  */
 
 import type { Page } from "@playwright/test";
@@ -28,13 +28,14 @@ const endless = (page: Page) =>
       }),
   );
 
-test("the window turns nothing forever out of sight, and the wordmark never turns @look.still-while-copying", async ({
+test("the window turns nothing forever out of sight, idle or copying @look.still-while-copying", async ({
   page,
   pickers,
 }) => {
   test.setTimeout(120_000);
   type Running = { name: string; seen: boolean };
-  const turning = (all: Running[]) => all.filter((a) => a.name.includes("wordmark-turn"));
+  // Nothing endless where no one can see it, idle or copying (owner, 2026-11-22).
+  const unseen = (all: Running[]) => all.filter((a) => !a.seen).map((a) => a.name);
   // A queued job's ring may spin (the leg shares one app with every spec
   // before this one); nothing may spin where no one can see it.
   const hidden = (await endless(page)).filter((a) => !a.seen).map((a) => a.name);
@@ -61,7 +62,7 @@ test("the window turns nothing forever out of sight, and the wordmark never turn
       const own = (await jobs(page)).find((j) => !!j.dst && into(j.dst).startsWith(into(dest)));
       if (own?.state === "running") {
         await page.waitForTimeout(300);
-        expect(turning(await endless(page)), "the wordmark stands still while a copy runs").toEqual([]);
+        expect(unseen(await endless(page)), "nothing turns out of sight while a copy runs").toEqual([]);
         looked = true;
       }
       await page.waitForTimeout(50);
@@ -69,8 +70,8 @@ test("the window turns nothing forever out of sight, and the wordmark never turn
     expect(looked, "the copy was seen running").toBe(true);
     const job = await ended(page, src, 90_000, dest);
     expect(job.state).toBe("succeeded");
-    // Done: it still stands still (owner, 2026-11-22: it never turns).
-    expect(turning(await endless(page)), "the wordmark never turns").toEqual([]);
+    // Done: nothing turns (owner, 2026-11-22).
+    expect(unseen(await endless(page)), "nothing turns forever out of sight").toEqual([]);
   } finally {
     await invoke(page, "update_settings", { dto: original });
   }

@@ -53,7 +53,7 @@ try {
   for (const s of spinners) console.log(`  spinner in ${s}`);
 
   // `--copy-test=<engine exe>|<src>|<dst root>`: the engine's copy timed with
-  // the window's animations running, the wordmark paused, and all paused.
+  // the window's animations running, and all paused (the wordmark is retired).
   const copyArg = process.argv.find((a) => a.startsWith('--copy-test='));
   if (copyArg) {
     const [exe, src, root] = copyArg.slice('--copy-test='.length).split('|');
@@ -69,9 +69,6 @@ try {
         document.head.append(s);
       }, css);
     time('animations running');
-    await pause('.wordmark__spin { animation-play-state: paused !important; }');
-    await sleep(1000);
-    time('the wordmark paused');
     await pause('* { animation-play-state: paused !important; }');
     await sleep(1000);
     time('every animation paused');

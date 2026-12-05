@@ -16,7 +16,7 @@
         "label": "main",
       "visible": false,
         "title": "Freally File Manager",
-        "hiddenTitle": true,
+        "hiddenTitle": false,
         "width": 1120,
         "height": 640,
         "minWidth": 960,
