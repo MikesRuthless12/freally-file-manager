@@ -32,8 +32,16 @@ export const REPO_ROOT = join(UI_ROOT, '..', '..');
 /** The triple every local release build passes, as the release workflow does. */
 export const TRIPLE = 'x86_64-pc-windows-msvc';
 
+/**
+ * Where cargo builds. `FM_E2E_TARGET_DIR` (the leg's `--own-target`) keeps the leg's
+ * build apart from a release the owner is running: on 2026-12-05 his File Manager held
+ * `target/<triple>/release/freally-file-manager.exe` and the leg's build could not
+ * replace it ("Access is denied").
+ */
+export const targetRoot = () => process.env.FM_E2E_TARGET_DIR || join(REPO_ROOT, 'target');
+
 /** Where `pnpm tauri build --target <triple>` leaves the release binaries. */
-export const releaseDir = () => join(REPO_ROOT, 'target', TRIPLE, 'release');
+export const releaseDir = () => join(targetRoot(), TRIPLE, 'release');
 
 /** The release app's program (roadmap 17.5s: never Sourcerer's `freally-ui.exe`). */
 export const APP_EXE = 'freally-file-manager.exe';

@@ -90,6 +90,13 @@ test("Explorer: the entries are written for the release app; its paste brings up
 }) => {
   test.skip(process.platform !== "win32", "Explorer's entries are Windows-only");
   test.skip(!existsSync(RELEASE_EXE), `no release app at ${RELEASE_EXE}`);
+  // ⛔ Explorer's entries are the owner's own while the leg runs beside his
+  // build (`--own-target`, 2026-12-05): this test would drive his registered
+  // copy, and pointing the entries at the leg's build would leave them there.
+  test.skip(
+    Boolean(process.env.FM_E2E_TARGET_DIR),
+    "the leg built into its own target beside the owner's build: Explorer's entries are his, untouched",
+  );
   const hadEntries = regValue(PASTE_KEY) !== null;
   try {
     execFileSync(RELEASE_EXE, ["--register-shell"], { windowsHide: true, stdio: "ignore" });

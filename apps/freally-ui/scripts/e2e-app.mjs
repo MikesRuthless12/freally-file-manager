@@ -23,7 +23,7 @@
  * windows are `Live-To-Do-List.md` rows, and the WebKit leg runs the
  * interface in the Linux container). Elsewhere it prints SKIPPED, with why.
  *
- * Usage: node scripts/e2e-app.mjs [--no-build] [--exe <path>] [--guided-test] [-- playwright args]
+ * Usage: node scripts/e2e-app.mjs [--no-build] [--own-target] [--exe <path>] [--guided-test] [-- playwright args]
  *
  * `--guided-test` runs the owner's guided pass instead of the specs (roadmap
  * 17.5m part 6; `pnpm test:guided`): his `Live-To-Do-List.md` walked on the
@@ -40,7 +40,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { argv, env, exit, platform } from 'node:process';
 
-import { appExe, emptied, REPO_ROOT, scratchDir, startApp, TRIPLE, UI_ROOT } from './lib/app.mjs';
+import { appExe, emptied, REPO_ROOT, scratchDir, startApp, targetRoot, TRIPLE, UI_ROOT } from './lib/app.mjs';
 
 // Playwright's own entry, run with this Node: `npx.cmd playwright` went
 // through the `.bin` shim, whose `%~dp0` cmd.exe reads as the current
@@ -107,12 +107,37 @@ function run(label, cmd, cmdArgs, opts = {}) {
   }
 }
 
+// `--own-target`: the leg builds into `target/e2e-build`, never over a release the
+// owner has running (its exe can't be replaced while it runs).
+if (flag('--own-target')) process.env.FM_E2E_TARGET_DIR = join(REPO_ROOT, 'target', 'e2e-build');
 const exe = value('--exe') ?? appExe();
 if (!flag('--no-build')) {
-  run('the release app', pnpm, ['tauri', 'build', '--target', TRIPLE, '--no-bundle'], { cwd: UI_ROOT });
+  run('the release app', pnpm, ['tauri', 'build', '--target', TRIPLE, '--no-bundle'], {
+    cwd: UI_ROOT,
+    env: { ...process.env, CARGO_TARGET_DIR: targetRoot() },
+  });
 }
 if (!existsSync(exe)) {
   console.error(`e2e-app: no release app at ${exe}`);
+  exit(1);
+}
+
+// ⛔ Never the owner's own app (found 2026-12-05, with his File Manager open):
+// every File Manager on this desktop shares Windows' one-instance lock, the
+// paste pipe and Explorer's entries, so a leg beside a running one handed his
+// copy a paste and its restart pass to him. The leg builds beside a running one
+// (`--own-target`), and starts its app only once none runs.
+const running = spawnSync('tasklist', ['/FI', 'IMAGENAME eq freally-file-manager.exe', '/FO', 'CSV', '/NH'], {
+  encoding: 'utf8',
+  windowsHide: true,
+}).stdout;
+const others = (running ?? '').split(/\r?\n/).filter((line) => line.toLowerCase().includes('freally-file-manager.exe'));
+if (others.length > 0) {
+  const pids = others.map((line) => line.split('","')[1]).join(', ');
+  console.error(
+    `e2e-app: another Freally File Manager is running (pid ${pids}): it shares the one-instance lock, the paste pipe ` +
+      `and Explorer's entries with the leg's app. Close it, then run the leg again.`,
+  );
   exit(1);
 }
 
