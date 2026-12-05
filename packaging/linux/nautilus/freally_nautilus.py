@@ -118,7 +118,10 @@ class FreallyMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         return items
 
     def get_background_items(self, *args):
-        folder = _uri_to_path(args[-1].get_uri())
+        # The folder shown is the last argument (Nautilus 3 passes the window
+        # first, 4 does not); with none there is nowhere to paste.
+        shown = args[-1] if args else None
+        folder = _uri_to_path(shown.get_uri()) if shown is not None else None
         return [_paste_item(folder)] if folder else []
 
     def _on_copy(self, _menu, paths):

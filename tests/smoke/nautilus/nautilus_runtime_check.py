@@ -85,10 +85,18 @@ def main():
     # 3. Empty selection -> no items.
     check(prov.get_file_items(None, []) == [], "empty selection should yield no items")
 
-    # 4. Background (empty-space) right-click contributes nothing.
+    # 4. Background (empty-space) right-click: "Paste with Freally File
+    #    Manager" into the folder shown (since 9f909a8), and nothing at all
+    #    when Nautilus hands no folder (found 2026-12-05: it raised
+    #    AttributeError on None, and this check still expected no items).
     check(
         prov.get_background_items(None, None) == [],
-        "get_background_items should be empty",
+        "get_background_items without a folder should be empty",
+    )
+    background = prov.get_background_items(None, _FakeFile("file:///tmp/drop%20here"))
+    check(
+        [item.get_property("label") for item in background] == ["Paste with Freally File Manager"],
+        "the background menu should offer Paste into the folder shown",
     )
 
     # 5. URI->path decoding (including percent-decoding) is correct.
