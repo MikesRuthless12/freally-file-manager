@@ -2075,6 +2075,17 @@ fn rel_dst(path: &str, strip_prefix: Option<&str>) -> Option<PathBuf> {
         _ => path,
     };
     let norm = stripped.replace('\\', "/");
+    // A Windows drive (`C:`) de-roots on every OS: on Linux and macOS `Path`
+    // reads it as a plain name, and a Windows snapshot restored there made a
+    // folder called `C:` (found 2026-12-05 by the hosted Linux run).
+    let norm = match norm.as_bytes() {
+        [drive, b':', rest @ ..]
+            if drive.is_ascii_alphabetic() && rest.first().is_none_or(|b| *b == b'/') =>
+        {
+            norm[2..].to_string()
+        }
+        _ => norm,
+    };
     let mut rel = PathBuf::new();
     for comp in Path::new(&norm).components() {
         match comp {
