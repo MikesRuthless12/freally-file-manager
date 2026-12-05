@@ -8,9 +8,30 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-359 fixes, the newest on 2026-12-05.
+360 fixes, the newest on 2026-12-05.
 
 ## 2026-12
+
+### fix: the last two smoke tests with an elevated copy use a plain folder too
+
+`0a8a05c`, 2026-12-05
+
+What broke: hosted run on 0f0f6f9, clippy + test (windows-latest), once every
+test of the helper crate itself passed: tests/smoke/phase_08_partials.rs:50,
+"expected ElevatedRetryOk, got ElevatedRetryFailed { ... os error 1920 }".
+
+Cause: as in 6bec401 and 7335156, an elevated copy built under the system's
+temp folder (here via TempDir::new), which on the runner has a component S-4's
+no-link walk refuses; phase_17d_helper.rs's elevated_retry_copies_a_real_file
+made its files the same way. Missed by the earlier sweep, which looked for
+tempdir() only.
+
+Fix: both take their folder under the workspace's target/helper-test-tmp.
+Every test that runs an elevated copy now does; the others (a hash test, the
+Unix root-proof tests) keep the system temp folder.
+
+Test: phase_08_partials 6/6, phase_17d_helper 11/11 here; clippy clean for
+Windows and x86_64-unknown-linux-gnu.
 
 ### fix: the helper program's and spawn tests' elevated copies use a plain folder too
 
