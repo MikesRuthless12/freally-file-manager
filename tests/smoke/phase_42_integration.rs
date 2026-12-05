@@ -425,26 +425,13 @@ fn scopeguard_remove(p: PathBuf) -> impl Drop {
 
 #[cfg(target_os = "windows")]
 fn alt_volume_root() -> Option<PathBuf> {
-    if let Ok(s) = std::env::var("FREALLY_PHASE42_ALT_VOL") {
-        let p = PathBuf::from(&s);
-        if p.is_dir() {
-            return Some(p);
-        }
-    }
-    for letter in ['D', 'E', 'F', 'G'] {
-        let candidate = PathBuf::from(format!("{letter}:\\"));
-        if candidate.is_dir() {
-            // Probe write — tempdir() inside it must succeed.
-            if let Ok(td) = tempfile::Builder::new()
-                .prefix("phase42-altvol-probe-")
-                .tempdir_in(&candidate)
-            {
-                drop(td);
-                return Some(candidate);
-            }
-        }
-    }
-    None
+    // ⛔ Only a volume the person names. It probed D:, E:, F: and G: and wrote
+    // a 256 MB file to the first that took one: on the owner's PC that is
+    // FREALLYBOOT, Freally OS's own test stick, which no other project writes
+    // to, and E: is a drive no session touches (found 2026-12-05, ci:local).
+    let s = std::env::var("FREALLY_PHASE42_ALT_VOL").ok()?;
+    let p = PathBuf::from(&s);
+    p.is_dir().then_some(p)
 }
 
 #[tokio::test(flavor = "multi_thread")]
