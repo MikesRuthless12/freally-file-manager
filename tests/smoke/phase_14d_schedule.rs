@@ -189,7 +189,9 @@ fn quoted_paths_with_spaces_and_quotes_survive_linux_render() {
         ScheduleHostOs::Linux,
     )
     .unwrap();
-    // Single-quote-wrapped: the render must include the bash escape
-    // sequence so a `'` inside the path doesn't break the quoting.
-    assert!(render.body.contains("'/path with space/spec.toml'"));
+    // One `ExecStart=` word in systemd's own double quotes: `ExecStart=` is
+    // not a shell, so the bash single quotes it once got could split or merge
+    // arguments (Gemini's review, S-38, 19cbe92; this test still asked for them
+    // until the hosted Linux run of 2026-12-05).
+    assert!(render.body.contains("\"/path with space/spec.toml\""));
 }
