@@ -116,6 +116,10 @@ fn deny_toml_ignore_block_matches_audit_ignore_flags() {
     let root = repo_root();
     let deny = read_to_string(&root.join("deny.toml"));
     let ci = read_to_string(&root.join(".github/workflows/ci.yml"));
+    // The local runner keeps the third copy (`auditIgnores`); found
+    // 2026-12-05, when an exception reached deny.toml and ci.yml only and
+    // ci:local's cargo-audit went red.
+    let local = read_to_string(&root.join("scripts/ci-local.mjs"));
 
     // Pull every RUSTSEC-* id mentioned in deny.toml's ignore section
     // and confirm cargo-audit ignores the same set. Drift between the
@@ -145,6 +149,10 @@ fn deny_toml_ignore_block_matches_audit_ignore_flags() {
         assert!(
             ci.contains(id),
             "ci.yml cargo-audit step is missing ignore for {id} (drift vs deny.toml)",
+        );
+        assert!(
+            local.contains(&format!("\"{id}\"")),
+            "scripts/ci-local.mjs auditIgnores is missing {id} (drift vs deny.toml)",
         );
     }
 }
