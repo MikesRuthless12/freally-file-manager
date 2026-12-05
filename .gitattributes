@@ -4,6 +4,11 @@
 # files keep the repo's existing per-file line endings.
 *.sh text eol=lf
 
+# Rust sources stay LF on every checkout (found 2026-12-05: GitHub's Windows runner
+# checks out with CRLF, and the tests that read their own source with include_str!
+# and look for a newline-then-brace found nothing). All 542 were committed LF already.
+*.rs text eol=lf
+
 # The docs site (the Freally site kit, 2026-10-04): its pages are compared byte
 # for byte by `node scripts/build-docs-site.mjs --check` (docs/kit/build.mjs),
 # so the site's own files and their sources stay LF on every checkout. The phone
