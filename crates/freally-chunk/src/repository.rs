@@ -2217,7 +2217,9 @@ mod tests {
     /// comparisons. One index by path, built once.
     #[test]
     fn a_restore_looks_its_paths_up_in_one_index() {
-        let src = include_str!("repository.rs");
+        // A Windows checkout may hold this file with CRLF endings (found
+        // 2026-12-05 on the hosted Windows run: the body's end was never found).
+        let src = include_str!("repository.rs").replace("\r\n", "\n");
         for name in ["restore_paths", "restore_preview"] {
             let start = src.find(&format!("pub fn {name}(")).unwrap();
             let body = &src[start..start + src[start..].find("\n    }\n").unwrap()];
