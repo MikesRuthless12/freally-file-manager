@@ -193,6 +193,7 @@ err-path-too-long = Caminho longo demais para o Windows (mais de 259 caracteres)
 err-path-invalid-encoding = Caminho rejeitado — a string contém UTF-8 inválido / caracteres de substituição
 err-helper-invalid-json = O auxiliar privilegiado recebeu JSON malformado; ignorando esta solicitação
 err-helper-grant-out-of-band = GrantCapabilities deve ser tratado pelo loop de execução do auxiliar, não pelo manipulador sem estado
+err-helper-root-proof = O auxiliar privilegiado não conseguiu provar que é executado como root, então não foi usado
 err-randomness-unavailable = Falha no gerador de números aleatórios do SO; não é possível gerar um id de sessão
 err-sparseness-mismatch = Não foi possível preservar o layout esparso no destino
 err-io-other = Erro de E/S desconhecido

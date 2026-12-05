@@ -193,6 +193,7 @@ err-path-too-long = Windows에서 너무 긴 경로입니다(259자 초과)
 err-path-invalid-encoding = 경로 거부됨 — 문자열에 잘못된 UTF-8 / 대체 문자가 포함됨
 err-helper-invalid-json = 권한 있는 도우미가 잘못된 형식의 JSON을 받았습니다. 이 요청을 무시합니다
 err-helper-grant-out-of-band = GrantCapabilities는 무상태 핸들러가 아니라 도우미 실행 루프에서 처리해야 합니다
+err-helper-root-proof = 권한 있는 도우미가 root로 실행 중임을 증명하지 못해 사용하지 않았습니다
 err-randomness-unavailable = OS 난수 생성기에 실패했습니다. 세션 ID를 생성할 수 없습니다
 err-sparseness-mismatch = 대상에서 희소 레이아웃을 보존할 수 없습니다
 err-io-other = 알 수 없는 I/O 오류

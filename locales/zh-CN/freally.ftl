@@ -193,6 +193,7 @@ err-path-too-long = 路径对 Windows 来说过长（超过 259 个字符）
 err-path-invalid-encoding = 路径被拒绝 — 字符串包含无效的 UTF-8 / 替换字符
 err-helper-invalid-json = 特权帮助程序收到格式错误的 JSON；已忽略此请求
 err-helper-grant-out-of-band = GrantCapabilities 必须由帮助程序运行循环处理，而非无状态处理程序
+err-helper-root-proof = 特权助手无法证明自己以 root 身份运行，因此未被使用
 err-randomness-unavailable = 操作系统随机数生成器失败；无法生成会话 ID
 err-sparseness-mismatch = 无法在目标位置保留稀疏布局
 err-io-other = 未知 I/O 错误

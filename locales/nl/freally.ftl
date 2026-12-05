@@ -193,6 +193,7 @@ err-path-too-long = Pad te lang voor Windows (meer dan 259 tekens)
 err-path-invalid-encoding = Pad geweigerd — tekenreeks bevat ongeldige UTF-8 / vervangingstekens
 err-helper-invalid-json = Bevoegde helper ontving onjuist gevormde JSON; dit verzoek wordt genegeerd
 err-helper-grant-out-of-band = GrantCapabilities moet door de run-loop van de helper worden afgehandeld, niet door de stateless handler
+err-helper-root-proof = De bevoorrechte helper kon niet aantonen dat hij als root draait en is daarom niet gebruikt
 err-randomness-unavailable = Generator voor willekeurige getallen van het besturingssysteem is mislukt; kan geen sessie-id aanmaken
 err-sparseness-mismatch = Sparse-indeling kon niet worden behouden op de bestemming
 err-io-other = Onbekende I/O-fout

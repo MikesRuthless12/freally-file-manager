@@ -193,6 +193,7 @@ err-path-too-long = Jalur terlalu panjang untuk Windows (lebih dari 259 karakter
 err-path-invalid-encoding = Jalur ditolak — string berisi UTF-8 tidak valid / karakter pengganti
 err-helper-invalid-json = Helper berhak istimewa menerima JSON yang rusak; permintaan ini diabaikan
 err-helper-grant-out-of-band = GrantCapabilities harus ditangani oleh run-loop helper, bukan handler tanpa keadaan
+err-helper-root-proof = Pembantu berhak istimewa tidak dapat membuktikan bahwa ia berjalan sebagai root, jadi tidak digunakan
 err-randomness-unavailable = Pembangkit angka acak OS gagal; tidak dapat membuat id sesi
 err-sparseness-mismatch = Tata letak sparse tidak dapat dipertahankan di tujuan
 err-io-other = Galat I/O tidak diketahui

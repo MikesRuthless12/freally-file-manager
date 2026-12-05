@@ -193,6 +193,7 @@ err-path-too-long = Pfad für Windows zu lang (über 259 Zeichen)
 err-path-invalid-encoding = Pfad abgelehnt — Zeichenkette enthält ungültiges UTF-8 / Ersatzzeichen
 err-helper-invalid-json = Privilegierter Helfer hat fehlerhaftes JSON erhalten; diese Anfrage wird ignoriert
 err-helper-grant-out-of-band = GrantCapabilities muss von der Helfer-Run-Loop verarbeitet werden, nicht vom zustandslosen Handler
+err-helper-root-proof = Der privilegierte Helfer konnte nicht nachweisen, dass er als root läuft, und wurde daher nicht verwendet
 err-randomness-unavailable = Zufallszahlengenerator des Betriebssystems fehlgeschlagen; es kann keine Sitzungs-ID erzeugt werden
 err-sparseness-mismatch = Sparse-Layout konnte am Ziel nicht erhalten werden
 err-io-other = Unbekannter E/A-Fehler

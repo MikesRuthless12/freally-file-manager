@@ -193,6 +193,7 @@ err-path-too-long = Windows には長すぎるパスです（259 文字超）
 err-path-invalid-encoding = パスが拒否されました — 文字列に無効な UTF-8 / 置換文字が含まれています
 err-helper-invalid-json = 特権ヘルパーが不正な形式の JSON を受信しました。この要求を無視します
 err-helper-grant-out-of-band = GrantCapabilities はステートレスハンドラーではなくヘルパーの run-loop で処理する必要があります
+err-helper-root-proof = 特権ヘルパーが root として動作していることを証明できなかったため、使用しませんでした
 err-randomness-unavailable = OS の乱数生成器が失敗しました。セッション ID を生成できません
 err-sparseness-mismatch = コピー先でスパースレイアウトを保持できませんでした
 err-io-other = 不明な I/O エラー

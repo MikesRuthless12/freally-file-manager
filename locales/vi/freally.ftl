@@ -193,6 +193,7 @@ err-path-too-long = Đường dẫn quá dài đối với Windows (hơn 259 ký
 err-path-invalid-encoding = Đường dẫn bị từ chối — chuỗi chứa UTF-8 không hợp lệ / ký tự thay thế
 err-helper-invalid-json = Trình trợ giúp đặc quyền nhận JSON sai định dạng; bỏ qua yêu cầu này
 err-helper-grant-out-of-band = GrantCapabilities phải do vòng lặp chạy của trình trợ giúp xử lý, không phải trình xử lý không trạng thái
+err-helper-root-proof = Trình trợ giúp đặc quyền không thể chứng minh nó chạy với quyền root nên đã không được dùng
 err-randomness-unavailable = Bộ tạo số ngẫu nhiên của hệ điều hành thất bại; không thể tạo ID phiên
 err-sparseness-mismatch = Không thể giữ bố cục thưa trên ổ đích
 err-io-other = Lỗi I/O không xác định

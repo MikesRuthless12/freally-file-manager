@@ -193,6 +193,7 @@ err-path-too-long = Percorso troppo lungo per Windows (oltre 259 caratteri)
 err-path-invalid-encoding = Percorso rifiutato — la stringa contiene UTF-8 non valido / caratteri di sostituzione
 err-helper-invalid-json = L'helper con privilegi ha ricevuto JSON non valido; richiesta ignorata
 err-helper-grant-out-of-band = GrantCapabilities deve essere gestito dal run-loop dell'helper, non dal gestore stateless
+err-helper-root-proof = L'helper privilegiato non è riuscito a dimostrare di essere eseguito come root, quindi non è stato usato
 err-randomness-unavailable = Il generatore di numeri casuali del sistema operativo non ha funzionato; impossibile generare un ID di sessione
 err-sparseness-mismatch = Impossibile preservare il layout sparso nella destinazione
 err-io-other = Errore di I/O sconosciuto

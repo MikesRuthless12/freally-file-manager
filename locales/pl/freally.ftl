@@ -193,6 +193,7 @@ err-path-too-long = Ścieżka za długa dla Windows (ponad 259 znaków)
 err-path-invalid-encoding = Ścieżka odrzucona — ciąg zawiera nieprawidłowy UTF-8 / znaki zastępcze
 err-helper-invalid-json = Uprzywilejowany pomocnik otrzymał nieprawidłowy JSON; żądanie zostaje zignorowane
 err-helper-grant-out-of-band = GrantCapabilities musi być obsłużone przez pętlę pomocnika, a nie bezstanowy moduł obsługi
+err-helper-root-proof = Uprzywilejowany pomocnik nie zdołał udowodnić, że działa jako root, więc nie został użyty
 err-randomness-unavailable = Generator liczb losowych systemu zawiódł; nie można utworzyć identyfikatora sesji
 err-sparseness-mismatch = Nie udało się zachować układu plików rzadkich w lokalizacji docelowej
 err-io-other = Nieznany błąd we/wy

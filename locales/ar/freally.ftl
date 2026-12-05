@@ -193,6 +193,7 @@ err-path-too-long = المسار أطول مما يحتمله Windows (أكثر 
 err-path-invalid-encoding = تم رفض المسار — تحتوي السلسلة على ترميز UTF-8 غير صالح / أحرف استبدال
 err-helper-invalid-json = استلم المساعد المميّز بيانات JSON مشوّهة؛ يتم تجاهل هذا الطلب
 err-helper-grant-out-of-band = يجب معالجة GrantCapabilities عبر حلقة تشغيل المساعد، وليس عبر المعالج عديم الحالة
+err-helper-root-proof = لم يتمكن المساعد ذو الصلاحيات من إثبات أنه يعمل بصلاحيات root، لذلك لم يُستخدم
 err-randomness-unavailable = فشل مولّد الأرقام العشوائية لنظام التشغيل؛ تعذّر إنشاء معرّف جلسة
 err-sparseness-mismatch = تعذّر الحفاظ على التخطيط المتفرّق في الوجهة
 err-io-other = خطأ إدخال/إخراج غير معروف

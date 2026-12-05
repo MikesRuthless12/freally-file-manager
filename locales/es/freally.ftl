@@ -193,6 +193,7 @@ err-path-too-long = Ruta demasiado larga para Windows (más de 259 caracteres)
 err-path-invalid-encoding = Ruta rechazada — la cadena contiene UTF-8 no válido o caracteres de reemplazo
 err-helper-invalid-json = El asistente con privilegios recibió un JSON con formato incorrecto; se ignora esta solicitud
 err-helper-grant-out-of-band = GrantCapabilities debe gestionarlo el bucle de ejecución del asistente, no el manejador sin estado
+err-helper-root-proof = El asistente con privilegios no pudo demostrar que se ejecuta como root, así que no se usó
 err-randomness-unavailable = El generador de números aleatorios del sistema falló; no se puede crear un id de sesión
 err-sparseness-mismatch = No se pudo conservar la estructura dispersa en el destino
 err-io-other = Error de E/S desconocido

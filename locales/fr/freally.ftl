@@ -193,6 +193,7 @@ err-path-too-long = Chemin trop long pour Windows (plus de 259 caractères)
 err-path-invalid-encoding = Chemin rejeté — la chaîne contient des caractères UTF-8 / de remplacement invalides
 err-helper-invalid-json = L'assistant privilégié a reçu un JSON malformé ; requête ignorée
 err-helper-grant-out-of-band = GrantCapabilities doit être traité par la boucle d'exécution de l'assistant, pas par le gestionnaire sans état
+err-helper-root-proof = L'assistant privilégié n'a pas pu prouver qu'il s'exécute en tant que root ; il n'a donc pas été utilisé
 err-randomness-unavailable = Le générateur de nombres aléatoires du système a échoué ; impossible de créer un identifiant de session
 err-sparseness-mismatch = La disposition creuse n'a pas pu être préservée sur la destination
 err-io-other = Erreur d'E/S inconnue

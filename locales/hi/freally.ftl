@@ -193,6 +193,7 @@ err-path-too-long = Windows के लिए पाथ बहुत लंबा
 err-path-invalid-encoding = पथ अस्वीकृत — स्ट्रिंग में अमान्य UTF-8 / प्रतिस्थापन वर्ण हैं
 err-helper-invalid-json = विशेषाधिकार प्राप्त हेल्पर को विकृत JSON मिला; इस अनुरोध को अनदेखा किया जा रहा है
 err-helper-grant-out-of-band = GrantCapabilities को हेल्पर रन-लूप द्वारा संभाला जाना चाहिए, स्टेटलेस हैंडलर द्वारा नहीं
+err-helper-root-proof = विशेषाधिकार प्राप्त सहायक यह साबित नहीं कर सका कि वह root के रूप में चल रहा है, इसलिए उसका उपयोग नहीं किया गया
 err-randomness-unavailable = OS रैंडम-नंबर जनरेटर विफल हुआ; सत्र आईडी नहीं बनाई जा सकती
 err-sparseness-mismatch = गंतव्य पर स्पार्स लेआउट संरक्षित नहीं किया जा सका
 err-io-other = अज्ञात I/O त्रुटि

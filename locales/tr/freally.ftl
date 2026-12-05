@@ -193,6 +193,7 @@ err-path-too-long = Windows için çok uzun yol (259 karakterden fazla)
 err-path-invalid-encoding = Yol reddedildi — dize geçersiz UTF-8 / değiştirme karakterleri içeriyor
 err-helper-invalid-json = Ayrıcalıklı yardımcı hatalı biçimli JSON aldı; bu istek yoksayılıyor
 err-helper-grant-out-of-band = GrantCapabilities, durumsuz işleyici tarafından değil yardımcı çalıştırma döngüsü tarafından işlenmelidir
+err-helper-root-proof = Ayrıcalıklı yardımcı root olarak çalıştığını kanıtlayamadı, bu yüzden kullanılmadı
 err-randomness-unavailable = İşletim sistemi rastgele sayı üreteci başarısız oldu; bir oturum kimliği üretilemiyor
 err-sparseness-mismatch = Seyrek düzen hedefte korunamadı
 err-io-other = Bilinmeyen G/Ç hatası
