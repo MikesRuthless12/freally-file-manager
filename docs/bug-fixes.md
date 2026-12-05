@@ -8,9 +8,415 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-334 fixes, the newest on 2026-12-04.
+357 fixes, the newest on 2026-12-05.
 
 ## 2026-12
+
+### fix: the elevated helper's two copy tests make their folders where no link sits above them
+
+`6bec401`, 2026-12-05
+
+What broke: hosted runs on cb87c7f and 9ca410a, clippy + test (windows-latest):
+"ElevatedRetryFailed { localized_key: \"err-path-escape\", message: \"The file
+cannot be accessed by the system. (os error 1920)\" }"; they pass here.
+
+Cause: S-4 (c158edd) makes the elevated copy refuse a link or junction
+anywhere on either path; these tests built their files under the system's
+temp folder, and the runner's has a component the no-follow walk cannot open.
+The rule is right; the tests' base was not plain.
+
+Fix: the two tests take their folders under the workspace's own
+target/helper-test-tmp (named without `..`, which the helper also refuses).
+The rule itself is unchanged. Whether real users' redirected folders meet the
+same refusal is a question for File Manager's session (the fleet handoff).
+
+Test: freally-helper's tests 29/29 here, clippy clean; the hosted Windows run
+proves the runner.
+
+### fix: the installer's licence is the AGPL in paragraphs again, as the MSI dialog needs
+
+`b847266`, 2026-12-05
+
+What broke: phase_16_package (hosted Linux run on 9ca410a, and ci:local):
+"installer-license.txt paragraph 0 differs from LICENSE".
+
+Cause: the licence switch (0ba7b58, 2026-12-04) copied the new AGPL LICENSE
+into installer-license.txt verbatim, hard-wrapped at 72 columns; WiX turns
+every line into its own spaced paragraph (06279b4), so the installer would
+have shown a gap after every line. Not seen sooner: cargo stops at the first
+failing test program, and no hosted Linux run had happened since.
+
+Fix: installer-license.txt is LICENSE unwrapped by the test's own rules, one
+line per paragraph, no blank lines (118 paragraphs).
+
+Test: phase_16_package 11/11.
+
+### fix: the instance-lock test says SKIP when a File Manager is already open on the desktop
+
+`916b9b9`, 2026-12-05
+
+What broke: ci:local (2026-12-05), rust: test: the only failure of the
+workspace's tests, "first call should report first instance".
+
+Cause: the instance lock (Local\freally-file-manager-instance-mutex-v1) is
+per session; the owner's own File Manager held it, so this test process could
+never be the first claimant.
+
+Fix: when the first claim already finds the lock held, the test prints SKIP
+and why, and stops; with no File Manager open it proves both claims as before.
+
+Test: run beside the owner's File Manager: SKIP with its reason; the rest of
+the gate: 496 of 497 in the crate and every other crate's tests passed.
+
+### fix: the helper spawn tests say SKIP outside an elevated run, as S-17 made the pipe admin-only
+
+`9ca410a`, 2026-12-05
+
+What broke: ci:local (2026-12-05), `cargo test -p freally-helper --features
+spawn-tests --test phase_17d_spawn`: elevated_retry_handshake_copies_file_non_elevated
+and elevated_retry_denied_before_grant timed out waiting for the helper.
+
+Cause: since 662fcfc (Gemini's review, S-17) a Windows helper pipe admits
+elevated processes only, with its own test that an unelevated one cannot
+connect; these two tests start an unelevated helper, so outside an elevated
+run the connection can never come.
+
+Fix: on Windows each test first asks whether it runs elevated (`net session`
+succeeds only then); if not it prints SKIP and why, and stops. An elevated
+run (the hosted Windows runner, an admin shell) still proves the handshake.
+
+Test: here, not elevated: both print "SKIP: the helper's pipe admits
+elevated processes only (S-17)" and pass; the hosted Windows run proves them.
+
+### fix: the unit tests stand in for Web Animations once, so a dialog's transition no longer fails the run
+
+`125fff0`, 2026-12-05
+
+What broke: `pnpm test:unit` (2026-12-05): 70 files, 375 tests passed, 2
+errors, exit 1, both while drop-staging-cancel.test.ts ran ("does not start
+the cancelled transfer").
+
+Cause: that test (B-66, d94f0cf) mounts DropStagingDialog, whose Svelte
+transition calls element.animate(), and jsdom has no Web Animations; only two
+other test files carried their own stand-in.
+
+Fix: one stand-in that finishes at once, in tests/unit/setup.ts, for every
+test file.
+
+Test: `pnpm test:unit`, watched failing first (2 errors, exit 1), now exit 0.
+
+### fix: the local-folder root's path-guard test uses a traversal as each OS spells one
+
+`965a506`, 2026-12-05
+
+What broke: hosted run on cb87c7f, clippy + test (ubuntu-latest):
+`validate_local_root(&dto(r"C:\backups\..\Windows")).is_err()` was false.
+
+Cause: on Linux and macOS `\` is no path separator, so that string is one
+odd file name there, not a way out of anything, and the guard rightly lets it
+through; the test (S-49) used only the Windows spelling.
+
+Fix: the test uses `/backups/../etc` off Windows and the Windows form on it.
+
+Test: the test itself; it passes here, and the hosted Linux run proves the
+other spelling.
+
+### fix: the cross-volume test writes only to a volume the person names, never the owner's drives
+
+`3c26445`, 2026-12-05
+
+What broke: ci:local (2026-12-05, 03:26): scenario_03_cross_volume_auto_overlapped
+created D:\phase42-xvol-MEkXOr\phase42-xvol.dst (256 MB) on D:, which on the
+owner's PC is FREALLYBOOT, Freally OS's own test stick (no other project
+writes to it); it ran for half an hour on the slow stick until the run was
+stopped. E:, next in its list, is a drive no session touches.
+
+Cause: alt_volume_root() probed D:, E:, F: and G: in turn and took the first
+that accepted a write.
+
+Fix: only FREALLY_PHASE42_ALT_VOL, a volume the person names; otherwise the
+scenario skips, saying how to give one.
+
+Test: the scenario run alone: "SKIP: no second mounted volume found (set
+FREALLY_PHASE42_ALT_VOL=<path> to override)"; nothing new on D:. The folder
+the stopped run left on the stick is left there for the owner.
+
+### fix: Rust sources check out with LF everywhere, so the tests that read their own source pass on Windows runners
+
+`cb87c7f`, 2026-12-05
+
+What broke: hosted run on 4cd56cc, clippy + test (windows-latest):
+crates/freally-chunk-remote/src/lib.rs:387, Option::unwrap on None.
+
+Cause: GitHub's Windows checkout writes text files with CRLF, and about a
+dozen tests read their own source with include_str! and find a function's
+end by a newline-then-brace that a CRLF file never holds. 4cd56cc fixed one
+such test; the rest were waiting.
+
+Fix: `*.rs text eol=lf` in .gitattributes. Every one of the 542 .rs files is
+committed LF already, so nothing in the repository changes; only a checkout
+that would have turned them CRLF now keeps them LF.
+
+Test: the hosted Windows run (`git ls-files --eol '*.rs'`: 542 i/lf).
+
+### fix: the Linux schedule smoke test asks for systemd's quoting, not the shell's
+
+`872e5cf`, 2026-12-05
+
+What broke: hosted run on 4cd56cc, clippy + test (ubuntu-latest):
+tests/smoke/phase_14d_schedule.rs:194, `render.body.contains("'/path with space/spec.toml'")`.
+
+Cause: 19cbe92 (Gemini's review, S-38) made the systemd unit quote its path
+as one `ExecStart=` word in systemd's own double quotes (`ExecStart=` is not a
+shell; bash single quotes could split or merge arguments), with a unit test of
+its own; this smoke test, which runs off Windows only, still asked for the old
+single quotes, and no hosted Linux run had happened since.
+
+Fix: the smoke test asks for "/path with space/spec.toml" in double quotes.
+
+Test: the smoke test itself on the hosted Linux run; the renderer's own S-38
+unit test already holds the same form.
+
+### fix: SECURITY.md says the supply-chain gates again, and drops two stale "follow-ups"
+
+`822fbf1`, 2026-12-05
+
+What broke: phase_17b_supply_chain (2026-12-05): "docs/SECURITY.md must call
+out the cargo audit gate as live".
+
+Cause: the file came back from the November recovery without its Phase 17b
+section (the sentences were never in the tracked history: the file was
+gitignored then), so the test, which runs only where the file is on disk,
+has been red since. Two remarks in the hardening section ("the build.rs
+comment says otherwise; a follow-up") were made stale tonight, when those
+comments were corrected.
+
+Fix: a Phase 17b section saying what is true today: cargo audit on every push
+(and ci:local), its exceptions in three places held together by a test;
+cargo vet on every push, non-blocking there, blocking at a tagged release,
+audits never blanket exemptions. The two remarks say "each build.rs says so".
+
+Test: phase_17b_supply_chain 5/5, phase_17g_hardening 5/5.
+
+### fix: ci:local's cargo-audit ignores what deny.toml and the hosted job ignore, and a test holds all three
+
+`c1cf72f`, 2026-12-05
+
+What broke: ci:local (2026-12-05): cargo-audit red on curve25519-dalek 4.1.3's
+RUSTSEC-2026-0620.
+
+Cause: the exception (4c79b6d) went into deny.toml and ci.yml but not into the
+third copy, scripts/ci-local.mjs's `auditIgnores` ("update all three
+atomically"); the lockstep test checked only deny.toml against ci.yml.
+
+Fix: the id in auditIgnores; deny_toml_ignore_block_matches_audit_ignore_flags
+now holds scripts/ci-local.mjs to deny.toml too.
+
+Test: the extended lockstep test (the committed runner lacked the id: the
+check would have failed); phase_17b 5/5.
+
+### fix: the restore-index test reads its own source whatever the line endings
+
+`4cd56cc`, 2026-12-05
+
+What broke: hosted run 47499861602 (8805dfd), clippy + test (windows-latest):
+repository.rs:2212, `called Option::unwrap() on a None value`.
+
+Cause: the test (O-17, 2026-12-04) reads repository.rs with include_str! and
+finds each function's end by "\n    }\n"; GitHub's Windows checkout holds the
+file with CRLF endings, so the end was never found. It passed here, where the
+checkout is LF.
+
+Fix: the source is read with its line endings made "\n" first.
+
+Test: the test itself; its search shown failing on a CRLF copy and passing
+once normalised.
+
+### fix: a Windows snapshot restored on Linux or macOS no longer makes a folder called "C:"
+
+`7985c28`, 2026-12-05
+
+What broke: hosted run 47499861602 (8805dfd), clippy + test (ubuntu-latest):
+rel_dst(r"C:\Users\mike\Docs2\c.txt", Some("C:/Users/mike/Docs")) gave
+"C:/Users/mike/Docs2/c.txt" on Linux, where Windows gives
+"Users/mike/Docs2/c.txt".
+
+Cause: the restore keeps only a path's Normal components to de-root it; on
+Windows `C:` is a Prefix component and goes, but on Linux and macOS `Path`
+reads `C:` as an ordinary name, so a Windows snapshot restored there wrote
+its files under a folder named `C:`.
+
+Fix: a leading drive (`X:` then `/` or nothing) is taken off on every OS,
+before the components are read.
+
+Test: the existing B-33 test (watched failing on the hosted Linux run); the
+repository tests pass here (15).
+
+### fix: after a passphrase change, the repository's key actions no longer send the old passphrase
+
+`544d7f9`, 2026-12-05
+
+What broke: the app leg (2026-12-05), @library.keys: the passphrase changed
+from pw-one to pw-two, then Revoke on the recovery key: the guard caught
+"repository_remove_key: incorrect repository passphrase".
+
+Cause: since 97464a4 (Gemini's review, S-34) every key action (add, revoke,
+generate a recovery key) sends the wizard's "Existing password". A passphrase
+change cleared its own two fields but left the old passphrase there, a
+credential that no longer opens the repository.
+
+Fix: when "Existing password" held the passphrase just replaced, it holds the
+new one (still cleared when the wizard closes, S-67).
+
+Test: tests/unit/key-auth-after-passphrase-change.test.ts (watched failing
+first: the revoke sent pw-one); the wizard's secrets test still passes.
+
+### fix: clippy: the accessibility test's struct update that changed nothing
+
+`f061b97`, 2026-12-05
+
+What broke: hosted run 47498403945 (40b8b4a), clippy + test (ubuntu-latest and
+windows-latest): `-D clippy::needless-update` at crates/freally-settings/src/lib.rs,
+`..AccessibilitySettings::default()` after all four fields were named.
+
+Cause: tonight's accessibility test (3106247) named every field and still
+spread the default.
+
+Fix: the spread is gone. `cargo clippy -p freally-ui -p freally-settings
+-p freally-mergeview --all-targets -- -D warnings` is clean; the test passes.
+
+### fix: the cursor kit synced to ae6e8fc4d6f8 (Gemini's kit findings), so check-cursor-kit passes
+
+`5547544`, 2026-12-05
+
+What broke: the local CI gate `check-cursor-kit` (2026-12-05): "src/cursor-kit is
+035d0c667378, the kit's source is ae6e8fc4d6f8".
+
+Cause: Freally Bugs 006ea31 fixed Gemini's findings in the cursor kit (held
+for the Freally OS soak), and the fleet sync that follows a kit change never
+reached this app.
+
+Fix: `node "Freally Bugs/cursor-kit/sync-kit.mjs"`, the kit and its checker,
+byte for byte; never edited here.
+
+Test: check-cursor-kit passes; the app's cursor unit tests pass on the new kit.
+
+### fix: GNOME Files: the background menu with no folder offers nothing instead of raising
+
+`40b8b4a`, 2026-12-05
+
+What broke: hosted run 47497435140, "nautilus runtime load (GNOME Files
+extension)": get_background_items(None, None) raised
+`'NoneType' object has no attribute 'get_uri'`.
+
+Cause: 9f909a8 gave the background menu "Paste with Freally File Manager"
+into the folder shown, reading `args[-1].get_uri()` with no check; the runtime
+check still expected the background menu to contribute nothing.
+
+Fix: with no folder there is nowhere to paste, so nothing is offered; with a
+folder, Paste into it. The check now asserts both.
+
+Test: tests/smoke/nautilus/nautilus_runtime_check.py (watched failing on the
+hosted run), against the real Nautilus 3.0 typelib on the hosted job.
+
+### fix: security updates: wasmtime 50.0.4, cookie 0.18.3, curve25519-dalek 5.1, off a yanked pin-project-lite
+
+`4c79b6d`, 2026-12-05
+
+What broke: hosted run 47497435140 (162b8fd): cargo-audit (RustSec advisories)
+and cargo-deny (licenses + advisories) red. File Manager's hosted CI had not
+run green since 2026-09-28; advisories published since then were in its
+lockfile.
+
+Cause and fix, each a compatible update in Cargo.lock:
+- wasmtime 50.0.2 (the plugin sandbox): RUSTSEC-2026-0633, -0634, -0635
+  (memory corruption instantiating a non-exported component module, Cranelift
+  spillslot offsets, a host-side panic on partial writes) -> 50.0.4, with its
+  cranelift and pulley family;
+- cookie 0.18.1: RUSTSEC-2026-0594 (nonces can repeat across a fork) -> 0.18.3;
+- curve25519-dalek 5.0.0: RUSTSEC-2026-0620 -> 5.1.0;
+- pin-project-lite 0.2.17, yanked -> 0.2.19.
+
+One exception, written into deny.toml and the audit job together (the Phase
+17b lockstep): curve25519-dalek 4.1.3's RUSTSEC-2026-0620 is in its AVX-512
+IFMA backend, which its build script compiles only on a nightly compiler
+(`cfg(all(curve25519_dalek_backend = "simd", nightly))`); this workspace
+builds on the pinned stable toolchain. 4.x comes with age 0.11 and has no fix
+below 5.1; drop it when age moves.
+
+(the rest: `git show 4c79b6d`)
+
+### fix: rustfmt: the no-AAC test is formatted
+
+`728930d`, 2026-12-05
+
+What broke: hosted run 47497435140 (162b8fd), rustfmt: `cargo fmt --all --
+--check` wanted the assertion in no_aac_decoder_is_built_in (34ce781,
+2026-12-05) split across lines.
+
+Cause: the test was written by hand and never put through cargo fmt.
+
+Fix: cargo fmt -p freally-mergeview; `cargo fmt --all -- --check` is clean.
+
+### fix: the app leg never reaches the owner's own File Manager
+
+`162b8fd`, 2026-12-05
+
+What broke: 2026-12-05, the owner's File Manager open (pid 20728, started from
+target/x86_64-pc-windows-msvc/release) while the leg ran:
+1. the build could not replace that exe ("Access is denied");
+2. @shell.explorer-entries registered and drove Explorer's paste for that same
+   path, his registered build: Explorer started his copy (`--paste` into the
+   leg's scratch folder, pid 13152, left running);
+3. the restart pass's app exited at once, four times (code 0): every File
+   Manager here shares the one-instance lock and the paste pipe.
+
+Cause: the leg assumed no other File Manager runs, and the Explorer spec
+writes and drives the entries of the repository's default release path, which
+is also where the owner's build lives.
+
+Fix: `--own-target` builds into target/e2e-build (FM_E2E_TARGET_DIR,
+`targetRoot()`); the leg starts its app only when no other File Manager runs,
+and says which pid to close; under `--own-target` the Explorer-entries spec
+skips, saying the entries are the owner's.
+
+Test: run against tonight's state, the leg now stops before starting its app,
+naming the running File Manager (exit 1).
+
+### fix: the privileged helper's root-proof error has its words in every language
+
+`379ce7b`, 2026-12-05
+
+What broke: `cargo run -p xtask -- i18n-lint` (2026-12-05): "keys referenced in
+source but missing from `en`: [err-helper-root-proof]".
+
+Cause: bfdc94c (Gemini's review, S-17, 2026-12-04) made the helper prove it
+runs as root on Linux and macOS, and its failure names the key
+err-helper-root-proof (crates/freally-helper/src/handler.rs), which no locale
+file held; a person would have read the key instead of a sentence.
+
+Fix: the sentence in all 18 languages, beside the helper's other errors.
+
+Test: the i18n-lint gate (watched failing first), now OK: 18 locales, 1624
+keys each.
+
+### SECURITY.md: the build-hardening section restored, and what isn't on said plainly
+
+`10e1bf1`, 2026-12-05
+
+phase_17g_hardening was red: docs/SECURITY.md lost its Phase 17g section in the November recovery,
+and the test requires it to name RELRO. Written back from what the builds do (fat LTO, one codegen
+unit, panic=abort; Linux full RELRO, BIND_NOW, noexecstack). Writing it found two claims in the build
+scripts' comments that aren't true: Windows Control Flow Guard is not automatic (rustc needs
+-C control-flow-guard) and aarch64-apple-darwin has no pointer authentication (it is arm64, not
+arm64e). The comments and the doc now say so; turning them on is a follow-up.
+
+### cargo-deny: the window-picture git pin carries its version, so bans no longer fails on a wildcard
+
+`1dc7cfc`, 2026-12-05
+
+`cargo deny check bans` was red before tonight: deny.toml denies wildcards, and a git dependency
+without a version counts as one. The pin now says version 1.0.0 (what the tag builds).
 
 ### Repository keys: removing a key, migrating, exporting, replicating and reusing an open repository all ask for its passphrase (Gemini's review, S-34; the owner: "ask for it", 2026-12-04)
 
