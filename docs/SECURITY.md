@@ -155,6 +155,17 @@ deltas:
   starts. No telemetry is emitted otherwise — consistent with the "we do
   not phone home" rule below.
 
+## Phase 17g — build hardening (shipped)
+
+Every release binary (the app, the `freally` CLI and the elevated helper) is built with:
+
+- **`[profile.release]`** (workspace `Cargo.toml`): `lto = "fat"` and `codegen-units = 1`, so the optimizer prunes unreachable code paths across crates (fewer gadgets), and `panic = "abort"`, so a panic inside an `unsafe` block can't be caught and resumed: no `_Unwind_*` frames in a release build.
+- **Linux linker flags** (each crate's `build.rs`): full RELRO (`-Wl,-z,relro` with `-Wl,-z,now`, so the GOT is read-only after start-up and every symbol is bound before `main`) and a non-executable stack (`-Wl,-z,noexecstack`).
+- **Windows:** the MSVC linker's defaults, ASLR with high entropy (`/DYNAMICBASE`, `/HIGHENTROPYVA`) and DEP (`/NXCOMPAT`). Control Flow Guard is **not** on: rustc emits it only with `-C control-flow-guard`, which no build sets yet (the CLI's `build.rs` comment says otherwise and is wrong; a follow-up).
+- **macOS:** Apple's linker defaults, a position-independent executable and a non-executable stack. Pointer authentication is not on: `aarch64-apple-darwin` is plain arm64, not arm64e (the helper's `build.rs` comment says otherwise; a follow-up).
+
+`tests/smoke/phase_17g_hardening.rs` pins the profile, the three build scripts' flags and this section.
+
 ## What we will not do
 
 - Telemetry. The app does not phone home. Any future opt-in telemetry will

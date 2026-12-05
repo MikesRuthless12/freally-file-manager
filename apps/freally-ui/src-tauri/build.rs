@@ -23,9 +23,9 @@
 fn main() {
     // Phase 17g — Linux RELRO + BIND_NOW + noexecstack for the
     // `freally-ui` Tauri binary. Mirrors the build.rs in
-    // `crates/freally-cli/build.rs`. Other targets fall through
-    // — Windows /guard:cf is automatic on MSVC, macOS arm64
-    // PAC+BTI is automatic on the Apple linker.
+    // `crates/freally-cli/build.rs`. Other targets fall through to
+    // their linkers' defaults (docs/SECURITY.md, Phase 17g: no Control
+    // Flow Guard or pointer authentication is on yet).
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if target_os == "linux" {
         println!("cargo:rustc-link-arg=-Wl,-z,relro");

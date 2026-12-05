@@ -15,12 +15,12 @@
 // gcc 4.5 / binutils 2.20 but we declare it explicitly so a
 // downgraded toolchain still produces a hardened binary.
 //
-// Windows: MSVC's default toolchain emits `/guard:cf` (Control Flow
-// Guard) automatically; we rely on it.
+// Windows: the MSVC linker's defaults give ASLR (high entropy) and DEP.
+// Control Flow Guard is not on: rustc emits it only with
+// `-C control-flow-guard`, which no build sets yet (docs/SECURITY.md).
 //
-// macOS arm64: PAC + BTI are enabled by default in the Apple linker
-// on the current GitHub-hosted runners; no `cargo:rustc-link-arg`
-// needed.
+// macOS: Apple's linker defaults give a PIE and a non-executable stack.
+// No pointer authentication: aarch64-apple-darwin is arm64, not arm64e.
 //
 // All other targets fall through to the default linker flags.
 
