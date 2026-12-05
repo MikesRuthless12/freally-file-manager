@@ -85,8 +85,37 @@ async fn connect_helper(caps: &str) -> (impl AsyncRead + AsyncWrite, std::proces
     (stream, child)
 }
 
+/// Since S-17 (662fcfc) a Windows helper pipe admits elevated processes only
+/// (`an_unelevated_process_cannot_connect` proves the refusal), so the
+/// handshake below can be proved only from an elevated run; anywhere else it
+/// says so and stops, never fails for the wrong reason (found 2026-12-05:
+/// ci:local, not elevated, timed out waiting for a connection that can't come).
+fn needs_elevation(test: &str) -> bool {
+    #[cfg(windows)]
+    {
+        // `net session` succeeds only with an administrator's elevated token.
+        let elevated = Command::new("net")
+            .arg("session")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !elevated {
+            eprintln!(
+                "[phase-17d][{test}] SKIP: the helper's pipe admits elevated processes only (S-17); run elevated to prove the handshake"
+            );
+            return true;
+        }
+    }
+    let _ = test;
+    false
+}
+
 #[tokio::test]
 async fn elevated_retry_handshake_copies_file_non_elevated() {
+    if needs_elevation("handshake") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let src = dir.path().join("src.bin");
     let dst = dir.path().join("dst.bin");
@@ -142,6 +171,9 @@ async fn elevated_retry_handshake_copies_file_non_elevated() {
 
 #[tokio::test]
 async fn elevated_retry_denied_before_grant() {
+    if needs_elevation("denied-before-grant") {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let src = dir.path().join("src.bin");
     let dst = dir.path().join("dst.bin");
