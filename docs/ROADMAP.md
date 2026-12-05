@@ -1,5 +1,13 @@
 ## ▶▶▶ NEXT SESSION, FIRST — 2026-12-05, overnight (from the Havoc Software session)
 
+**⛔ First, before anything else (the owner, 2026-12-05 ~07:35, who runs it from this session's window):** run **the app test**, the whole release app over CDP: `npm run test:e2e:app`. Write its log to `C:\Users\miken\.claude\ci-logs\Freally File Manager\app-leg-full-YYYYMMDD-HHMM.log` and report it test by test against the last run, `app-leg-full-20261205-0146.log`.
+- **Last night: 110/113.** Its three reds are fixed:
+  - `162b8fd`: the leg drove the owner's own build; it now refuses to start beside any running File Manager.
+  - `8805dfd`: the forensic spec's vault passphrase.
+  - `544d7f9`: the repository wizard's key after a passphrase change.
+- **Every File Manager is closed** (the owner's copy handler, pid 20728, was closed on his word around 07:33), so the test can start at once. It takes the screen and the mouse while it runs; he is at the PC and asked for it.
+- **Then GitHub's run on `ea99430`** (below in the fleet handoff): its Windows clippy + test has gone red one test at a time, each time GitHub's temp folder, never the app; fix the next one the same way until it is green.
+
 Read `Havoc Software\HANDOFF.md` › *HANDOFF 2026-12-05, overnight* first. **Held private for the owner's review** (`freally-private-docs\Havoc Software\audits\file-manager-and-sourcerer-before-public-2026-12-05.md`). This app's part:
 
 - **Done:** TASK-LEGAL1 (`docs/legal-review.md` + the flag gate); AAC out of the merge preview and banned; **Settings ▸ Accessibility** (`3106247`: its own tab over its own `[accessibility]` group); fixed: the helper's root-proof error had no words (`379ce7b`), security updates (`4c79b6d`), GNOME Files' background menu with no folder (`40b8b4a`), key actions sending the old passphrase after a change (`544d7f9`, found by the app leg), rustfmt and clippy (`728930d`, `f061b97`), the cursor kit behind (`5547544`). The hosted CI had not run green since 2026-09-28; it does again (cargo-vet is non-blocking: its backlog of unaudited versions is to audit, never to rubber-stamp).
