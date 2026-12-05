@@ -7,8 +7,8 @@
  * from the intro's first second.
  *
  *  - `@look.intro`: the intro's own transparent window shows the app's icon
- *    alone (the owner, 2026-11-30: no scene and no sound until a new intro is
- *    made from the app's own sounds), the main window waits hidden behind it,
+ *    with the website's scanner sweeping down it four times, silent (the owner,
+ *    2026-12-04), the main window waits hidden behind it,
  *    the intro is photographed, and it hands over: its window
  *    gone, the main window shown, the intro recorded as played through
  *    (`splash_finished`, `splash_seen`);
@@ -16,7 +16,7 @@
  *    screen*; chosen and applied, the next start shows the main window at
  *    once and no intro.
  *
- * The icon alone, its size and its schedule are pinned by the unit tests
+ * The scanner, its size and its schedule are pinned by the unit tests
  * (`splash_window.test.ts`, `splash_resume.test.ts`).
  */
 
@@ -54,10 +54,11 @@ test("the Freally intro: a plain start plays File Manager's own intro in its win
   expect(await mainShown(page), "the main window, hidden while the intro plays").toBe(false);
   const stage = splash.locator(".splash-stage");
   await expect(stage, "the intro showing").toHaveAttribute("data-playing", "true", { timeout: 5_000 });
-  // ⛔ The icon alone (the owner, 2026-11-30): no scene, no sound, the size the scene drew it.
-  const icon = splash.locator("img.splash-icon");
+  // ⛔ The website's scanner over the icon (the owner, 2026-12-04): no scene, no sound, the logo at
+  // 84 % of the 560 px window.
+  const icon = splash.locator(".freally-scan img.freally-scan__logo");
   await expect(icon, "the app's icon").toBeVisible();
-  expect(await icon.evaluate((el) => [el.clientWidth, el.clientHeight]), "470 px, as the scene drew it").toEqual([470, 470]);
+  expect(await icon.evaluate((el) => [el.clientWidth, el.clientHeight]), "470 px, 84 % of the window").toEqual([470, 470]);
   expect(await splash.locator("canvas").count(), "no scene").toBe(0);
 
   // Photographed through its play: the start, the middle, near the end.

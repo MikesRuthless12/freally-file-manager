@@ -1,16 +1,17 @@
-// ⛔⛔ THE FREALLY INTRO IS THE ICON ALONE (the owner, 2026-11-30: "i just want the icon for the
-// intro of the app, and i want it the same size as the intro picture/blender render is even now,
-// just remove everything accept for the image"). Its beat was made from purchased sample packs and
-// its melody from a purchased loop, which no sample licence allows inside an app, so the scene and
-// its sound are gone (the global rule *No purchased sample, ever*). Pinned: the page shows only the
-// icon, still and silent, at the size the scene drew it; and its timings agree with the stylesheet
-// and Rust's `SPLASH_MS`, so the window never closes early or lingers.
+// ⛔⛔ THE FREALLY INTRO, from 2026-12-04: the app's logo with freallyproducts.com's scanner
+// sweeping down it four times, silent, then the app (the owner: "the image for the actual intro
+// using the same thing as the website does on the freallyproducts.com main page with the logo
+// …, where that scanner type of bar goes down it and then starts back at the top, it can do that
+// like 4 times and then go right into the app"; "no music, nothing else"). The intro kit's `scan`
+// layer, synced, never edited here. Pinned: the page mounts the kit's scanner over the icon and
+// nothing else; its timings agree with the kit, the stylesheet and Rust's `SPLASH_MS`, so the
+// window never closes early or lingers; reduced motion takes the kit's still.
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { HOLD_MS, LEAVE_MS as KIT_LEAVE_MS } from "../../src/intro-kit/core/intro.js";
+import { LEAVE_MS, SCAN_MS, SWEEPS } from "../../src/intro-kit/scan/scan.js";
 
 const SRC = resolve("src");
 const CSS = readFileSync(join(SRC, "splash", "window.css"), "utf8");
@@ -18,35 +19,27 @@ const SVELTE = readFileSync(join(SRC, "splash", "Splash.svelte"), "utf8");
 const RUST = readFileSync(resolve("src-tauri", "src", "splash.rs"), "utf8");
 
 const cssMs = (name: string) => Number(new RegExp(`--${name}:\\s*(\\d+)ms`).exec(CSS)?.[1] ?? NaN);
-const constant = (name: string) => Number(new RegExp(`const ${name} = (\\d+);`).exec(SVELTE)?.[1] ?? NaN);
 
-describe("the Freally intro is the icon alone", () => {
-  it("shows only the icon: no scene, no canvas, no sound", () => {
-    expect(SVELTE).toMatch(/<img src=\{face\}[^>]*class="splash-icon"/);
-    expect(SVELTE).not.toMatch(/<canvas/);
-    expect(SVELTE).not.toMatch(/intro-kit\/scene-|\.wav|AudioContext|createIntro/);
+describe("the Freally intro is the website's scanner over the icon", () => {
+  it("mounts the kit's scanner over the icon: no scene, no canvas, no sound", () => {
+    expect(SVELTE).toMatch(/from "\.\.\/intro-kit\/scan\/scan\.js"/);
+    expect(SVELTE).toMatch(/import "\.\.\/intro-kit\/scan\/scan\.css"/);
+    expect(SVELTE).toMatch(/mountScan\(/);
+    expect(SVELTE).not.toMatch(/<canvas|intro-kit\/core|intro-kit\/scene-|\.wav|AudioContext|createIntro|HOLD_MS/);
   });
 
-  it("is the size the scene drew it: 84 % of the 560 px window", () => {
-    const rule = /\.splash-icon\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? "";
-    expect(rule).toMatch(/width:\s*470px/);
-    expect(rule).toMatch(/height:\s*470px/);
-    expect(Math.round(560 * 0.84)).toBe(470);
+  it("sweeps four times in six seconds, then hands over (the reduced-motion still from the kit)", () => {
+    expect(SWEEPS).toBe(4);
+    expect(SCAN_MS).toBe(6000);
+    expect(SVELTE).toMatch(/scanLength\(\{\s*reducedMotion/);
   });
 
-  it("keeps one schedule: the still, the fade, the stylesheet and Rust's watchdog", () => {
-    const play = constant("PLAY_MS");
-    expect(play).toBeLessThan(12_000);
-    expect(cssMs("play-duration")).toBe(play);
-    expect(constant("LEAVE_MS")).toBe(KIT_LEAVE_MS);
-    expect(cssMs("leave-duration")).toBe(KIT_LEAVE_MS);
-    // The icon holds for the old intro's length, this app's value in the kit (the owner,
-    // 2026-12-01: "stay there … as long as the intro was before … and then go to the app"):
-    // the page hands over at PLAY_MS + LEAVE_MS, Rust's SPLASH_MS, before the watchdog's grace.
-    expect(SVELTE).toMatch(/const STILL_MS = HOLD_MS\["file-manager"\];/);
-    expect(play).toBe(HOLD_MS["file-manager"]);
+  it("keeps one schedule: the kit, the stylesheet and Rust's watchdog", () => {
+    expect(cssMs("play-duration")).toBe(SCAN_MS);
+    expect(cssMs("leave-duration")).toBe(LEAVE_MS);
     const rust = /SPLASH_MS: u64 = (\d+) \+ (\d+);/.exec(RUST);
     expect(rust, "splash.rs declares SPLASH_MS as play + leave").not.toBeNull();
-    expect([Number(rust?.[1]), Number(rust?.[2])]).toEqual([play, KIT_LEAVE_MS]);
+    expect([Number(rust?.[1]), Number(rust?.[2])]).toEqual([SCAN_MS, LEAVE_MS]);
+    expect(SCAN_MS + LEAVE_MS).toBeLessThan(12_000);
   });
 });

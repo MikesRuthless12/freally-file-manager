@@ -1,12 +1,13 @@
 /*
- * ⛔⛔ THE FREALLY INTRO'S WINDOW: transparent, frameless, the icon in the middle and nothing else
- * (the owner, 2026-11-17, after Freally Wavelyne's and Sourcerer's).
+ * ⛔⛔ THE FREALLY INTRO'S WINDOW: transparent, frameless, the icon with the website's scanner
+ * sweeping down it four times, and nothing else (the owner, 2026-12-04; the intro kit's `scan`
+ * layer draws the logo and the band: `src/intro-kit/scan/scan.css`).
  */
 
 :root {
   /* ⛔ Plain values: this document loads no design system. `splash_window.test.ts` holds them
    * to `Splash.svelte` and Rust's `SPLASH_MS`. */
-  --play-duration: 8020ms;
+  --play-duration: 6000ms;
   --leave-duration: 420ms;
 }
 
@@ -43,15 +44,6 @@ body {
 /* The fade out, on the stage, so the picture and its glow leave together. */
 .splash-stage[data-leaving="true"] {
   opacity: 0;
-}
-
-/* ⛔ The icon alone (the owner, 2026-11-30), the size the scene drew it: 84 % of the 560 px
- * window. `splash_window.test.ts` pins it. */
-.splash-icon {
-  display: block;
-  width: 470px;
-  height: 470px;
-  pointer-events: none;
 }
 
 /* Reduced motion: the still, and no fade. */

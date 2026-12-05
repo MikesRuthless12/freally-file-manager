@@ -30,10 +30,10 @@ pub const MAIN_WINDOW: &str = "main";
 /// The transparent window the intro plays in.
 pub const SPLASH_WINDOW: &str = "splash";
 
-/// The intro, plus its fade. ⛔ Must match `PLAY_MS + LEAVE_MS` in `src/splash/Splash.svelte`
-/// (`splash_window.test.ts` fails the build if they part): 8020 ms is the scene's own length (a
-/// 520 ms lead-in, four bars and the last downbeat's ring at 142 BPM, `music.json`).
-pub const SPLASH_MS: u64 = 8020 + 420;
+/// The intro, plus its fade: the intro kit's `SCAN_MS` (four sweeps of the website's scanner over
+/// the icon, 6000 ms) + `LEAVE_MS` (420). ⛔ `splash_window.test.ts` fails the build if Rust, the
+/// kit and the stylesheet part (the owner, 2026-12-04: the scanner intro, silent).
+pub const SPLASH_MS: u64 = 6000 + 420;
 
 /// How long past the intro the watchdog waits before it hands over itself: a page that threw,
 /// a missing asset or a webview that never started must not leave the app without a window.

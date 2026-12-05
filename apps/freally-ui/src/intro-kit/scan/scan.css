@@ -1,0 +1,67 @@
+/* ⛔⛔ THE FREALLY INTRO, from 2026-12-04: the app's logo with freallyproducts.com's scanner
+ * sweeping down over it four times, then the app (scan.js). Silent. The band is the home
+ * page's own (site kit: `.hero__core::after`), the logo at the size every Freally intro drew
+ * it: 84 % of the window. ⛔ Synced into each app, never edited there. */
+
+.freally-scan {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.freally-scan__frame {
+  position: relative;
+  width: 84%;
+  aspect-ratio: 1;
+}
+
+.freally-scan__logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* The band: a soft stripe of the accent, three times the logo's height, carried from above the
+ * logo to below it, once a sweep, four sweeps, then it rests out of sight. */
+.freally-scan__frame::after {
+  content: '';
+  position: absolute;
+  inset: -6%;
+  border-radius: 26%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgb(var(--freally-scan-accent, 121 217 32) / 0) 42%,
+    rgb(var(--freally-scan-accent, 121 217 32) / 0.22) 50%,
+    rgb(var(--freally-scan-accent, 121 217 32) / 0) 58%,
+    transparent 100%
+  );
+  background-size: 100% 300%;
+  background-position: 0 0%;
+  mix-blend-mode: screen;
+  animation: freally-scan-sweep var(--freally-scan-sweep, 1500ms) linear 4 both;
+}
+
+@keyframes freally-scan-sweep {
+  from { background-position: 0 100%; }
+  to { background-position: 0 0%; }
+}
+
+/* Reduced motion: the still logo, no sweep (scan.js shows it for STILL_MS). */
+@media (prefers-reduced-motion: reduce) {
+  .freally-scan__frame::after {
+    animation: none;
+    background: none;
+  }
+}
+
+html[data-motion='reduce'] .freally-scan__frame::after {
+  animation: none;
+  background: none;
+}
