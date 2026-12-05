@@ -164,7 +164,7 @@ pub fn splash_finished(app: AppHandle, played_through: bool) {
     hand_over(&app);
 }
 
-/// Whether the intro has played through, for Settings (its *Skip* is offered only then).
+/// Whether the intro has played through (it never plays again once it has).
 #[tauri::command]
 pub fn splash_seen(app: AppHandle) -> bool {
     record_path(&app).is_some_and(|path| seen_in(&path))
@@ -175,8 +175,8 @@ mod tests {
     use super::*;
 
     /// B-111 (Gemini, 2026-12-01): on a fresh install the settings folder
-    /// isn't there yet, the record failed to write, and the intro's Skip was
-    /// never offered.
+    /// isn't there yet, the record failed to write, and the intro would have
+    /// played again at every start.
     #[test]
     fn the_record_is_written_on_a_fresh_install() {
         let dir = tempfile::tempdir().unwrap();
