@@ -209,9 +209,23 @@ mod tests {
         );
     }
 
+    /// An ordinary folder for an ACL test: on GitHub's Windows runner a file
+    /// made in the system's temp folder took that folder's three entries as
+    /// its own once icacls touched it (4 and 5 own entries where 1 and 2 were
+    /// set; found 2026-12-05). The workspace's own target folder is ordinary.
+    fn acl_tempdir() -> tempfile::TempDir {
+        let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .unwrap();
+        let base = workspace.join("target").join("acl-test-tmp");
+        std::fs::create_dir_all(&base).unwrap();
+        tempfile::tempdir_in(&base).unwrap()
+    }
+
     #[test]
     fn a_files_own_entries_reach_its_copy_and_inherited_ones_stay_the_folders() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = acl_tempdir();
         let src = dir.path().join("src.txt");
         let dst = dir.path().join("dst.txt");
         std::fs::write(&src, b"a").unwrap();
