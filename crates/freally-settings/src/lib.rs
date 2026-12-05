@@ -3192,7 +3192,6 @@ mod tests {
             contrast: "max".into(),
             reduce_motion: "maybe".into(),
             text_size: 250,
-            ..AccessibilitySettings::default()
         };
         odd.clean();
         assert_eq!(
