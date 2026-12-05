@@ -25,6 +25,20 @@ use freally_helper::handle_request;
 use freally_helper::rpc::{Request, Response};
 use tempfile::TempDir;
 
+/// A temporary folder with no link or junction anywhere above it: the elevated
+/// copy refuses one anywhere on either path (S-4), and GitHub's Windows
+/// runner's temp folder has one (OS error 1920, found 2026-12-05). The base is
+/// the workspace's own target folder, named without `..`.
+fn plain_tempdir() -> TempDir {
+    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(std::path::Path::parent)
+        .unwrap();
+    let base = workspace.join("target").join("helper-test-tmp");
+    std::fs::create_dir_all(&base).unwrap();
+    tempfile::tempdir_in(&base).unwrap()
+}
+
 #[test]
 fn elevated_retry_via_helper_round_trips_a_real_file() {
     // The IPC layer in `commands.rs::retry_elevated` calls into the
@@ -32,7 +46,7 @@ fn elevated_retry_via_helper_round_trips_a_real_file() {
     // production path then either runs in-process (today) or
     // routes through a UAC/sudo/polkit spawn (Phase 17d body fill);
     // the wire shape is identical.
-    let dir = TempDir::new().unwrap();
+    let dir = plain_tempdir();
     let src = dir.path().join("payload.bin");
     let dst = dir.path().join("dst.bin");
     std::fs::write(&src, b"phase-8-partials").unwrap();
