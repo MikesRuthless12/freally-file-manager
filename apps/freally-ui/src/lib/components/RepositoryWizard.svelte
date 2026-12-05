@@ -169,6 +169,10 @@
   async function changePass() {
     try {
       await repositoryChangePassword(oldPass.length > 0 ? oldPass : null, newPass);
+      // "Existing password" held the passphrase just replaced: every key
+      // action sends it (S-34), and it no longer opens the repository (found
+      // 2026-12-05 by the app leg: a revoke right after failed).
+      if (keyAuth.length > 0 && keyAuth === oldPass) keyAuth = newPass;
       oldPass = "";
       newPass = "";
       showChangePass = false;
