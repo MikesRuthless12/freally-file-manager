@@ -11,6 +11,7 @@
    - `disk_scan.py <folder>`: every file on disk, untracked and ignored docs included, must show 0 addresses (a doc committed later with `git add -f` would put one back).
    - Then `docs/bug-fixes.md` gathered again (`fixes/harvest.py`) and pushed.
 4. **The pre-public checks again** over the rewritten history (`public_audit.py <clone>`); then he makes it public himself in that session.
+   - **Credit what's under `.claude/`** (found 2026-12-05 in Freally OS, the same files here): `.claude/CLAUDE.md` is the `CLAUDE.md` of *andrej-karpathy-skills* by forrestchang, byte for byte, under **MIT** (its README and `.claude-plugin/plugin.json` say so; it has no `LICENSE` file): it stays, credited with the MIT text, as Freally OS's `THIRD-PARTY-NOTICES.md` does (`bfcd71b`). Every skill under `.claude/skills/` (`dark-luxury-design`, `frontend-design`, `ui-ux-pro-max`) gets the same check: its source and licence found and credited, or the owner asked. ⚠ File Manager has **no `THIRD-PARTY-NOTICES.md`** at its root yet: the open-source order needs one (Freally OS's set is the reference).
 
 ## ▶▶▶ NEXT SESSION, FIRST — 2026-12-05, overnight (from the Havoc Software session)
 
