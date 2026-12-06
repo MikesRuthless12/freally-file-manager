@@ -1,9 +1,8 @@
 # Freally File Manager v1.1.0
 
-A lightweight, cross-platform, async, byte-exact file/folder copier in Rust —
-matching every feature of TeraCopy and pushing past it, while staying as fast
-as (or faster than) Explorer / Finder / `cp` / `rsync` for typical desktop
-workloads.
+A lightweight, cross-platform, async, byte-exact file/folder copier in Rust:
+it verifies every copy, resumes after a crash, and is as fast as (or faster
+than) the system's own copy for typical desktop workloads.
 
 ![Stack](https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202.x%20%2B%20Svelte%205-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-success)
@@ -376,7 +375,7 @@ timeout, blocking_send → try_send) before commit.
 
 | Concern        | Choice                                  |
 | -------------- | --------------------------------------- |
-| Language       | Rust (stable, edition 2024, MSRV 1.85)  |
+| Language       | Rust (stable, edition 2024, MSRV 1.97)  |
 | Async runtime  | `tokio` (added Phase 1)                 |
 | GUI shell      | Tauri 2.x + Svelte 5 + TypeScript + Vite |
 | Verify hashes  | CRC32 / MD5 / SHA-1/256/512 / xxHash3 / BLAKE3 |
@@ -419,7 +418,7 @@ freally-file-manager/
 
 Prerequisites:
 
-- Rust toolchain (stable, ≥ 1.85). Install with [rustup](https://rustup.rs).
+- Rust toolchain (stable, ≥ 1.97; `rust-toolchain.toml` pins 1.97.1). Install with [rustup](https://rustup.rs).
 - Node.js 20+ and `pnpm` 9+. Install pnpm with `npm i -g pnpm` or via
   [`corepack`](https://nodejs.org/api/corepack.html).
 - Platform Tauri prerequisites:

@@ -78,6 +78,15 @@ test('the notices credit what the repository holds and never ships', () => {
     'Cloudflare, Inc.',
     '`.claude/skills/ui-ux-pro-max/`',
     'Next Level Builder',
+    '## Test data from published standards and documentation',
+    'RFC 1321',
+    'FIPS 180-2',
+    'BLAKE3',
+    'RFC 7636',
+    'Signature Version 4',
+    '## On the website, never in the app',
+    'OFL-Inter.txt',
+    'OFL-JetBrainsMono.txt',
     'Permission is hereby granted, free of charge',
   ]) {
     assert.ok(out.includes(needle), `the notices lack ${needle}`);

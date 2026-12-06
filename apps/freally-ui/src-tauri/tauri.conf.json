@@ -37,7 +37,7 @@
     "createUpdaterArtifacts": true,
     "category": "Utility",
     "shortDescription": "Byte-exact cross-platform file copier.",
-    "longDescription": "Freally File Manager is a lightweight, cross-platform, async, byte-exact file and folder copier + backup repository manager. Matches every TeraCopy feature while staying as fast as — or faster than — Explorer, Finder, cp, and rsync for typical desktop workloads.",
+    "longDescription": "Freally File Manager is a lightweight, cross-platform, async, byte-exact file and folder copier + backup repository manager. Verifies every copy, resumes after a crash, and is as fast as — or faster than — the system's own copy for typical desktop workloads.",
     "homepage": "https://github.com/MikesRuthless12/freally-file-manager",
     "publisher": "Freally File Manager Contributors",
     "copyright": "Copyright (C) 2026 Freally File Manager Contributors",

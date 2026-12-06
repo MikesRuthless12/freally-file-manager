@@ -11,8 +11,8 @@ LicenseUrl: https://github.com/MikesRuthless12/freally-file-manager/blob/main/LI
 ShortDescription: Byte-exact cross-platform file copier (Rust + Tauri 2).
 Description: |
   Freally File Manager v1.1.0 is a lightweight, cross-platform, async, byte-exact
-  file and folder copier. Matches every TeraCopy feature while staying
-  as fast as — or faster than — Explorer, Finder, cp, and rsync for
+  file and folder copier. It verifies every copy, resumes after a crash,
+  and is as fast as — or faster than — the system's own copy for
   typical desktop workloads. Ships verify (CRC32/MD5/SHA/BLAKE3/xxHash),
   reflink clones, shell integration, SQLite history, multi-pass secure
   delete, and a 18-language UI.

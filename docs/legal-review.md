@@ -50,6 +50,26 @@ Kept under the owner's rule *Always legal, always disclosed* (2026-11-30). Claud
 - **2026-12-05 — the merge preview decoded AAC**, whose later patents may still run: the decoder is out and banned (above).
 - **2026-12-05 — `docs/SECURITY.md` had lost its build-hardening section** in the November recovery, and the build scripts' comments claimed Control Flow Guard and pointer authentication that aren't on. Both now say what is true.
 
+## The whole-codebase check: patents, copyright, trademarks (2026-12-05 night)
+
+The owner's word that night (through Freally OS's and Freally Wavelyne's sessions): every feature and technique, every outside file in every branch's history, every name, the product's pages and every unfinished item of the roadmap and the build-prompts guide, checked under his rule *Nothing of anyone else's*, fixed, and committed before anything else is built.
+
+### Copyright: every file not his own
+
+- **Shipped code and packages:** `THIRD-PARTY-NOTICES.md` (written from the lock files, held by a gate in `ci:local`) credits every crate the shipped programs link and every package the window and the phone companion run, with licence, authors and home, and their NOTICE files. `cargo deny` holds every licence to one the AGPL-3.0 can include.
+- **Test data (changed: credited 2026-12-05):** the published values the tests check against were uncredited: the RFC 1321 MD5 test suite, the FIPS 180-2 SHA examples (US government work), the BLAKE3 team's test vectors (CC0-1.0 / Apache-2.0), xxHash3 values from its reference tool (BSD-2-Clause), RFC 7636's PKCE example, and AWS's published Signature Version 4 example values. Each is now in the notices with its source and terms; they are used as expected answers only.
+- **The site's fonts (changed: credited):** Inter and JetBrains Mono (SIL OFL 1.1, their licence files beside them in `docs/kit/fonts/`) are now in the notices too.
+- **Fixtures:** the restic, Borg and Kopia repositories in `tests/fixtures/` were made by running those tools on the project's own two text files (`*-src/`): the data is the project's own.
+- **Images, icons, sounds, art:** the app's icons, the docs' screenshots (`docs/img/`, the app itself), the site kit's art and family icons, the hardware set's renders and the seven interface sounds (synthesised in code) are the owner's own work. The `.claude/` files are credited (above).
+- **History (every branch, checked 2026-12-05):** 1,853 files were ever added. Beyond the above: the app's earlier name's icons (`apps/copythat-*`, his own) and the vendored `vendor/freally-central` (his own app). ⚠ **Open, waits for his word: the old intro in history.** Commits `c89207c` … `73a51f8` (2026-11-17 to 2026-11-30) hold `apps/freally-ui/src/intro-kit/scene-file-manager/intro.wav` (made from purchased sample packs) and `music.json` (a melody from a purchased loop). They are gone from the tip since 2026-11-30, but the rule *No purchased sample, ever* takes them out of the history too before the repository goes public. That is a history rewrite: it belongs with the address scrub (the *Before going public* step 3), as one more filter (`--path apps/freally-ui/src/intro-kit/scene-file-manager --invert-paths`), on his yes.
+
+### Trademarks: plain factual mentions only
+
+- **Changed 2026-12-05:** the README's first line, the installer's description (`tauri.conf.json`) and the Flatpak, Chocolatey and winget descriptions said the app *"matches every TeraCopy feature"*: another product's name in this one's pitch, and a claim no one can prove. They now describe the app in its own words. Eighteen translator comments that called parts of the app *"TeraCopy-style"* (and a *"TeraCopy-compatible scan DB"*, which it isn't) were reworded.
+- **Changed 2026-12-05:** `docs/ROADMAP.md` described the retired intro's beat by a real producer's name (*"…-type beat"*): taken out at the tip. ⚠ **Open, waits for his word:** the same name is in four commit messages (`c89207c`, `67606b7`, `3cc51ef`, `5e37cc6`) and in old revisions of `music.json`, `scene.js`, `Splash.svelte` and `splash_window.test.ts`. The scrub's message and content rules can replace it at the same time as the intro files above.
+- **Cleared:** the app names other products only where it works with them or measures against them: Explorer, Finder, the copy handlers it finds and asks to remove (TeraCopy's among them), Robocopy, FastCopy and TeraCopy in dated, measured speed tables, restic, Borg and Kopia as formats it reads and writes, cloud providers as places it copies to. No one's logo, no name used as a style or a feature's name.
+- **His own names:** *Freally* and *Freally File Manager*: no such mark found through the USPTO mirrors (Justia, Markinton, TrademarkDir; web search, 2026-12-05). Nearest: F'REAL (food and drinks, live), several FREELY marks (one a peer-to-peer app filed 2019, dead), FREEALTY (property sales). *File Manager* is a generic phrase. The official search on tmsearch.uspto.gov is still his to confirm.
+
 ## The licence: AGPL-3.0-only, with a commercial licence on request (2026-12-04)
 
 - **What changed.** From 2026-12-04 the project's own code is under the GNU Affero General Public License,

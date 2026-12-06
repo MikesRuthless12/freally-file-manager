@@ -1066,6 +1066,28 @@ These files guide Claude Code while it works in this repository. They are never 
 - **`.claude/skills/security-audit-skill-main/`**, the *security-audit* skill by Cloudflare, Inc., under the MIT License, its text and copyright notice beside it in [`LICENSE`](.claude/skills/security-audit-skill-main/LICENSE). Source: <https://github.com/cloudflare/security-audit-skill>.
 - **`.claude/skills/ui-ux-pro-max/`**, the *ui-ux-pro-max* skill by Next Level Builder (installed from its commit `ccce51c`), under the MIT License, its text and copyright notice beside it in [`LICENSE`](.claude/skills/ui-ux-pro-max/LICENSE). Source: <https://github.com/nextlevelbuilder/ui-ux-pro-max-skill>.
 
+## Test data from published standards and documentation
+
+The tests compare the app's results with these published values. They are used as expected answers only; none of their texts or code is copied into the app.
+
+| Values | Used in | Source | Terms |
+|---|---|---|---|
+| MD5 digests of the RFC 1321 test suite (§ A.5) | `crates/freally-hash` tests | RFC 1321 (R. Rivest, 1992) | published test results, used as facts; the RFC's reference code is not used |
+| SHA-1, SHA-256 and SHA-512 example digests | `crates/freally-hash` tests | NIST FIPS 180-2, Appendices A–C | a work of the US government, not subject to copyright in the US |
+| BLAKE3 digests of the empty input and of one zero byte | `crates/freally-hash` tests | the BLAKE3 team's `test_vectors/test_vectors.json` (<https://github.com/BLAKE3-team/BLAKE3>) | CC0-1.0, or Apache-2.0 (with or without the LLVM exception), at the user's choice |
+| xxHash3 digests of short inputs | `crates/freally-hash` tests | computed with the xxHash reference tool (<https://github.com/Cyan4973/xxHash>) | xxHash is BSD-2-Clause; the values are its outputs |
+| The PKCE example verifier and challenge | `crates/freally-cloud` tests | RFC 7636 Appendix B (IETF, 2015) | the IETF Trust's Legal Provisions for RFCs; used as facts |
+| The Signature Version 4 example secret, date, scope and string-to-sign | `crates/freally-server` tests | Amazon Web Services' published SigV4 examples | AWS's documentation; short example values used as test inputs, the expected signature computed independently |
+
+## On the website, never in the app
+
+The product's pages (`docs/`, published on freallyproducts.com) are set in two fonts, served with their licences beside them; the app uses the system's own faces.
+
+| Font | Licence | Source |
+|---|---|---|
+| Inter (`docs/kit/fonts/inter-*.woff2`) | SIL Open Font License 1.1, [`OFL-Inter.txt`](docs/kit/fonts/OFL-Inter.txt) | <https://github.com/rsms/inter> |
+| JetBrains Mono (`docs/kit/fonts/jetbrains-mono-*.woff2`) | SIL Open Font License 1.1, [`OFL-JetBrainsMono.txt`](docs/kit/fonts/OFL-JetBrainsMono.txt) | <https://github.com/JetBrains/JetBrainsMono> |
+
 ## NOTICE files
 
 ### asyncband 0.7.4
