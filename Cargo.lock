@@ -3716,7 +3716,7 @@ dependencies = [
 [[package]]
 name = "freally-window-picture"
 version = "1.0.0"
-source = "git+https://github.com/MikesRuthless12/freally-bugs?tag=window-picture-v1#8953980c3926266964b8d3fdae9e35cc013d50d5"
+source = "git+https://github.com/MikesRuthless12/freally-bugs?tag=window-picture-v1#c8a888c0eb24a6c8ef82dcc008b28c544122a978"
 
 [[package]]
 name = "fs_extra"
