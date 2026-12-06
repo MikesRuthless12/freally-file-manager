@@ -28,7 +28,24 @@
  *  SAS to compare.
  */
 
-import Peer, { type DataConnection } from "peerjs";
+import Peer, { type DataConnection, type PeerOptions } from "peerjs";
+
+/**
+ * STUN only, never a relay (the owner's choice, 2026-12-05: *"Direct only, no
+ * relay"*). Microsoft's US 9,265,079 claims pairing a phone over a channel
+ * through a remote system, which PeerJS's own TURN relays made true on some
+ * networks. With STUN only, the broker just introduces the two peers and their
+ * traffic runs directly between them; a network that blocks that says so.
+ * Google's public STUN server needs no account (the rule *Nothing to pay for*).
+ */
+export const DIRECT_ONLY_ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+/** The peer's options: the person's own broker when set, and never a relay. */
+export function peerOptions(brokerHost: string | null | undefined): PeerOptions {
+  return brokerHost
+    ? { host: brokerHost, secure: true, path: "/", config: DIRECT_ONLY_ICE }
+    : { config: DIRECT_ONLY_ICE };
+}
 import { invoke } from "@tauri-apps/api/core";
 
 /** What the panel renders. Deliberately includes the "registered but
@@ -160,9 +177,7 @@ export function startMobileTransport(opts: {
 
   onState({ kind: "registering" });
 
-  const peer = brokerHost
-    ? new Peer(peerId, { host: brokerHost, secure: true, path: "/" })
-    : new Peer(peerId);
+  const peer = new Peer(peerId, peerOptions(brokerHost));
 
   peer.on("open", () => {
     if (!stopped) onState({ kind: "waiting" });

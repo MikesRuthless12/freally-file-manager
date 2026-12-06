@@ -566,7 +566,7 @@ settings-updater-dismissed = Ignorada
 toast-update-available = Uma versão mais recente está disponível
 toast-update-up-to-date = Você já está na versão mais recente
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Examinando…
 scan-progress-stats = { $files } arquivos · { $bytes } até agora
 scan-pause-button = Pausar exame
@@ -1877,7 +1877,7 @@ sanitize-probe = Sondar capacidades
 sanitize-run = Executar sanitização
 sanitize-run-trim = Executar TRIM de espaço livre
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Integração com o shell
 settings-register-copy-handler = Registrar o gerenciador de cópia
 settings-register-copy-handler-hint = Cuidar de arrastar e soltar com o botão esquerdo, e de Copiar e Colar no Explorador.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Não foi possível alterar o menu do Windows 11: { 
 settings-jobs-at-once = Tarefas ao mesmo tempo
 settings-jobs-at-once-hint = As demais aguardam na fila e começam em ordem. 0 executa todas de uma vez.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Concluído
 history-status-failed = Falhou
 history-status-cancelled = Parado
@@ -2043,3 +2043,31 @@ settings-motion-system = Seguir o sistema
 settings-motion-on = Reduzido
 settings-motion-off = Completo
 settings-text-size = Tamanho do texto
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = Uma cópia na cadeia de cópias
+chain-waiting = Aguardando a vez nesta unidade
+chain-copying = Copiando
+chain-moving = Movendo
+chain-copying-verifying = Copiando { $copied }% · Verificando { $verified }%
+chain-paused = Pausado
+chain-done = Concluído
+chain-done-problems = Concluído, com problemas para ver
+chain-failed = Falhou: { $reason }
+chain-cancelled = Cancelado
+chain-files = { $done } de { $total } arquivos
+chain-progress = Progresso
+chain-move = Mover a cadeia (arraste ou use as setas)
+chain-expand = Mostrar na janela completa
+chain-close = Fechar
+chain-cancel = Cancelar a cópia
+chain-show-problems = Mostrar o que deu errado
+chain-in-window = Esta cópia da cadeia de cópias é mostrada aqui.
+chain-restore = Voltar para a cadeia
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Indisponível: este serviço assina as solicitações com um método patenteado
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Interrompido
+history-status-interrupted = Interrompido: execute novamente para concluir

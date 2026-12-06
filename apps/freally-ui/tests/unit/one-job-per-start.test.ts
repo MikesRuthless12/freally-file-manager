@@ -19,7 +19,11 @@ describe("one start, one job", () => {
     expect(read("components", "window", "JobPane.svelte")).toContain(
       "startMove(files, $newTarget, $jobOptions) : startCopy(files, $newTarget, $jobOptions)",
     );
-    expect(read("stores.ts")).toContain("if (dto.verb === \"move\") await startMove(dto.paths, destination);");
+    // A paste Freally copies: the whole list in one start, its panel on the
+    // copy chain after (roadmap 17.5aj).
+    expect(read("stores.ts")).toContain(
+      'dto.verb === "move" ? await startMove(dto.paths, destination) : await startCopy(dto.paths, destination)',
+    );
     const all = [
       read("components", "DropStagingDialog.svelte"),
       read("components", "window", "JobPane.svelte"),

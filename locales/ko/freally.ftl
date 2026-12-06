@@ -566,7 +566,7 @@ settings-updater-dismissed = 건너뜀
 toast-update-available = 더 새로운 버전을 사용할 수 있습니다
 toast-update-up-to-date = 이미 최신 버전을 사용 중입니다
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = 스캔 중…
 scan-progress-stats = { $files }개 파일 · 지금까지 { $bytes }
 scan-pause-button = 스캔 일시 중지
@@ -1877,7 +1877,7 @@ sanitize-probe = 기능 조회
 sanitize-run = 완전 삭제 실행
 sanitize-run-trim = 여유 공간 TRIM 실행
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = 셸 통합
 settings-register-copy-handler = 복사 처리기 등록
 settings-register-copy-handler-hint = 왼쪽 마우스 끌어서 놓기와 탐색기의 복사 및 붙여넣기를 처리합니다.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Windows 11 메뉴를 바꾸지 못했습니다: { $
 settings-jobs-at-once = 동시 작업 수
 settings-jobs-at-once-hint = 나머지는 대기열에서 기다렸다가 순서대로 시작합니다. 0이면 모두 동시에 실행합니다.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = 완료
 history-status-failed = 실패
 history-status-cancelled = 중지됨
@@ -2043,3 +2043,31 @@ settings-motion-system = 시스템 설정 따르기
 settings-motion-on = 줄이기
 settings-motion-off = 전체
 settings-text-size = 글자 크기
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = 복사 체인의 복사
+chain-waiting = 이 드라이브에서 차례를 기다리는 중
+chain-copying = 복사 중
+chain-moving = 이동 중
+chain-copying-verifying = 복사 { $copied }% · 확인 { $verified }%
+chain-paused = 일시 중지됨
+chain-done = 완료
+chain-done-problems = 완료, 확인할 문제 있음
+chain-failed = 실패: { $reason }
+chain-cancelled = 취소됨
+chain-files = { $total }개 중 { $done }개 파일
+chain-progress = 진행률
+chain-move = 체인 이동(끌거나 화살표 키 사용)
+chain-expand = 전체 창에서 보기
+chain-close = 닫기
+chain-cancel = 복사 취소
+chain-show-problems = 무엇이 잘못됐는지 보기
+chain-in-window = 복사 체인의 이 복사가 여기에 표시됩니다.
+chain-restore = 체인으로 돌아가기
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = 사용할 수 없음: 이 서비스는 특허받은 방식으로 요청에 서명합니다
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = 중단됨
+history-status-interrupted = 중단됨: 다시 실행하면 마칩니다

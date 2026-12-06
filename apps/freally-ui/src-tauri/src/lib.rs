@@ -43,6 +43,8 @@ pub mod cloud_commands;
 pub mod collab_commands;
 pub mod collisions;
 pub mod commands;
+// Roadmap 17.5aj — each copy from Explorer its own small panel, chained top to bottom.
+pub mod copy_chain;
 pub mod crypt_commands;
 pub mod diag_sampler;
 pub mod dropstack;
@@ -770,6 +772,10 @@ pub fn run() {
                 // leg: with a copy resuming, closing the chooser held it open
                 // behind "Cancel running jobs?").
                 WindowEvent::CloseRequested { .. } if window.label() != "main" => {}
+                // A copy chain panel closed by any means leaves the chain, which closes up.
+                WindowEvent::Destroyed => {
+                    copy_chain::on_destroyed(window.app_handle(), window.label());
+                }
                 WindowEvent::CloseRequested { api, .. } => {
                     let handle = window.app_handle();
                     if let Some(state) = handle.try_state::<AppState>() {
@@ -817,6 +823,13 @@ pub fn run() {
             splash::splash_finished,
             splash::splash_seen,
             paste_chooser::paste_choose,
+            // Roadmap 17.5aj — the copy chain's panels.
+            copy_chain::chain_open,
+            copy_chain::chain_state,
+            copy_chain::chain_drag,
+            copy_chain::chain_expand,
+            copy_chain::chain_restore,
+            copy_chain::chain_leave,
             windows_copy::explorer_icon,
             shell_commands::system_paste,
             // FFM-M02 — transactional undo (preview + apply + Ctrl+Z).
@@ -1409,7 +1422,7 @@ pub fn run() {
                 // the main window (hidden by tauri.conf.json until now) appears when it ends.
                 // Any other launch (a paste, the context menu, the login item) opens straight
                 // onto its work: the dispatch shows the window where it should.
-                let plain = matches!(action, cli::CliAction::Run) && !start_minimized;
+                let plain = splash::launch_may_play(&action, start_minimized);
                 if !(plain && splash::open(app.handle())) {
                     shell::dispatch_cli_action(&app.handle().clone(), action);
                 }
@@ -1637,7 +1650,17 @@ fn open_history_blocking(location: Option<std::path::PathBuf>) -> Option<freally
         None => rt.block_on(freally_history::History::open_default()),
     };
     match opened_history {
-        Ok(h) => Some(h),
+        Ok(h) => {
+            // A job a crash or a reboot left "running" says it was
+            // interrupted (the owner's choice, 2026-12-05): nothing runs yet,
+            // so every such row is stale.
+            match rt.block_on(h.mark_running_interrupted()) {
+                Ok(n) if n > 0 => eprintln!("freally: {n} interrupted job(s) in the history"),
+                Ok(_) => {}
+                Err(e) => eprintln!("freally: history: interrupted jobs not marked: {e}"),
+            }
+            Some(h)
+        }
         Err(e) => {
             eprintln!("freally: history open failed: {e}");
             None

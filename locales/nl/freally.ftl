@@ -566,7 +566,7 @@ settings-updater-dismissed = Overgeslagen
 toast-update-available = Er is een nieuwere versie beschikbaar
 toast-update-up-to-date = Je gebruikt al de nieuwste versie
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Scannen…
 scan-progress-stats = { $files } bestanden · { $bytes } tot nu toe
 scan-pause-button = Scan pauzeren
@@ -1877,7 +1877,7 @@ sanitize-probe = Mogelijkheden opvragen
 sanitize-run = Wissen uitvoeren
 sanitize-run-trim = TRIM van vrije ruimte uitvoeren
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Shell-integratie
 settings-register-copy-handler = Kopieerhandler registreren
 settings-register-copy-handler-hint = Slepen en neerzetten met de linkermuisknop, en Kopiëren en Plakken in Verkenner afhandelen.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Kon het menu van Windows 11 niet wijzigen: { $error
 settings-jobs-at-once = Taken tegelijk
 settings-jobs-at-once-hint = De rest wacht in de wachtrij en start op volgorde. 0 voert alles tegelijk uit.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Klaar
 history-status-failed = Mislukt
 history-status-cancelled = Gestopt
@@ -2043,3 +2043,31 @@ settings-motion-system = Volgens het systeem
 settings-motion-on = Beperkt
 settings-motion-off = Volledig
 settings-text-size = Tekstgrootte
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = Een kopie in de kopieerketen
+chain-waiting = Wacht op zijn beurt op dit station
+chain-copying = Kopiëren
+chain-moving = Verplaatsen
+chain-copying-verifying = Kopiëren { $copied }% · Controleren { $verified }%
+chain-paused = Gepauzeerd
+chain-done = Klaar
+chain-done-problems = Klaar, met problemen om te bekijken
+chain-failed = Mislukt: { $reason }
+chain-cancelled = Geannuleerd
+chain-files = { $done } van { $total } bestanden
+chain-progress = Voortgang
+chain-move = De keten verplaatsen (slepen of pijltoetsen)
+chain-expand = In het volledige venster tonen
+chain-close = Sluiten
+chain-cancel = De kopie annuleren
+chain-show-problems = Tonen wat er misging
+chain-in-window = Deze kopie uit de kopieerketen wordt hier getoond.
+chain-restore = Terug naar de keten
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Niet beschikbaar: deze dienst ondertekent zijn verzoeken met een gepatenteerde methode
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Onderbroken
+history-status-interrupted = Onderbroken: voer het opnieuw uit om het af te maken

@@ -1,9 +1,9 @@
-//! The Freally intro (the owner, 2026-11-17: *"i want all my apps to have the same type of intro
-//! to start the app as Wavelyne does … it will be a "Freally" staple"*; for File Manager,
-//! *"files being copied in the icon with a progressbar"*): a transparent, frameless window
-//! centred on the screen, nothing else in it, playing File Manager's own scene and trap beat from
-//! the fleet's intro engine (`src/intro-kit/`, synced from `Freally Bugs/intro-kit`). The main
-//! window starts hidden and appears when it ends.
+//! The Freally intro (the owner, 2026-11-17: *"it will be a "Freally" staple"*; replaced
+//! 2026-12-04: *"no music, nothing else"*): a transparent, frameless window centred on the
+//! screen, nothing else in it, where the app's own logo stands still while freallyproducts.com's
+//! scanner sweeps down it twice (2 s each), silent, from the fleet's intro kit (`src/intro-kit/`,
+//! synced from `Freally Bugs/intro-kit`). The main window starts hidden and appears when it ends.
+//! (Until 2026-12-04 it played a scene and a beat; both are retired.)
 //!
 //! After Freally Sourcerer's (`src-tauri/src/splash.rs`) and Wavelyne's: the page hands over when
 //! its animation ends, and a watchdog hands over if the page never does, so the app always
@@ -73,6 +73,16 @@ pub fn record_seen(path: &Path) -> std::io::Result<()> {
 /// after that (the owner, 2026-12-04).
 pub fn plays(seen: bool) -> bool {
     !seen
+}
+
+/// Whether a launch may play the intro at all: a plain start only (the exe, the Start menu, a
+/// shortcut). A paste or a drag from Explorer that starts the closed app, a further copy while it
+/// runs, the context menu's verbs and the login item open straight onto their work (the owner,
+/// 2026-11-22: *"ensure that doing multiple copying processes doesn't open up the intro at all as
+/// well, it should only open it up if you double click the exe or open the exe another way"*;
+/// roadmap 17.5aj).
+pub fn launch_may_play(action: &crate::cli::CliAction, start_minimized: bool) -> bool {
+    matches!(action, crate::cli::CliAction::Run) && !start_minimized
 }
 
 fn record_path(app: &AppHandle) -> Option<PathBuf> {
@@ -173,6 +183,28 @@ pub fn splash_seen(app: AppHandle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Roadmap 17.5aj: a copy never starts with the intro, cold or warm.
+    #[test]
+    fn a_copy_from_explorer_never_plays_the_intro() {
+        use crate::cli::{CliAction, EnqueueArgs, EnqueueVerb};
+        let handoff = || EnqueueArgs {
+            verb: EnqueueVerb::Copy,
+            paths: vec!["C:/a/x".into()],
+            destination: Some("D:/b".into()),
+            files_from: None,
+            relative_to: None,
+        };
+        assert!(launch_may_play(&CliAction::Run, false), "a plain start");
+        assert!(
+            !launch_may_play(&CliAction::Run, true),
+            "the login item, minimized"
+        );
+        assert!(!launch_may_play(&CliAction::Paste("D:/b".into()), false));
+        assert!(!launch_may_play(&CliAction::Handoff(handoff()), false));
+        assert!(!launch_may_play(&CliAction::Enqueue(handoff()), false));
+        assert!(!launch_may_play(&CliAction::CopyHandler, false));
+    }
 
     /// B-111 (Gemini, 2026-12-01): on a fresh install the settings folder
     /// isn't there yet, the record failed to write, and the intro would have

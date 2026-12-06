@@ -66,6 +66,12 @@ test('the window keeps what a build compiles into it, and nothing else of its to
   );
 });
 
+// The owner's choice (2026-12-05): the S3 signature tests and their AWS
+// example values are gone with the signing code (Amazon US 11,356,457).
+test('the notices credit no AWS signing example, now that nothing signs', () => {
+  assert.ok(!render([], []).includes('Signature Version 4'));
+});
+
 test('the notices credit what the repository holds and never ships', () => {
   const out = render([], []);
   for (const needle of [
@@ -83,7 +89,6 @@ test('the notices credit what the repository holds and never ships', () => {
     'FIPS 180-2',
     'BLAKE3',
     'RFC 7636',
-    'Signature Version 4',
     '## On the website, never in the app',
     'OFL-Inter.txt',
     'OFL-JetBrainsMono.txt',

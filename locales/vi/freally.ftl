@@ -566,7 +566,7 @@ settings-updater-dismissed = Đã bỏ qua
 toast-update-available = Đã có phiên bản mới hơn
 toast-update-up-to-date = Bạn đã dùng phiên bản mới nhất
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Đang quét…
 scan-progress-stats = { $files } tệp · { $bytes } đến giờ
 scan-pause-button = Tạm dừng quét
@@ -1877,7 +1877,7 @@ sanitize-probe = Dò khả năng hỗ trợ
 sanitize-run = Chạy xoá sạch
 sanitize-run-trim = Chạy TRIM vùng trống
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Tích hợp shell
 settings-register-copy-handler = Đăng ký trình xử lý sao chép
 settings-register-copy-handler-hint = Xử lý kéo thả bằng chuột trái, cùng Sao chép và Dán trong Explorer.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Không đổi được menu Windows 11: { $error }
 settings-jobs-at-once = Số tác vụ cùng lúc
 settings-jobs-at-once-hint = Các tác vụ khác chờ trong hàng và chạy theo thứ tự. 0 chạy tất cả cùng lúc.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Xong
 history-status-failed = Thất bại
 history-status-cancelled = Đã dừng
@@ -2043,3 +2043,31 @@ settings-motion-system = Theo hệ thống
 settings-motion-on = Giảm
 settings-motion-off = Đầy đủ
 settings-text-size = Cỡ chữ
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = Một bản sao trong chuỗi sao chép
+chain-waiting = Đang chờ đến lượt trên ổ đĩa này
+chain-copying = Đang sao chép
+chain-moving = Đang di chuyển
+chain-copying-verifying = Đang sao chép { $copied }% · Đang kiểm tra { $verified }%
+chain-paused = Đã tạm dừng
+chain-done = Xong
+chain-done-problems = Xong, có vấn đề cần xem
+chain-failed = Thất bại: { $reason }
+chain-cancelled = Đã hủy
+chain-files = { $done } / { $total } tệp
+chain-progress = Tiến độ
+chain-move = Di chuyển chuỗi (kéo hoặc dùng phím mũi tên)
+chain-expand = Hiện trong cửa sổ đầy đủ
+chain-close = Đóng
+chain-cancel = Hủy sao chép
+chain-show-problems = Xem điều gì đã sai
+chain-in-window = Bản sao này từ chuỗi sao chép được hiện ở đây.
+chain-restore = Quay lại chuỗi
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Không khả dụng: dịch vụ này ký các yêu cầu bằng một phương pháp đã được cấp bằng sáng chế
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Bị gián đoạn
+history-status-interrupted = Bị gián đoạn: chạy lại để hoàn tất

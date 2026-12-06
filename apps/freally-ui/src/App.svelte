@@ -19,9 +19,11 @@
   import ProgressBar from "./lib/components/ProgressBar.svelte";
   import HistoryRail from "./lib/components/window/HistoryRail.svelte";
   import JobPane from "./lib/components/window/JobPane.svelte";
-  import CompactView from "./lib/components/window/CompactView.svelte";
+  import CompactView, { leaveCompact } from "./lib/components/window/CompactView.svelte";
   import WhenDoneWatcher from "./lib/components/WhenDoneWatcher.svelte";
-  import { compactView, railOpen } from "./lib/window-selection";
+  import { compactView, railOpen, selection } from "./lib/window-selection";
+  import { CHAIN_FOCUS } from "./lib/chain";
+  import { held } from "./lib/held";
   import ContextMenu from "./lib/components/ContextMenu.svelte";
   import DetailsDrawer from "./lib/components/DetailsDrawer.svelte";
   import DropStagingDialog from "./lib/components/DropStagingDialog.svelte";
@@ -90,6 +92,7 @@
     sidecarCreate,
     trashDelete,
     undoLastCandidate,
+    onEvent,
   } from "./lib/ipc";
   import { type Boost, boostOutlived } from "./lib/boost";
   // A menu item's failure is shown, not dropped (B-114).
@@ -216,7 +219,21 @@
       stores();
       return;
     }
-    storesCleanup = stores;
+    // Roadmap 17.5aj — a chain panel's Expand: its copy here, with its file
+    // list, the compact view left for the full window.
+    const chainFocus = held(() =>
+      onEvent<{ id: number }>(CHAIN_FOCUS, ({ id }) => {
+        selection.set({ kind: "job", id });
+        if ($compactView) {
+          compactView.set(false);
+          void leaveCompact();
+        }
+      }),
+    );
+    storesCleanup = () => {
+      stores();
+      chainFocus();
+    };
     jobExtrasCleanup = watchJobExtras();
     const tasks = await initTaskListeners();
     if (appGone) {

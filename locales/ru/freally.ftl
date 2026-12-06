@@ -566,7 +566,7 @@ settings-updater-dismissed = Пропущено
 toast-update-available = Доступна более новая версия
 toast-update-up-to-date = У вас уже последняя версия
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Сканирование…
 scan-progress-stats = { $files } файлов · { $bytes } обработано
 scan-pause-button = Приостановить сканирование
@@ -1877,7 +1877,7 @@ sanitize-probe = Проверить возможности
 sanitize-run = Запустить очистку
 sanitize-run-trim = Выполнить TRIM свободного пространства
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Интеграция с оболочкой
 settings-register-copy-handler = Зарегистрировать обработчик копирования
 settings-register-copy-handler-hint = Обрабатывать перетаскивание левой кнопкой мыши, а также Копировать и Вставить в Проводнике.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Не удалось изменить меню Windo
 settings-jobs-at-once = Заданий одновременно
 settings-jobs-at-once-hint = Остальные ждут в очереди и запускаются по порядку. 0 — все сразу.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Готово
 history-status-failed = Ошибка
 history-status-cancelled = Остановлено
@@ -2043,3 +2043,31 @@ settings-motion-system = Как в системе
 settings-motion-on = Уменьшенная
 settings-motion-off = Полная
 settings-text-size = Размер текста
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = Копирование в цепочке
+chain-waiting = Ждёт своей очереди на этом диске
+chain-copying = Копирование
+chain-moving = Перемещение
+chain-copying-verifying = Копирование { $copied }% · Проверка { $verified }%
+chain-paused = Приостановлено
+chain-done = Готово
+chain-done-problems = Готово, есть проблемы
+chain-failed = Ошибка: { $reason }
+chain-cancelled = Отменено
+chain-files = { $done } из { $total } файлов
+chain-progress = Ход выполнения
+chain-move = Переместить цепочку (перетащите или используйте стрелки)
+chain-expand = Показать в полном окне
+chain-close = Закрыть
+chain-cancel = Отменить копирование
+chain-show-problems = Показать, что пошло не так
+chain-in-window = Это копирование из цепочки показано здесь.
+chain-restore = Вернуть в цепочку
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Недоступно: этот сервис подписывает запросы запатентованным способом
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Прервано
+history-status-interrupted = Прервано: запустите снова, чтобы завершить

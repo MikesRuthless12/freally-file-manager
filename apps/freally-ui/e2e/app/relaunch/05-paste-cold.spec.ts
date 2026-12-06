@@ -5,6 +5,9 @@
  * must reach the app (found 2026-11-17: with the app closed, Explorer's
  * entries did nothing at all), and bring up only the chooser's own small
  * window, not the app (owner, 2026-11-17: "not when the app first starts").
+ * Freally chosen, the copy runs in its own small panel of the copy chain,
+ * never the full window, and a copy never starts with the intro (roadmap
+ * 17.5aj, owner 2026-11-22).
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -28,6 +31,9 @@ test("restart: a paste from Explorer that started the closed app brings up the c
   const mainShown = () => invoke<boolean>(page, "plugin:window|is_visible", { label: "main" });
   expect(await mainShown(), "the main window, hidden").toBe(false);
   await expect(chooser.getByRole("main"), "on the folder the paste was chosen on").toContainText(dest);
+  // Every window that opens from here on: the copy's panel, and no intro.
+  const opened: import("@playwright/test").Page[] = [];
+  for (const context of page.context().browser()?.contexts() ?? []) context.on("page", (p) => opened.push(p));
   await chooser.getByRole("button", { name: /Freally File Manager/ }).click();
   // A refused answer shows on the chooser itself: said, not a timeout.
   const refusal = await chooser.getByRole("alert").textContent({ timeout: 1_500 }).catch(() => null);
@@ -37,6 +43,9 @@ test("restart: a paste from Explorer that started the closed app brings up the c
   await expect.poll(() => chooserOpen(page)).toBe(false);
   await expect.poll(() => readdirSync(dest).sort(), { timeout: 30_000 }).toEqual(["one.txt", "two.txt"]);
   expect(readFileSync(join(dest, "two.txt"), "utf8")).toBe("two two");
-  // Freally chosen: the app's window opens on the copy.
-  await expect.poll(mainShown).toBe(true);
+  // Freally chosen: the copy's own panel on the copy chain (roadmap 17.5aj),
+  // never the full window; and no intro for a copy, cold or warm.
+  await expect.poll(() => opened.some((p) => /chain\.html/.test(p.url())), { message: "the copy's own panel" }).toBe(true);
+  expect(await mainShown(), "the main window, still hidden").toBe(false);
+  expect(opened.some((p) => /splash\.html/.test(p.url())), "no intro window for a copy").toBe(false);
 });

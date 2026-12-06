@@ -566,7 +566,7 @@ settings-updater-dismissed = スキップ済み
 toast-update-available = 新しいバージョンが利用可能です
 toast-update-up-to-date = 既に最新バージョンです
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = スキャン中…
 scan-progress-stats = { $files } ファイル · これまでに { $bytes }
 scan-pause-button = スキャンを一時停止
@@ -1877,7 +1877,7 @@ sanitize-probe = 機能を調べる
 sanitize-run = サニタイズを実行
 sanitize-run-trim = 空き領域の TRIM を実行
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = シェル統合
 settings-register-copy-handler = コピーハンドラーを登録
 settings-register-copy-handler-hint = 左ボタンのドラッグ＆ドロップと、エクスプローラーのコピーと貼り付けを処理します。
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Windows 11 のメニューを変更できません�
 settings-jobs-at-once = 同時に実行するジョブ数
 settings-jobs-at-once-hint = ほかのジョブはキューで待ち、順番に開始します。0 はすべて同時に実行します。
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = 完了
 history-status-failed = 失敗
 history-status-cancelled = 停止
@@ -2043,3 +2043,31 @@ settings-motion-system = システムに従う
 settings-motion-on = 減らす
 settings-motion-off = すべて
 settings-text-size = 文字サイズ
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = コピーチェーンのコピー
+chain-waiting = このドライブの順番待ち
+chain-copying = コピー中
+chain-moving = 移動中
+chain-copying-verifying = コピー { $copied }% · 検証 { $verified }%
+chain-paused = 一時停止中
+chain-done = 完了
+chain-done-problems = 完了（確認が必要な問題あり）
+chain-failed = 失敗: { $reason }
+chain-cancelled = キャンセル済み
+chain-files = { $done } / { $total } ファイル
+chain-progress = 進行状況
+chain-move = チェーンを移動（ドラッグまたは矢印キー）
+chain-expand = 全体ウィンドウで表示
+chain-close = 閉じる
+chain-cancel = コピーをキャンセル
+chain-show-problems = 問題を表示
+chain-in-window = コピーチェーンのこのコピーをここに表示しています。
+chain-restore = チェーンに戻す
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = 利用できません: このサービスは特許で保護された方式でリクエストに署名します
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = 中断
+history-status-interrupted = 中断: もう一度実行すると完了します

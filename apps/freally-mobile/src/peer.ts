@@ -68,12 +68,14 @@ export class PeerLink {
           "Could not reach the desktop. Check Freally File Manager is running on it, then try again.",
       });
     }, PeerLink.CONNECT_TIMEOUT_MS);
+    // STUN only, never a relay (the owner's choice, 2026-12-05: "Direct only,
+    // no relay"; Microsoft's US 9,265,079): the broker only introduces the
+    // phone and the PC, and their traffic runs directly between them.
+    const config = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
     const opts = brokerHost
-      ? { host: brokerHost, secure: true, path: "/" }
-      : undefined;
-    const peer = opts
-      ? new Peer(undefined as unknown as string, opts)
-      : new Peer();
+      ? { host: brokerHost, secure: true, path: "/", config }
+      : { config };
+    const peer = new Peer(undefined as unknown as string, opts);
     this.peer = peer;
     // Each handler acts only while its peer and channel are the current
     // ones: an old peer's events, fired after a new connect(), set the new

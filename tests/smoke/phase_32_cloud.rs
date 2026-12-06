@@ -286,7 +286,10 @@ fn cargo_workspace_root() -> PathBuf {
 
 /// Case 7 — Phase 32f contract: every `BackendKind` is enabled
 /// (SFTP shipped via the custom russh backend in `src/sftp.rs`
-/// rather than OpenDAL's GPL-blocked services-sftp driver).
+/// rather than OpenDAL's GPL-blocked services-sftp driver), except the
+/// kinds held on 2026-12-05 (the owner's choices: S3, R2 and B2 sign with
+/// AWS Signature V4, patented as Amazon's US 11,356,457, and GCS's driver
+/// links the same signer).
 #[test]
 fn case7_phase_32f_enabled_kinds_stable() {
     let enabled: Vec<&str> = BackendKind::all()
@@ -297,11 +300,7 @@ fn case7_phase_32f_enabled_kinds_stable() {
     assert_eq!(
         enabled,
         [
-            "s3",
-            "r2",
-            "b2",
             "azure-blob",
-            "gcs",
             "onedrive",
             "google-drive",
             "dropbox",
@@ -534,7 +533,11 @@ fn case9_phase_32b_drivers_build_operator() {
             root: String::new(),
         }),
     };
-    assert!(make_operator(&gcs, None).is_ok());
+    // Held (the owner's choice, 2026-12-05: "Hold GCS too").
+    assert!(matches!(
+        make_operator(&gcs, None),
+        Err(freally_cloud::BackendError::BackendNotEnabled { kind: "gcs" })
+    ));
 
     // OneDrive / GoogleDrive / Dropbox all require the access token
     // at build time — omitting it surfaces InvalidConfig.
@@ -596,7 +599,8 @@ fn case9_phase_32b_drivers_build_operator() {
     };
     assert!(make_operator(&ftp, None).is_ok());
 
-    // S3 passes both halves of the secret; missing separator fails.
+    // Held (the owner's choice, 2026-12-05: "hold S3 backends"): no
+    // operator is built, so nothing signs a request.
     let s3 = Backend {
         name: "s3".into(),
         kind: BackendKind::S3,
@@ -607,5 +611,8 @@ fn case9_phase_32b_drivers_build_operator() {
             root: String::new(),
         }),
     };
-    assert!(make_operator(&s3, Some("ak\nsk")).is_ok());
+    assert!(matches!(
+        make_operator(&s3, Some("ak\nsk")),
+        Err(freally_cloud::BackendError::BackendNotEnabled { kind: "s3" })
+    ));
 }

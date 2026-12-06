@@ -33,7 +33,11 @@
         ? "error"
         : row.status === "cancelled"
           ? "stopped"
-          : "running",
+          : // A copy a crash cut short (the owner's choice, 2026-12-05):
+            // re-running it finishes it.
+            row.status === "interrupted"
+            ? "warn"
+            : "running",
   );
   const when = $derived(
     new Date(row.startedAtMs).toLocaleString($locale.code || undefined, {

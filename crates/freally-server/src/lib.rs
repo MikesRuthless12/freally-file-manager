@@ -262,6 +262,27 @@ pub fn exposes_unauthenticated(addr: &SocketAddr, auth: &AuthMode) -> bool {
     !addr.ip().is_loopback() && matches!(auth, AuthMode::None)
 }
 
+/// Why an S3 config can't be served, or `None` when it can: S3 runs with no
+/// password ([`AuthMode::None`]) and only on a loopback address.
+pub fn s3_refusal(config: &ServerConfig) -> Option<String> {
+    if !matches!(config.auth, AuthMode::None) {
+        return Some(
+            "the S3 server checks no passwords: it serves programs on this computer only, \
+             with no authentication"
+                .to_string(),
+        );
+    }
+    let loopback = config
+        .bind_addr
+        .parse::<SocketAddr>()
+        .map(|a| a.ip().is_loopback())
+        .unwrap_or(false);
+    (!loopback).then(|| {
+        "the S3 server serves programs on this computer only: bind it to 127.0.0.1 or [::1]"
+            .to_string()
+    })
+}
+
 /// Start the server.
 ///
 /// Binds the HTTP listener on [`ServerConfig::bind_addr`] (a port-in-use
@@ -277,8 +298,9 @@ pub fn exposes_unauthenticated(addr: &SocketAddr, auth: &AuthMode) -> bool {
 /// over its own axum router (path-style, single implicit bucket = the served
 /// root). Neither SFTP nor S3 can share one listener with the WebDAV/HTTP
 /// handler (or with each other), so any mixed config yields
-/// [`ServerError::Bind`]. S3 has no bearer concept, so an S3 +
-/// [`AuthMode::Bearer`] config is likewise rejected with [`ServerError::Bind`].
+/// [`ServerError::Bind`]. S3 serves only with no password on a loopback
+/// address ([`s3_refusal`]); anything else is rejected with
+/// [`ServerError::Bind`].
 pub async fn serve(config: ServerConfig) -> Result<ServerHandle, ServerError> {
     if config.protocols.is_empty() {
         return Err(ServerError::NoProtocols);
@@ -306,15 +328,13 @@ pub async fn serve(config: ServerConfig) -> Result<ServerHandle, ServerError> {
                 .to_string(),
         });
     }
-    // S3 authenticates via AWS SigV4 (access-key-id / secret = Basic's
-    // user / password); a bearer token has no place in the S3 request
-    // signing model, so reject the combination rather than serve it open.
-    if wants_s3 && matches!(config.auth, AuthMode::Bearer { .. }) {
+    // S3 checks no signatures (the owner's choice, 2026-12-05: S3's request
+    // signing is patented, Amazon US 11,356,457): it serves only programs on
+    // this computer, with no password.
+    if wants_s3 && let Some(message) = s3_refusal(&config) {
         return Err(ServerError::Bind {
             addr: config.bind_addr.clone(),
-            message: "S3 does not support bearer auth; use basic auth (access-key-id / \
-                      secret) for SigV4, or no auth"
-                .to_string(),
+            message,
         });
     }
 

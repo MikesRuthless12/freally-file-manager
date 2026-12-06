@@ -216,6 +216,16 @@ after every run of the leg.
 
 ### 1b. Needs you watching
 
+- [ ] **needs you watching** (2026-12-05): **the copy chain** (17.5aj): with
+      Freally the copier, copy three folders in Explorer and paste each into
+      a different folder, quickly. Three small panels hang edge to edge from
+      the top right, one width; dragging any panel's bar moves all three;
+      Expand on one shows it in the full window with its files, and Back to
+      the chain puts it in its place; each clean copy says Done and leaves,
+      the chain closing up (3, 2, 1, 0); a copy with a problem stays, marked,
+      until you close it. No intro plays for any of them. The leg's
+      `@window.copy-chain` drives the same with `--paste` launches; *Why:*
+      Explorer's own three pastes, and how it looks and feels, are yours to judge.
 - [ ] **needs you watching** (2026-11-18): **the rendered keys and switches**
       (17.5c): the header's Add files / Add folders / Import list, the Settings
       bar and the drop dialog's Start are the hardware set's key, pressing down

@@ -106,12 +106,15 @@
   // Twelve kinds in display order. The `is_enabled` flag on each
   // returned BackendDto tells us whether the build lights the OpenDAL
   // driver — SFTP is config-only on Windows today (openssh upstream).
-  const ALL_KINDS: { wire: string; label: string }[] = [
-    { wire: "s3", label: "backend-s3" },
-    { wire: "r2", label: "backend-r2" },
-    { wire: "b2", label: "backend-b2" },
+  // ⛔ Held (the owner's choices, 2026-12-05): S3, R2 and B2 sign with AWS
+  // Signature V4, patented (Amazon US 11,356,457), and Google Cloud Storage's
+  // library links the same signer. Listed, never offered to add.
+  const ALL_KINDS: { wire: string; label: string; held?: boolean }[] = [
+    { wire: "s3", label: "backend-s3", held: true },
+    { wire: "r2", label: "backend-r2", held: true },
+    { wire: "b2", label: "backend-b2", held: true },
     { wire: "azure-blob", label: "backend-azure-blob" },
-    { wire: "gcs", label: "backend-gcs" },
+    { wire: "gcs", label: "backend-gcs", held: true },
     { wire: "onedrive", label: "backend-onedrive" },
     { wire: "google-drive", label: "backend-google-drive" },
     { wire: "dropbox", label: "backend-dropbox" },
@@ -401,7 +404,9 @@
               <strong>{b.name}</strong>
               <span class="kind">{kindLabel(b.kind)}</span>
               {#if !b.enabledInBuild}
-                <span class="build-off">{t("cloud-error-invalid-config")}</span>
+                <span class="build-off" data-testid="remote-held"
+                  >{ALL_KINDS.find((k) => k.wire === b.kind)?.held ? t("remote-kind-held") : t("cloud-error-invalid-config")}</span
+                >
               {/if}
             </div>
             <div class="right">
@@ -471,7 +476,9 @@
           <span>{t("remote-kind-label")}</span>
           <select bind:value={formKind} disabled={!!editingName}>
             {#each ALL_KINDS as k (k.wire)}
-              <option value={k.wire}>{t(k.label)}</option>
+              <option value={k.wire} disabled={k.held && k.wire !== formKind}
+                >{k.held ? `${t(k.label)} — ${t("remote-kind-held")}` : t(k.label)}</option
+              >
             {/each}
           </select>
         </label>

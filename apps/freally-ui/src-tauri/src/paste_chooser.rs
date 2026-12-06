@@ -7,7 +7,8 @@
 //! dragging and moving of files not when the app first starts"*. So a
 //! paste never opens the app's main window: the chooser comes up alone.
 //! "Windows Explorer" copies with Windows' own copy and the app window is
-//! never seen; "Freally File Manager" opens the app with the copy.
+//! never seen; "Freally File Manager" copies, in a small panel of its own on
+//! the copy chain (roadmap 17.5aj).
 //! Settings → Shell (asked once at the first start) can skip the question.
 
 use std::sync::Mutex;
@@ -93,7 +94,8 @@ pub fn paste_choose(app: AppHandle, engine: String) -> Result<(), String> {
 }
 
 /// Copy `paste` with `engine`: Windows' own copy (no app window), or
-/// Freally's (the app's window opens on it).
+/// Freally's: the page starts the copy and hangs its own small panel on the
+/// copy chain (roadmap 17.5aj), never the full window.
 pub fn run(app: &AppHandle, mut paste: ShellEnqueueDto, engine: Engine) {
     match engine {
         Engine::Windows => {
@@ -112,11 +114,6 @@ pub fn run(app: &AppHandle, mut paste: ShellEnqueueDto, engine: Engine) {
         Engine::Freally => {
             paste.engine = Some("freally");
             deliver(app, ShellRequest::Enqueue(paste));
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.show();
-                let _ = win.unminimize();
-                let _ = win.set_focus();
-            }
         }
     }
 }

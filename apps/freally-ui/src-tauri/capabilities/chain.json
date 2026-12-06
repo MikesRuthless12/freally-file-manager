@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chain",
+  "description": "The copy chain's panels (roadmap 17.5aj): one small window per copy Freally took from Explorer. Each reads its job and the chain, steers its own copy (pause, resume, cancel) through the app's commands, and asks the app to move, expand or close the chain: events and its own window only, nothing that opens other windows.",
+  "windows": ["chain-*"],
+  "permissions": ["core:event:default", "core:window:default", "core:webview:default"]
+}

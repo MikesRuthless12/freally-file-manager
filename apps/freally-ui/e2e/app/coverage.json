@@ -109,6 +109,27 @@
       ]
     },
     {
+      "id": "window.copy-chain",
+      "name": "The copy chain: each copy Freally takes from Explorer its own small panel, chained top to bottom; the chain moved as one; Expand and Back to the chain; clean copies leave and the chain closes up; a copy with a question asks in the main window and its panel stays until closed",
+      "specs": [
+        "73-copy-chain.spec.ts"
+      ],
+      "commands": [
+        "chain_drag",
+        "chain_expand",
+        "chain_leave",
+        "chain_open",
+        "chain_restore",
+        "chain_state",
+        "get_settings",
+        "list_jobs",
+        "shell_take_pending",
+        "start_copy",
+        "update_settings"
+      ],
+      "webkit": "never: several real windows of the app placed on the screen, and pastes from Explorer handed between two launches of the release app; a real three-paste run in Explorer is a Live-To-Do row (needs you watching)"
+    },
+    {
       "id": "copy.ask-by-default",
       "name": "A file started onto one of its name with no rule asks, never skips unasked",
       "specs": [

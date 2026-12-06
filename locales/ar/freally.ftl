@@ -566,7 +566,7 @@ settings-updater-dismissed = تم التخطّي
 toast-update-available = يتوفر إصدار أحدث
 toast-update-up-to-date = أنت بالفعل على أحدث إصدار
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = جارٍ الفحص…
 scan-progress-stats = { $files } ملف · { $bytes } حتى الآن
 scan-pause-button = إيقاف الفحص مؤقتًا
@@ -1877,7 +1877,7 @@ sanitize-probe = فحص القدرات
 sanitize-run = تشغيل التطهير
 sanitize-run-trim = تشغيل TRIM للمساحة الحرة
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = تكامل الواجهة
 settings-register-copy-handler = تسجيل معالج النسخ
 settings-register-copy-handler-hint = التعامل مع السحب والإفلات بزر الفأرة الأيسر، ومع النسخ واللصق في المستكشف.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = تعذّر تغيير قائمة Windows 11: { $err
 settings-jobs-at-once = المهام في وقت واحد
 settings-jobs-at-once-hint = تنتظر البقية في الطابور وتبدأ بالترتيب. 0 يشغّل الجميع معاً.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = تم
 history-status-failed = فشل
 history-status-cancelled = متوقف
@@ -2043,3 +2043,31 @@ settings-motion-system = اتّباع النظام
 settings-motion-on = مخفّضة
 settings-motion-off = كاملة
 settings-text-size = حجم النص
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = نسخة في سلسلة النسخ
+chain-waiting = ينتظر دوره على هذا القرص
+chain-copying = جارٍ النسخ
+chain-moving = جارٍ النقل
+chain-copying-verifying = النسخ { $copied }% · التحقق { $verified }%
+chain-paused = متوقف مؤقتًا
+chain-done = تم
+chain-done-problems = تم، مع مشكلات تستحق النظر
+chain-failed = فشل: { $reason }
+chain-cancelled = أُلغي
+chain-files = { $done } من { $total } ملفات
+chain-progress = التقدم
+chain-move = حرّك السلسلة (اسحب أو استخدم مفاتيح الأسهم)
+chain-expand = اعرض في النافذة الكاملة
+chain-close = إغلاق
+chain-cancel = ألغِ النسخ
+chain-show-problems = اعرض ما الذي حدث خطأ
+chain-in-window = تُعرض هنا هذه النسخة من سلسلة النسخ.
+chain-restore = العودة إلى السلسلة
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = غير متاح: تُوقّع هذه الخدمة طلباتها بطريقة محمية ببراءة اختراع
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = متوقف
+history-status-interrupted = متوقف: شغّله مرة أخرى لإكماله

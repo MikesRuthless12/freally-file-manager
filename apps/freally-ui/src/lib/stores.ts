@@ -15,6 +15,7 @@ import { t } from "./i18n";
 import { formatBytes, formatCount } from "./format";
 import { completionNotice } from "./completion-notice";
 import { liveWork } from "./job-progress";
+import { CHAIN_CHANGED, chainOpen, chainState, type ChainDto } from "./chain";
 import { sortActivity, tallyActivity } from "./activity-tally";
 import {
   enumerateTreeFiles,
@@ -293,8 +294,7 @@ async function routeShellEnqueue(dto: ShellEnqueueDto): Promise<void> {
   // The chooser window (or Settings) already chose Freally.
   if (dto.engine === "freally") {
     try {
-      if (dto.verb === "move") await startMove(dto.paths, destination);
-      else await startCopy(dto.paths, destination);
+      await copyIntoTheChain(dto, destination);
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
     }
@@ -308,8 +308,7 @@ async function routeShellEnqueue(dto: ShellEnqueueDto): Promise<void> {
   }
   try {
     if (engine === "freally") {
-      if (dto.verb === "move") await startMove(dto.paths, destination);
-      else await startCopy(dto.paths, destination);
+      await copyIntoTheChain(dto, destination);
     } else if (engine === "windows") {
       const report = await systemPaste(dto.verb, dto.paths, destination);
       pushToast("success", t("toast-system-paste-done", { items: report.items }));
@@ -320,6 +319,22 @@ async function routeShellEnqueue(dto: ShellEnqueueDto): Promise<void> {
     pushToast("error", e instanceof Error ? e.message : String(e));
   }
 }
+
+/**
+ * Roadmap 17.5aj — THE COPY CHAIN: a copy Freally takes from Explorer runs in
+ * a small panel of its own, chained under the others, never the full window
+ * (owner, 2026-11-22). The job is the same job: the main window's rail and
+ * history keep it too.
+ */
+async function copyIntoTheChain(dto: ShellEnqueueDto, destination: string): Promise<void> {
+  const ids = dto.verb === "move" ? await startMove(dto.paths, destination) : await startCopy(dto.paths, destination);
+  if (ids.length > 0) await chainOpen(ids);
+}
+
+// Roadmap 17.5aj — the copy chain as the app tells it: its jobs, and those
+// expanded into this window (Back to the chain shows for them).
+const chainStore = writable<ChainDto>({ members: [], expanded: [] });
+export const chain: Readable<ChainDto> = { subscribe: chainStore.subscribe };
 
 export function closePasteChooser(): void {
   pasteChooserStore.set(null);
@@ -1309,6 +1324,10 @@ export async function initStores(): Promise<() => void> {
   // routed `start_copy` / `start_move`); the synthesised default tab covers
   // legacy-queue jobs in the meantime.
   await refreshQueues();
+  // The chain as it stands when this window opens (a copy may have chained first).
+  chainState()
+    .then((c) => chainStore.set(c))
+    .catch(() => {});
 
   const unlisten = await Promise.all([
     onEvent<JobDto>(EVENTS.jobAdded, (job) => {
@@ -1402,6 +1421,7 @@ export async function initStores(): Promise<() => void> {
       forgetJobQuestions(p.id);
       void noticeJobEnd(p.id, "failed");
     }),
+    onEvent<ChainDto>(CHAIN_CHANGED, (c) => chainStore.set(c)),
     onEvent<JobIdDto>(EVENTS.jobRemoved, (p) => {
       jobsStore.update(($jobs) => $jobs.filter((j) => j.id !== p.id));
       // Two comments in this file already say the conflict batch is

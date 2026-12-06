@@ -18,8 +18,12 @@ workspace = true
 # (Google Cloud Storage), `services-onedrive`, `services-gdrive`
 # (Google Drive), `services-dropbox`, `services-webdav`,
 # `services-sftp`, `services-ftp`. `services-fs` covers LocalFs;
-# `services-s3` covers Amazon S3 + Cloudflare R2 + Backblaze B2 + any
-# S3-compatible endpoint via the same driver. Features are listed
+# ⛔ `services-s3` (Amazon S3, Cloudflare R2, Backblaze B2 and any
+# S3-compatible endpoint) is NOT built: it signs every request with AWS
+# Signature V4, which Amazon's US 11,356,457 claims (in force to 2032). The
+# owner's choice, 2026-12-05: "hold S3 backends" (`docs/legal-review.md`);
+# `deny.toml` bans the signing crates. `services-gcs` is not built either: its
+# `reqsign-google` links the same signer (his choice: "Hold GCS too"). Features are listed
 # explicitly rather than via a catch-all `--all-features` so
 # `cargo deny` audits a bounded, reviewable set.
 opendal = { version = "0.59", default-features = false, features = [
@@ -29,9 +33,7 @@ opendal = { version = "0.59", default-features = false, features = [
     "http-transport-reqwest",
     "executors-tokio",
     "services-fs",
-    "services-s3",
     "services-azblob",
-    "services-gcs",
     "services-onedrive",
     "services-gdrive",
     "services-dropbox",

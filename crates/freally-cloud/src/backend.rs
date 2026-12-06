@@ -108,8 +108,24 @@ impl BackendKind {
     /// `Sftp` — the caller uses [`crate::make_target`] instead
     /// to resolve either an opendal-backed or an
     /// SFTP-native `CopyTarget` by kind.
+    ///
+    /// ⛔ Held (the owner's choice, 2026-12-05: *"hold S3 backends"*): S3,
+    /// Cloudflare R2 and Backblaze B2 speak S3, whose request signing (AWS
+    /// Signature V4) is claimed by Amazon's US 11,356,457 B2, in force to
+    /// 2032 (`docs/legal-review.md`). They stay in the model and in saved
+    /// settings, and the app shows them as not available; nothing signs.
     pub fn is_enabled(&self) -> bool {
-        true
+        !self.is_held()
+    }
+
+    /// Whether this kind is held for a patent in force (see [`Self::is_enabled`]).
+    /// Google Cloud Storage too (his choice, the same night: *"Hold GCS too"*):
+    /// its library links the same signer for one credential type.
+    pub fn is_held(&self) -> bool {
+        matches!(
+            self,
+            BackendKind::S3 | BackendKind::R2 | BackendKind::B2 | BackendKind::Gcs
+        )
     }
 }
 
@@ -320,39 +336,11 @@ pub fn make_operator(
             let builder = opendal::services::Fs::default().root(&cfg.root);
             Ok(opendal::Operator::new(builder)?)
         }
-        BackendConfig::S3(cfg) | BackendConfig::R2(cfg) | BackendConfig::B2(cfg) => {
-            if cfg.bucket.is_empty() {
-                return Err(BackendError::InvalidConfig(
-                    "s3-class backend requires a non-empty bucket".into(),
-                ));
-            }
-            let mut builder = opendal::services::S3::default().bucket(&cfg.bucket);
-            if !cfg.region.is_empty() {
-                builder = builder.region(&cfg.region);
-            }
-            if !cfg.endpoint.is_empty() {
-                builder = builder.endpoint(&cfg.endpoint);
-            }
-            if !cfg.root.is_empty() {
-                builder = builder.root(&cfg.root);
-            }
-            // Secret format: "<access_key>\n<secret_key>" — the
-            // wizard packs both halves into the keychain entry under
-            // the same backend name. Phase 32b adds session-token
-            // support for STS-issued credentials.
-            if let Some(s) = secret {
-                if let Some((ak, sk)) = s.split_once('\n') {
-                    builder = builder
-                        .access_key_id(ak.trim())
-                        .secret_access_key(sk.trim());
-                } else {
-                    return Err(BackendError::InvalidConfig(
-                        "s3 secret bundle must be `<access_key>\\n<secret_key>`".into(),
-                    ));
-                }
-            }
-            Ok(opendal::Operator::new(builder)?)
-        }
+        // ⛔ Held: S3's request signing is patented (see
+        // `BackendKind::is_enabled`); OpenDAL's `services-s3` is not built.
+        BackendConfig::S3(_) => Err(BackendError::BackendNotEnabled { kind: "s3" }),
+        BackendConfig::R2(_) => Err(BackendError::BackendNotEnabled { kind: "r2" }),
+        BackendConfig::B2(_) => Err(BackendError::BackendNotEnabled { kind: "b2" }),
         BackendConfig::AzureBlob(cfg) => {
             if cfg.container.is_empty() || cfg.account_name.is_empty() {
                 return Err(BackendError::InvalidConfig(
@@ -397,25 +385,9 @@ pub fn make_operator(
             }
             Ok(opendal::Operator::new(builder)?)
         }
-        BackendConfig::Gcs(cfg) => {
-            if cfg.bucket.is_empty() {
-                return Err(BackendError::InvalidConfig(
-                    "gcs backend requires a bucket".into(),
-                ));
-            }
-            let mut builder = opendal::services::Gcs::default().bucket(&cfg.bucket);
-            if !cfg.service_account.is_empty() {
-                builder = builder.service_account(&cfg.service_account);
-            }
-            if !cfg.root.is_empty() {
-                builder = builder.root(&cfg.root);
-            }
-            if let Some(s) = secret {
-                // Secret is the raw JSON service-account credentials.
-                builder = builder.credential(s);
-            }
-            Ok(opendal::Operator::new(builder)?)
-        }
+        // ⛔ Held (the owner's choice, 2026-12-05: "Hold GCS too"): OpenDAL's
+        // `services-gcs` links the patented SigV4 signer through `reqsign-google`.
+        BackendConfig::Gcs(_) => Err(BackendError::BackendNotEnabled { kind: "gcs" }),
         BackendConfig::Onedrive(cfg) => {
             let secret = secret.ok_or_else(|| {
                 BackendError::InvalidConfig(
@@ -693,22 +665,31 @@ mod tests {
         assert!(matches!(err, BackendError::InvalidConfig(_)));
     }
 
+    /// The owner's choice (2026-12-05): S3, R2 and B2 are held, so no
+    /// operator is ever built for them and nothing signs a request.
     #[test]
-    fn make_operator_s3_rejects_bad_secret_shape() {
-        let backend = Backend {
-            name: "s3".into(),
-            kind: BackendKind::S3,
-            config: BackendConfig::S3(S3Config {
-                bucket: "b".into(),
-                region: "us-east-1".into(),
-                endpoint: String::new(),
-                root: String::new(),
-            }),
+    fn make_operator_holds_every_s3_class_backend() {
+        let cfg = || S3Config {
+            bucket: "b".into(),
+            region: "us-east-1".into(),
+            endpoint: String::new(),
+            root: String::new(),
         };
-        // Single-line secret has no `\n` separator.
-        let err = make_operator(&backend, Some("only-access-key"))
-            .expect_err("must reject single-line secret");
-        assert!(matches!(err, BackendError::InvalidConfig(_)));
+        for (kind, config, wire) in [
+            (BackendKind::S3, BackendConfig::S3(cfg()), "s3"),
+            (BackendKind::R2, BackendConfig::R2(cfg()), "r2"),
+            (BackendKind::B2, BackendConfig::B2(cfg()), "b2"),
+        ] {
+            let backend = Backend {
+                name: wire.into(),
+                kind,
+                config,
+            };
+            match make_operator(&backend, Some("ak\nsk")) {
+                Err(BackendError::BackendNotEnabled { kind }) => assert_eq!(kind, wire),
+                other => panic!("{wire}: expected BackendNotEnabled, got {other:?}"),
+            }
+        }
     }
 
     #[test]
@@ -830,8 +811,14 @@ mod tests {
         // Phase 32f: every kind is supported. SFTP went from
         // config-only → first-class via the custom russh backend
         // (bypassing OpenDAL's GPL-blocked services-sftp driver).
+        // 2026-12-05: S3, R2, B2 and GCS are held (the owner's choices).
         for kind in BackendKind::all() {
-            assert!(kind.is_enabled(), "kind {kind:?} should be enabled in 32f");
+            let held = matches!(
+                kind,
+                BackendKind::S3 | BackendKind::R2 | BackendKind::B2 | BackendKind::Gcs
+            );
+            assert_eq!(kind.is_enabled(), !held, "kind {kind:?}");
+            assert_eq!(kind.is_held(), held, "kind {kind:?}");
         }
     }
 }

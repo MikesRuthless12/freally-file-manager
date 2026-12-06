@@ -193,7 +193,6 @@ The tests compare the app's results with these published values. They are used a
 | BLAKE3 digests of the empty input and of one zero byte | \`crates/freally-hash\` tests | the BLAKE3 team's \`test_vectors/test_vectors.json\` (<https://github.com/BLAKE3-team/BLAKE3>) | CC0-1.0, or Apache-2.0 (with or without the LLVM exception), at the user's choice |
 | xxHash3 digests of short inputs | \`crates/freally-hash\` tests | computed with the xxHash reference tool (<https://github.com/Cyan4973/xxHash>) | xxHash is BSD-2-Clause; the values are its outputs |
 | The PKCE example verifier and challenge | \`crates/freally-cloud\` tests | RFC 7636 Appendix B (IETF, 2015) | the IETF Trust's Legal Provisions for RFCs; used as facts |
-| The Signature Version 4 example secret, date, scope and string-to-sign | \`crates/freally-server\` tests | Amazon Web Services' published SigV4 examples | AWS's documentation; short example values used as test inputs, the expected signature computed independently |
 
 ## On the website, never in the app
 

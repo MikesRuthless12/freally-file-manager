@@ -21,7 +21,8 @@
   import { copiedTo } from "../../job-extras";
   import { t } from "../../i18n";
   import { historyRerun, pickFiles, reauditRun, startCopy, startMove } from "../../ipc";
-  import { fileActivity, jobs, openHashInspector, openReauditResult, pushToast, setDropped } from "../../stores";
+  import { chain, fileActivity, jobs, openHashInspector, openReauditResult, pushToast, setDropped } from "../../stores";
+  import { chainRestore } from "../../chain";
   import { jobOptions, newTarget, selection } from "../../window-selection";
 
   type Tab = "files" | "target" | "options" | "status" | "log";
@@ -119,6 +120,21 @@
 </script>
 
 <section class="pane" aria-label={t("window-job")} data-testid="job-pane">
+  <!-- Roadmap 17.5aj: a copy from the chain, expanded here; Back puts its
+       small panel in its place in the chain again. -->
+  {#if job && $chain.expanded.includes(job.id)}
+    <div class="chained" role="status">
+      <span>{t("chain-in-window")}</span>
+      <button
+        type="button"
+        class="act"
+        onclick={() => chainRestore(job.id).catch((e) => pushToast("error", e instanceof Error ? e.message : String(e)))}
+        data-testid="chain-restore"
+      >
+        <Icon name="compact" /> {t("chain-restore")}
+      </button>
+    </div>
+  {/if}
   {#if live && job}
     <RunningHead {job} />
   {:else}
@@ -211,11 +227,28 @@
 
 <style>
   .pane {
+    position: relative;
     display: grid;
     grid-template-rows: auto auto auto 1fr;
     min-height: 0;
     min-width: 0;
     background: var(--color-bg, var(--bg));
+  }
+
+  /* Out of the pane's rows, so the head and tabs keep their places. */
+  .chained {
+    position: absolute;
+    top: 8px;
+    inset-inline-end: 12px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 4px 4px 10px;
+    border: 1px solid var(--color-border, var(--border));
+    border-radius: 8px;
+    background: var(--color-surface, var(--surface));
+    font-size: 12px;
   }
 
   .route {

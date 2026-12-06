@@ -562,7 +562,7 @@ settings-updater-dismissed = Skipped
 toast-update-available = A newer version is available
 toast-update-up-to-date = You're already on the latest version
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Scanning…
 scan-progress-stats = { $files } files · { $bytes } so far
 scan-pause-button = Pause scan
@@ -1869,7 +1869,7 @@ sanitize-probe = Probe capabilities
 sanitize-run = Run sanitize
 sanitize-run-trim = Run free-space TRIM
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Shell integration
 settings-register-copy-handler = Register copy handler
 settings-register-copy-handler-hint = Handle drag and drop with the left mouse button, and Copy and Paste in Explorer.
@@ -1895,7 +1895,7 @@ settings-win11-menu-failed = Could not change Windows 11's menu: { $error }
 settings-jobs-at-once = Jobs at once
 settings-jobs-at-once-hint = The others wait, queued, and start in order. 0 runs every job at once.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Done
 history-status-failed = Failed
 history-status-cancelled = Stopped
@@ -2035,3 +2035,31 @@ settings-motion-system = Follow the system
 settings-motion-on = Reduced
 settings-motion-off = Full
 settings-text-size = Text size
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = A copy in the copy chain
+chain-waiting = Waiting for its turn on this drive
+chain-copying = Copying
+chain-moving = Moving
+chain-copying-verifying = Copying { $copied }% · Verifying { $verified }%
+chain-paused = Paused
+chain-done = Done
+chain-done-problems = Done, with problems to look at
+chain-failed = Failed: { $reason }
+chain-cancelled = Cancelled
+chain-files = { $done } of { $total } files
+chain-progress = Progress
+chain-move = Move the chain (drag, or use the arrow keys)
+chain-expand = Show in the full window
+chain-close = Close
+chain-cancel = Cancel the copy
+chain-show-problems = Show what went wrong
+chain-in-window = This copy is shown here from the copy chain.
+chain-restore = Back to the chain
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Not available: this service signs its requests with a patented method
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Interrupted
+history-status-interrupted = Interrupted: run it again to finish

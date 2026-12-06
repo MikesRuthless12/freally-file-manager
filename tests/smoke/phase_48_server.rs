@@ -97,7 +97,7 @@ fn prometheus_exposition_is_well_formed() {
 
 /// S3 is now served on its own axum router (see `s3_noauth_roundtrip`), but
 /// it is a distinct transport: it can't share a bind with WebDAV/HTTP or
-/// SFTP, and it has no bearer concept. Each such config is rejected up-front
+/// SFTP, and it serves this computer only, with no password. Each such config is rejected up-front
 /// with a `Bind` error rather than served in a surprising shape.
 #[tokio::test]
 async fn s3_mixed_or_bearer_configs_are_rejected() {
@@ -123,16 +123,35 @@ async fn s3_mixed_or_bearer_configs_are_rejected() {
         "S3 mixed with SFTP must be a Bind error"
     );
 
-    // S3 + bearer auth → Bind error (S3 authenticates via SigV4, not bearer).
-    let s3_bearer = ServerConfig {
-        bind_addr: "127.0.0.1:0".into(),
+    // S3 checks no passwords and serves this computer only (the owner's
+    // choice, 2026-12-05: S3's request signing is patented): a bearer token,
+    // a password, or an address off loopback is a Bind error.
+    for auth in [
+        AuthMode::Bearer { token: "t".into() },
+        AuthMode::Basic {
+            user: "u".into(),
+            password: "p".into(),
+        },
+    ] {
+        let s3_auth = ServerConfig {
+            bind_addr: "127.0.0.1:0".into(),
+            protocols: vec![Protocol::S3],
+            auth,
+            ..Default::default()
+        };
+        assert!(
+            matches!(serve(s3_auth).await, Err(ServerError::Bind { .. })),
+            "S3 with a password or a token must be a Bind error"
+        );
+    }
+    let s3_lan = ServerConfig {
+        bind_addr: "0.0.0.0:0".into(),
         protocols: vec![Protocol::S3],
-        auth: AuthMode::Bearer { token: "t".into() },
         ..Default::default()
     };
     assert!(
-        matches!(serve(s3_bearer).await, Err(ServerError::Bind { .. })),
-        "S3 with bearer auth must be a Bind error"
+        matches!(serve(s3_lan).await, Err(ServerError::Bind { .. })),
+        "S3 off loopback must be a Bind error"
     );
 }
 
@@ -685,177 +704,6 @@ async fn s3_noauth_roundtrip() {
     assert!(
         !dir.path().parent().unwrap().join("escape.bin").exists(),
         "traversal target must not be created outside the root"
-    );
-
-    handle.shutdown().await;
-}
-
-const REGION: &str = "us-east-1";
-const PAYLOAD_HASH: &str = "UNSIGNED-PAYLOAD";
-
-/// `x-amz-date` for *now*, as `YYYYMMDDTHHMMSSZ`.
-///
-/// This used to be a hardcoded `20240101T000000Z`. The server folded
-/// that value into the string-to-sign but never compared it to the
-/// clock, so the test was replaying a years-old signature and passing —
-/// encoding the very bug it should have caught. The server now enforces
-/// AWS's ±15-minute window, so the test has to sign for the present.
-fn amz_now() -> (String, String) {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    // civil_from_days (Howard Hinnant), the inverse of the server's parse.
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-    let scope = format!("{y:04}{m:02}{d:02}");
-    let stamp = format!(
-        "{scope}T{:02}{:02}{:02}Z",
-        rem / 3_600,
-        (rem % 3_600) / 60,
-        rem % 60
-    );
-    (stamp, scope)
-}
-
-/// Compute an `Authorization: AWS4-HMAC-SHA256 …` header for a request,
-/// using the same canonical-request → string-to-sign → signing-key → HMAC
-/// chain the server verifies. Signs `host;x-amz-content-sha256;x-amz-date`.
-fn sigv4_auth(
-    akid: &str,
-    secret: &str,
-    host: &str,
-    method: &str,
-    path: &str,
-    amz_date: &str,
-    scope_date: &str,
-) -> String {
-    use hmac::{Hmac, Mac};
-    use sha2::{Digest, Sha256};
-    type HmacSha256 = Hmac<Sha256>;
-
-    fn mac(key: &[u8], data: &[u8]) -> Vec<u8> {
-        let mut m = HmacSha256::new_from_slice(key).unwrap();
-        m.update(data);
-        m.finalize().into_bytes().to_vec()
-    }
-
-    let signed_headers = "host;x-amz-content-sha256;x-amz-date";
-    let canonical_headers =
-        format!("host:{host}\nx-amz-content-sha256:{PAYLOAD_HASH}\nx-amz-date:{amz_date}\n");
-    // Empty canonical query string for these requests.
-    let canonical_request =
-        format!("{method}\n{path}\n\n{canonical_headers}\n{signed_headers}\n{PAYLOAD_HASH}");
-    let hashed_request = hex::encode(Sha256::digest(canonical_request.as_bytes()));
-    let scope = format!("{scope_date}/{REGION}/s3/aws4_request");
-    let string_to_sign = format!("AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{hashed_request}");
-
-    let k_date = mac(format!("AWS4{secret}").as_bytes(), scope_date.as_bytes());
-    let k_region = mac(&k_date, REGION.as_bytes());
-    let k_service = mac(&k_region, b"s3");
-    let k_signing = mac(&k_service, b"aws4_request");
-    let signature = hex::encode(mac(&k_signing, string_to_sign.as_bytes()));
-
-    format!(
-        "AWS4-HMAC-SHA256 Credential={akid}/{scope_date}/{REGION}/s3/aws4_request, \
-         SignedHeaders={signed_headers}, Signature={signature}"
-    )
-}
-
-/// S3 SigV4 auth: a correctly-signed PUT is accepted; a wrong signature and
-/// a missing `Authorization` header are both 403.
-#[tokio::test]
-async fn s3_sigv4_auth() {
-    let dir = tempfile::tempdir().unwrap();
-    let cfg = ServerConfig {
-        bind_addr: "127.0.0.1:0".into(),
-        protocols: vec![Protocol::S3],
-        auth: AuthMode::Basic {
-            user: "AKIDEXAMPLE".into(),
-            password: "secret".into(),
-        },
-        root: dir.path().to_path_buf(),
-        readonly: false,
-    };
-    let handle = serve(cfg).await.expect("serve should bind S3");
-    let host = handle.local_addr().to_string();
-    let base = format!("http://{host}");
-    let path = "/bucket/signed.bin";
-    let client = reqwest::Client::new();
-    let (amz_date, scope_date) = amz_now();
-
-    // Correctly-signed PUT → accepted.
-    let auth = sigv4_auth(
-        "AKIDEXAMPLE",
-        "secret",
-        &host,
-        "PUT",
-        path,
-        &amz_date,
-        &scope_date,
-    );
-    let ok = client
-        .put(format!("{base}{path}"))
-        .header("host", &host)
-        .header("x-amz-date", &amz_date)
-        .header("x-amz-content-sha256", PAYLOAD_HASH)
-        .header("authorization", &auth)
-        .body(b"hello sigv4".to_vec())
-        .send()
-        .await
-        .unwrap();
-    assert!(
-        ok.status().is_success(),
-        "valid SigV4 must be accepted, got {}",
-        ok.status()
-    );
-    assert!(dir.path().join("signed.bin").is_file());
-
-    // Wrong signature (signed with the wrong secret) → 403.
-    let bad = sigv4_auth(
-        "AKIDEXAMPLE",
-        "wrong-secret",
-        &host,
-        "PUT",
-        path,
-        &amz_date,
-        &scope_date,
-    );
-    let wrong = client
-        .put(format!("{base}{path}"))
-        .header("host", &host)
-        .header("x-amz-date", &amz_date)
-        .header("x-amz-content-sha256", PAYLOAD_HASH)
-        .header("authorization", &bad)
-        .body(b"nope".to_vec())
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(wrong.status().as_u16(), 403, "wrong signature must be 403");
-
-    // No Authorization header → 403.
-    let anon = client
-        .put(format!("{base}{path}"))
-        .header("host", &host)
-        .header("x-amz-date", &amz_date)
-        .header("x-amz-content-sha256", PAYLOAD_HASH)
-        .body(b"nope".to_vec())
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(
-        anon.status().as_u16(),
-        403,
-        "missing Authorization must be 403"
     );
 
     handle.shutdown().await;

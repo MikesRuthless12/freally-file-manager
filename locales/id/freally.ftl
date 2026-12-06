@@ -566,7 +566,7 @@ settings-updater-dismissed = Dilewati
 toast-update-available = Versi yang lebih baru tersedia
 toast-update-up-to-date = Anda sudah memakai versi terbaru
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Memindai…
 scan-progress-stats = { $files } berkas · { $bytes } sejauh ini
 scan-pause-button = Jeda pemindaian
@@ -1877,7 +1877,7 @@ sanitize-probe = Periksa kemampuan
 sanitize-run = Jalankan sanitasi
 sanitize-run-trim = Jalankan TRIM ruang kosong
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Integrasi shell
 settings-register-copy-handler = Daftarkan penangan salin
 settings-register-copy-handler-hint = Tangani seret dan lepas dengan tombol kiri mouse, serta Salin dan Tempel di Explorer.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Tidak dapat mengubah menu Windows 11: { $error }
 settings-jobs-at-once = Tugas sekaligus
 settings-jobs-at-once-hint = Yang lain menunggu dalam antrean dan mulai berurutan. 0 menjalankan semuanya sekaligus.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Selesai
 history-status-failed = Gagal
 history-status-cancelled = Dihentikan
@@ -2043,3 +2043,31 @@ settings-motion-system = Ikuti sistem
 settings-motion-on = Dikurangi
 settings-motion-off = Penuh
 settings-text-size = Ukuran teks
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = Salinan dalam rantai salinan
+chain-waiting = Menunggu giliran di drive ini
+chain-copying = Menyalin
+chain-moving = Memindahkan
+chain-copying-verifying = Menyalin { $copied }% · Memverifikasi { $verified }%
+chain-paused = Dijeda
+chain-done = Selesai
+chain-done-problems = Selesai, dengan masalah untuk dilihat
+chain-failed = Gagal: { $reason }
+chain-cancelled = Dibatalkan
+chain-files = { $done } dari { $total } file
+chain-progress = Kemajuan
+chain-move = Pindahkan rantai (seret atau gunakan tombol panah)
+chain-expand = Tampilkan di jendela penuh
+chain-close = Tutup
+chain-cancel = Batalkan penyalinan
+chain-show-problems = Tampilkan yang salah
+chain-in-window = Salinan dari rantai salinan ini ditampilkan di sini.
+chain-restore = Kembali ke rantai
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Tidak tersedia: layanan ini menandatangani permintaannya dengan metode yang dipatenkan
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Terputus
+history-status-interrupted = Terputus: jalankan lagi untuk menyelesaikan

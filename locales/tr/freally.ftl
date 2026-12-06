@@ -566,7 +566,7 @@ settings-updater-dismissed = Atlandı
 toast-update-available = Daha yeni bir sürüm var
 toast-update-up-to-date = Zaten en son sürümdesiniz
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Taranıyor…
 scan-progress-stats = { $files } dosya · şu ana dek { $bytes }
 scan-pause-button = Taramayı duraklat
@@ -1877,7 +1877,7 @@ sanitize-probe = Yetenekleri sorgula
 sanitize-run = Temizlemeyi çalıştır
 sanitize-run-trim = Boş alan TRIM işlemini çalıştır
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Kabuk tümleştirmesi
 settings-register-copy-handler = Kopyalama işleyicisini kaydet
 settings-register-copy-handler-hint = Sol fare tuşuyla sürükle-bırakı ve Gezgin’de Kopyala ile Yapıştır’ı üstlen.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Windows 11 menüsü değiştirilemedi: { $error }
 settings-jobs-at-once = Aynı anda iş
 settings-jobs-at-once-hint = Diğerleri sırada bekler ve sırayla başlar. 0 hepsini aynı anda çalıştırır.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Tamam
 history-status-failed = Başarısız
 history-status-cancelled = Durduruldu
@@ -2043,3 +2043,31 @@ settings-motion-system = Sistemi izle
 settings-motion-on = Azaltılmış
 settings-motion-off = Tam
 settings-text-size = Metin boyutu
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = Kopya zincirindeki bir kopya
+chain-waiting = Bu sürücüde sırasını bekliyor
+chain-copying = Kopyalanıyor
+chain-moving = Taşınıyor
+chain-copying-verifying = Kopyalanıyor %{ $copied } · Doğrulanıyor %{ $verified }
+chain-paused = Duraklatıldı
+chain-done = Bitti
+chain-done-problems = Bitti, bakılacak sorunlar var
+chain-failed = Başarısız: { $reason }
+chain-cancelled = İptal edildi
+chain-files = { $done } / { $total } dosya
+chain-progress = İlerleme
+chain-move = Zinciri taşı (sürükleyin veya ok tuşlarını kullanın)
+chain-expand = Tam pencerede göster
+chain-close = Kapat
+chain-cancel = Kopyalamayı iptal et
+chain-show-problems = Neyin ters gittiğini göster
+chain-in-window = Kopya zincirindeki bu kopya burada gösteriliyor.
+chain-restore = Zincire geri dön
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Kullanılamıyor: bu hizmet isteklerini patentli bir yöntemle imzalıyor
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Kesildi
+history-status-interrupted = Kesildi: bitirmek için yeniden çalıştırın

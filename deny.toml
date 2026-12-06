@@ -101,6 +101,11 @@ deny = [
     # AAC: its later patents may still run; the clean alternative is to leave it out
     # (TASK-LEGAL1, 2026-12-05, as MIDI Master did). The merge preview reads WAV, MP3 and FLAC.
     { crate = "symphonia-codec-aac", reason = "AAC patents: left out by construction" },
+    # S3's request signing (AWS Signature V4) is claimed by Amazon's US 11,356,457 (in force
+    # to 2032): the S3, R2 and B2 backends are held and the S3 server checks no signatures (the
+    # owner's choice, 2026-12-05; docs/legal-review.md). Nothing that signs SigV4 may come back.
+    { crate = "reqsign-aws-v4", reason = "AWS SigV4 is patented (US 11,356,457): held by the owner's choice" },
+    { crate = "aws-sigv4", reason = "AWS SigV4 is patented (US 11,356,457): held by the owner's choice" },
 ]
 
 # Skip duplicate-version warnings for crates where conflicts are inherited from

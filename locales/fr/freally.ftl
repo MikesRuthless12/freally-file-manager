@@ -566,7 +566,7 @@ settings-updater-dismissed = Ignorée
 toast-update-available = Une version plus récente est disponible
 toast-update-up-to-date = Vous utilisez déjà la dernière version
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Analyse…
 scan-progress-stats = { $files } fichiers · { $bytes } jusqu'à présent
 scan-pause-button = Mettre en pause l'analyse
@@ -1877,7 +1877,7 @@ sanitize-probe = Sonder les capacités
 sanitize-run = Lancer l'effacement
 sanitize-run-trim = Lancer le TRIM de l'espace libre
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Intégration au shell
 settings-register-copy-handler = Enregistrer le gestionnaire de copie
 settings-register-copy-handler-hint = Prendre en charge le glisser-déposer au bouton gauche, ainsi que Copier et Coller dans l’Explorateur.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Impossible de modifier le menu de Windows 11 : { $e
 settings-jobs-at-once = Tâches simultanées
 settings-jobs-at-once-hint = Les autres attendent en file et démarrent dans l’ordre. 0 les lance toutes à la fois.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Terminé
 history-status-failed = Échec
 history-status-cancelled = Arrêté
@@ -2043,3 +2043,31 @@ settings-motion-system = Comme le système
 settings-motion-on = Réduit
 settings-motion-off = Complet
 settings-text-size = Taille du texte
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = Une copie dans la chaîne de copies
+chain-waiting = En attente de son tour sur ce lecteur
+chain-copying = Copie en cours
+chain-moving = Déplacement en cours
+chain-copying-verifying = Copie { $copied } % · Vérification { $verified } %
+chain-paused = En pause
+chain-done = Terminé
+chain-done-problems = Terminé, avec des problèmes à voir
+chain-failed = Échec : { $reason }
+chain-cancelled = Annulé
+chain-files = { $done } sur { $total } fichiers
+chain-progress = Progression
+chain-move = Déplacer la chaîne (glisser ou touches fléchées)
+chain-expand = Afficher dans la fenêtre complète
+chain-close = Fermer
+chain-cancel = Annuler la copie
+chain-show-problems = Voir ce qui n’a pas marché
+chain-in-window = Cette copie de la chaîne de copies est affichée ici.
+chain-restore = Revenir à la chaîne
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Indisponible : ce service signe ses requêtes avec une méthode brevetée
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Interrompu
+history-status-interrupted = Interrompu : relancez-le pour le terminer

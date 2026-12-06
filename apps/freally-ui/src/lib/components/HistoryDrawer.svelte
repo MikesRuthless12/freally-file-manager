@@ -483,6 +483,7 @@
           <option value="succeeded">{t("status-succeeded")}</option>
           <option value="failed">{t("status-failed")}</option>
           <option value="cancelled">{t("status-cancelled")}</option>
+          <option value="interrupted">{t("status-interrupted")}</option>
         </select>
       </label>
       <label class="text">

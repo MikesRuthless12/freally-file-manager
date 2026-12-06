@@ -16,13 +16,15 @@
 //! filesystem, and directory listings skip symlinks, so a crafted key (or a
 //! symlink under the root) can never climb out.
 //!
-//! Authentication maps [`AuthMode`] onto AWS Signature V4:
-//! [`AuthMode::None`] serves open; [`AuthMode::Basic`] treats `user` as the
-//! access-key-id and `password` as the secret and verifies the
-//! `Authorization: AWS4-HMAC-SHA256 …` header (the canonical request →
-//! string-to-sign → derived signing-key → HMAC chain, constant-time
-//! compared to the header signature). S3 has no bearer concept, so an S3 +
-//! [`AuthMode::Bearer`] config is rejected up-front in [`crate::serve`].
+//! No authentication, and programs on this computer only (the owner's
+//! choice, 2026-12-05: *"S3 server open on this PC only"*). S3's request
+//! signing, AWS Signature V4 (a date key, then a region key, then a service
+//! key, and the request's signature checked against them), is claimed by
+//! Amazon's US 11,356,457 B2, in force to 2032 (`docs/legal-review.md`); so
+//! nothing here derives a key or checks a signature. [`crate::serve`] refuses
+//! S3 with any [`AuthMode`] but [`AuthMode::None`], or on an address other than
+//! loopback. The `Authorization` header and the `aws-chunked` framing a
+//! client sends are read past, never checked.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -30,66 +32,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Router;
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use hmac::{Hmac, Mac};
 use http_body_util::BodyExt;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use percent_encoding::percent_decode_str;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tokio::io::AsyncWriteExt;
 
 use crate::{AuthMode, MetricsRegistry, ServerConfig, ServerError};
-
-type HmacSha256 = Hmac<Sha256>;
-
-/// SHA-256 of the empty string — the SigV4 payload hash for a body-less
-/// request whose `x-amz-content-sha256` header is absent.
-const EMPTY_PAYLOAD_SHA256: &str =
-    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-
-/// Accepted `x-amz-date` drift, matching AWS's own 15-minute window.
-const MAX_CLOCK_SKEW_SECS: i64 = 900;
-
-/// Parse SigV4's fixed-width `YYYYMMDDTHHMMSSZ` into a Unix timestamp.
-///
-/// Hand-rolled rather than pulling a date crate into this crate's
-/// dependency set (and therefore into cargo-deny / cargo-vet) for one
-/// fixed-format field. Returns `None` for anything that is not exactly
-/// that shape, so a malformed header fails closed.
-fn parse_amz_date(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    if b.len() != 16 || b[8] != b'T' || b[15] != b'Z' {
-        return None;
-    }
-    if !b[..8].iter().chain(&b[9..15]).all(u8::is_ascii_digit) {
-        return None;
-    }
-    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
-    let (y, mo, d) = (n(0..4)?, n(4..6)?, n(6..8)?);
-    let (h, mi, sec) = (n(9..11)?, n(11..13)?, n(13..15)?);
-    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || sec > 60 {
-        return None;
-    }
-    // days_from_civil (Howard Hinnant's civil-calendar algorithm).
-    let y = if mo <= 2 { y - 1 } else { y };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let mp = (mo + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some(days * 86_400 + h * 3_600 + mi * 60 + sec)
-}
-
-/// RFC 3986 *unreserved* set: percent-encode everything EXCEPT
-/// `A-Za-z0-9-_.~`. Used to re-encode the SigV4 canonical query string.
-const SIGV4_UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'.')
-    .remove(b'~');
 
 /// State shared with every S3 request handler.
 #[derive(Clone)]
@@ -190,34 +142,18 @@ fn resolve_key(root: &Path, raw_key: &str) -> Option<PathBuf> {
     (out.starts_with(root) && out != root).then_some(out)
 }
 
-/// The payload hash a write's body is held to. A signed request without
-/// `x-amz-content-sha256` was signed over the empty-body hash, yet its body
-/// went unchecked, so a captured signature took any body; and a value that
-/// is no hash and no known mode skipped the check too (Gemini's review,
-/// S-21). Signed: absent means the empty body, and an unknown value is
-/// refused. Unsigned (no auth configured): whatever the client says.
-fn claimed_payload_hash(st: &S3State, req: &Request) -> Result<Option<String>, &'static str> {
-    let signed = matches!(*st.auth, AuthMode::Basic { .. });
-    let claimed = req
+/// The payload hash a write's body is held to: whatever the client claims.
+/// Nothing is signed (no authentication), so a claimed SHA-256 is checked
+/// against the body as it streams, and anything else only says how the body
+/// is framed. Kept a `Result` for the callers' refusal path.
+fn claimed_payload_hash(_st: &S3State, req: &Request) -> Result<Option<String>, &'static str> {
+    Ok(req
         .headers()
         .get("x-amz-content-sha256")
         .and_then(|v| v.to_str().ok())
-        .map(str::to_ascii_lowercase);
-    if !signed {
-        return Ok(claimed);
-    }
-    let claimed = claimed.unwrap_or_else(|| EMPTY_PAYLOAD_SHA256.to_string());
-    let is_hash = claimed.len() == 64 && claimed.bytes().all(|b| b.is_ascii_hexdigit());
-    if is_hash || claimed == "unsigned-payload" || claimed.starts_with("streaming-") {
-        Ok(Some(claimed))
-    } else {
-        Err("x-amz-content-sha256 is neither a SHA-256 nor a known payload mode")
-    }
+        .map(str::to_ascii_lowercase))
 }
 
-/// Split a request path into `(bucket, raw_key)`, where `raw_key` keeps its
-/// percent-encoding (decoded later by [`resolve_key`]). `/` → `("", None)`;
-/// `/bucket` → `("bucket", None)`; `/bucket/a/b` → `("bucket", "a/b")`.
 fn split_bucket_key(path: &str) -> (String, Option<String>) {
     let trimmed = path.trim_start_matches('/');
     match trimmed.split_once('/') {
@@ -478,76 +414,13 @@ enum ChunkState {
 /// before this existed — stores the framing *inside* the object, so
 /// every upload from a default-configured `aws-cli` landed corrupt.
 ///
-/// On a signed upload (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`, with or
-/// without a trailer) every chunk's signature is checked, chained from the
-/// request's own, as AWS computes it ([`ChunkSigner`]); a chunk without one,
-/// or with a wrong one, ends the upload (Gemini's review, S-21: they were
-/// never checked, so a signed body could be changed on the way). The
-/// unsigned forms carry none. `x-amz-decoded-content-length` is enforced by
-/// the caller, so a truncated or padded body is rejected either way.
+/// A chunk's `;chunk-signature=…` extension is read past, never checked:
+/// the server checks no signatures (see the module's docs).
+/// `x-amz-decoded-content-length` is enforced by the caller, so a truncated
+/// or padded body is rejected.
 struct AwsChunkedDecoder {
     state: ChunkState,
     header: Vec<u8>,
-    /// Present on a signed upload: the chain every chunk is checked against.
-    signer: Option<ChunkSigner>,
-}
-
-/// The signature chain of a signed `aws-chunked` upload (S-21). Each chunk
-/// signs `AWS4-HMAC-SHA256-PAYLOAD`, the request's date and scope, the
-/// previous signature (the request's own, for the first chunk), the empty
-/// hash and the chunk's own SHA-256, with the request's signing key.
-struct ChunkSigner {
-    signing_key: Vec<u8>,
-    amz_date: String,
-    scope: String,
-    previous: String,
-    /// The SHA-256 of the chunk being read, and the signature it claimed.
-    chunk: Sha256,
-    claimed: Option<String>,
-}
-
-impl ChunkSigner {
-    fn new(
-        secret: &str,
-        amz_date: &str,
-        date: &str,
-        region: &str,
-        service: &str,
-        seed_signature: &str,
-    ) -> Self {
-        Self {
-            signing_key: derive_signing_key(secret, date, region, service),
-            amz_date: amz_date.to_string(),
-            scope: format!("{date}/{region}/{service}/aws4_request"),
-            previous: seed_signature.to_ascii_lowercase(),
-            chunk: Sha256::new(),
-            claimed: None,
-        }
-    }
-
-    /// A chunk begins, claiming `signature`.
-    fn begin(&mut self, signature: Option<&str>) -> Result<(), &'static str> {
-        let signature = signature.ok_or("a signed upload's chunk carries no signature")?;
-        self.claimed = Some(signature.to_ascii_lowercase());
-        self.chunk = Sha256::new();
-        Ok(())
-    }
-
-    /// The chunk is whole: its signature must be the one the chain gives.
-    fn end(&mut self) -> Result<(), &'static str> {
-        let digest = hex::encode(std::mem::take(&mut self.chunk).finalize());
-        let string_to_sign = format!(
-            "AWS4-HMAC-SHA256-PAYLOAD\n{}\n{}\n{}\n{EMPTY_PAYLOAD_SHA256}\n{digest}",
-            self.amz_date, self.scope, self.previous
-        );
-        let signature = hex::encode(hmac_sha256(&self.signing_key, string_to_sign.as_bytes()));
-        let claimed = self.claimed.take().unwrap_or_default();
-        if !ct_eq(&signature, &claimed) {
-            return Err("a chunk's signature does not match");
-        }
-        self.previous = signature;
-        Ok(())
-    }
 }
 
 impl AwsChunkedDecoder {
@@ -555,15 +428,6 @@ impl AwsChunkedDecoder {
         Self {
             state: ChunkState::Header,
             header: Vec::new(),
-            signer: None,
-        }
-    }
-
-    /// A decoder for a signed upload: every chunk is checked by `signer`.
-    fn signed(signer: ChunkSigner) -> Self {
-        Self {
-            signer: Some(signer),
-            ..Self::new()
         }
     }
 
@@ -594,24 +458,14 @@ impl AwsChunkedDecoder {
                         continue;
                     }
                     // `<hex-size>` optionally followed by `;chunk-signature=...`.
-                    let (size_part, extension) = match line.iter().position(|&b| b == b';') {
-                        Some(i) => (&line[..i], &line[i + 1..]),
-                        None => (line, &[][..]),
+                    let size_part = match line.iter().position(|&b| b == b';') {
+                        Some(i) => &line[..i],
+                        None => line,
                     };
                     let size_str = std::str::from_utf8(size_part)
                         .map_err(|_| "aws-chunked size is not valid utf-8")?;
                     let size = u64::from_str_radix(size_str.trim(), 16)
                         .map_err(|_| "aws-chunked size is not valid hex")?;
-                    if let Some(signer) = self.signer.as_mut() {
-                        let signature = std::str::from_utf8(extension)
-                            .ok()
-                            .and_then(|ext| ext.trim().strip_prefix("chunk-signature="));
-                        signer.begin(signature)?;
-                        // The final, empty chunk is signed too.
-                        if size == 0 {
-                            signer.end()?;
-                        }
-                    }
                     self.state = if size == 0 {
                         ChunkState::Trailer
                     } else {
@@ -624,15 +478,9 @@ impl AwsChunkedDecoder {
                     }
                     let take = std::cmp::min(remaining, rest.len() as u64);
                     let take_usize = usize::try_from(take).unwrap_or(usize::MAX);
-                    if let Some(signer) = self.signer.as_mut() {
-                        signer.chunk.update(&rest[..take_usize]);
-                    }
                     out.extend_from_slice(&rest[..take_usize]);
                     rest = &rest[take_usize..];
                     self.state = if remaining == take {
-                        if let Some(signer) = self.signer.as_mut() {
-                            signer.end()?;
-                        }
                         ChunkState::DataCrlf
                     } else {
                         ChunkState::Data(remaining - take)
@@ -862,271 +710,21 @@ async fn delete_object(State(st): State<S3State>, req: Request) -> Response {
 }
 
 // ---------------------------------------------------------------------------
-// AWS Signature V4 verification
+// Authorization: none (the owner's choice, 2026-12-05)
 // ---------------------------------------------------------------------------
 
-/// Gate a request against the configured auth mode. Returns `Some(403)` when
-/// it should be rejected, `None` when it passes.
-fn authorize(st: &S3State, req: &Request) -> Option<Response> {
+/// Gate a request against the configured auth mode. Only [`AuthMode::None`]
+/// is served: [`crate::serve`] refuses S3 with any other, and a caller that
+/// bypassed it is refused here rather than served open. `Some(403)` rejects.
+fn authorize(st: &S3State, _req: &Request) -> Option<Response> {
     match &*st.auth {
         AuthMode::None => None,
-        // a blank secret key lets anyone compute the signature (S-20)
-        AuthMode::Basic { .. } if st.auth.secret_missing() => Some(s3_error(
+        AuthMode::Basic { .. } | AuthMode::Bearer { .. } => Some(s3_error(
             StatusCode::FORBIDDEN,
             "AccessDenied",
-            "the server has no secret key set",
-        )),
-        AuthMode::Basic { user, password } => verify_sigv4(req, user, password),
-        // `serve()` rejects an S3 + Bearer config up-front, so this arm is
-        // unreachable in practice; deny defensively (rather than panic, or
-        // silently serve open) so a caller bypassing `serve()` can't run
-        // an authenticated config wide open.
-        AuthMode::Bearer { .. } => Some(s3_error(
-            StatusCode::FORBIDDEN,
-            "AccessDenied",
-            "bearer auth is not supported for S3",
+            "the S3 server checks no passwords; it serves this computer only",
         )),
     }
-}
-
-/// Parsed fields of an `Authorization: AWS4-HMAC-SHA256 …` header.
-struct ParsedAuth {
-    akid: String,
-    date: String,
-    region: String,
-    service: String,
-    signed_headers: Vec<String>,
-    signature: String,
-}
-
-/// Verify an AWS SigV4 signature. `akid_want` / `secret` are the configured
-/// access-key-id and secret (`AuthMode::Basic`'s `user` / `password`).
-/// Returns `Some(403)` on any failure (missing / malformed header, wrong
-/// access key, or signature mismatch) and `None` when the signature is valid.
-fn verify_sigv4(req: &Request, akid_want: &str, secret: &str) -> Option<Response> {
-    let headers = req.headers();
-    let Some(auth_header) = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-    else {
-        return Some(s3_error(
-            StatusCode::FORBIDDEN,
-            "AccessDenied",
-            "missing Authorization header",
-        ));
-    };
-    let Some(parsed) = parse_auth_header(auth_header) else {
-        return Some(s3_error(
-            StatusCode::FORBIDDEN,
-            "AccessDenied",
-            "malformed Authorization header",
-        ));
-    };
-
-    // Wrong / unknown access key id is reported distinctly from a signature
-    // mismatch, matching real S3.
-    if !ct_eq(&parsed.akid, akid_want) {
-        return Some(s3_error(
-            StatusCode::FORBIDDEN,
-            "InvalidAccessKeyId",
-            "the access key id does not exist",
-        ));
-    }
-
-    let Some(amz_date) = headers.get("x-amz-date").and_then(|v| v.to_str().ok()) else {
-        return Some(s3_error(
-            StatusCode::FORBIDDEN,
-            "AccessDenied",
-            "missing x-amz-date header",
-        ));
-    };
-
-    // `x-amz-date` went into the string-to-sign but was never compared
-    // against the clock, so a signature stayed valid forever. This
-    // surface speaks plaintext HTTP, so one observed request could be
-    // replayed indefinitely — with a different body, since the payload
-    // hash is also client-asserted (see `put_object`). AWS enforces a
-    // 15-minute window; do the same, and require the header's date half
-    // to agree with the credential scope's.
-    match parse_amz_date(amz_date) {
-        Some(ts) => {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            if (now - ts).abs() > MAX_CLOCK_SKEW_SECS {
-                return Some(s3_error(
-                    StatusCode::FORBIDDEN,
-                    "RequestTimeTooSkewed",
-                    "the request date is outside the accepted window",
-                ));
-            }
-        }
-        None => {
-            return Some(s3_error(
-                StatusCode::FORBIDDEN,
-                "AccessDenied",
-                "malformed x-amz-date header",
-            ));
-        }
-    }
-    if !amz_date.starts_with(&parsed.date) {
-        return Some(s3_error(
-            StatusCode::FORBIDDEN,
-            "AccessDenied",
-            "x-amz-date disagrees with the credential scope date",
-        ));
-    }
-
-    // Payload hash is taken verbatim from the header (`UNSIGNED-PAYLOAD` or
-    // the hex SHA-256 of the body); absent → the empty-body hash.
-    // `put_object` re-hashes the streamed body and rejects a mismatch, so
-    // this value cannot be asserted freely on a write.
-    let payload_hash = headers
-        .get("x-amz-content-sha256")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or(EMPTY_PAYLOAD_SHA256);
-
-    let sig_mismatch = || {
-        s3_error(
-            StatusCode::FORBIDDEN,
-            "SignatureDoesNotMatch",
-            "the request signature does not match",
-        )
-    };
-
-    // Canonical request. The canonical URI is the path exactly as received
-    // (S3 single-encodes, and the client signed the same on-the-wire form).
-    let path = req.uri().path();
-    let canonical_uri = if path.is_empty() { "/" } else { path };
-    let canonical_query = canonical_query_string(req.uri().query().unwrap_or(""));
-    let Some((canonical_headers, signed_headers)) =
-        canonical_headers(headers, &parsed.signed_headers)
-    else {
-        return Some(sig_mismatch());
-    };
-    let canonical_request = format!(
-        "{}\n{canonical_uri}\n{canonical_query}\n{canonical_headers}\n{signed_headers}\n{payload_hash}",
-        req.method().as_str(),
-    );
-
-    // String to sign.
-    let scope = format!(
-        "{}/{}/{}/aws4_request",
-        parsed.date, parsed.region, parsed.service
-    );
-    let hashed_request = hex::encode(Sha256::digest(canonical_request.as_bytes()));
-    let string_to_sign = format!("AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{hashed_request}");
-
-    // Derived signing key → signature → constant-time compare.
-    let signing_key = derive_signing_key(secret, &parsed.date, &parsed.region, &parsed.service);
-    let signature = hex::encode(hmac_sha256(&signing_key, string_to_sign.as_bytes()));
-    if ct_eq(&signature, &parsed.signature) {
-        None
-    } else {
-        Some(sig_mismatch())
-    }
-}
-
-/// Parse `AWS4-HMAC-SHA256 Credential=<akid>/<date>/<region>/<service>/aws4_request,
-/// SignedHeaders=<a;b;c>, Signature=<hex>` into its fields.
-fn parse_auth_header(header: &str) -> Option<ParsedAuth> {
-    let rest = header.strip_prefix("AWS4-HMAC-SHA256")?.trim_start();
-    let (mut credential, mut signed, mut signature) = (None, None, None);
-    for part in rest.split(',') {
-        let part = part.trim();
-        if let Some(v) = part.strip_prefix("Credential=") {
-            credential = Some(v);
-        } else if let Some(v) = part.strip_prefix("SignedHeaders=") {
-            signed = Some(v);
-        } else if let Some(v) = part.strip_prefix("Signature=") {
-            signature = Some(v);
-        }
-    }
-
-    let mut cred = credential?.split('/');
-    let akid = cred.next()?.to_string();
-    let date = cred.next()?.to_string();
-    let region = cred.next()?.to_string();
-    let service = cred.next()?.to_string();
-    cred.next()?; // the `aws4_request` terminator must be present.
-
-    Some(ParsedAuth {
-        akid,
-        date,
-        region,
-        service,
-        signed_headers: signed?.split(';').map(str::to_string).collect(),
-        signature: signature?.to_string(),
-    })
-}
-
-/// Build the canonical-headers block and the `;`-joined signed-header list
-/// from the request, for the header names the signature claims to cover.
-/// Returns `None` if a signed header is absent or non-ASCII.
-fn canonical_headers(headers: &HeaderMap, signed: &[String]) -> Option<(String, String)> {
-    let mut names: Vec<String> = signed.iter().map(|s| s.to_ascii_lowercase()).collect();
-    names.sort();
-    names.dedup();
-
-    let mut block = String::new();
-    for name in &names {
-        // Every value of a repeated header, comma-joined, each trimmed and
-        // its runs of spaces made one, as SigV4 signs them: only the first
-        // was taken, and such a request never matched (Gemini's review, B-112).
-        let mut values = Vec::new();
-        for value in headers.get_all(name.as_str()) {
-            let value = value.to_str().ok()?;
-            values.push(value.split_whitespace().collect::<Vec<_>>().join(" "));
-        }
-        if values.is_empty() {
-            return None;
-        }
-        block.push_str(name);
-        block.push(':');
-        block.push_str(&values.join(","));
-        block.push('\n');
-    }
-    Some((block, names.join(";")))
-}
-
-/// Build the SigV4 canonical query string: each parameter decoded then
-/// RFC 3986-re-encoded, sorted by encoded name (then value), `&`-joined.
-fn canonical_query_string(query: &str) -> String {
-    if query.is_empty() {
-        return String::new();
-    }
-    let mut pairs: Vec<(String, String)> = query
-        .split('&')
-        .filter(|s| !s.is_empty())
-        .map(|kv| {
-            let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
-            (uri_encode(&decode(k)), uri_encode(&decode(v)))
-        })
-        .collect();
-    pairs.sort();
-    pairs
-        .iter()
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect::<Vec<_>>()
-        .join("&")
-}
-
-/// `HMAC-SHA256(key, data)`. HMAC accepts a key of any length, so the keying
-/// step never fails.
-fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let mut mac = HmacSha256::new_from_slice(key).expect("HMAC accepts keys of any length");
-    mac.update(data);
-    mac.finalize().into_bytes().to_vec()
-}
-
-/// Derive the SigV4 signing key:
-/// `HMAC(HMAC(HMAC(HMAC("AWS4"+secret, date), region), service), "aws4_request")`.
-fn derive_signing_key(secret: &str, date: &str, region: &str, service: &str) -> Vec<u8> {
-    let k_date = hmac_sha256(format!("AWS4{secret}").as_bytes(), date.as_bytes());
-    let k_region = hmac_sha256(&k_date, region.as_bytes());
-    let k_service = hmac_sha256(&k_region, service.as_bytes());
-    hmac_sha256(&k_service, b"aws4_request")
 }
 
 // ---------------------------------------------------------------------------
@@ -1675,27 +1273,6 @@ struct BodyOutcome {
     sha256_hex: String,
 }
 
-/// The chunk-signature chain for a signed streaming upload: the request's
-/// signing key, date and scope, seeded with its Authorization signature.
-/// `None` when the server has no signed access, or the request's headers do
-/// not give the chain (they were already checked by `authorize`).
-fn chunk_signer(st: &S3State, req: &Request) -> Option<ChunkSigner> {
-    let AuthMode::Basic { password, .. } = &*st.auth else {
-        return None;
-    };
-    let headers = req.headers();
-    let auth = parse_auth_header(headers.get(header::AUTHORIZATION)?.to_str().ok()?)?;
-    let amz_date = headers.get("x-amz-date")?.to_str().ok()?;
-    Some(ChunkSigner::new(
-        password,
-        amz_date,
-        &auth.date,
-        &auth.region,
-        &auth.service,
-        &auth.signature,
-    ))
-}
-
 /// Stream `req`'s body into `file`, undoing `aws-chunked` framing and
 /// enforcing whatever the client claimed about the payload.
 ///
@@ -1732,22 +1309,6 @@ async fn stream_body_into(
     let mut chunked = claimed_sha256
         .is_some_and(|c| c.starts_with("streaming-"))
         .then(AwsChunkedDecoder::new);
-    // A signed streaming upload has every chunk checked (S-21).
-    if claimed_sha256.is_some_and(|c| c.starts_with("streaming-aws4-hmac-sha256-payload")) {
-        match chunk_signer(st, &req) {
-            Some(signer) => chunked = Some(AwsChunkedDecoder::signed(signer)),
-            None => {
-                st.metrics.record_error();
-                drop(file);
-                let _ = tokio::fs::remove_file(staging).await;
-                return Err(s3_error(
-                    StatusCode::FORBIDDEN,
-                    "AccessDenied",
-                    "a signed streaming upload needs the server's signed access",
-                ));
-            }
-        }
-    }
     // The object length the client promises, once the framing is off.
     let decoded_len: Option<u64> = req
         .headers()
@@ -1981,11 +1542,6 @@ fn decode(s: &str) -> String {
     percent_decode_str(s).decode_utf8_lossy().into_owned()
 }
 
-/// RFC 3986-encode a string, leaving only the unreserved set unescaped.
-fn uri_encode(s: &str) -> String {
-    utf8_percent_encode(s, SIGV4_UNRESERVED).to_string()
-}
-
 /// Minimal XML text escaping for keys / names embedded in the listing.
 fn xml_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -2090,22 +1646,6 @@ mod tests {
     /// B-36 (Gemini, 2026-12-01): staging names replaced the extension and
     /// used only the process id, so two uploads to one key, or to `foo.txt`
     /// and `foo.png`, truncated, interleaved and deleted each other's file.
-    /// B-112 (Gemini, 2026-12-01): SigV4 signs every value of a repeated
-    /// header, comma-joined, with runs of spaces made one; only the first
-    /// was taken, so such a request never matched its signature.
-    #[test]
-    fn a_repeated_signed_header_is_signed_whole() {
-        use axum::http::{HeaderMap, HeaderValue};
-        let mut headers = HeaderMap::new();
-        headers.append("x-amz-meta-a", HeaderValue::from_static("one"));
-        headers.append("x-amz-meta-a", HeaderValue::from_static("  two   words "));
-        headers.append("host", HeaderValue::from_static("h"));
-        let (block, signed) =
-            super::canonical_headers(&headers, &["x-amz-meta-a".into(), "Host".into()]).unwrap();
-        assert_eq!(block, "host:h\nx-amz-meta-a:one,two words\n");
-        assert_eq!(signed, "host;x-amz-meta-a");
-    }
-
     /// O-4 (Gemini, 2026-12-01): a GET read the whole object into memory,
     /// and a listing walked the tree on the async worker.
     #[test]
@@ -2151,61 +1691,6 @@ mod tests {
         let body = format!("5;{sig}\r\nhello\r\n6;{sig}\r\n world\r\n0;{sig}\r\n\r\n");
         let out = decode_all(body.as_bytes()).expect("decode");
         assert_eq!(out, b"hello world");
-    }
-
-    /// AWS's own example of a signed streaming upload ("Signature
-    /// Calculations for the Authorization Header: Transferring Payload in
-    /// Multiple Chunks"): 64 KiB then 1 KiB of `a`, then the final chunk.
-    fn aws_example() -> (ChunkSigner, Vec<u8>, Vec<u8>) {
-        let signer = ChunkSigner::new(
-            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-            "20130524T000000Z",
-            "20130524",
-            "us-east-1",
-            "s3",
-            "4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9",
-        );
-        let first = vec![b'a'; 65536];
-        let second = vec![b'a'; 1024];
-        let mut body = Vec::new();
-        body.extend_from_slice(b"10000;chunk-signature=ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648\r\n");
-        body.extend_from_slice(&first);
-        body.extend_from_slice(b"\r\n400;chunk-signature=0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497\r\n");
-        body.extend_from_slice(&second);
-        body.extend_from_slice(b"\r\n0;chunk-signature=b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9\r\n\r\n");
-        let mut object = first;
-        object.extend_from_slice(&second);
-        (signer, body, object)
-    }
-
-    /// S-21 (Gemini, 2026-12-01): a signed streaming upload's chunk
-    /// signatures were never checked, so its body could be changed on the
-    /// way. Each chunk's signature now chains from the request's, as AWS
-    /// computes it.
-    #[test]
-    fn signed_chunks_are_checked_against_aws_own_example() {
-        let (signer, body, object) = aws_example();
-        let mut d = AwsChunkedDecoder::signed(signer);
-        let mut out = Vec::new();
-        d.push(&body, &mut out).expect("AWS's example verifies");
-        assert!(d.finished());
-        assert_eq!(out, object);
-    }
-
-    #[test]
-    fn a_changed_chunk_or_a_missing_signature_is_refused() {
-        let (signer, mut body, _) = aws_example();
-        let at = body.len() - 200;
-        body[at] = b'b';
-        let mut d = AwsChunkedDecoder::signed(signer);
-        assert!(d.push(&body, &mut Vec::new()).is_err(), "a changed byte");
-
-        let (signer, _, _) = aws_example();
-        let mut d = AwsChunkedDecoder::signed(signer);
-        assert!(
-            d.push(b"5\r\nhello\r\n0\r\n\r\n", &mut Vec::new()).is_err(),
-            "no signature"
-        );
     }
 
     /// `STREAMING-UNSIGNED-PAYLOAD-TRAILER` omits the signature suffix
@@ -2300,47 +1785,6 @@ mod tests {
         );
     }
 
-    /// S-21 (Gemini, 2026-12-01): a signed write without
-    /// `x-amz-content-sha256` was signed over the empty-body hash, but its
-    /// body went unchecked, so a captured signature took any body; a value
-    /// that was neither a hash nor a known mode skipped the check as well.
-    #[test]
-    fn a_signed_write_is_held_to_its_payload_hash() {
-        let state = |auth: AuthMode| S3State {
-            root: Arc::new(PathBuf::new()),
-            auth: Arc::new(auth),
-            readonly: false,
-            metrics: Arc::new(MetricsRegistry::default()),
-        };
-        let request = |claim: Option<&str>| {
-            let mut builder = Request::builder().method("PUT").uri("/bucket/key");
-            if let Some(claim) = claim {
-                builder = builder.header("x-amz-content-sha256", claim);
-            }
-            builder.body(axum::body::Body::empty()).unwrap()
-        };
-        let signed = state(AuthMode::Basic {
-            user: "u".into(),
-            password: "p".into(),
-        });
-        assert_eq!(
-            claimed_payload_hash(&signed, &request(None))
-                .ok()
-                .flatten()
-                .as_deref(),
-            Some(EMPTY_PAYLOAD_SHA256),
-            "absent: the empty body it was signed over"
-        );
-        assert!(claimed_payload_hash(&signed, &request(Some("anything"))).is_err());
-        assert!(claimed_payload_hash(&signed, &request(Some("UNSIGNED-PAYLOAD"))).is_ok());
-        let open = state(AuthMode::None);
-        assert_eq!(
-            claimed_payload_hash(&open, &request(None)).ok().flatten(),
-            None,
-            "no auth: nothing was signed"
-        );
-    }
-
     #[test]
     fn jail_rejects_traversal_absolute_and_encoded() {
         let (_dir, root) = canonical_root();
@@ -2413,45 +1857,42 @@ mod tests {
         );
     }
 
+    /// The owner's choice (2026-12-05): no signature is checked, a client's
+    /// signed chunk framing is still taken off, and a password is refused.
     #[test]
-    fn sigv4_signing_key_matches_reference() {
-        // Known-answer test pinning the full HMAC-SHA256 signing chain
-        // (kDate → kRegion → kService → kSigning → signature) against an
-        // independent reference computed with Python's `hmac`/`hashlib`
-        // standard library for AWS's canonical example secret + scope
-        // (`wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY`, 20150830 / us-east-1 /
-        // iam) and the documented string-to-sign. Any divergence in the key
-        // derivation or the `"AWS4"` prefix would change this digest.
-        let key = derive_signing_key(
-            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-            "20150830",
-            "us-east-1",
-            "iam",
-        );
-        let string_to_sign = "AWS4-HMAC-SHA256\n20150830T123600Z\n20150830/us-east-1/iam/aws4_request\nf536975d06c0309214f805bb90ccff089219ecd68b2577efef23edd43b7e1a59";
-        let signature = hex::encode(hmac_sha256(&key, string_to_sign.as_bytes()));
-        assert_eq!(
-            signature,
-            "33f5dad2191de0cb4b7ab912f876876c2c4f72e2991a458f9499233c7b992438"
-        );
+    fn a_chunk_signature_is_read_past_never_checked() {
+        let mut d = AwsChunkedDecoder::new();
+        let mut out = Vec::new();
+        d.push(
+            b"5;chunk-signature=0000\r\nhello\r\n0;chunk-signature=ffff\r\n\r\n",
+            &mut out,
+        )
+        .expect("framing only");
+        assert!(d.finished());
+        assert_eq!(out, b"hello");
     }
 
     #[test]
-    fn parse_auth_header_extracts_fields() {
-        let h = "AWS4-HMAC-SHA256 Credential=AKID/20240101/us-east-1/s3/aws4_request, \
-                 SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=abc123";
-        let p = parse_auth_header(h).expect("parses");
-        assert_eq!(p.akid, "AKID");
-        assert_eq!(p.date, "20240101");
-        assert_eq!(p.region, "us-east-1");
-        assert_eq!(p.service, "s3");
-        assert_eq!(
-            p.signed_headers,
-            vec!["host", "x-amz-content-sha256", "x-amz-date"]
-        );
-        assert_eq!(p.signature, "abc123");
-
-        assert!(parse_auth_header("Basic dXNlcjpwdw==").is_none());
+    fn only_an_open_s3_server_is_served() {
+        let state = |auth: AuthMode| S3State {
+            root: Arc::new(PathBuf::new()),
+            auth: Arc::new(auth),
+            readonly: false,
+            metrics: Arc::new(MetricsRegistry::default()),
+        };
+        let req = || {
+            Request::builder()
+                .uri("/b/k")
+                .body(axum::body::Body::empty())
+                .unwrap()
+        };
+        assert!(authorize(&state(AuthMode::None), &req()).is_none());
+        let basic = AuthMode::Basic {
+            user: "u".into(),
+            password: "p".into(),
+        };
+        assert!(authorize(&state(basic), &req()).is_some());
+        assert!(authorize(&state(AuthMode::Bearer { token: "t".into() }), &req()).is_some());
     }
 
     #[test]

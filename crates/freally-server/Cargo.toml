@@ -58,13 +58,11 @@ subtle = "2"
 # `http_body::Body` for the byte-counting request-body wrapper; already
 # resolved transitively via hyper/axum. MIT.
 http-body = "1"
-# Phase 48 follow-up — S3 API. AWS SigV4 request authentication is a chain
-# of HMAC-SHA256 derivations plus SHA-256 payload/canonical-request digests;
-# `percent-encoding` URL-decodes the object key before the path jail. All
-# four are the exact versions freally-cloud / -hash / -audit already pin
-# (digest 0.10 family), so they add no new resolution. No aws-sdk / aws-sigv4
-# crate — the SigV4 maths is a few dozen lines. MIT / Apache-2.0.
-hmac = "0.12"
+# Phase 48 follow-up — S3 API: SHA-256 for a claimed payload digest;
+# `percent-encoding` URL-decodes the object key before the path jail. No
+# request signing: S3's (AWS SigV4) is patented (Amazon US 11,356,457), so
+# the S3 surface serves this computer only, with no password (the owner's
+# choice, 2026-12-05). MIT / Apache-2.0.
 sha2 = "0.10"
 hex = "0.4"
 percent-encoding = "2"
@@ -156,12 +154,6 @@ tokio = { version = "1", features = [
 ] }
 reqwest = { version = "0.12", default-features = false }
 tempfile = "3"
-# Phase 48 follow-up — the S3 SigV4 smoke computes a valid signature with the
-# same HMAC-SHA256 chain the server verifies. Same in-tree versions as the
-# library deps.
-hmac = "0.12"
-sha2 = "0.10"
-hex = "0.4"
 # Phase 48 follow-up — the SFTP round-trip drives a real russh client +
 # russh-sftp client session against the in-process server. Same `ring`
 # backend as the library dep so the test build resolves one russh (and stays

@@ -566,7 +566,7 @@ settings-updater-dismissed = छोड़ा गया
 toast-update-available = एक नया संस्करण उपलब्ध है
 toast-update-up-to-date = आप पहले से नवीनतम संस्करण पर हैं
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = स्कैन हो रहा है…
 scan-progress-stats = { $files } फ़ाइलें · अब तक { $bytes }
 scan-pause-button = स्कैन रोकें
@@ -1877,7 +1877,7 @@ sanitize-probe = क्षमताएँ जाँचें
 sanitize-run = सैनिटाइज़ चलाएँ
 sanitize-run-trim = खाली स्थान TRIM चलाएँ
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = शेल एकीकरण
 settings-register-copy-handler = कॉपी हैंडलर पंजीकृत करें
 settings-register-copy-handler-hint = बाएँ माउस बटन से ड्रैग-एंड-ड्रॉप, और एक्सप्लोरर में कॉपी और पेस्ट संभालें।
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Windows 11 का मेनू नहीं बद�
 settings-jobs-at-once = एक साथ जॉब
 settings-jobs-at-once-hint = बाकी कतार में रुकते हैं और क्रम से शुरू होते हैं। 0 सब एक साथ चलाता है।
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = पूरा
 history-status-failed = विफल
 history-status-cancelled = रोका गया
@@ -2043,3 +2043,31 @@ settings-motion-system = सिस्टम के अनुसार
 settings-motion-on = कम
 settings-motion-off = पूरी
 settings-text-size = टेक्स्ट का आकार
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = कॉपी श्रृंखला में एक कॉपी
+chain-waiting = इस ड्राइव पर अपनी बारी की प्रतीक्षा में
+chain-copying = कॉपी हो रहा है
+chain-moving = ले जाया जा रहा है
+chain-copying-verifying = कॉपी { $copied }% · जाँच { $verified }%
+chain-paused = रुका हुआ
+chain-done = हो गया
+chain-done-problems = हो गया, कुछ समस्याएँ देखनी हैं
+chain-failed = विफल: { $reason }
+chain-cancelled = रद्द किया गया
+chain-files = { $total } में से { $done } फ़ाइलें
+chain-progress = प्रगति
+chain-move = श्रृंखला खिसकाएँ (खींचें या तीर कुंजियाँ)
+chain-expand = पूरी विंडो में दिखाएँ
+chain-close = बंद करें
+chain-cancel = कॉपी रद्द करें
+chain-show-problems = दिखाएँ क्या गलत हुआ
+chain-in-window = कॉपी श्रृंखला की यह कॉपी यहाँ दिखाई गई है।
+chain-restore = श्रृंखला में वापस
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = उपलब्ध नहीं: यह सेवा अपने अनुरोधों पर एक पेटेंट विधि से हस्ताक्षर करती है
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = बाधित
+history-status-interrupted = बाधित: पूरा करने के लिए फिर से चलाएँ

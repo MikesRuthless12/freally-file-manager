@@ -1439,11 +1439,24 @@ pub async fn history_rerun(
         &plan.dst_root,
         plan.options.copy_opts,
         plan.options.verifier,
-        freally_core::CollisionPolicy::default(),
+        rerun_collision(&summary.status),
         plan.options.error_policy,
         plan.options.tree_concurrency,
         plan.options.filters,
     ))
+}
+
+/// What a re-run does with a file already at the destination. A job a crash
+/// interrupted skips the files it already copied whole and redoes the rest
+/// (the owner's choice, 2026-12-05: a copy onto the app's own drive keeps no
+/// resume journal, so finishing it is a re-run); any other re-run asks, as a
+/// new copy does.
+pub(crate) fn rerun_collision(status: &str) -> freally_core::CollisionPolicy {
+    if status == "interrupted" {
+        freally_core::CollisionPolicy::SkipIdenticalElseOverwrite
+    } else {
+        freally_core::CollisionPolicy::default()
+    }
 }
 
 /// The folder to hand `enqueue_jobs` so a re-run lands where the first
@@ -3385,5 +3398,28 @@ mod walk_size_tests {
             walk_size_until(dir.path(), &mut entries, 1_000, Some(gone)),
             Err("time-budget".to_string())
         );
+    }
+}
+
+#[cfg(test)]
+mod rerun_tests {
+    use super::rerun_collision;
+    use freally_core::CollisionPolicy;
+
+    /// The owner's choice (2026-12-05): an interrupted copy's re-run finishes
+    /// it, skipping the files already copied whole; any other re-run asks.
+    #[test]
+    fn an_interrupted_job_reruns_skipping_identical_files() {
+        assert_eq!(
+            rerun_collision("interrupted"),
+            CollisionPolicy::SkipIdenticalElseOverwrite
+        );
+        for status in ["succeeded", "failed", "cancelled"] {
+            assert_eq!(
+                rerun_collision(status),
+                CollisionPolicy::default(),
+                "{status}"
+            );
+        }
     }
 }

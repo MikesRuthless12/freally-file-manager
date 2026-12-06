@@ -13,7 +13,7 @@
 //! strip and footer can bind to aggregate counters without holding
 //! their own state machine.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use freally_core::{
@@ -112,6 +112,43 @@ impl Drop for LiveRunner {
     fn drop(&mut self) {
         self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
+}
+
+/// The journal's own file: the portable root's when portable, else the OS
+/// data folder's (as `lib.rs` opens it).
+fn journal_file() -> Option<PathBuf> {
+    match freally_settings::portable::portable_root() {
+        Some(root) => Some(root.join("freally-journal.redb")),
+        None => freally_journal::default_journal_path().ok(),
+    }
+}
+
+/// The volume a path is on, asked of the nearest folder that exists (a
+/// copy's destination may not exist yet).
+fn volume_of(path: &Path) -> Option<u64> {
+    path.ancestors()
+        .find(|p| p.exists())
+        .and_then(freally_platform::volume_id)
+}
+
+/// Whether a job may keep a resume journal: only when its destination's
+/// drive is known and is not the journal's own. A drive that can't be asked
+/// counts as the same one (the owner's choice, 2026-12-05; see `run_job`).
+pub(crate) fn journal_allowed(
+    journal_volume: Option<u64>,
+    destination_volume: Option<u64>,
+) -> bool {
+    matches!((journal_volume, destination_volume), (Some(j), Some(d)) if j != d)
+}
+
+fn journal_allowed_for(dst: Option<&Path>) -> bool {
+    let Some(dst) = dst else {
+        return false;
+    };
+    journal_allowed(
+        journal_file().as_deref().and_then(volume_of),
+        volume_of(dst),
+    )
 }
 
 pub(crate) async fn run_job(job: RunJob) {
@@ -305,24 +342,34 @@ pub(crate) async fn run_job(job: RunJob) {
     // monotonic index. Failure to begin the journal entry is non-
     // fatal — the copy still runs, just without resume on the next
     // launch.
-    let journal_row = state.journal.as_ref().and_then(|j| {
-        let kind_wire = match kind {
-            JobKind::Copy => "copy",
-            JobKind::Move => "move",
-            JobKind::Delete => "delete",
-            JobKind::SecureDelete => "secure-delete",
-            JobKind::Verify => "verify",
-        };
-        let rec = freally_journal::JobRecord::new(kind_wire, src.clone(), dst.clone())
-            .with_items(items.clone());
-        match j.begin_job(rec) {
-            Ok(row) => Some(row),
-            Err(e) => {
-                tracing::warn!(error = %e, "run_job journal begin_job failed");
-                None
+    // ⛔ No resume journal for a copy onto the journal's own drive (the
+    // owner's choice, 2026-12-05: "Design around now"; Apple's application
+    // US 2022/0365906 resumes a copy from records stored on the
+    // destination's own storage device). Such a copy, cut short, shows in
+    // History as interrupted, and its re-run skips the files already whole.
+    let journal_here = journal_allowed_for(dst.as_deref());
+    let journal_row = state
+        .journal
+        .as_ref()
+        .filter(|_| journal_here)
+        .and_then(|j| {
+            let kind_wire = match kind {
+                JobKind::Copy => "copy",
+                JobKind::Move => "move",
+                JobKind::Delete => "delete",
+                JobKind::SecureDelete => "secure-delete",
+                JobKind::Verify => "verify",
+            };
+            let rec = freally_journal::JobRecord::new(kind_wire, src.clone(), dst.clone())
+                .with_items(items.clone());
+            match j.begin_job(rec) {
+                Ok(row) => Some(row),
+                Err(e) => {
+                    tracing::warn!(error = %e, "run_job journal begin_job failed");
+                    None
+                }
             }
-        }
-    });
+        });
     if let (Some(j), Some(row)) = (state.journal.as_ref(), journal_row) {
         copy_opts_with_verify.journal = Some(std::sync::Arc::new(
             freally_journal::FreallyJournalSink::new(j.clone(), row),
@@ -2259,6 +2306,24 @@ mod preflight_tests {
 
 #[cfg(test)]
 mod items_tests {
+
+    /// The owner's choice (2026-12-05, Apple's application US 2022/0365906):
+    /// a copy onto the journal's own drive keeps no resume journal; one to
+    /// another drive does; a drive that can't be asked counts as the same.
+    #[test]
+    fn a_copy_onto_the_journals_drive_keeps_no_journal() {
+        assert!(!super::journal_allowed(Some(7), Some(7)), "same drive");
+        assert!(super::journal_allowed(Some(7), Some(9)), "another drive");
+        assert!(
+            !super::journal_allowed(None, Some(9)),
+            "journal drive unknown"
+        );
+        assert!(
+            !super::journal_allowed(Some(7), None),
+            "destination drive unknown"
+        );
+    }
+
     use super::*;
 
     /// Each start's (files, bytes) total.

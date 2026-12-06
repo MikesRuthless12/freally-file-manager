@@ -234,6 +234,30 @@ impl History {
         .map_err(|_| HistoryError::WorkerPanicked)?
     }
 
+    /// Every job still marked `"running"`, made `"interrupted"`: called
+    /// once as the app starts, before any job runs, so a row a crash or a
+    /// reboot left behind says what happened instead of running for good.
+    /// Returns how many rows it closed.
+    ///
+    /// The owner's choice (2026-12-05, *"Design around now"*; Apple's
+    /// application US 2022/0365906): a copy onto the drive the app keeps its
+    /// data on keeps no resume journal, so after a crash it is this row that
+    /// shows it, and its re-run skips the files already identical.
+    pub async fn mark_running_interrupted(&self) -> Result<u64, HistoryError> {
+        let inner = self.inner.clone();
+        task::spawn_blocking(move || -> Result<u64, HistoryError> {
+            let conn = lock_conn(&inner.conn);
+            let changed = conn.execute(
+                "UPDATE jobs SET status = 'interrupted', finished_at_ms = ?1
+                  WHERE status = 'running'",
+                params![now_ms_sync()],
+            )?;
+            Ok(changed as u64)
+        })
+        .await
+        .map_err(|_| HistoryError::WorkerPanicked)?
+    }
+
     // ---------- reads ----------
 
     /// Search jobs by filter. Results ordered newest-first (by
@@ -907,6 +931,20 @@ mod tests {
             verify_algo: None,
             options_json: None,
         }
+    }
+
+    /// The owner's choice (2026-12-05): a job a crash left "running" is
+    /// marked interrupted at the next start; a finished one keeps its status.
+    #[tokio::test]
+    async fn a_job_left_running_is_marked_interrupted_and_a_finished_one_is_not() {
+        let h = fresh().await;
+        let left = h.record_start(&dummy_job()).await.unwrap();
+        let done = h.record_start(&dummy_job()).await.unwrap();
+        h.record_finish(done, "succeeded", 1, 1, 0).await.unwrap();
+        assert_eq!(h.mark_running_interrupted().await.unwrap(), 1);
+        assert_eq!(h.get(left).await.unwrap().unwrap().status, "interrupted");
+        assert_eq!(h.get(done).await.unwrap().unwrap().status, "succeeded");
+        assert_eq!(h.mark_running_interrupted().await.unwrap(), 0, "once only");
     }
 
     #[tokio::test]

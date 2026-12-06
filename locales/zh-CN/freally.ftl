@@ -566,7 +566,7 @@ settings-updater-dismissed = 已跳过
 toast-update-available = 有更新的版本可用
 toast-update-up-to-date = 你已是最新版本
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = 正在扫描…
 scan-progress-stats = { $files } 个文件 · 已处理 { $bytes }
 scan-pause-button = 暂停扫描
@@ -1877,7 +1877,7 @@ sanitize-probe = 探测设备能力
 sanitize-run = 执行清除
 sanitize-run-trim = 执行空闲空间 TRIM
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = 外壳集成
 settings-register-copy-handler = 注册复制处理程序
 settings-register-copy-handler-hint = 处理鼠标左键拖放，以及资源管理器中的复制和粘贴。
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = 无法更改 Windows 11 的菜单：{ $error }
 settings-jobs-at-once = 同时运行的任务数
 settings-jobs-at-once-hint = 其余任务排队等待，按顺序开始。0 表示全部同时运行。
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = 完成
 history-status-failed = 失败
 history-status-cancelled = 已停止
@@ -2043,3 +2043,31 @@ settings-motion-system = 跟随系统
 settings-motion-on = 减少
 settings-motion-off = 完整
 settings-text-size = 文字大小
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = 复制链中的一项复制
+chain-waiting = 正在等待此驱动器轮到它
+chain-copying = 正在复制
+chain-moving = 正在移动
+chain-copying-verifying = 复制 { $copied }% · 校验 { $verified }%
+chain-paused = 已暂停
+chain-done = 完成
+chain-done-problems = 完成，有需要查看的问题
+chain-failed = 失败：{ $reason }
+chain-cancelled = 已取消
+chain-files = { $done } / { $total } 个文件
+chain-progress = 进度
+chain-move = 移动链条（拖动或使用方向键）
+chain-expand = 在完整窗口中显示
+chain-close = 关闭
+chain-cancel = 取消复制
+chain-show-problems = 显示出了什么问题
+chain-in-window = 复制链中的这个复制显示在这里。
+chain-restore = 返回复制链
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = 不可用：此服务使用受专利保护的方法签署其请求
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = 已中断
+history-status-interrupted = 已中断：再次运行即可完成

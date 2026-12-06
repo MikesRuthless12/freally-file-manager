@@ -131,8 +131,10 @@ test("settings: the sweep, every checkbox and select both ways, each read back f
       const label = await labelOf(select);
       if (/language/i.test(label) || MACHINE.test(label)) continue;
       const original = await select.inputValue();
+      // A disabled option is one no person can pick (the held cloud kinds,
+      // 2026-12-05), so the sweep doesn't either.
       const values = await select.locator("option").evaluateAll((os) =>
-        os.map((o) => (o as HTMLOptionElement).value),
+        os.filter((o) => !(o as HTMLOptionElement).disabled).map((o) => (o as HTMLOptionElement).value),
       );
       if (values.length < 2) continue;
       const before = await stored(page);

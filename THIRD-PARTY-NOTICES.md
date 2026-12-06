@@ -4,7 +4,7 @@ Freally File Manager is built on the work of others. This file credits every thi
 
 It is written from the lockfiles by `node scripts/third-party-notices.mjs`; a gate fails when it no longer matches what ships.
 
-## Rust crates (1008)
+## Rust crates (998)
 
 | Name | Version | Licence | Authors | Home |
 |---|---|---|---|---|
@@ -143,7 +143,6 @@ It is written from the lockfiles by `node scripts/third-party-notices.mjs`; a ga
 | cranelift-entity | 0.137.4 | Apache-2.0 WITH LLVM-exception | The Cranelift Project Developers | https://github.com/bytecodealliance/wasmtime |
 | cranelift-frontend | 0.137.4 | Apache-2.0 WITH LLVM-exception | The Cranelift Project Developers | https://github.com/bytecodealliance/wasmtime |
 | cranelift-native | 0.137.4 | Apache-2.0 WITH LLVM-exception | The Cranelift Project Developers | https://github.com/bytecodealliance/wasmtime |
-| crc-fast | 1.10.0 | MIT OR Apache-2.0 | Don MacAskill | https://github.com/awesomized/crc-fast-rust |
 | crc32fast | 1.5.0 | MIT OR Apache-2.0 | Sam Rijs, Alex Crichton | https://github.com/srijs/rust-crc32fast |
 | crossbeam-channel | 0.5.15 | MIT OR Apache-2.0 |  | https://github.com/crossbeam-rs/crossbeam |
 | crossbeam-utils | 0.8.21 | MIT OR Apache-2.0 |  | https://github.com/crossbeam-rs/crossbeam |
@@ -192,7 +191,6 @@ It is written from the lockfiles by `node scripts/third-party-notices.mjs`; a ga
 | displaydoc | 0.2.5 | MIT OR Apache-2.0 | Jane Lusby | https://github.com/yaahc/displaydoc |
 | dlopen2 | 0.8.2 | MIT | Szymon Wieloch, Ahmed Masud, OpenByte | https://github.com/OpenByteDev/dlopen2 |
 | dlopen2_derive | 0.4.3 | MIT | Szymon Wieloch, OpenByte | https://github.com/OpenByteDev/dlopen2 |
-| dlv-list | 0.5.2 | MIT OR Apache-2.0 | Scott Godwin | https://github.com/sgodwincs/dlv-list-rs |
 | dom_query | 0.28.0 | MIT | niklak, importcjj | https://github.com/niklak/dom_query |
 | dom_query | 0.29.0 | MIT | niklak, importcjj | https://github.com/niklak/dom_query |
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 | Ashish Myles, Runji Wang | https://github.com/marcianx/downcast-rs |
@@ -494,10 +492,8 @@ It is written from the lockfiles by `node scripts/third-party-notices.mjs`; a ga
 | opendal-service-dropbox | 0.59.5 | Apache-2.0 | Apache OpenDAL | https://github.com/apache/opendal |
 | opendal-service-fs | 0.59.5 | Apache-2.0 | Apache OpenDAL | https://github.com/apache/opendal |
 | opendal-service-ftp | 0.59.5 | Apache-2.0 | Apache OpenDAL | https://github.com/apache/opendal |
-| opendal-service-gcs | 0.59.5 | Apache-2.0 | Apache OpenDAL | https://github.com/apache/opendal |
 | opendal-service-gdrive | 0.59.5 | Apache-2.0 | Apache OpenDAL | https://github.com/apache/opendal |
 | opendal-service-onedrive | 0.59.5 | Apache-2.0 | Apache OpenDAL | https://github.com/apache/opendal |
-| opendal-service-s3 | 0.59.5 | Apache-2.0 | Apache OpenDAL | https://github.com/apache/opendal |
 | opendal-service-webdav | 0.59.5 | Apache-2.0 | Apache OpenDAL | https://github.com/apache/opendal |
 | openssl-probe | 0.2.1 | MIT OR Apache-2.0 | Alex Crichton | https://github.com/rustls/openssl-probe |
 | opentelemetry | 0.32.0 | Apache-2.0 |  | https://github.com/open-telemetry/opentelemetry-rust/tree/main/opentelemetry |
@@ -506,7 +502,6 @@ It is written from the lockfiles by `node scripts/third-party-notices.mjs`; a ga
 | opentelemetry-proto | 0.32.0 | Apache-2.0 |  | https://github.com/open-telemetry/opentelemetry-rust/tree/main/opentelemetry-proto |
 | opentelemetry_sdk | 0.32.1 | Apache-2.0 |  | https://github.com/open-telemetry/opentelemetry-rust/tree/main/opentelemetry-sdk |
 | option-ext | 0.2.0 | MPL-2.0 | Simon Ochsenreither | https://github.com/soc/option-ext.git |
-| ordered-multimap | 0.7.3 | MIT | Scott Godwin | https://github.com/sgodwincs/ordered-multimap-rs |
 | ordered-stream | 0.2.0 | MIT OR Apache-2.0 | Daniel De Graaf, Zeeshan Ali Khan | https://github.com/danieldg/ordered-stream |
 | os_pipe | 1.2.3 | MIT | Jack O'Connor | https://github.com/oconnor663/os_pipe.rs |
 | osakit | 0.3.1 | MIT OR Apache-2.0 | Marat Dulin | https://github.com/mdevils/rust-osakit |
@@ -615,12 +610,9 @@ It is written from the lockfiles by `node scripts/third-party-notices.mjs`; a ga
 | regex | 1.12.3 | MIT OR Apache-2.0 | The Rust Project Developers, Andrew Gallant | https://github.com/rust-lang/regex |
 | regex-automata | 0.4.14 | MIT OR Apache-2.0 | The Rust Project Developers, Andrew Gallant | https://github.com/rust-lang/regex |
 | regex-syntax | 0.8.10 | MIT OR Apache-2.0 | The Rust Project Developers, Andrew Gallant | https://github.com/rust-lang/regex |
-| reqsign-aws-core | 3.2.0 | Apache-2.0 |  | https://github.com/apache/opendal-reqsign |
-| reqsign-aws-v4 | 3.3.1 | Apache-2.0 |  | https://github.com/apache/opendal-reqsign |
 | reqsign-azure-storage | 3.3.0 | Apache-2.0 |  | https://github.com/apache/opendal-reqsign |
 | reqsign-core | 3.3.2 | Apache-2.0 |  | https://github.com/apache/opendal-reqsign |
 | reqsign-file-read-tokio | 3.0.7 | Apache-2.0 |  | https://github.com/apache/opendal-reqsign |
-| reqsign-google | 3.2.0 | Apache-2.0 |  | https://github.com/apache/opendal-reqsign |
 | reqwest | 0.12.28 | MIT OR Apache-2.0 | Sean McArthur | https://github.com/seanmonstar/reqwest |
 | reqwest | 0.13.5 | MIT OR Apache-2.0 | Sean McArthur | https://github.com/seanmonstar/reqwest |
 | rfc6979 | 0.6.0 | Apache-2.0 OR MIT | RustCrypto Developers | https://github.com/RustCrypto/signatures |
@@ -637,7 +629,6 @@ It is written from the lockfiles by `node scripts/third-party-notices.mjs`; a ga
 | rust-embed | 8.11.0 | MIT | pyrossh | https://pyrossh.dev/repos/rust-embed |
 | rust-embed-impl | 8.11.0 | MIT | pyrossh | https://pyrossh.dev/repos/rust-embed |
 | rust-embed-utils | 8.11.0 | MIT | pyrossh | https://pyrossh.dev/repos/rust-embed |
-| rust-ini | 0.21.3 | MIT | Y. T. Chung | https://github.com/zonyitoo/rust-ini |
 | rustc-demangle | 0.1.27 | MIT/Apache-2.0 | Alex Crichton | https://github.com/rust-lang/rustc-demangle |
 | rustc-hash | 1.1.0 | Apache-2.0/MIT | The Rust Project Developers | https://github.com/rust-lang-nursery/rustc-hash |
 | rustc-hash | 2.1.2 | Apache-2.0 OR MIT | The Rust Project Developers | https://github.com/rust-lang/rustc-hash |
@@ -715,7 +706,6 @@ It is written from the lockfiles by `node scripts/third-party-notices.mjs`; a ga
 | softbuffer | 0.4.8 | MIT OR Apache-2.0 |  | https://github.com/rust-windowing/softbuffer |
 | soup3 | 0.5.0 | MIT |  | https://gitlab.gnome.org/World/Rust/soup3-rs |
 | soup3-sys | 0.5.0 | MIT | The Gtk-rs Project Developers | https://gitlab.gnome.org/World/Rust/soup3-rs |
-| spin | 0.10.1 | MIT | Mathijs van de Nes, John Ericson, Joshua Barretto | https://github.com/mvdnes/spin-rs.git |
 | spin | 0.9.9 | MIT | Mathijs van de Nes, John Ericson, Joshua Barretto | https://github.com/mvdnes/spin-rs.git |
 | spinning_top | 0.3.0 | MIT/Apache-2.0 | Philipp Oppermann | https://github.com/rust-osdev/spinning_top |
 | spki | 0.7.3 | Apache-2.0 OR MIT | RustCrypto Developers | https://github.com/RustCrypto/formats/tree/master/spki |
@@ -1077,7 +1067,6 @@ The tests compare the app's results with these published values. They are used a
 | BLAKE3 digests of the empty input and of one zero byte | `crates/freally-hash` tests | the BLAKE3 team's `test_vectors/test_vectors.json` (<https://github.com/BLAKE3-team/BLAKE3>) | CC0-1.0, or Apache-2.0 (with or without the LLVM exception), at the user's choice |
 | xxHash3 digests of short inputs | `crates/freally-hash` tests | computed with the xxHash reference tool (<https://github.com/Cyan4973/xxHash>) | xxHash is BSD-2-Clause; the values are its outputs |
 | The PKCE example verifier and challenge | `crates/freally-cloud` tests | RFC 7636 Appendix B (IETF, 2015) | the IETF Trust's Legal Provisions for RFCs; used as facts |
-| The Signature Version 4 example secret, date, scope and string-to-sign | `crates/freally-server` tests | Amazon Web Services' published SigV4 examples | AWS's documentation; short example values used as test inputs, the expected signature computed independently |
 
 ## On the website, never in the app
 
@@ -1180,16 +1169,6 @@ This product includes software developed at
 The Apache Software Foundation (http://www.apache.org/).
 ```
 
-### opendal-service-gcs 0.59.5
-
-```text
-Apache OpenDAL
-Copyright 2023-2026 The Apache Software Foundation
-
-This product includes software developed at
-The Apache Software Foundation (http://www.apache.org/).
-```
-
 ### opendal-service-gdrive 0.59.5
 
 ```text
@@ -1210,41 +1189,11 @@ This product includes software developed at
 The Apache Software Foundation (http://www.apache.org/).
 ```
 
-### opendal-service-s3 0.59.5
-
-```text
-Apache OpenDAL
-Copyright 2023-2026 The Apache Software Foundation
-
-This product includes software developed at
-The Apache Software Foundation (http://www.apache.org/).
-```
-
 ### opendal-service-webdav 0.59.5
 
 ```text
 Apache OpenDAL
 Copyright 2023-2026 The Apache Software Foundation
-
-This product includes software developed at
-The Apache Software Foundation (http://www.apache.org/).
-```
-
-### reqsign-aws-core 3.2.0
-
-```text
-Apache OpenDAL Reqsign
-Copyright 2025-2026 The Apache Software Foundation
-
-This product includes software developed at
-The Apache Software Foundation (http://www.apache.org/).
-```
-
-### reqsign-aws-v4 3.3.1
-
-```text
-Apache OpenDAL Reqsign
-Copyright 2025-2026 The Apache Software Foundation
 
 This product includes software developed at
 The Apache Software Foundation (http://www.apache.org/).
@@ -1271,16 +1220,6 @@ The Apache Software Foundation (http://www.apache.org/).
 ```
 
 ### reqsign-file-read-tokio 3.0.7
-
-```text
-Apache OpenDAL Reqsign
-Copyright 2025-2026 The Apache Software Foundation
-
-This product includes software developed at
-The Apache Software Foundation (http://www.apache.org/).
-```
-
-### reqsign-google 3.2.0
 
 ```text
 Apache OpenDAL Reqsign

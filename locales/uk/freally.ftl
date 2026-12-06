@@ -566,7 +566,7 @@ settings-updater-dismissed = Пропущено
 toast-update-available = Доступна новіша версія
 toast-update-up-to-date = У вас уже найновіша версія
 
-# Phase 19a — disk-backed file enumeration (TeraCopy-compatible scan DB)
+# Phase 19a — disk-backed file enumeration (a scan database on disk)
 scan-progress-title = Сканування…
 scan-progress-stats = { $files } файлів · { $bytes } опрацьовано
 scan-pause-button = Призупинити сканування
@@ -1877,7 +1877,7 @@ sanitize-probe = Перевірити можливості
 sanitize-run = Запустити очищення
 sanitize-run-trim = Виконати TRIM вільного простору
 
-## The copy handler, TeraCopy-style (2026-11-17)
+## The copy handler (2026-11-17)
 settings-shell-integration = Інтеграція з оболонкою
 settings-register-copy-handler = Зареєструвати обробник копіювання
 settings-register-copy-handler-hint = Обробляти перетягування лівою кнопкою миші, а також Копіювати й Вставити у Провіднику.
@@ -1903,7 +1903,7 @@ settings-win11-menu-failed = Не вдалося змінити меню Windows
 settings-jobs-at-once = Завдань одночасно
 settings-jobs-at-once-hint = Решта чекає в черзі й запускається по черзі. 0 — усі одразу.
 
-## The main window, TeraCopy-style (2026-11-17)
+## The main window (2026-11-17)
 history-status-succeeded = Готово
 history-status-failed = Помилка
 history-status-cancelled = Зупинено
@@ -2043,3 +2043,31 @@ settings-motion-system = Як у системі
 settings-motion-on = Зменшена
 settings-motion-off = Повна
 settings-text-size = Розмір тексту
+
+# Roadmap 17.5aj — the copy chain: each copy from Explorer its own small panel.
+chain-panel = Копіювання в ланцюжку
+chain-waiting = Чекає своєї черги на цьому диску
+chain-copying = Копіювання
+chain-moving = Переміщення
+chain-copying-verifying = Копіювання { $copied }% · Перевірка { $verified }%
+chain-paused = Призупинено
+chain-done = Готово
+chain-done-problems = Готово, є проблеми
+chain-failed = Помилка: { $reason }
+chain-cancelled = Скасовано
+chain-files = { $done } з { $total } файлів
+chain-progress = Перебіг
+chain-move = Перемістити ланцюжок (перетягніть або скористайтеся стрілками)
+chain-expand = Показати в повному вікні
+chain-close = Закрити
+chain-cancel = Скасувати копіювання
+chain-show-problems = Показати, що пішло не так
+chain-in-window = Це копіювання з ланцюжка показано тут.
+chain-restore = Повернути в ланцюжок
+
+# The owner's choices, 2026-12-05: S3, R2, B2 and Google Cloud Storage held (docs/legal-review.md).
+remote-kind-held = Недоступно: цей сервіс підписує запити запатентованим способом
+
+# A copy a crash cut short (the owner's choice, 2026-12-05: its re-run finishes it).
+status-interrupted = Перервано
+history-status-interrupted = Перервано: запустіть знову, щоб завершити

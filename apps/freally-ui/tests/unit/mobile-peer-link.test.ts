@@ -41,8 +41,10 @@ class FakePeer extends Emitter {
   conn: FakeConn | null = null;
   reconnects = 0;
   destroyed = false;
-  constructor() {
+  args: unknown[];
+  constructor(...args: unknown[]) {
     super();
+    this.args = args;
     FakePeer.made.push(this);
   }
   connect(): FakeConn {
@@ -96,6 +98,19 @@ describe("the phone's link to the desktop", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  // The owner's choice (2026-12-05, Microsoft US 9,265,079): the phone and
+  // the PC talk directly, never through a relay. Its peer is given STUN
+  // servers only, so PeerJS's own TURN relays are never used.
+  it("asks for STUN only, never a relay", () => {
+    connected();
+    const opts = FakePeer.made.at(-1)!.args[1] as { config?: { iceServers?: { urls: string | string[] }[] } };
+    const servers = opts?.config?.iceServers ?? [];
+    expect(servers.length).toBeGreaterThan(0);
+    for (const s of servers) {
+      for (const url of [s.urls].flat()) expect(url).toMatch(/^stun:/);
+    }
   });
 
   it("stays connected when only the broker goes, and finds the broker again", () => {
