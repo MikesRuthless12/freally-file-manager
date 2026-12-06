@@ -414,19 +414,30 @@ mod tests {
 
     /// B-89 (Gemini, 2026-12-01): the walk recursed once per folder level,
     /// so a deep enough tree overflowed the walking thread's stack.
+    ///
+    /// macOS refuses a path over 1,024 bytes (PATH_MAX), and 1,000 levels of
+    /// `d/` make 2,000: there the tree is 400 levels on a 64 KiB stack, as
+    /// strict as 1,000 levels on 128 KiB (about 160 bytes a level, where the
+    /// old walk's frame held two metadata records, a directory handle and
+    /// four paths).
     #[test]
     fn a_deep_tree_is_walked_without_the_call_stack() {
+        let (levels, stack) = if cfg!(target_os = "macos") {
+            (400, 64 * 1024)
+        } else {
+            (1000, 128 * 1024)
+        };
         let dir = tempdir().unwrap();
         let src = dir.path().join("s");
         let mut deep = src.clone();
-        for _ in 0..1000 {
+        for _ in 0..levels {
             deep.push("d");
         }
         fs::create_dir_all(&deep).unwrap();
         fs::write(deep.join("f.txt"), b"x").unwrap();
         let dst = dir.path().join("t");
         let diff = std::thread::Builder::new()
-            .stack_size(128 * 1024)
+            .stack_size(stack)
             .spawn(move || compute_tree_diff(&src, &dst, &DryRunOptions::default()))
             .unwrap()
             .join()

@@ -29,6 +29,15 @@ fn pidl(path: &std::path::Path) -> *mut ITEMIDLIST {
     out
 }
 
+/// The folder's long name. A temp folder can be named by its short one
+/// (GitHub's Windows runner: `C:\Users\RUNNER~1\…`), while the shell hands
+/// the extension each item's long name, so the test works in the long one.
+fn long_name(path: &std::path::Path) -> std::path::PathBuf {
+    let full = std::fs::canonicalize(path).unwrap();
+    let full = full.to_str().unwrap();
+    std::path::PathBuf::from(full.strip_prefix(r"\\?\").unwrap_or(full))
+}
+
 fn menu_text(menu: windows::Win32::UI::WindowsAndMessaging::HMENU, at: u32) -> String {
     let mut buf = [0u16; 128];
     let n = unsafe { GetMenuStringW(menu, at, Some(&mut buf), MF_BYPOSITION) };
@@ -41,9 +50,10 @@ fn a_right_drag_offers_copy_and_move_here_and_starts_freally_on_that_folder() {
         .ok()
         .ok();
     let dir = tempfile::tempdir().unwrap();
-    let a = dir.path().join("a.txt");
-    let b = dir.path().join("b folder");
-    let dest = dir.path().join("Backup");
+    let root = long_name(dir.path());
+    let a = root.join("a.txt");
+    let b = root.join("b folder");
+    let dest = root.join("Backup");
     std::fs::write(&a, b"a").unwrap();
     std::fs::create_dir(&b).unwrap();
     std::fs::create_dir(&dest).unwrap();
