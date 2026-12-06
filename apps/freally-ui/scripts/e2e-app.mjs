@@ -287,15 +287,22 @@ try {
   }
 
   // THE INTRO PASS: the app closed, then opened plainly on the same profile,
-  // as a person opens it: the Freally intro plays in its own window and hands
-  // over to the main window; Skip the splash screen then keeps it away.
+  // as a person opens it the first time: the Freally intro plays in its own
+  // window and hands over to the main window; the next start shows none.
   // `e2e/app/intro/`'s worker starts the app itself (`fixtures.ts`), so the
-  // eight seconds of the intro are not spent on Playwright's own start.
+  // seconds of the intro are not spent on Playwright's own start.
   const intro = !partial || extra.some((a) => /intro/.test(a));
   if (intro && existsSync(join(UI_ROOT, 'e2e', 'app', 'intro'))) {
-    console.log('▶ the intro pass: the app opened plainly, its intro played, then skipped');
+    console.log('▶ the intro pass: the app opened plainly on its first run, its intro played once');
     app.stop();
     app = null;
+    // ⛔ It plays on the first run only (the owner, 2026-12-04), and the main
+    // pass's own first start was this profile's first run: it played there,
+    // unwatched, and was recorded. The record is set back to "not yet seen"
+    // (overwritten, never removed), so this pass opens as a first run does
+    // (the run of 2026-12-05 19:52: "the intro's window opened" false).
+    mkdirSync(join(home, 'app', 'FreallyData'), { recursive: true });
+    writeFileSync(join(home, 'app', 'FreallyData', 'splash.json'), JSON.stringify({ seen: false }));
     const played = pass({ phase: 'intro', out: introReport });
     status = status || played;
   }

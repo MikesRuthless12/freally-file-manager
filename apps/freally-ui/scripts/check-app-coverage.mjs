@@ -53,9 +53,39 @@ export function bridgeCommands(root = UI) {
 const TAG = /(?:^|\s)@([a-z][a-z0-9.-]*[a-z0-9])(?=\s|$)/g;
 
 /** Every problem, and the holes `notDriven` admits. */
+/** The one skip a leg built beside the owner's own copy must make (`--own-target`). */
+const OWN_TARGET_SKIP = /^the leg built into its own target/;
+
+/**
+ * The features a run skipped only because the leg was built beside the
+ * owner's own copy (`--own-target`, 2026-12-05): Explorer's entries are his,
+ * and the Explorer-entries test would drive his registered build. Each is
+ * printed with its reason and leaves the run green; every other skip stays a
+ * hole that fails it.
+ *
+ * @returns {Map<string, string>} feature id → the reason given
+ */
+export function ownerSkips(report) {
+  const aside = new Map();
+  const walk = (suite) => {
+    for (const spec of suite.specs ?? [])
+      for (const t of spec.tests ?? []) {
+        const why = (t.annotations ?? []).find((a) => a.type === 'skip')?.description ?? '';
+        const skipped = (t.results ?? []).length > 0 && t.results.every((r) => r.status === 'skipped');
+        if (skipped && OWN_TARGET_SKIP.test(why))
+          for (const [, tag] of `${spec.title} `.matchAll(TAG)) aside.set(tag, why);
+      }
+    for (const child of suite.suites ?? []) walk(child);
+  };
+  for (const one of report ? (Array.isArray(report) ? report : [report]) : []) for (const suite of one.suites ?? []) walk(suite);
+  return aside;
+}
+
 export function problemsOf(root = UI, report = null, worked = null) {
   const coverage = JSON.parse(readFileSync(join(root, 'e2e', 'app', 'coverage.json'), 'utf8'));
   const problems = [];
+  /** Skipped for the owner's build, said with why (see `ownerSkips`). */
+  const asides = [];
   const ids = new Set(coverage.features.map((f) => f.id));
   if (ids.size !== coverage.features.length) problems.push('two features share an id');
   const specDir = join(root, 'e2e', 'app');
@@ -118,7 +148,12 @@ export function problemsOf(root = UI, report = null, worked = null) {
     // One report, or every pass's together.
     for (const one of Array.isArray(report) ? report : [report])
       for (const suite of one.suites ?? []) walk(suite);
-    for (const id of ids) if (!passed.has(id)) problems.push(`${id}: no test of it passed`);
+    const aside = ownerSkips(report);
+    for (const id of ids) {
+      if (passed.has(id)) continue;
+      if (aside.has(id)) asides.push([id, aside.get(id)]);
+      else problems.push(`${id}: no test of it passed`);
+    }
   }
   if (worked) {
     const called = new Set(worked.flatMap((w) => w.calls ?? []));
@@ -142,7 +177,7 @@ export function problemsOf(root = UI, report = null, worked = null) {
   for (const id of inWebkit) if (!ids.has(id)) problems.push(`e2e/webkit: ${id} is no feature`);
 
   const holes = Object.entries(notDriven).filter(([, why]) => !/^never:/.test(String(why)));
-  return { problems, holes, coverage, commands, driven };
+  return { problems, holes, asides, coverage, commands, driven };
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
@@ -157,12 +192,13 @@ if (isMain) {
     workedPath && existsSync(workedPath)
       ? readFileSync(workedPath, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l))
       : null;
-  const { problems, holes, coverage, commands, driven } = problemsOf(UI, report, worked);
+  const { problems, holes, asides, coverage, commands, driven } = problemsOf(UI, report, worked);
   console.log(
     `${TOOL}: ${coverage.features.length} features; ${driven.size} of ${commands.size} bridge commands driven; ` +
       `${holes.length} not yet driven (holes the leg has not closed)`,
   );
   for (const [command, why] of holes.slice(0, 400)) console.log(`  hole: ${command} — ${why}`);
+  for (const [id, why] of asides) console.log(`  SKIPPED: ${id} — ${why}`);
   if (problems.length) {
     console.error(`${TOOL}: the app leg does not cover the app (${problems.length}):`);
     for (const p of problems) console.error(`  - ${p}`);

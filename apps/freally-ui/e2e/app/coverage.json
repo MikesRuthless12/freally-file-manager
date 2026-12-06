@@ -72,7 +72,6 @@
         "path_metadata",
         "path_total_bytes",
         "queue_list",
-        "splash_finished",
         "start_move"
       ]
     },
@@ -386,8 +385,7 @@
         "sanitize_list_devices",
         "schedule_list",
         "server_status",
-        "shell_package_status",
-        "splash_seen"
+        "shell_package_status"
       ]
     },
     {
@@ -417,7 +415,6 @@
         "provenance_key_status",
         "provenance_keygen",
         "queue_list",
-        "splash_seen",
         "start_copy",
         "update_settings"
       ]
@@ -442,8 +439,7 @@
         "list_profiles",
         "portable_credentials_unlock",
         "portable_status",
-        "provenance_key_status",
-        "splash_seen"
+        "provenance_key_status"
       ]
     },
     {
@@ -462,7 +458,6 @@
         "recovery_apply",
         "recovery_rotate_token",
         "recovery_status",
-        "splash_seen",
         "update_settings"
       ]
     },
@@ -485,8 +480,7 @@
         "portable_credentials_status",
         "portable_credentials_unlock",
         "portable_status",
-        "remove_backend",
-        "splash_seen"
+        "remove_backend"
       ]
     },
     {
@@ -509,7 +503,6 @@
         "portable_status",
         "remove_backend",
         "render_offload_template",
-        "splash_seen",
         "test_backend_connection",
         "update_backend"
       ]
@@ -543,7 +536,6 @@
         "queue_list",
         "save_conflict_profile",
         "set_active_conflict_profile",
-        "splash_seen",
         "start_copy",
         "thumbnail_for"
       ]
@@ -581,7 +573,6 @@
         "queue_get_pinned",
         "recovery_apply",
         "schedule_list",
-        "splash_seen",
         "update_settings",
         "validate_schedule_spec"
       ]
@@ -600,7 +591,6 @@
         "list_profiles",
         "portable_status",
         "queue_get_pinned",
-        "splash_seen",
         "translations"
       ]
     },
@@ -650,8 +640,7 @@
         "list_profiles",
         "portable_credentials_status",
         "portable_status",
-        "queue_get_pinned",
-        "splash_seen"
+        "queue_get_pinned"
       ]
     },
     {
@@ -682,8 +671,7 @@
         "queue_get_affinity",
         "queue_get_pinned",
         "sanitize_list_devices",
-        "schedule_list",
-        "splash_seen"
+        "schedule_list"
       ]
     },
     {
@@ -795,7 +783,6 @@
         "queue_clear_boost",
         "queue_list",
         "resume_job",
-        "splash_seen",
         "start_copy",
         "update_settings"
       ]
@@ -862,8 +849,7 @@
         "get_settings",
         "list_profiles",
         "portable_status",
-        "queue_get_pinned",
-        "splash_seen"
+        "queue_get_pinned"
       ]
     },
     {
@@ -889,8 +875,7 @@
         "get_settings",
         "list_profiles",
         "portable_status",
-        "queue_get_pinned",
-        "splash_seen"
+        "queue_get_pinned"
       ]
     },
     {
@@ -1067,7 +1052,6 @@
         "path_total_bytes",
         "portable_status",
         "queue_list",
-        "splash_seen",
         "start_copy",
         "update_settings"
       ]
@@ -1092,7 +1076,6 @@
         "load_profile",
         "portable_status",
         "save_profile",
-        "splash_seen",
         "update_settings"
       ]
     },
@@ -1112,7 +1095,6 @@
         "server_start",
         "server_status",
         "server_stop",
-        "splash_seen",
         "update_settings"
       ]
     },
@@ -1133,7 +1115,6 @@
         "get_settings",
         "list_profiles",
         "portable_status",
-        "splash_seen",
         "update_settings"
       ]
     },
@@ -1151,7 +1132,6 @@
         "get_settings",
         "list_profiles",
         "portable_status",
-        "splash_seen",
         "update_settings",
         "validate_schedule_spec"
       ]
@@ -1170,7 +1150,6 @@
         "list_conflict_profiles",
         "list_profiles",
         "portable_status",
-        "splash_seen",
         "update_settings"
       ]
     },
@@ -1188,8 +1167,7 @@
         "portable_status",
         "queue_get_pinned",
         "sanitize_capabilities_cmd",
-        "sanitize_list_devices",
-        "splash_seen"
+        "sanitize_list_devices"
       ]
     },
     {
@@ -1207,8 +1185,7 @@
         "queue_get_pinned",
         "queue_pin_destination",
         "queue_unpin_destination",
-        "sanitize_list_devices",
-        "splash_seen"
+        "sanitize_list_devices"
       ]
     },
     {
@@ -1225,8 +1202,7 @@
         "portable_status",
         "queue_get_affinity",
         "queue_get_pinned",
-        "queue_set_affinity",
-        "splash_seen"
+        "queue_set_affinity"
       ]
     },
     {
@@ -1246,8 +1222,7 @@
         "plugin_install_from_file",
         "plugin_list",
         "plugin_revoke_capability",
-        "portable_status",
-        "splash_seen"
+        "portable_status"
       ]
     },
     {
@@ -1265,8 +1240,7 @@
         "get_settings",
         "list_profiles",
         "portable_status",
-        "queue_get_affinity",
-        "splash_seen"
+        "queue_get_affinity"
       ]
     },
     {
@@ -1293,7 +1267,6 @@
         "path_total_bytes",
         "portable_status",
         "queue_list",
-        "splash_seen",
         "start_copy",
         "update_settings"
       ]
@@ -1325,7 +1298,6 @@
         "portable_status",
         "queue_list",
         "resolve_error",
-        "splash_seen",
         "start_copy",
         "update_settings"
       ],
@@ -1356,7 +1328,6 @@
         "portable_status",
         "queue_list",
         "show_desktop_notice",
-        "splash_seen",
         "start_copy",
         "update_settings"
       ]
@@ -1376,7 +1347,6 @@
         "list_profiles",
         "portable_status",
         "reset_settings",
-        "splash_seen",
         "update_settings"
       ]
     },
@@ -1759,7 +1729,6 @@
         "list_profiles",
         "portable_status",
         "queue_get_pinned",
-        "splash_seen",
         "update_settings"
       ]
     },

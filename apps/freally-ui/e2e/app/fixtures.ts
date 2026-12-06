@@ -146,6 +146,9 @@ export function chooserOpen(page: Page): boolean {
 
 /** One command of the app's real bridge, called from its own page. */
 export function invoke<T = unknown>(page: Page, command: string, args: Record<string, unknown> = {}): Promise<T> {
+  // Said to the ledger here as well as by the request: a window whose bridge
+  // fell back to postMessage sends no request a test could hear.
+  APP_OF.get(page)?.calls.add(command);
   return page.evaluate(
     ([c, a]) =>
       (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke(c, a),
@@ -193,6 +196,15 @@ interface App {
 function heard(app: App, page: Page) {
   if (HEARD.has(page)) return;
   HEARD.add(page);
+  APP_OF.set(page, app);
+  // Tauri's bridge goes over postMessage for good once one request of a
+  // window fails, and from then on no request is seen: its calls reach the
+  // ledger only through `invoke`, and a picker never reaches the route that
+  // answers it. Said aloud: the intro pass's ledger was empty (2026-12-05).
+  page.on("console", (m) => {
+    if (/IPC custom protocol failed/.test(m.text()))
+      console.log(`▶ ${page.url()}: Tauri's bridge fell back to postMessage, unheard by the ledger`);
+  });
   page.on("request", (r: Request) => {
     const cmd = commandOf(r.url());
     if (cmd) app.calls.add(cmd);
@@ -208,6 +220,8 @@ function heard(app: App, page: Page) {
   });
 }
 const HEARD = new WeakSet<Page>();
+/** Each heard window's app, for `invoke`'s own note in the ledger. */
+const APP_OF = new WeakMap<Page, App>();
 
 export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }>({
   app: [
