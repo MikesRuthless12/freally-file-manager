@@ -16,7 +16,7 @@ Also: every published test value and the website's fonts are credited in `THIRD-
 
 ### Added
 
-- **The copy chain.** Every copy Freally takes from Explorer (a paste, a drag handed over, or the paste chooser answered *Freally File Manager*) runs in a small panel of its own instead of the full window. The panels hang one under another from the top right of the screen, and dragging any panel's bar (or its arrow keys) moves them all. **Expand** shows the copy in the main window with its file list; **Back to the chain** puts it in its place again. A copy that ends cleanly says Done for two seconds and leaves; one with errors, skipped files or conflicts stays, marked, until you close it. A copy never starts with the intro.
+- **The copy chain.** Every copy Freally takes from Explorer (a paste, a drag handed over, or the paste chooser answered *Freally File Manager*) runs in a small panel of its own instead of the full window. The panels hang one under another from the top right of the screen, and dragging any panel's bar (or its arrow keys) moves them all. **Expand** shows the copy in the main window with its file list; **Back to the chain** puts it in its place again. A clean copy says Done for two seconds and leaves; one with errors, skipped files or conflicts stays, marked, until you close it. A copy never starts with the intro.
 
 ### Fixed
 
