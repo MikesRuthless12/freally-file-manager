@@ -9,6 +9,14 @@ set -uo pipefail
 
 cd /work
 
+# Temp files on a Linux file system: /work is the Windows host's folder, a
+# mount without Linux's inode flags (a test of them read ENOTTY, 2026-12-06).
+# The target volume is the container's own ext4.
+if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+  export TMPDIR="${CARGO_TARGET_DIR}/tmp"
+  mkdir -p "$TMPDIR"
+fi
+
 echo "=== rustc / cargo ==="
 rustc --version
 cargo --version

@@ -728,7 +728,13 @@ mod tests {
     #[test]
     fn the_linux_system_disk_is_never_wiped() {
         let disks = linux_system_disks().expect("the disks behind /");
-        assert!(!disks.is_empty());
+        if disks.is_empty() {
+            // In a container `/` is an overlay with no disk behind it (the local
+            // Linux runner, 2026-12-06): then no disk at all is wiped.
+            assert!(refuse_system_disk("/dev/sda").is_err());
+            assert!(refuse_system_disk("/dev/no-such-disk").is_err());
+            return;
+        }
         for disk in &disks {
             assert!(
                 refuse_system_disk(&format!("/dev/{disk}")).is_err(),

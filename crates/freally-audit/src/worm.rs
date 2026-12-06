@@ -407,11 +407,14 @@ mod tests {
     /// their numbers encoded a 4-byte argument (0x80046601, the 32-bit
     /// compat number) where linux/fs.h says `long`: on 64-bit Linux every
     /// call failed with ENOTTY and the WORM flag was never set. Reading the
-    /// flags of a file on the crate's own (ext4) file system must work.
+    /// flags of a file on a Linux file system (ext4) must work. In the temp
+    /// folder: the crate's own folder is the Windows host's in the local Linux
+    /// runner, a mount with no inode flags at all ("FS_IOC_GETFLAGS: ENOTTY",
+    /// 2026-12-06); the runner points TMPDIR at its own ext4 volume.
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_reads_a_files_inode_flags() {
-        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("flags.txt");
         std::fs::write(&path, b"x").unwrap();
         let file = std::fs::File::open(&path).unwrap();

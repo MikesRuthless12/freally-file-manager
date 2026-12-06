@@ -76,7 +76,7 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
     std::fs::create_dir_all(&dest_dir)
         .map_err(|e| format!("could not create {}: {e}", dest_dir.display()))?;
     let dest = dest_dir.join(format!("freally-helper-{target}{exe_suffix}"));
-    std::fs::copy(&built, &dest)
+    stage_copy(|s, d| std::fs::copy(s, d), &built, &dest)
         .map_err(|e| format!("could not copy helper to {}: {e}", dest.display()))?;
 
     let bytes = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
@@ -271,6 +271,25 @@ fn stage_shell_extension(root: &Path, target: &str, dest_dir: &Path) -> Result<(
 /// Deliberately not a loop: every branch returns on the first
 /// argument, so looping would only obscure that this takes exactly one
 /// option.
+/// The helper into `dest`. `std::fs::copy` also copies its permission bits,
+/// which a Windows folder mounted into the Linux container refuses ("Operation
+/// not permitted": the local Linux runner, 2026-12-06, a 0-byte file left
+/// behind); there the bytes alone are written. Any other error stays an error.
+fn stage_copy(
+    copy: impl Fn(&Path, &Path) -> std::io::Result<u64>,
+    src: &Path,
+    dest: &Path,
+) -> std::io::Result<u64> {
+    match copy(src, dest) {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            let bytes = std::fs::read(src)?;
+            std::fs::write(dest, &bytes)?;
+            Ok(bytes.len() as u64)
+        }
+        other => other,
+    }
+}
+
 fn parse_target(args: &[String]) -> Result<String, String> {
     let mut it = args.iter();
     let Some(first) = it.next() else {
@@ -389,6 +408,23 @@ mod tests {
     /// Guessing the host triple would stage the wrong binary for the
     /// cross-compiled Intel macOS bundle, which is the build least
     /// likely to have anyone notice.
+    #[test]
+    fn a_refused_copy_writes_the_bytes_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (src, dest) = (dir.path().join("helper"), dir.path().join("staged"));
+        std::fs::write(&src, b"the helper").unwrap();
+        fn refused(_: &Path, _: &Path) -> std::io::Result<u64> {
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        }
+        assert_eq!(stage_copy(refused, &src, &dest).unwrap(), 10);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"the helper");
+        // Any other failure is still a failure.
+        fn missing(_: &Path, _: &Path) -> std::io::Result<u64> {
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        }
+        assert!(stage_copy(missing, &src, &dest).is_err());
+    }
+
     #[test]
     fn a_missing_target_is_an_error_not_a_guess() {
         assert!(parse_target(&[]).is_err());
