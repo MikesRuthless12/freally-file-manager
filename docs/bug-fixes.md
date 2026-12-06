@@ -8,9 +8,108 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-374 fixes, the newest on 2026-12-05.
+379 fixes, the newest on 2026-12-06.
 
 ## 2026-12
+
+### fix: a chained copy that asks before its panel listens is shown in the main window, and its panel stays marked
+
+`4a9dfe7`, 2026-12-06
+
+What broke (the app leg, 2026-12-06 04:20 and 04:37, @window.copy-chain's
+second test): the question appeared, but the chain never showed the copy in
+the main window (expanded [] where [58] was meant), and after Skip the panel
+read "done", not "done-problems".
+Cause: the copy failed on its first file before its panel had loaded; the
+panel's own ask (expand on error-raised) and its trouble mark both listened
+for events that had already gone, and its end ("completed") was dropped
+while it did not yet know its copy. After a cold paste the main window is
+hidden, so the question would have waited where no one could see it.
+Fix: the main window, which holds every question, shows the chained copy a
+question waits on (waitingToBeShown, on a question and on every chain
+change, one copy at a time); the panel marks its copy troubled when a
+question about it is answered (error-resolved, collision-resolved), which
+comes after it listens; "completed" goes through update(), which looks a
+not-yet-known copy up first.
+Test: copy-chain.test.ts "a question waiting on a chained copy" and
+chain-panel-words.test.ts "marks a copy whose question it missed", both
+watched failing first; vitest 391, …
+
+(the rest: `git show 4a9dfe7`)
+
+### fix: a copy-chain panel says its status in words, and learns of a copy it looked for too early
+
+`f384cd8`, 2026-12-06
+
+What broke (the app leg's re-run, 2026-12-06): @window.copy-chain read the
+third panel's status as " {chain-waiting}", its translation key; the next
+test found three panels left where it expected one.
+Cause: the status line is a $derived of the copy's phase, and t() reads the
+translations unwatched; they load a moment after the panel, so a copy whose
+phase never changed (waiting its turn) kept the key, a running one hid it
+behind its progress. And a panel's update() did nothing until it knew its
+copy: one whose first look came before the copy was in a queue passed over
+every event about it, its cancel included.
+Fix: the status reads $i18nVersion, so it is said again once the
+translations arrive; update() looks an unknown copy up again, then applies
+the event.
+Test: chain-panel-words.test.ts, both cases watched failing first (the
+panel mounted against a mocked bridge: "Waiting its turn", not the key; a
+cancel heard after a too-early look leaves the chain).
+
+(the rest: `git show f384cd8`)
+
+### fix: the app leg never takes a copy-chain panel for the main window, names a test that leaves Explorer's copier changed, and slows the chain's copies enough to watch
+
+`9beeec1`, 2026-12-06
+
+What broke and why:
+1. "no panel for job 55": at 512 KiB/s each 2 MiB copy ended in four
+   seconds, so the first said Done and left before the test looked at it.
+2. Then "Target page ... closed" and a History button never found: the
+   worker Playwright restarts after a failed test picked "the main window" as
+   any tauri.localhost page not the drop stack, chooser or intro, and the
+   chain's panels (chain.html) are such pages: it took a panel, which then
+   closed.
+3. The restart pass's cold paste found Explorer's copier set to "freally"
+   in the profile and rightly showed no chooser: some main-pass test left it
+   changed (not yet named).
+Fix: the three main-window pickers (fixtures.ts, scripts/lib/app.mjs,
+intro spec) skip chain.html; the chain spec's cap is 64 KiB/s (half a minute
+a copy); the guard reads the copier before and after every test and fails
+one that leaves it changed, naming both values; the restart pass sets the
+profile's copier to "ask" before its cold paste, as the intro pass resets its
+record. Proved by the re-run of the red specs.
+
+### fix: the site no longer writes the old name inside "a copy that ends cleanly", and every language's changelog keys follow the English order
+
+`56499a4`, 2026-12-05
+
+What broke (ci:local 2026-12-05 22:30): tonight's copy-chain paragraph and
+changelog line said "A copy that ends cleanly", which the site's
+never-written-words test (case-insensitive, the app's former name) rightly
+caught; and the interrupted-job block recovered earlier tonight was inserted
+after the Settings block, not where en.json has it.
+Fix: "A clean copy says Done ..." in the documentation, both changelogs and
+their 17 translations (re-keyed, never lost: saved first); every language's
+changelog keys put in en.json's order.
+Test: node --test scripts/site.test.mjs 40 of 40; ci:local --only="site: tests"
+green; build-docs-site --check current.
+
+### fix: the copy handler's drop test compares paths as the same file, so GitHub's 8.3 temp name passes
+
+`30bcdc9`, 2026-12-05
+
+What broke (run 47600714212, 2026-12-05): the hand-off's arguments came back
+as C:\Users\runneradmin\AppData\Local\Temp\... while the test expected
+C:\Users\RUNNER~1\AppData\Local\Temp\...: the same folders.
+Cause: tempfile's path on the runner carries the 8.3 short name; the shell
+hands over the long form. The test compared the paths as text. Never the
+app: the next of the runner's temp-folder reds the handoff named.
+Fix: the four fixed arguments compared exactly, the destination and the file
+compared as the same file (canonicalized), as phase_07b_shellext_invoke.rs
+already does. Watched failing on the runner; compiled and clippy-clean here;
+the next Windows run proves it.
 
 ### fix: the copy chain shows one copy in the main window at a time, and a panel that can't open shows its copy there
 
