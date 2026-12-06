@@ -118,17 +118,27 @@ fn a_drop_on_a_folder_goes_to_freally_or_to_windows_as_the_copy_handler_says() {
     );
     let calls = CAPTURE.lock().unwrap().take().unwrap();
     let os = |s: &str| OsString::from(s);
+    let args = &calls[0][1..];
+    assert_eq!(args.len(), 6, "{args:?}");
     assert_eq!(
-        calls[0][1..],
+        [&args[0], &args[1], &args[2], &args[4]],
         [
-            os("--handoff"),
-            os("copy"),
-            os("--destination"),
-            dest.clone().into_os_string(),
-            os("--"),
-            one.clone().into_os_string(),
-        ]
+            &os("--handoff"),
+            &os("copy"),
+            &os("--destination"),
+            &os("--")
+        ],
+        "{args:?}"
     );
+    // The same file, not the same text: the shell hands over the long form
+    // (`runneradmin`) while tempfile's path can carry an 8.3 short name
+    // (`RUNNER~1`): GitHub's Windows runner, 2026-12-05 (as
+    // `phase_07b_shellext_invoke.rs`).
+    let same = |got: &OsString, want: &std::path::Path| {
+        std::fs::canonicalize(got).unwrap() == std::fs::canonicalize(want).unwrap()
+    };
+    assert!(same(&args[3], &dest), "the destination: {args:?}");
+    assert!(same(&args[5], &one), "the file: {args:?}");
     std::thread::sleep(Duration::from_millis(500));
     assert!(
         !dest.join("one.txt").exists(),
