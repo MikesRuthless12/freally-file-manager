@@ -45,7 +45,12 @@ test("restart: a paste from Explorer that started the closed app brings up the c
   expect(readFileSync(join(dest, "two.txt"), "utf8")).toBe("two two");
   // Freally chosen: the copy's own panel on the copy chain (roadmap 17.5aj),
   // never the full window; and no intro for a copy, cold or warm.
-  await expect.poll(() => opened.some((p) => /chain\.html/.test(p.url())), { message: "the copy's own panel" }).toBe(true);
+  // Every page of the app, looked at again each time: a window opened after
+  // the listener can come in a context of its own (2026-12-06: the panel
+  // opened, and the listener never heard it).
+  const pages = () => page.context().browser()?.contexts().flatMap((c) => c.pages()) ?? [];
+  const seen = (re: RegExp) => [...opened, ...pages()].some((p) => re.test(p.url()));
+  await expect.poll(() => seen(/chain\.html/), { message: "the copy's own panel" }).toBe(true);
   expect(await mainShown(), "the main window, still hidden").toBe(false);
-  expect(opened.some((p) => /splash\.html/.test(p.url())), "no intro window for a copy").toBe(false);
+  expect(seen(/splash\.html/), "no intro window for a copy").toBe(false);
 });

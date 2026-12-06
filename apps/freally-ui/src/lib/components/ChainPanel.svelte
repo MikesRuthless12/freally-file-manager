@@ -73,7 +73,20 @@
 
   const mine = (p: { id?: number; jobId?: number }) => (p.jobId ?? p.id) === id;
   const update = (patch: Partial<JobDto>) => {
-    if (job) job = { ...job, ...patch };
+    if (job) {
+      job = { ...job, ...patch };
+      return;
+    }
+    // Not known yet: its first look came before the app had it in a queue, and
+    // every event about it went by unheard, a cancelled copy's panel waiting
+    // for good (the app leg, 2026-12-06). Looked up now, then the event.
+    void listJobs()
+      .then((all) => {
+        const found = all.find((j) => j.id === id);
+        if (found && !job) job = { ...found, ...patch };
+        else if (job) job = { ...job, ...patch };
+      })
+      .catch(() => {});
   };
   /** A question waits on this copy: its prompt lives in the main window. */
   const ask = () => {
@@ -198,6 +211,10 @@
   }
 
   const status = $derived.by(() => {
+    // Said again once the translations arrive: `t` reads them unwatched, and a
+    // copy waiting its turn changes nothing else, so it kept its key,
+    // "{chain-waiting}" (the app leg, 2026-12-06).
+    void $i18nVersion;
     switch (phase) {
       case "waiting":
         return t("chain-waiting");

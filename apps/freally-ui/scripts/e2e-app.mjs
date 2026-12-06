@@ -96,7 +96,6 @@ const pnpm = platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 // Through the Windows shell (`shell: true`), an argument with a space or a
 // `|` would be split or piped by cmd: a partial run's `--grep=a|b` was
 // (found 2026-11-17). Such an argument goes in quotes.
-const shellArg = (a) => (platform === 'win32' && /[\s|&<>^()"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
 
 function run(label, cmd, cmdArgs, opts = {}) {
   console.log(`▶ ${label}: ${cmd} ${cmdArgs.join(' ')}`);
@@ -259,7 +258,10 @@ let status = 1;
 let app;
 try {
   app = await startApp({ tool: 'e2e-app', exe });
-  status = pass({ app, out: report, args: extra.map(shellArg) });
+  // As given: `pass` starts Playwright with no shell, so the shell quotes it used to add
+  // reached it as part of the pattern, and a `--grep a|b` never matched its
+  // first choice (2026-12-06: the copy-chain specs of a re-run never ran).
+  status = pass({ app, out: report, args: extra });
 
   // THE RESTART PASS: the main pass's last spec (`98-relaunch-prepare`) left
   // a copy under way. The app is killed outright, as a crash or a pulled
@@ -288,7 +290,9 @@ try {
     if (existsSync(toml))
       writeFileSync(toml, readFileSync(toml, 'utf8').replace(/^paste-engine = ".*"$/m, 'paste-engine = "ask"'));
     app = await startApp({ tool: 'e2e-app', exe, keep: true, args: ['--paste', coldDest] });
-    const again = pass({ phase: 'relaunch', app, out: restartReport });
+    // A partial run's filter reaches this pass too, so a re-run of one red
+    // restart spec runs that one, not every spec of the pass.
+    const again = pass({ phase: 'relaunch', app, out: restartReport, args: partial ? extra : [] });
     status = status || again;
   }
 
