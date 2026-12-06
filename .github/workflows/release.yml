@@ -271,7 +271,10 @@ jobs:
           done
 
       - name: Upload to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        # ⛔ Off: No installer on GitHub, ever (the owner, 2026-12-05, global CLAUDE.md).
+        # The workflow builds and keeps nothing; people build from the source.
+        # Switched off before the repository went public (2026-12-06).
+        if: ${{ false }}
         uses: softprops/action-gh-release@v2
         with:
           fail_on_unmatched_files: false
@@ -297,7 +300,10 @@ jobs:
             release-staging/*
 
       - name: Upload build artifacts (dry-run)
-        if: "!startsWith(github.ref, 'refs/tags/v')"
+        # ⛔ Off: No installer on GitHub, ever (the owner, 2026-12-05, global CLAUDE.md).
+        # The workflow builds and keeps nothing; people build from the source.
+        # Switched off before the repository went public (2026-12-06).
+        if: ${{ false }}
         uses: actions/upload-artifact@v4
         with:
           name: freally-${{ matrix.target.label }}
@@ -316,7 +322,10 @@ jobs:
     name: Publish updater manifest
     needs: build
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    # ⛔ Off: No installer on GitHub, ever (the owner, 2026-12-05, global CLAUDE.md).
+    # The workflow builds and keeps nothing; people build from the source.
+    # Switched off before the repository went public (2026-12-06).
+    if: ${{ false }}
     permissions:
       contents: write
     steps:

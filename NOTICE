@@ -1,0 +1,19 @@
+Freally File Manager
+Copyright 2026 Mike, Havoc Software
+
+This product is licensed under the GNU Affero General Public License, version 3
+only (see LICENSE). A closed-source commercial licence is also available on
+request from freallyproducts@gmail.com; it covers this project's own code only,
+and third-party parts stay under their own terms. Before 2026-12-04 the code was
+All Rights Reserved and source-visible in a private repository; nothing was
+released under that licence.
+
+The Freally name, logo and wordmark and the app's icons are the brand: they are
+not licensed under the AGPL or the commercial licence; see TRADEMARKS.md.
+
+Outside code and data built into Freally File Manager, each with its licence and
+credit, are listed in THIRD-PARTY-NOTICES.md. What the project has used from
+outside it, and every legal decision with its reasons, are recorded in
+docs/legal-review.md and docs/legal/.
+
+Contact: freallyproducts@gmail.com
