@@ -191,7 +191,7 @@ Every session's first prompt therefore starts: *"Before any task: list what is b
 
 **His choices of 2026-12-05 night that change the plan** (each phase's prompt below reads with them):
 - **Phase 20 (resume after a crash):** a copy whose destination is on the journal's own drive keeps no resume journal; after a crash, History's re-run skips identical files and redoes partial ones (Apple's application US 2022/0365906).
-- **Phases 32 and 50g (cloud backends):** the S3, Cloudflare R2 and Backblaze B2 backends are held, never signing a request; OpenDAL's `services-s3` is not built, and `deny.toml` bans the signing crates (Amazon's US 11,356,457).
+- **Phases 32 and 50g (cloud backends):** the S3, Cloudflare R2 and Backblaze B2 backends are held, never signing a request; OpenDAL's `services-s3` is not built, and `deny.toml` bans the signing crates (Amazon's US 11,356,457). Google Cloud Storage is held too (*"Hold GCS too"*): its driver links the same signer. The record: `docs/legal/decisions-2026-12-05.md`.
 - **Phase 48 (server mode):** the S3 surface serves only programs on this computer, with no password; no signature is checked (the same patent).
 - **Phase 37 (the phone companion):** both peers use STUN only, so nothing is relayed through a remote server (Microsoft's US 9,265,079).
 - **Phase 52 (three-tree sync):** `tri_tree` stays off by default, and the phase is built only as equal peers with no accounts or server role, per-file version vectors and a local journal (the sync-engine family of US 10,949,445).
