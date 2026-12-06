@@ -121,6 +121,10 @@ const auditIgnores = [
 // The legal gate: nothing flagged is released (TASK-LEGAL1), and its own test.
 step("legal: no open flag", "node scripts/check-legal-flags.mjs", repoRoot);
 step("legal: gate test", "node --test scripts/check-legal-flags.test.mjs", repoRoot);
+// Every dependency that ships is credited, and the `.claude/` files with it
+// (before going public, 2026-12-05).
+step("notices: every dependency credited", "node scripts/third-party-notices.mjs --check", repoRoot);
+step("notices: tests", "node --test scripts/third-party-notices.test.mjs", repoRoot);
 
 if (!uiOnly && hasRust) {
   // job: rustfmt

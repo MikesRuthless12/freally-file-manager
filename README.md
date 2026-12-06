@@ -8,7 +8,7 @@ workloads.
 ![Stack](https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202.x%20%2B%20Svelte%205-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-success)
 ![Languages](https://img.shields.io/badge/languages-18-brightgreen)
-![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-red)
+![License](https://img.shields.io/badge/license-AGPL--3.0--only-blue)
 
 
 **Licence: [AGPL-3.0-only](LICENSE), dual-licensed.** A closed-source commercial licence on request: freallyproducts@gmail.com.
@@ -568,10 +568,7 @@ until its turn to go public; code from others can't be merged until a contributo
 ([`CONTRIBUTING.md`](CONTRIBUTING.md)). [`EULA.md`](EULA.md) is the agreement the app shows the first time it
 opens.
 
-This repository is publicly visible for reference and review only. No license
-or permission is granted to use, copy, modify, distribute, or sell the code,
-in whole or in part, without the express prior written permission of the
-copyright holder. Workspace dependencies remain under their respective
-permissive licenses (MIT / Apache-2.0 / BSD / ISC / CC0 / Unlicense /
-Unicode-DFS / Zlib / MPL-2.0 / BSL-1.0); the `cargo deny` policy enforces
-that allowlist as the dependency tree evolves.
+Third-party code keeps its own licence: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) credits every
+crate and package that ships, with its licence, authors and home (written from the lock files by
+`node scripts/third-party-notices.mjs`, held by a gate), and the `cargo deny` policy holds every dependency
+to a licence the AGPL-3.0 can include.
