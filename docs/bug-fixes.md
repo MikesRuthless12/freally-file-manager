@@ -8,9 +8,33 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-379 fixes, the newest on 2026-12-06.
+380 fixes, the newest on 2026-12-06.
 
 ## 2026-12
+
+### fix: the local Linux runner goes green on a Windows host: the helper staged, inode flags read on ext4, a container's / said for what it is
+
+`7b8d407`, 2026-12-06
+
+What broke (the local Linux runner, GitHub's minutes being used up, 08:15):
+1. stage-helper: "could not copy helper ... Operation not permitted": the
+   Windows folder mounted at /work refuses the permission bits
+   std::fs::copy sets, leaving a 0-byte file.
+2. worm::tests::linux_reads_a_files_inode_flags: "FS_IOC_GETFLAGS: ENOTTY":
+   its temp file was made in the crate's folder, the Windows mount, which has
+   no Linux inode flags.
+3. sanitize_commands::tests::the_linux_system_disk_is_never_wiped: in a
+   container / is an overlay with no disk behind it, so the disks behind /
+   came back empty and the test asserted some.
+Fix: stage_copy writes the bytes alone when the copy is refused for
+permission (any other error stays one); the inode test takes the temp folder,
+which run-parity.sh points at the target volume (the container's own ext4);
+with no disk behind / the test checks the guard's fail-closed answer (no disk
+is wiped) instead. GitHub's Linux runner, a real ext4 machine, still checks
+the disk path.
+Test: a_refused_copy_writes_the_bytes_alone (xtask 37 passed, clippy clean);
+ci:linux again: 6 of 6 gates green (test 483 s); ci:local --only stage
+helper and fmt green.
 
 ### fix: a chained copy that asks before its panel listens is shown in the main window, and its panel stays marked
 
