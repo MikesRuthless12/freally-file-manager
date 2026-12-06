@@ -1681,7 +1681,7 @@
     },
     {
       "id": "relaunch.resume",
-      "name": "The restart: a copy under way when the app is killed outright resumes on its own after the next start and lands whole",
+      "name": "The restart: a copy under way when the app is killed outright is Interrupted in History at the next start (a copy onto the app's own drive keeps no resume record, the owner's choice of 2026-12-05), and its re-run lands whole",
       "specs": [
         "98-relaunch-prepare.spec.ts",
         "relaunch/10-restart.spec.ts"

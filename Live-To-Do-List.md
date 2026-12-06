@@ -281,6 +281,11 @@ Found by the leg and fixed in the source, waiting for the next release build
       (the resume list now carries the folder to copy into).
       `98-relaunch-prepare.spec.ts`, `relaunch/10-restart.spec.ts`
       `@relaunch.resume`
+      ⚠ **Changed 2026-12-05, the owner's choice (*"Design around now"*):** a
+      copy onto the drive the app keeps its data on keeps no resume record, so
+      it no longer starts again by itself: History says *Interrupted*, and its
+      re-run from there skips what landed and finishes it. The spec proves
+      that now; a copy onto another drive still resumes by itself.
 - [ ] **The Library**: a repository made, backed up twice, every Live
       action, snapshots edited, pinned, compared, restored, replicated,
       pruned, forgotten. ⚠ **Bugs found:** the Library didn't show a
