@@ -2095,7 +2095,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         the job pane draws no ring with nothing to show, the intro lets every click through.
         `@look.still-while-copying`, `scripts/idle-probe.mjs`; idle, nothing animates and nothing calls
         requestAnimationFrame (`ec74a0b`).
-  - [ ] **17.5aj — THE COPY CHAIN: each copy its own small window, chained top to bottom** (owner,
+  - [x] **17.5aj — THE COPY CHAIN: each copy its own small window, chained top to bottom** (owner,
         2026-11-22: *"when you do multiple copying processes and it opens my app with it being the
         default copying process, can we chain multiple small versions of the app one after the other
         from top to bottom so that they are all 3 connected"*; *"maximize each individual one to see
@@ -2126,6 +2126,24 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         and restored, a clean one leaves and the chain closes up, an errored one stays); its coverage
         entry (WebKit: never, several real windows); a Live-To-Do row, *needs you watching* (three
         Explorer pastes at once).
+        **Done 2026-12-05/06** (`0f6feba`, then the closeout's fixes `f845ed7`, `39a3fec`, `f384cd8`,
+        `4a9dfe7`): `copy_chain.rs` (the chain's order, the expanded copy, one at a time, its anchor;
+        `chain_open`, async; `chain_drag`, `chain_expand`, `chain_restore`, `chain_leave`; a panel
+        that can't open shows its copy in the main window), `chain.html` + `ChainPanel.svelte` (the
+        copy's name, its bar of two halves, percent, status, Pause, Cancel, Expand, the grip and its
+        arrow keys; Done for two seconds, then it leaves; errors, skipped files or conflicts keep it,
+        marked), the main window's *Back to the chain* chip, the paste chooser's Freally copying into
+        the chain, and no intro for a copy (`splash::launch_may_play`). What the closeout found and
+        fixed in it: a second expanded copy left with nowhere to be seen; Settings ▸ Accessibility
+        never reaching the panels; a waiting panel saying its translation key; a panel that looked
+        for its copy too early never ending; a copy that asked before its panel listened left
+        unseen in the main window, its panel then leaving as if clean.
+        *Proved:* `copy_chain` tests (12), `copy-chain.test.ts`, `chain-panel-words.test.ts` (3),
+        `secondary-theme.test.ts`; on the release build, `@window.copy-chain` both tests green
+        (2026-12-06 05:55, after the full leg of 04:37: 113 passed, every feature with a passed test
+        but these); the cold paste (`@relaunch.paste-cold`) opens the chooser alone, then the copy's
+        panel, no intro. Still open: the Live-To-Do row, *needs you watching* (three real Explorer
+        pastes at once).
   - [ ] **17.5ak — ULTRA-OPTIMIZE: try every lever, on all three trees** (owner, 2026-11-22: *"can we
         try to make my app have better benchmarks across the board for all of them in the next session
         and just try to see if we can ultra-optimize my app … if not it's fine, i just know that end
