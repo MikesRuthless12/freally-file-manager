@@ -26,6 +26,7 @@
 - ✅ Go public: the site published (pages `6b0bd87`); reports file in this repository's own issues.
 - ✅ The owner's word on the old local copies: removed to the Recycle Bin, the record kept (`docs/legal-review.md`).
 - ✅ The handoffs (this block, the fleet's and the private copies) written and pushed.
+- ⏳ **Open now (2026-12-06, about 4 PM):** GitHub's run on `55b41e15` went red on macOS only: the old ticker test (`freally-plugin` `host.rs`) slept a fixed 40 ms and saw 4 ticks on a busy runner. Fixed in `c0a85636` (it waits up to 2 s for the ticks). Next: (1) watch GitHub's run on the newest commit until 13 of 13 green, fixing any red; (2) harvest `docs/bug-fixes.md` and note the result here; (3) the full report to the owner.
 
 
 **Where it stands.** The legal check below is **done** (his four choices built and pushed, `0f6feba`; every record in `docs/legal/decisions-2026-12-05.md`, theirs then ours, items 1–10; `docs/legal-review.md` has no open flag, the gate passes). 17.5aj THE COPY CHAIN is built and reviewed (six slices, eight findings fixed, each test watched failing first: `f845ed7`, `14f441f`, `39a3fec`, `5d99c5e`, `94ec011`, `3e2f7a2`). The site, the changelogs (18 languages), the README and the security docs say what the app now does; `docs/bug-fixes.md` holds 374 fixes (`c009913`).
