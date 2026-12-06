@@ -8,9 +8,21 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-383 fixes, the newest on 2026-12-06.
+384 fixes, the newest on 2026-12-06.
 
 ## 2026-12
+
+### fix: the ticker test waits for its ticks instead of a fixed 40 ms (GitHub's macOS runner)
+
+`c0a85636`, 2026-12-06
+
+Cause: the test slept a fixed 40 ms during a call and wanted more than 5
+ticks of a 1 ms ticker; on a busy macOS runner a 1 ms sleep runs long,
+and it saw 4. Timing, not the ticker.
+Fix: during the call it waits up to 2 s for more than 5 ticks; the idle
+checks before and after are unchanged, so it still proves the ticker
+runs only while a call is in flight. Verified by GitHub's three runners
+(not built here: another session's heavy build holds this PC).
 
 ### fix: GitHub's macOS and Windows runners go green: a deep tree that fits macOS's paths, the right-drag test in the long folder name
 
