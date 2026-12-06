@@ -50,9 +50,31 @@ describe("a secondary window's theme", () => {
     stop();
   });
 
-  it("both windows follow it, and the drop stack's dark is the app's, not the OS's", () => {
+  /**
+   * Found by the closeout's review (2026-12-05): Settings ▸ Accessibility
+   * reached the main window only. The copy chain's panels, the paste chooser
+   * and the drop stack kept 100 % text, full colour and every motion,
+   * whatever the person had chosen (the fleet's accessibility rule).
+   */
+  it("takes Settings ▸ Accessibility too, read again when the window comes forward", async () => {
+    osPrefersDark(false);
+    let accessibility = { colorVision: "red-green", contrast: "high", reduceMotion: "on", textSize: 150 };
+    const stop = followSavedTheme(async () => ({ general: { theme: "light" }, accessibility }));
+    const root = document.documentElement;
+    await vi.waitFor(() => expect(root.getAttribute("data-color-vision")).toBe("red-green"));
+    expect(root.getAttribute("data-contrast")).toBe("high");
+    expect(root.getAttribute("data-reduce-motion")).toBe("true");
+    expect(root.style.zoom).toBe("1.5");
+    accessibility = { colorVision: "none", contrast: "normal", reduceMotion: "off", textSize: 100 };
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(root.hasAttribute("data-color-vision")).toBe(false));
+    expect(root.style.zoom).toBe("");
+    stop();
+  });
+
+  it("every window follows it, and the drop stack's dark is the app's, not the OS's", () => {
     const src = join(__dirname, "..", "..", "src");
-    for (const entry of ["dropstack-main.ts", "paste-chooser-main.ts"]) {
+    for (const entry of ["dropstack-main.ts", "paste-chooser-main.ts", "chain-main.ts"]) {
       expect(readFileSync(join(src, entry), "utf8"), entry).toMatch(/followSavedTheme\(getSettings\)/);
     }
     const stack = readFileSync(join(src, "lib", "components", "DropStack.svelte"), "utf8");

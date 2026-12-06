@@ -9,6 +9,9 @@
 
 import { writable, type Readable } from "svelte/store";
 
+import { setAccessibility } from "./accessibility";
+import type { AccessibilitySettingsDto } from "./types";
+
 export type ThemeName = "light" | "dark";
 export type ThemePreference = "auto" | "light" | "dark";
 
@@ -51,14 +54,19 @@ export function initTheme(): () => void {
 /** A window other than the main one: the theme chosen in Settings, read at
  *  its start and again whenever it comes forward, and the OS's changes
  *  while that is Auto. It took the OS's theme once and kept it: never the
- *  one chosen, never a change (Gemini's review, B-113). */
+ *  one chosen, never a change (Gemini's review, B-113). Settings ▸
+ *  Accessibility with it: it reached the main window only (the closeout's
+ *  review, 2026-12-05). */
 export function followSavedTheme(
-  read: () => Promise<{ general: { theme?: string } }>,
+  read: () => Promise<{ general: { theme?: string }; accessibility?: AccessibilitySettingsDto }>,
 ): () => void {
   const stopOs = initTheme();
   const reread = () => {
     void read()
-      .then((s) => setThemePreference(s.general.theme))
+      .then((s) => {
+        setThemePreference(s.general.theme);
+        setAccessibility(s.accessibility);
+      })
       .catch(() => {});
   };
   reread();
