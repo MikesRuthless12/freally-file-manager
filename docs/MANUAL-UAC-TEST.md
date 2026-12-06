@@ -89,7 +89,8 @@ Cancel → `retry-elevated-unavailable`.
 ## What this exercises (and what it doesn't)
 
 - **Exercises** the genuine consent flow end to end: the DACL-restricted
-  named pipe (Windows) / `$XDG_RUNTIME_DIR`-or-`/tmp` 0600 socket (Unix),
+  named pipe (Windows) / the loopback port whose peer proves it runs as root
+  (Linux and macOS, Gemini's review S-17; it was a 0600 Unix socket before),
   the elevated spawn, and the full
   `Hello → GrantCapabilities([ElevatedRetry]) → ElevatedRetry → Shutdown`
   handshake — i.e. the entire production `elevated_retry` path.

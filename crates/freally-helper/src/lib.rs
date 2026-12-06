@@ -5,7 +5,8 @@
 //! Administrator / root privileges it spawns this helper through the
 //! OS-native consent flow (UAC on Windows, `sudo` / `polkit` on
 //! Unix) and speaks JSON-RPC to it over a per-launch random-named
-//! pipe (Windows) or Unix socket. The helper exits as soon as the
+//! pipe (Windows) or a loopback port where it first proves it runs as root
+//! (Linux and macOS, Gemini's review S-17). The helper exits as soon as the
 //! caller closes the pipe or sends `Request::Shutdown`.
 //!
 //! The Phase 19b VSS helper (`freally-helper-vss`) is the narrow

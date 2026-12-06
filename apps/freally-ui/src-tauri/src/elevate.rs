@@ -3,14 +3,16 @@
 //! When the unprivileged in-process `ElevatedRetry` attempt fails with
 //! `err-permission-denied`, [`crate::commands::retry_elevated`] calls
 //! [`elevated_retry`]: it creates a DACL-restricted named pipe (Windows)
-//! / 0700 Unix socket, spawns `freally-helper` ELEVATED through the
+//! / a loopback listener whose peer must prove it runs as root (Linux and
+//! macOS, Gemini's review S-17), spawns `freally-helper` ELEVATED through the
 //! OS-native consent flow (UAC `Start-Process -Verb RunAs` / `pkexec` /
 //! `osascript … with administrator privileges`), and drives the JSON-RPC
 //! handshake the helper binary speaks: `Hello` → `GrantCapabilities` →
 //! `ElevatedRetry` → `Shutdown`.
 //!
-//! Security: the pipe/socket name is per-launch random (256 bits) and the
-//! server is created BEFORE the spawn, so an attacker can't pre-connect;
+//! Security: the pipe's name is per-launch random (256 bits), the loopback
+//! port is the kernel's pick, and either is made BEFORE the spawn, so an
+//! attacker can't pre-connect;
 //! on Windows the pipe DACL (see `freally_platform::secure_pipe`) admits
 //! only the current user + Administrators.
 //!
@@ -265,7 +267,7 @@ async fn elevated_retry_unix(
 
 /// Drive the handshake over a connected duplex stream and return one
 /// `ElevatedRetry` response per requested pair, in order. Generic over
-/// the stream type so the (Windows pipe) and (Unix socket) paths share
+/// the stream type so the (Windows pipe) and (loopback TCP) paths share
 /// one driver.
 ///
 /// `Hello` and `GrantCapabilities` happen once; the `ElevatedRetry`
