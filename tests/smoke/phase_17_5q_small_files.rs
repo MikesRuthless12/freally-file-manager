@@ -125,22 +125,41 @@ async fn a_folder_of_small_files_copies_as_fast_as_the_system_can() {
     // The best of three rounds for each: the workspace's other tests share
     // the disk, and one of their bursts once made a round 2.2 times the
     // system's while alone it is two thirds (2026-11-22, `ci:local`).
+    //
+    // Each round runs the three in another order. In one fixed order the
+    // quiet tree copy always came straight after the yardstick's 400 new
+    // files, while the virus scan was still reading them: it lost every
+    // round, on this PC (331 ms against the progress copy's 266) and on
+    // GitHub's Windows runner (658 ms against 379, past the floor), though
+    // for a 4 KiB file the two differ only in whether `CopyFileExW` is
+    // given its progress callback (2026-12-05). Rotated, each path takes
+    // each place once.
     let (mut plain, mut quiet, mut shown) = (Duration::MAX, Duration::MAX, Duration::MAX);
     for round in 0..3 {
-        // 1. The yardstick: the system's own copy, one file at a time.
-        let plain_dst = tmp.path().join(format!("plain-{round}"));
-        std::fs::create_dir_all(&plain_dst).expect("mkdir");
-        let started = Instant::now();
-        for (i, file) in files.iter().enumerate() {
-            std::fs::copy(file, plain_dst.join(format!("{i}.bin"))).expect("std copy");
+        for step in 0..3 {
+            match (round + step) % 3 {
+                // 1. The yardstick: the system's own copy, one file at a time.
+                0 => {
+                    let plain_dst = tmp.path().join(format!("plain-{round}"));
+                    std::fs::create_dir_all(&plain_dst).expect("mkdir");
+                    let started = Instant::now();
+                    for (i, file) in files.iter().enumerate() {
+                        std::fs::copy(file, plain_dst.join(format!("{i}.bin"))).expect("std copy");
+                    }
+                    plain = plain.min(started.elapsed());
+                }
+                // 2. The engine's tree copy, progress off.
+                1 => {
+                    let dst = tmp.path().join(format!("quiet-{round}"));
+                    quiet = quiet.min(tree(&src, &dst, false).await);
+                }
+                // 3. The engine's tree copy, progress on: the app's path.
+                _ => {
+                    let dst = tmp.path().join(format!("shown-{round}"));
+                    shown = shown.min(tree(&src, &dst, true).await);
+                }
+            }
         }
-        plain = plain.min(started.elapsed());
-
-        // 2. The engine's tree copy, progress off.
-        quiet = quiet.min(tree(&src, &tmp.path().join(format!("quiet-{round}")), false).await);
-
-        // 3. The engine's tree copy, progress on: the app's path.
-        shown = shown.min(tree(&src, &tmp.path().join(format!("shown-{round}")), true).await);
     }
 
     // 4. One file at a time through the engine, progress on.
