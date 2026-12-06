@@ -6,6 +6,27 @@
 
 **Left for the owner:** (1) send GitHub Support the request in `freally-private-docs/Havoc Software/audits/file-manager-public-2026-12-06.md` (the 37 old pull-request refs); (2) the 5 draft releases on GitHub holding old installers (visible only to him) wait for his word; (3) empty the Recycle Bin when he chooses (the removed history and the four pre-scrub copies are in it). **Next for a session:** every push keeps GitHub's three runners green; the roadmap's next phase.
 
+**This session's task list (2026-12-05 to 2026-12-06), saved at the owner's word** (*"ensure you have this task list saved"*). Where it stopped: every task below done; the last thing in flight was GitHub's run on `55b41e15` (docs only, the same code as the green `969a08a9`): a next session checks it with `gh run list --limit 3` and fixes any red.
+- ✅ Handoff 1: the freally-bugs pin moved to the rewritten commit.
+- ✅ Handoff 2: the hosted Windows red fixed (the small-files speed floor).
+- ✅ Handoff 3: the full app test on a fresh release build.
+- ✅ Handoff 4: `.claude/` files credited, `THIRD-PARTY-NOTICES.md` written.
+- ✅ Handoff 5: TASK-DOCS1, the lost docs rebuilt.
+- ✅ Handoff 6: the go-public steps (scrub, pre-public audit), done with the owner.
+- ✅ Next phase 17.5aj THE COPY CHAIN.
+- ✅ Closeout 1: the reviews in slices (simplify, code-review, security-review).
+- ✅ Closeout 2: `ci:local` in full, gate by gate (24 of 25, cargo-vet's warning since fixed).
+- ✅ Closeout 3 and 3b: the release build and the whole app leg, its reds re-run and fixed.
+- ✅ Closeout 4 and 4b: the hosted runs read; the local Linux runner green as GitHub's fallback (6 of 6).
+- ✅ Closeout 5: the docs and the site updated, the bug-fix log harvested.
+- ✅ Closeout 6: the handoff written, the docs committed and pushed.
+- ✅ Legal: the full patent, trademark and copyright check, the owner's choices recorded (`docs/legal/decisions-2026-12-05.md`).
+- ✅ Go public: the pre-public checks on the rewritten history; the scrub pushed and this PC's clone rewritten; the repository made public (2026-12-06).
+- ✅ Go public: GitHub's free runners 13 of 13 green on Linux, macOS and Windows (run `47685961638`).
+- ✅ Go public: the site published (pages `6b0bd87`); reports file in this repository's own issues.
+- ✅ The owner's word on the old local copies: removed to the Recycle Bin, the record kept (`docs/legal-review.md`).
+- ✅ The handoffs (this block, the fleet's and the private copies) written and pushed.
+
 
 **Where it stands.** The legal check below is **done** (his four choices built and pushed, `0f6feba`; every record in `docs/legal/decisions-2026-12-05.md`, theirs then ours, items 1–10; `docs/legal-review.md` has no open flag, the gate passes). 17.5aj THE COPY CHAIN is built and reviewed (six slices, eight findings fixed, each test watched failing first: `f845ed7`, `14f441f`, `39a3fec`, `5d99c5e`, `94ec011`, `3e2f7a2`). The site, the changelogs (18 languages), the README and the security docs say what the app now does; `docs/bug-fixes.md` holds 374 fixes (`c009913`).
 
