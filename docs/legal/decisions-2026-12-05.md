@@ -30,6 +30,7 @@ The owner's rule of the same night (*"the original patent/copyright/trademarked 
 - *How it is different:* for a copy onto the journal's drive, nothing about the copy's progress is stored on the destination's storage device, and finishing it compares the files themselves instead of resuming from stored progress. For a copy to another drive, the journal sits on a device other than the destination's, which the claims require. History's own record of the job (its source and destination, for the History list) stays in the app's data folder, as every copy's does.
 - *His decision:* *"Design around now"* (2026-12-05, about 20:30 US Central). The allowed claims are to be re-read when the patent issues.
 - *Other ways he was offered:* keep crash-resume as it was and re-read the allowed claims when the patent issues (free; the flag stays open and nothing is released meanwhile); remove crash-resume for every copy (free; resume is lost everywhere); *for later, if money allows:* a licence from Apple Inc. (none offered publicly; to negotiate).
+- *Proven and tested* (his rule of the same night, *Every workaround 100% free and battle-tested*): finishing a cut-short copy by running it again and skipping the files already identical at the destination is how rsync and Robocopy have long worked, in the open. Tested here by `a_copy_onto_the_journals_drive_keeps_no_journal`, `a_job_left_running_is_marked_interrupted_and_a_finished_one_is_not`, `rerun_tests`, and end to end by the app leg's `@relaunch.resume` on the release build (rewritten for it, `3e2f7a2`; its first run waits for the closeout's leg).
 
 ### 2. Three-tree sync — "Keep it off by default"
 
@@ -53,6 +54,7 @@ The owner's rule of the same night (*"the original patent/copyright/trademarked 
 - *How it is different:* nothing in the shipped program derives a date, region or service key, signs a canonicalized message, or checks a signature: none of the claimed steps is performed.
 - *His decision:* *"S3 server open on this PC only; hold S3 backends"* (2026-12-05, about 20:35 US Central).
 - *Other ways he was offered:* take the S3 server out entirely and hold the backends (free; WebDAV and HTTP still serve with a password); hold everything S3 without removing code (free; decided later); *for later, if money allows:* a licence from Amazon Technologies, Inc. (none offered publicly; to negotiate).
+- *Proven and tested:* unsigned S3 requests are a documented, open way of using S3: the AWS command line's `--no-sign-request` and anonymous access to public buckets; local S3 servers for development serve without checking signatures. Free for him and every user. Tested here by the server's unit tests (`only_an_open_s3_server_is_served`, `a_request_from_a_web_page_is_refused`, `a_request_addressed_to_another_name_is_refused`, `this_computers_own_programs_are_served`) and `phase_48_server` over real HTTP; a real client (the AWS command line, rclone) against the release build's server is the roadmap's task until the app leg drives one.
 
 ### 4. Google Cloud Storage — "Hold GCS too"
 
@@ -77,6 +79,7 @@ The owner's rule of the same night (*"the original patent/copyright/trademarked 
 - *How it is different:* the communication channel never runs through a remote system; the broker only exchanges the two sides' connection offers.
 - *His decision:* *"Direct only, no relay"* (2026-12-05, about 20:35 US Central).
 - *Other ways he was offered:* pairing only on the same network, with no broker at all (free; fully outside the claim, no pairing across networks); hold the phone companion until later (free); *for later, if money allows:* a licence from Microsoft (none offered publicly; to negotiate).
+- *Proven and tested:* a WebRTC data channel set up through STUN alone, with no relay, is ICE's ordinary path (RFC 8445), used openly by browsers and WebRTC apps; Google's public STUN server needs no account, free for him and every user, and its terms are Google's to change (the fallback that depends on no one: pairing on the same network). Tested here by `pairing-direct-only.test.ts` and `mobile-peer-link.test.ts`; end to end, a real phone against the public PeerJS broker, is a *needs you* Live-To-Do row.
 
 ### 6. Another product's name in the product's descriptions (trademark) — fixed
 

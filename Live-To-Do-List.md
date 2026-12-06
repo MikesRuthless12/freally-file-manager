@@ -176,10 +176,20 @@ after every run of the leg.
       destinations. *Why:* the tray and your clipboard.
 - [ ] **needs you, with a second machine**: two-way sync on a real **SMB**
       pair, a conflict made on both sides and resolved.
-- [ ] **needs you, with a second device**: the **server** (WebDAV, SFTP,
-      S3) reached from another device, with auth. (Loopback is §2.)
-- [ ] **needs you**: one real **S3-class cloud** round trip with verify.
-      *Why:* an account and its keys.
+- [ ] **needs you, with a second device**: the **server** (WebDAV, SFTP)
+      reached from another device, with auth. (Loopback is §2.) ⚠ Since
+      2026-12-05 S3 serves this computer only, with no password (the
+      owner's choice): its row is below.
+- [ ] **needs you**: the **S3 server** from a real client on this PC: the
+      AWS command line with `--no-sign-request`, or rclone, lists, puts,
+      gets and deletes against the release build's server; a request with
+      an `Origin` header is refused. *Why:* a real S3 client installed
+      (the owner's rule *Every workaround battle-tested*).
+- [ ] **needs you**: one real **cloud** round trip with verify, on a
+      backend that is offered (OneDrive, Google Drive, Dropbox or Azure
+      Blob), with your own app ID or key. *Why:* an account and its keys.
+      S3, R2, B2 and Google Cloud Storage are held (the owner's choice,
+      2026-12-05): Settings ▸ Remotes shows them as not available.
 - [ ] **needs your decision** (2026-11-18): **mount** the latest snapshot
       (WinFsp), read files, unmount cleanly. *Why:* the shipped build has
       no mount backend compiled in (installing WinFsp alone would not
@@ -188,7 +198,10 @@ after every run of the leg.
       Roadmap 17.5m part 3.
 - [ ] **needs you, with your phone**: **mobile pairing**: the QR pairs,
       a job is driven from the phone, the wake-lock holds. *Why:* your
-      phone, and the pairing goes through the public PeerJS broker.
+      phone, and the pairing goes through the public PeerJS broker. Since
+      2026-12-05 it is direct only (the owner's choice): also try the phone
+      on its mobile data, off the PC's Wi-Fi: it connects directly, or says
+      the network blocks a direct connection; never relayed.
 - [ ] **needs you**: **auto-update**: install the previous release, publish
       `latest.json`, update in the app, the new version launches with its
       signature verified. *Why:* a published release.
