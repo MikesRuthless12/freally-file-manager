@@ -148,11 +148,11 @@ fn relayout(app: &AppHandle) {
         let Ok(chain) = CHAIN.lock() else {
             return;
         };
-        let Some(anchor) = chain.anchor else {
-            return;
-        };
         (
-            layout(anchor, PANEL_HEIGHT, &chain.order, &chain.expanded),
+            chain
+                .anchor
+                .map(|anchor| layout(anchor, PANEL_HEIGHT, &chain.order, &chain.expanded))
+                .unwrap_or_default(),
             chain.expanded.iter().copied().collect::<Vec<_>>(),
             snapshot(&chain),
         )
@@ -208,7 +208,10 @@ pub async fn chain_open(app: AppHandle, job_ids: Vec<u64>) -> Result<(), String>
                 .focused(false)
                 .build();
         if let Err(e) = built {
+            // No panel: the copy shows in the main window, as before the chain, never unseen
+            // (the closeout's review, 2026-12-05).
             forget(&app, job);
+            show_in_main(&app, job);
             return Err(e.to_string());
         }
     }
@@ -247,6 +250,32 @@ pub fn chain_drag(app: AppHandle, dx: f64, dy: f64) -> Result<(), String> {
     Ok(())
 }
 
+/// Expand `job`: the one copy shown in the main window (another expanded before it goes back to
+/// the chain). A main window the chain brought up stays up for the copy it now shows.
+fn expand(chain: &mut Chain, job: u64, main_visible: bool) -> Result<(), String> {
+    if !chain.order.contains(&job) {
+        return Err(format!("job {job} is not in the chain"));
+    }
+    let brought_up = chain.main_shown_for.is_some() || !main_visible;
+    chain.expanded.clear();
+    chain.expanded.insert(job);
+    chain.main_shown_for = brought_up.then_some(job);
+    Ok(())
+}
+
+/// Back to the chain: `None` when `job` was not expanded, else whether the main window goes back
+/// out of sight (the chain brought it up for this copy).
+fn restore(chain: &mut Chain, job: u64) -> Option<bool> {
+    if !chain.expanded.remove(&job) {
+        return None;
+    }
+    let hide = chain.main_shown_for == Some(job);
+    if hide {
+        chain.main_shown_for = None;
+    }
+    Some(hide)
+}
+
 /// Expand: the job in the main window with its file list; the chain closes up around it.
 #[tauri::command]
 pub fn chain_expand(app: AppHandle, job: u64) -> Result<(), String> {
@@ -255,20 +284,21 @@ pub fn chain_expand(app: AppHandle, job: u64) -> Result<(), String> {
         .ok_or("the main window is gone")?;
     {
         let mut chain = CHAIN.lock().map_err(|_| "chain lock poisoned")?;
-        if !chain.order.contains(&job) {
-            return Err(format!("job {job} is not in the chain"));
-        }
-        chain.expanded.insert(job);
-        if !main.is_visible().unwrap_or(true) {
-            chain.main_shown_for = Some(job);
-        }
+        expand(&mut chain, job, main.is_visible().unwrap_or(true))?;
     }
     relayout(&app);
-    let _ = main.show();
-    let _ = main.unminimize();
-    let _ = main.set_focus();
-    let _ = app.emit_to(MAIN, EVENT_CHAIN_FOCUS, serde_json::json!({ "id": job }));
+    show_in_main(&app, job);
     Ok(())
+}
+
+/// The main window up, in front, on `job`.
+fn show_in_main(app: &AppHandle, job: u64) {
+    if let Some(main) = app.get_webview_window(MAIN) {
+        let _ = main.show();
+        let _ = main.unminimize();
+        let _ = main.set_focus();
+    }
+    let _ = app.emit_to(MAIN, EVENT_CHAIN_FOCUS, serde_json::json!({ "id": job }));
 }
 
 /// Back to the chain: the job's panel in its place again. A main window brought up by its Expand
@@ -277,13 +307,9 @@ pub fn chain_expand(app: AppHandle, job: u64) -> Result<(), String> {
 pub fn chain_restore(app: AppHandle, job: u64) -> Result<(), String> {
     let hide_main = {
         let mut chain = CHAIN.lock().map_err(|_| "chain lock poisoned")?;
-        if !chain.expanded.remove(&job) {
+        let Some(hide) = restore(&mut chain, job) else {
             return Ok(());
-        }
-        let hide = chain.main_shown_for == Some(job);
-        if hide {
-            chain.main_shown_for = None;
-        }
+        };
         hide
     };
     relayout(&app);
@@ -326,9 +352,6 @@ pub fn forget(app: &AppHandle, job: u64) {
     };
     if changed {
         relayout(app);
-        if let Ok(chain) = CHAIN.lock() {
-            let _ = app.emit(EVENT_CHAIN_CHANGED, snapshot(&chain));
-        }
     }
 }
 
@@ -409,6 +432,51 @@ mod tests {
             dragged((1000.0, 100.0), 5000.0, 5000.0, work.0, work.1),
             (1920.0 - PANEL_WIDTH, 1040.0 - PANEL_HEIGHT)
         );
+    }
+
+    fn chained(order: &[u64]) -> Chain {
+        Chain {
+            order: order.to_vec(),
+            anchor: Some((0.0, 0.0)),
+            ..Chain::default()
+        }
+    }
+
+    /// Found by the closeout's review (2026-12-05): A expanded (the hidden main window brought up),
+    /// then B; A sent back hid the main window while B was still out of the chain, so B had
+    /// neither its panel nor the window. One copy is shown in the main window at a time: expanding
+    /// another sends the first back, and the window stays up for the one shown.
+    #[test]
+    fn expanding_a_second_copy_sends_the_first_back_and_the_window_stays_for_it() {
+        let mut chain = chained(&[1, 2]);
+        expand(&mut chain, 1, false).unwrap();
+        expand(&mut chain, 2, true).unwrap();
+        assert_eq!(chain.expanded, [2].into_iter().collect());
+        assert_eq!(
+            restore(&mut chain, 1),
+            None,
+            "1 is back in the chain already"
+        );
+        assert_eq!(
+            restore(&mut chain, 2),
+            Some(true),
+            "the window the chain brought up goes"
+        );
+        assert!(chain.expanded.is_empty());
+    }
+
+    #[test]
+    fn a_window_the_person_had_open_stays_open() {
+        let mut chain = chained(&[1]);
+        expand(&mut chain, 1, true).unwrap();
+        assert_eq!(restore(&mut chain, 1), Some(false));
+    }
+
+    #[test]
+    fn only_a_chained_copy_expands() {
+        let mut chain = chained(&[1]);
+        assert!(expand(&mut chain, 9, false).is_err());
+        assert!(chain.expanded.is_empty() && chain.main_shown_for.is_none());
     }
 
     #[test]
