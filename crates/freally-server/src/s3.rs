@@ -716,7 +716,14 @@ async fn delete_object(State(st): State<S3State>, req: Request) -> Response {
 /// Gate a request against the configured auth mode. Only [`AuthMode::None`]
 /// is served: [`crate::serve`] refuses S3 with any other, and a caller that
 /// bypassed it is refused here rather than served open. `Some(403)` rejects.
-fn authorize(st: &S3State, _req: &Request) -> Option<Response> {
+fn authorize(st: &S3State, req: &Request) -> Option<Response> {
+    if !from_this_computers_programs(req) {
+        return Some(s3_error(
+            StatusCode::FORBIDDEN,
+            "AccessDenied",
+            "the S3 server serves this computer's own programs, never a web page",
+        ));
+    }
     match &*st.auth {
         AuthMode::None => None,
         AuthMode::Basic { .. } | AuthMode::Bearer { .. } => Some(s3_error(
@@ -725,6 +732,35 @@ fn authorize(st: &S3State, _req: &Request) -> Option<Response> {
             "the S3 server checks no passwords; it serves this computer only",
         )),
     }
+}
+
+/// ⛔ With no password (the owner's choice, 2026-12-05), loopback alone does not keep a web page
+/// out: a page open in the person's browser can post a form at 127.0.0.1, or give a name of its
+/// own that resolves here (DNS rebinding) and read the answers. So a request a browser made (it
+/// names its page's origin, or says how it fetched) is refused, and so is one addressed to any
+/// name but this computer's own. The AWS command line, rclone and S3 libraries send neither.
+fn from_this_computers_programs(req: &Request) -> bool {
+    let headers = req.headers();
+    if headers.contains_key(header::ORIGIN) || headers.contains_key("sec-fetch-site") {
+        return false;
+    }
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .or_else(|| req.uri().authority().map(|a| a.as_str()));
+    host.is_some_and(names_this_computer)
+}
+
+/// `localhost`, a loopback address, or either with a port.
+fn names_this_computer(host: &str) -> bool {
+    let name = match host.strip_prefix('[') {
+        Some(rest) => rest.split_once(']').map_or("", |(inside, _)| inside),
+        None => host.rsplit_once(':').map_or(host, |(name, _)| name),
+    };
+    name.eq_ignore_ascii_case("localhost")
+        || name
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 // ---------------------------------------------------------------------------
@@ -1883,6 +1919,7 @@ mod tests {
         let req = || {
             Request::builder()
                 .uri("/b/k")
+                .header(header::HOST, "127.0.0.1:9000")
                 .body(axum::body::Body::empty())
                 .unwrap()
         };
@@ -1893,6 +1930,77 @@ mod tests {
         };
         assert!(authorize(&state(basic), &req()).is_some());
         assert!(authorize(&state(AuthMode::Bearer { token: "t".into() }), &req()).is_some());
+    }
+
+    fn open_state() -> S3State {
+        S3State {
+            root: Arc::new(PathBuf::new()),
+            auth: Arc::new(AuthMode::None),
+            readonly: false,
+            metrics: Arc::new(MetricsRegistry::default()),
+        }
+    }
+
+    fn asked(host: Option<&str>, extra: &[(&str, &str)]) -> Request {
+        let mut b = Request::builder().method("POST").uri("/b?delete");
+        if let Some(host) = host {
+            b = b.header(header::HOST, host);
+        }
+        for (name, value) in extra {
+            b = b.header(*name, *value);
+        }
+        b.body(axum::body::Body::empty()).unwrap()
+    }
+
+    /// Found by the closeout's review (2026-12-05): with no password, a web page open in the
+    /// person's browser could reach the server on 127.0.0.1, by a form posted at it or by a name of
+    /// its own resolving here (DNS rebinding). A browser's request, or one addressed to any name
+    /// but this computer's own, is refused.
+    #[test]
+    fn a_request_from_a_web_page_is_refused() {
+        let st = open_state();
+        for headers in [
+            &[("origin", "https://example.com")][..],
+            &[("origin", "null")][..],
+            &[("sec-fetch-site", "cross-site")][..],
+        ] {
+            assert!(
+                authorize(&st, &asked(Some("127.0.0.1:9000"), headers)).is_some(),
+                "{headers:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_request_addressed_to_another_name_is_refused() {
+        let st = open_state();
+        for host in [
+            "attacker.example:9000",
+            "attacker.example",
+            "10.0.0.5:9000",
+            "localhost.example.com:9000",
+        ] {
+            assert!(authorize(&st, &asked(Some(host), &[])).is_some(), "{host}");
+        }
+        assert!(
+            authorize(&st, &asked(None, &[])).is_some(),
+            "no host at all"
+        );
+    }
+
+    #[test]
+    fn this_computers_own_programs_are_served() {
+        let st = open_state();
+        for host in [
+            "127.0.0.1:9000",
+            "127.0.0.1",
+            "localhost:9000",
+            "LOCALHOST",
+            "[::1]:9000",
+            "127.0.0.2:80",
+        ] {
+            assert!(authorize(&st, &asked(Some(host), &[])).is_none(), "{host}");
+        }
     }
 
     #[test]
