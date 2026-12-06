@@ -183,6 +183,19 @@ The roadmap, the feature roadmap and the records below hold text these rules rep
 
 ---
 
+## ⛔ Before the first task of any task list: the legal check (the owner, 2026-12-05 night)
+
+The owner's words: *"before you start the entire task list whatsoever, you do a check on the entire task list/build-prompts guide/roadmap etc., then start doing the task list"*; *"and if it's a feature update, even if it's in memory from the session before, then that needs checked"*; *"it can use a background agent to check the docs/code/repo, and then another background agent to check the patents that are in place, then once i okay everything and make my choices, then that goes in the roadmap as my choice and the build-prompts guides if they need to change whatsoever and in the changelog"*; a patent licensed royalty-free to everyone: *"Allowed if free to all"*. The full section is `docs/ROADMAP.md` › *THE LEGAL REVIEW*.
+
+Every session's first prompt therefore starts: *"Before any task: list what is built and what this task list, the roadmap and this guide will build; check the patents in force against it (each near hit's own page: status, claims), every outside file's licence and every name; bring me the findings with your recommendations; build nothing until I choose; write my choices in the roadmap, this guide and the changelog, and every verdict in docs/legal-review.md."* What the plan already shows clean passes without a new search.
+
+**His choices of 2026-12-05 night that change the plan** (each phase's prompt below reads with them):
+- **Phase 20 (resume after a crash):** a copy whose destination is on the journal's own drive keeps no resume journal; after a crash, History's re-run skips identical files and redoes partial ones (Apple's application US 2022/0365906).
+- **Phases 32 and 50g (cloud backends):** the S3, Cloudflare R2 and Backblaze B2 backends are held, never signing a request; OpenDAL's `services-s3` is not built, and `deny.toml` bans the signing crates (Amazon's US 11,356,457).
+- **Phase 48 (server mode):** the S3 surface serves only programs on this computer, with no password; no signature is checked (the same patent).
+- **Phase 37 (the phone companion):** both peers use STUN only, so nothing is relayed through a remote server (Microsoft's US 9,265,079).
+- **Phase 52 (three-tree sync):** `tri_tree` stays off by default, and the phase is built only as equal peers with no accounts or server role, per-file version vectors and a local journal (the sync-engine family of US 10,949,445).
+
 ## The Standing Per-Phase Rules
 
 `docs/ROADMAP.md` (line 227) links here for these. The original text was lost; this is rebuilt from the roadmap, the feature roadmap and the commits. Each phase ships under seven rules, numbered as the feature roadmap's *THE PHASE CLOSEOUT* gives them:
@@ -192,6 +205,7 @@ The roadmap, the feature roadmap and the records below hold text these rules rep
 4. **Smoke test** — `tests/smoke/phase_NN_<name>.rs` (113 files and the `nautilus/` folder today), exiting 0.
 5. **Green build** — CI green. The box is ticked only when CI is green and the smoke test exits 0.
 6. **Commit** — Conventional Commits: `feat(phase-NN): <title>`, with a `Smoke-Test:` line (as `d48fae0`'s body has). A fix says *fix* in its subject or carries a `Bug-fix: <what broke>` line.
+0. **The legal check first** — before the phase's first task, its items checked for patents, copyright and trademarks, his choices made (the section above).
 7. **Push** to GitHub (`git pull --rebase origin main`, then `git push origin main`; never `--force` or `--no-verify`).
 
 **The 2026-07-15 amendment:** every phase also passes `/simplify` + `/code-review` + `/security-review`. Since 2026-11-17 these reviews are done **in slices, by the session itself, never by agents**: all three for one slice and all their fixes, then the next slice.

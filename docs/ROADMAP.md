@@ -31,6 +31,25 @@ The owner, 2026-12-05 (in Freally Wavelyne's chat): *"i also need to do it for "
 
 An item a live patent reads on is redesigned in the plan, or dropped, before code. Each task's *Verify* still names its check (the global rule *Nothing of anyone else's › Checked before every task list*).
 
+## ⛔⛔ THE LEGAL REVIEW — nothing of anyone else's: his rules and his choices (the owner, 2026-12-05 night)
+
+**His words, the rules every task list now follows** (global CLAUDE.md, *Nothing of anyone else's*):
+1. *"ensure you check all patents/copyrights/trademarks before you even start the first task on the task list"*; *"that goes for fleet wide global and repo wide every project"*.
+2. *"no, before you start the entire task list whatsoever, you do a check on the entire task list/build-prompts guide/roadmap etc., then start doing the task list"*; *"and if it's a feature update, even if it's in memory from the session before, then that needs checked"*.
+3. *"start checking the patents/etc. before you start any coding/tasks on the task list altogether"*.
+4. Asked whether a patent its owner licenses royalty-free to every implementer counts: *"Allowed if free to all"*. Royalty-free, irrevocable and open to every implementer is allowed, each in the register with its licence; anything needing a paid or negotiated licence stays out.
+5. *"it can use a background agent to check the docs/code/repo, and then another background agent to check the patents that are in place, then once i okay everything and make my choices, then that goes in the roadmap as my choice and the build-prompts guides if they need to change whatsoever and in the changelog, to ensure nothing is ever infringed upon"*; *"that includes all repos"*; *"and that should be a global rule"*.
+
+**So, before any task of a task list is worked on:** an agent lists what is built and what the task list, this roadmap and the build-prompts guide will build; another checks the patents in force against that list (each near hit's own page read for its status and claims); the findings go to him with recommendations, and nothing is built until he okays them and chooses; each choice is written here (dated, his words), in the build-prompts guide where it changes the plan, and in the changelog; every verdict is in `docs/legal-review.md`. What the plan's own documents already show to be clean passes without a new search.
+
+**His choices, 2026-12-05 night** (the whole-codebase check: `docs/legal-review.md` › *The whole-codebase check*; the searches in `docs/legal/`):
+
+- [ ] **The crash and reboot resume journal: *"Design around now"*.** Apple's application US 2022/0365906 ("Resumable copy operation", allowed 2026-07-17, to about 2041) resumes a copy from progress records stored on the destination's own storage device. A copy whose destination is on the journal's own drive keeps no resume journal; after a crash it shows in History as interrupted, and re-running it skips files already identical and redoes the partial ones. Copies to other drives keep mid-file resume. Re-read the allowed claims when it issues. *Verify:* a unit test (no journal row for a same-drive destination, one for another drive), the app leg's restart pass.
+- [x] **Three-tree sync: *"Keep it off by default"*.** Nothing built reads on the sync-engine family (US 10,949,445 and its kin, to about 2038); `tri_tree` stays off, and Phase 52's plan (below) now follows the design that stays outside it.
+- [ ] **S3: *"S3 server open on this PC only; hold S3 backends"*.** Amazon's US 11,356,457 (to 2032; with US 10,721,238 and US 11,146,541) claims the S3 signature method (SigV4); it read on the S3 server's password check and on the S3, R2 and B2 backends' request signing. The S3 server serves only programs on this computer, without a password, and its signature code comes out; the S3, Cloudflare R2 and Backblaze B2 backends stay listed but held, never signing anything; `deny.toml` bans the signing crates so they can't come back. *Verify:* the server's tests (S3 refused with a password or off loopback), the cloud crate's (the three kinds not enabled), the app leg's remotes and server specs, the site and docs in 18 languages.
+- [ ] **The phone companion's pairing: *"Direct only, no relay"*.** Microsoft's US 9,265,079 (to 2034) claims pairing a phone from a code and then over a channel through a remote system; PeerJS's relay (TURN) made that true on some networks. Both sides now use STUN only: the broker only introduces them, the traffic never runs through it, and a strict network that can't connect directly is told so. *Verify:* the desktop's and the phone app's peer options pinned by tests; the phone app rebuilt and published at `docs/mobile/`.
+- [ ] **In the history, on his yes at the address scrub** (asked there): the old intro's files made from purchased samples, and a real producer's name in four commit messages and old files (*Before going public*, step 3).
+
 ## ▶▶▶ BEFORE GOING PUBLIC — 2026-12-05 morning (from the Havoc Software session, the owner's word)
 
 **Stays private until the owner does these steps himself, with this session, every CI run fully green first** (his words, 2026-12-05: *"do not make sourcerer or file manager public, i want to re-run their ci runners or whatever their handoff says to do first with theirs being fully green and i know that file manager's is not yet and i will do their last steps before being fully public in my next session with them"*). In order:
@@ -4755,9 +4774,22 @@ Tick the box only when CI is green and the smoke test exits 0.
       tokens (signed). SAS-based fingerprint verification for new
       members.
 - [ ] **Phase 52 — Three-tree state machine for P2P bidirectional sync.**
-      Replace Phase 25's vector-clock conflict logic with a Dropbox-
-      Nucleus-quality LocalTree / SyncedTree / RemoteTree machine + 2-
-      phase commit on `SyncedTree`. Conflict UI surfaces all three states.
+      Replace Phase 25's vector-clock conflict logic with a
+      LocalTree / SyncedTree / RemoteTree machine + 2-phase commit on
+      `SyncedTree`. Conflict UI surfaces all three states.
+      ⚠ **Checked 2026-12-05 night (`docs/legal-review.md`, *Patents*):**
+      a family of live sync-engine patents (to about 2038) claims a remote
+      tree, a local tree and a sync tree kept by a content-management
+      system with user accounts. Nothing built reads today (two local
+      folders, no server, no account), and `tri_tree` stays off by default.
+      **Before this phase is built, the plan follows the design that stays
+      outside them** (the owner decides the reach): equal peers with their
+      own keys, no accounts and no server role; no stored copy of the
+      peer's tree, per-file version vectors instead (whose patents have
+      expired); the commit journal local; none of the family's narrower
+      steps (pairing a delete with an add by file id, a scheduler ranking
+      blocked actions by type, cancelling stale plan tasks, a rule pass
+      over planned actions).
 - [ ] **Phase 53 — Interactive 3-way merge UI for non-text files.**
       Image alpha-blend + heatmap diff (incl. `.psd` layer-by-layer via
       the `psd` crate); audio waveform + spectrogram diff via `symphonia`;

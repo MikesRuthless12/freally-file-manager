@@ -40,7 +40,9 @@ export function openFlags(markdown) {
       continue;
     }
     if (row.every((cell) => /^:?-+:?$/.test(cell))) continue;
-    if (plain(row[verdictAt] ?? "") === "flagged") flags.push(row[0].replace(/[*`]/g, ""));
+    // The verdict's first word decides: "**flagged** (a question for the owner)" is a flag too
+    // (found 2026-12-05 night: a reason after the word let a real flag through).
+    if (/^flagged\b/.test(plain(row[verdictAt] ?? ""))) flags.push(row[0].replace(/[*`]/g, ""));
   }
   return flags;
 }

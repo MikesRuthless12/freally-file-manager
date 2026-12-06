@@ -1,9 +1,11 @@
 //! Phase 52 — three-tree state machine for bidirectional sync.
 //!
 //! Phase 25 decides conflicts from a per-file vector clock plus a
-//! single baseline record. This module models the same problem the way
-//! Dropbox's Nucleus does: three complete trees, and every decision a
-//! pure function of one path's三 states.
+//! single baseline record. This module models the same problem with
+//! three complete trees, and every decision a pure function of one
+//! path's three states. It is off unless Settings turns it on; the
+//! patent check of 2026-12-05 (`docs/legal-review.md`) keeps it that way
+//! until the owner decides.
 //!
 //! - **LocalTree** — what is on this machine right now.
 //! - **SyncedTree** — the last state both sides are known to have

@@ -86,6 +86,19 @@ where
 {
     let args = parse_args(args)?;
     let root = repo_root().ok_or("could not locate repo root (Cargo.toml + locales/)")?;
+    // ⛔ Nothing flagged is released, from here as from release.yml (the owner's rule
+    // *Always legal, always disclosed*; TASK-LEGAL1). Found 2026-12-05: this script built
+    // installers without asking the register.
+    let register = std::fs::read_to_string(root.join("docs").join("legal-review.md"))
+        .map_err(|e| format!("the legal register (docs/legal-review.md) can't be read: {e}"))?;
+    let flags = open_flags(&register);
+    if !flags.is_empty() {
+        return Err(format!(
+            "the legal gate: {} open flag(s) in docs/legal-review.md, and nothing is released while one is open: {}",
+            flags.len(),
+            flags.join("; ")
+        ));
+    }
     let ui_dir: PathBuf = root.join("apps").join("freally-ui");
     if !ui_dir.is_dir() {
         return Err(format!(
@@ -157,6 +170,50 @@ where
     }
     eprintln!("[xtask release] done");
     Ok(())
+}
+
+/// The first cell of every register row whose verdict is `flagged`: every Markdown table in
+/// `docs/legal-review.md` with a `Verdict` column, read as `scripts/check-legal-flags.mjs`
+/// reads it (bold or code marks ignored).
+fn open_flags(markdown: &str) -> Vec<String> {
+    let cells = |line: &str| -> Vec<String> {
+        let t = line.trim();
+        let t = t.strip_prefix('|').unwrap_or(t);
+        let t = t.strip_suffix('|').unwrap_or(t);
+        t.split('|').map(|c| c.trim().to_string()).collect()
+    };
+    let plain = |cell: &str| cell.replace(['*', '_', '`'], "").trim().to_lowercase();
+    let mut flags = Vec::new();
+    let mut verdict_at: Option<usize> = None;
+    for line in markdown.lines() {
+        if !line.trim().starts_with('|') {
+            verdict_at = None;
+            continue;
+        }
+        let row = cells(line);
+        let Some(at) = verdict_at else {
+            verdict_at = Some(
+                row.iter()
+                    .position(|c| plain(c) == "verdict")
+                    .unwrap_or(usize::MAX),
+            );
+            continue;
+        };
+        let rule = |c: &String| {
+            let c = c.trim_start_matches(':').trim_end_matches(':');
+            !c.is_empty() && c.chars().all(|ch| ch == '-')
+        };
+        if row.iter().all(rule) {
+            continue;
+        }
+        // The verdict's first word decides: "**flagged** (a reason)" is a flag too.
+        if row.get(at).is_some_and(|c| {
+            plain(c).split(|ch: char| !ch.is_alphanumeric()).next() == Some("flagged")
+        }) {
+            flags.push(row[0].replace(['*', '`'], ""));
+        }
+    }
+    flags
 }
 
 /// Minimal `which` lookup: returns `Some(PathBuf)` if `name` resolves
@@ -257,6 +314,43 @@ mod tests {
     fn rejects_bundles_without_value() {
         let err = parse_args(["--bundles"]).unwrap_err();
         assert!(err.contains("requires a value"), "got {err:?}");
+    }
+
+    /// The release refuses while the register holds a flag, as release.yml's preflight does
+    /// (watched red 2026-12-05: `xtask release` never read the register).
+    #[test]
+    fn a_flagged_row_holds_the_release_and_a_cleared_one_does_not() {
+        let register = "| What | Verdict | Why |
+|---|---|---|
+| **The copy engine** | cleared (own code) | own |
+| `A codec` | **flagged** (a live patent) | a live patent |
+
+Text.
+
+| Other | Notes |
+|---|---|
+| x | flagged |
+";
+        assert_eq!(open_flags(register), vec!["A codec".to_string()]);
+        assert!(
+            open_flags(
+                "| What | Verdict |
+|:--|:-:|
+| a | cleared |
+| b | changed |
+"
+            )
+            .is_empty()
+        );
+    }
+
+    /// This repository's own register holds no open flag (else no release is made).
+    #[test]
+    fn the_register_holds_no_open_flag() {
+        let root = repo_root().expect("repo root");
+        let register =
+            std::fs::read_to_string(root.join("docs").join("legal-review.md")).expect("register");
+        assert_eq!(open_flags(&register), Vec::<String>::new());
     }
 
     #[test]

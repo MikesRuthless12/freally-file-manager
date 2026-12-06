@@ -37,6 +37,19 @@ test("a flagged row is an open flag", () => {
   assert.deepEqual(flags, ["The word tables"]);
 });
 
+// Found 2026-12-05 night: a verdict cell with its reason after the word
+// ("**flagged** (a question for the owner)") read as no flag at all, so the
+// gate passed a real one.
+test("a flagged row with its reason in the verdict cell is still an open flag", () => {
+  const flags = openFlags(
+    register([
+      "| The journal | **flagged** (a question for the owner) | a pending patent | 2026-12-05 |",
+      "| The engine | cleared (own code) | own code | 2026-12-05 |",
+    ]),
+  );
+  assert.deepEqual(flags, ["The journal"]);
+});
+
 test("cleared, changed and held rows are not flags, and prose saying 'flagged' is not a row", () => {
   const text =
     register([
