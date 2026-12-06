@@ -62,12 +62,22 @@
 <h3 id="unreleased-changed-nothing-of-anyone-else-s-the-owner-s-choices-2026-12-05" data-i18n-html="changelog.4bb384e12775">Changed: nothing of anyone else's (the owner's choices, 2026-12-05)</h3>
 <p data-i18n-html="changelog.5b228b40fcce">A check of the whole app for patents, copyright and trademarks (<code>docs/legal-review.md</code>) found four features that came near patents in force. The owner chose how each changes:</p>
 <ul>
-<li data-i18n-html="changelog.6e16d56e8707"><strong>The S3 server serves only programs on this computer, without a password.</strong> It no longer checks request signatures, whose method (AWS Signature V4) is patented.</li>
+<li data-i18n-html="changelog.1274403e9e2b"><strong>The S3 server serves only programs on this computer, without a password.</strong> It no longer checks request signatures, whose method (AWS Signature V4) is patented, and it refuses any request a web page makes, so a site open in your browser can't reach it.</li>
 <li data-i18n-html="changelog.3d3c5ec47e66"><strong>Amazon S3, Cloudflare R2, Backblaze B2 and Google Cloud Storage are held as destinations.</strong> They stay listed in Settings, marked as not available, and sign nothing; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP and folders work as before.</li>
 <li data-i18n-html="changelog.343758f3b23b"><strong>The phone companion always connects the phone and the PC directly.</strong> Its traffic is never relayed through a server; a network that blocks a direct connection says so.</li>
 <li data-i18n-html="changelog.8f93dae78ce1"><strong>A copy onto the drive the app keeps its data on keeps no resume record.</strong> If the app stops mid-copy, re-running it from History skips the files already copied and redoes the rest; copies to other drives resume mid-file as before.</li>
 </ul>
 <p data-i18n-html="changelog.539ed84f2128">Also: every published test value and the website's fonts are credited in <code>THIRD-PARTY-NOTICES.md</code>, and the app's descriptions no longer name another product.</p>
+<h3 id="unreleased-added" data-i18n-html="changelog.6b02e0d363a4">Added</h3>
+<ul>
+<li data-i18n-html="changelog.e05ded43e8b4"><strong>The copy chain.</strong> Every copy Freally takes from Explorer (a paste, a drag handed over, or the paste chooser answered <em>Freally File Manager</em>) runs in a small panel of its own instead of the full window. The panels hang one under another from the top right of the screen, and dragging any panel's bar (or its arrow keys) moves them all. <strong>Expand</strong> shows the copy in the main window with its file list; <strong>Back to the chain</strong> puts it in its place again. A copy that ends cleanly says Done for two seconds and leaves; one with errors, skipped files or conflicts stays, marked, until you close it. A copy never starts with the intro.</li>
+</ul>
+<h3 id="unreleased-fixed" data-i18n-html="changelog.1246fc93bca0">Fixed</h3>
+<ul>
+<li data-i18n-html="changelog.52c53e432a86"><strong>Settings no longer loses a change made just as it opens.</strong> Settings showed its last copy of your settings at once when reopened, and its fresh read, landing a moment later, put back anything changed meanwhile. It now shows <em>Loading</em> until the read lands.</li>
+<li data-i18n-html="changelog.f1febd631634"><strong>A job cut short by a crash or a reboot no longer stays Running in History for good.</strong> At the next start it is marked <em>Interrupted</em>, and running it again from History skips the files already copied whole.</li>
+<li data-i18n-html="changelog.dd07ad29585b"><strong>Settings ▸ Accessibility reaches every window.</strong> Text size, colour vision, high contrast and reduced motion applied to the main window only; the copy chain's panels, the paste chooser and the drop stack now follow them too.</li>
+</ul>
 <h3 id="unreleased-licence" data-i18n-html="changelog.f3ec8e880a46">Licence</h3>
 <ul>
 <li data-i18n-html="changelog.aa782337ef3c"><strong>AGPL-3.0-only from 2026-12-04, with a closed-source commercial licence on request</strong> (freallyproducts@gmail.com). It stays free for everyone, forever. Versions published before this keep the licence they were published with.</li>

@@ -8,12 +8,22 @@ All notable changes to Freally File Manager, newest first. Every version here is
 ### Changed: nothing of anyone else's (the owner's choices, 2026-12-05)
 
 A check of the whole app for patents, copyright and trademarks (`docs/legal-review.md`) found four features that came near patents in force. The owner chose how each changes:
-- **The S3 server serves only programs on this computer, without a password.** It no longer checks request signatures, whose method (AWS Signature V4) is patented.
+- **The S3 server serves only programs on this computer, without a password.** It no longer checks request signatures, whose method (AWS Signature V4) is patented, and it refuses any request a web page makes, so a site open in your browser can't reach it.
 - **Amazon S3, Cloudflare R2, Backblaze B2 and Google Cloud Storage are held as destinations.** They stay listed in Settings, marked as not available, and sign nothing; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP and folders work as before.
 - **The phone companion always connects the phone and the PC directly.** Its traffic is never relayed through a server; a network that blocks a direct connection says so.
 - **A copy onto the drive the app keeps its data on keeps no resume record.** If the app stops mid-copy, re-running it from History skips the files already copied and redoes the rest; copies to other drives resume mid-file as before.
 
 Also: every published test value and the website's fonts are credited in `THIRD-PARTY-NOTICES.md`, and the app's descriptions no longer name another product.
+
+### Added
+
+- **The copy chain.** Every copy Freally takes from Explorer (a paste, a drag handed over, or the paste chooser answered *Freally File Manager*) runs in a small panel of its own instead of the full window. The panels hang one under another from the top right of the screen, and dragging any panel's bar (or its arrow keys) moves them all. **Expand** shows the copy in the main window with its file list; **Back to the chain** puts it in its place again. A copy that ends cleanly says Done for two seconds and leaves; one with errors, skipped files or conflicts stays, marked, until you close it. A copy never starts with the intro.
+
+### Fixed
+
+- **Settings no longer loses a change made just as it opens.** Settings showed its last copy of your settings at once when reopened, and its fresh read, landing a moment later, put back anything changed meanwhile. It now shows *Loading* until the read lands.
+- **A job cut short by a crash or a reboot no longer stays Running in History for good.** At the next start it is marked *Interrupted*, and running it again from History skips the files already copied whole.
+- **Settings ▸ Accessibility reaches every window.** Text size, colour vision, high contrast and reduced motion applied to the main window only; the copy chain's panels, the paste chooser and the drop stack now follow them too.
 
 ### Licence
 
