@@ -315,8 +315,13 @@ mod ticker_tests {
         thread::sleep(Duration::from_millis(40));
         assert_eq!(ticker.ticks(), 0, "idle");
         {
+            // Waits for the ticks rather than a fixed 40 ms: on GitHub's busy
+            // macOS runner a 1 ms sleep can take ten, and 40 ms gave 4 ticks.
             let _call = ticker.ticking();
-            thread::sleep(Duration::from_millis(40));
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while ticker.ticks() <= 5 && std::time::Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
         }
         let after_call = ticker.ticks();
         assert!(after_call > 5, "{after_call} ticks during a call");
