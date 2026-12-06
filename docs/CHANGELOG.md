@@ -14,6 +14,11 @@ A check of the whole app for patents, copyright and trademarks (`docs/legal-revi
 
 Also: every published test value and the website's fonts are credited in `THIRD-PARTY-NOTICES.md`, and the app's descriptions no longer name another product.
 
+### Fixed
+
+- **Settings no longer loses a change made just as it opens.** Settings kept its last copy of your settings while closed and showed it at once on the next opening; its fresh read, landing a moment later, put back anything changed meanwhile, and OK then had nothing to save. Settings now shows *Loading* until its read lands. Found by the release-app test (unticking *Sign every new job*, then OK, left it on); every fix's cause is in [`docs/bug-fixes.md`](bug-fixes.md).
+- **A job cut short by a crash or a reboot no longer stays *Running* in History for good.** At the next start it is marked *Interrupted*, and running it again from History skips the files already copied whole.
+
 ### Licence
 
 - **AGPL-3.0-only from 2026-12-04, with a closed-source commercial licence on request**

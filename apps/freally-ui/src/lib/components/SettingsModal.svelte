@@ -243,7 +243,8 @@
     try {
       const next = await updateSettings(withGroup(saved, settings, group));
       adoptSaved(next);
-      settings = { ...snap(settings), [group]: snap(next)[group] } as SettingsDto;
+      // Closed meanwhile: there is no copy left to update.
+      if (settings) settings = { ...snap(settings), [group]: snap(next)[group] } as SettingsDto;
       return true;
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : String(e));
@@ -1244,6 +1245,11 @@
       collabNewSecret = null;
       collabSecret = "";
       recoveryShown = false;
+      // Its copy of the settings goes too: kept, the next opening showed it
+      // at once, and the fresh read landing a moment later undid a change
+      // made meanwhile (the app leg, 2026-12-05, `@settings.forensic`).
+      settings = null;
+      saved = null;
     }
   });
 
