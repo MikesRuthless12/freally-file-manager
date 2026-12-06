@@ -15,7 +15,7 @@ import { t } from "./i18n";
 import { formatBytes, formatCount } from "./format";
 import { completionNotice } from "./completion-notice";
 import { liveWork } from "./job-progress";
-import { CHAIN_CHANGED, chainOpen, chainState, type ChainDto } from "./chain";
+import { CHAIN_CHANGED, chainExpand, chainOpen, chainState, type ChainDto, waitingToBeShown } from "./chain";
 import { sortActivity, tallyActivity } from "./activity-tally";
 import {
   enumerateTreeFiles,
@@ -329,6 +329,17 @@ async function routeShellEnqueue(dto: ShellEnqueueDto): Promise<void> {
 async function copyIntoTheChain(dto: ShellEnqueueDto, destination: string): Promise<void> {
   const ids = dto.verb === "move" ? await startMove(dto.paths, destination) : await startCopy(dto.paths, destination);
   if (ids.length > 0) await chainOpen(ids);
+}
+
+/**
+ * A question waits on a copy of the chain: that copy is shown here, where the
+ * question is (`waitingToBeShown`). Its panel asks too, but one that opened
+ * after its copy had asked never heard it (the app leg, 2026-12-06).
+ */
+function showAskedInChain(): void {
+  const asked = [...get(errorQueueStore).map((e) => e.jobId), ...get(collisionQueueStore).map((c) => c.jobId)];
+  const job = waitingToBeShown(get(chainStore), asked);
+  if (job !== null) void chainExpand(job).catch(() => {});
 }
 
 // Roadmap 17.5aj — the copy chain as the app tells it: its jobs, and those
@@ -1421,7 +1432,10 @@ export async function initStores(): Promise<() => void> {
       forgetJobQuestions(p.id);
       void noticeJobEnd(p.id, "failed");
     }),
-    onEvent<ChainDto>(CHAIN_CHANGED, (c) => chainStore.set(c)),
+    onEvent<ChainDto>(CHAIN_CHANGED, (c) => {
+      chainStore.set(c);
+      showAskedInChain();
+    }),
     onEvent<JobIdDto>(EVENTS.jobRemoved, (p) => {
       jobsStore.update(($jobs) => $jobs.filter((j) => j.id !== p.id));
       // Two comments in this file already say the conflict batch is
@@ -1466,6 +1480,7 @@ export async function initStores(): Promise<() => void> {
     // Phase 8: error / collision prompts + resolution echoes.
     onEvent<ErrorPromptDto>(EVENTS.errorRaised, (p) => {
       errorQueueStore.update(($q) => [...$q, p]);
+      showAskedInChain();
     }),
     onEvent<ErrorResolvedDto>(EVENTS.errorResolved, (p) => {
       errorQueueStore.update(($q) => $q.filter((e) => e.id !== p.id));
@@ -1473,6 +1488,7 @@ export async function initStores(): Promise<() => void> {
     }),
     onEvent<CollisionPromptDto>(EVENTS.collisionRaised, (p) => {
       collisionQueueStore.update(($q) => [...$q, p]);
+      showAskedInChain();
       conflictBatchStore.update(($rows) => [
         ...$rows,
         {

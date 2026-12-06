@@ -40,7 +40,9 @@
     EVENTS,
     type CollisionAutoResolvedDto,
     type CollisionPromptDto,
+    type CollisionResolvedDto,
     type ErrorPromptDto,
+    type ErrorResolvedDto,
     type JobDto,
     type JobFailedDto,
     type JobIdDto,
@@ -72,9 +74,12 @@
   }
 
   const mine = (p: { id?: number; jobId?: number }) => (p.jobId ?? p.id) === id;
-  const update = (patch: Partial<JobDto>) => {
+  /** What an event changes: fields, or fields worked out from the copy as it stands. */
+  type Patch = Partial<JobDto> | ((j: JobDto) => Partial<JobDto>);
+  const applied = (j: JobDto, patch: Patch): JobDto => ({ ...j, ...(typeof patch === "function" ? patch(j) : patch) });
+  const update = (patch: Patch) => {
     if (job) {
-      job = { ...job, ...patch };
+      job = applied(job, patch);
       return;
     }
     // Not known yet: its first look came before the app had it in a queue, and
@@ -83,8 +88,8 @@
     void listJobs()
       .then((all) => {
         const found = all.find((j) => j.id === id);
-        if (found && !job) job = { ...found, ...patch };
-        else if (job) job = { ...job, ...patch };
+        if (found && !job) job = applied(found, patch);
+        else if (job) job = applied(job, patch);
       })
       .catch(() => {});
   };
@@ -118,16 +123,18 @@
       () => onEvent<JobIdDto>(EVENTS.jobPaused, (p) => mine(p) && update({ state: "paused" })),
       () => onEvent<JobIdDto>(EVENTS.jobResumed, (p) => mine(p) && update({ state: "running" })),
       () => onEvent<JobIdDto>(EVENTS.jobCancelled, (p) => mine(p) && update({ state: "cancelled", rateBps: 0 })),
+      // Through update, so a copy not known yet (its end came before the
+      // panel's first look) still ends here (the app leg, 2026-12-06).
       () => onEvent<JobIdDto>(EVENTS.jobCompleted, (p) => {
-        if (!mine(p) || !job) return;
-        update({
+        if (!mine(p)) return;
+        update((j) => ({
           state: "succeeded",
-          bytesDone: job.bytesTotal || job.bytesDone,
-          filesDone: job.filesTotal || job.filesDone,
-          bytesVerified: job.bytesVerified == null ? null : job.bytesTotal,
+          bytesDone: j.bytesTotal || j.bytesDone,
+          filesDone: j.filesTotal || j.filesDone,
+          bytesVerified: j.bytesVerified == null ? null : j.bytesTotal,
           rateBps: 0,
           etaSeconds: 0,
-        });
+        }));
       }),
       () => onEvent<JobFailedDto>(EVENTS.jobFailed, (p) => {
         if (!mine(p)) return;
@@ -140,6 +147,15 @@
       () => onEvent<CollisionPromptDto>(EVENTS.collisionRaised, (p) => mine(p) && troubles("collision", null) && ask()),
       () => onEvent<CollisionAutoResolvedDto>(EVENTS.collisionAutoResolved, (p) => {
         if (mine(p) && troubles("auto-resolved", p.resolution)) troubled = true;
+      }),
+      // A question answered about this copy: it had something to see, even
+      // when its question came before this panel listened (a copy whose first
+      // file failed at once; the main window asked it, the app leg 2026-12-06).
+      () => onEvent<ErrorResolvedDto>(EVENTS.errorResolved, (p) => {
+        if (mine(p)) troubled = true;
+      }),
+      () => onEvent<CollisionResolvedDto>(EVENTS.collisionResolved, (p) => {
+        if (mine(p)) troubled = true;
       }),
     ])
       listeners.hold(start);

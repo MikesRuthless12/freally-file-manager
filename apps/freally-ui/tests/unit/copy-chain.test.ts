@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DONE_HOLD_MS, jobOfLabel, leavesAfter, panelPhase, troubles } from "../../src/lib/chain";
+import { DONE_HOLD_MS, jobOfLabel, leavesAfter, panelPhase, troubles, waitingToBeShown } from "../../src/lib/chain";
 
 /**
  * Roadmap 17.5aj — the copy chain (owner, 2026-11-22: "when one ends it
@@ -45,5 +45,27 @@ describe("a copy chain panel", () => {
     expect(troubles("auto-resolved", "abort")).toBe(true);
     expect(troubles("auto-resolved", "overwrite")).toBe(false);
     expect(troubles("auto-resolved", "rename")).toBe(false);
+  });
+});
+
+/**
+ * Found by the app leg (2026-12-06, @window.copy-chain): a copy whose first
+ * file failed at once raised its question before its panel had loaded; the
+ * panel never heard it, so the copy was never shown in the main window, where
+ * the question waited (hidden, after a cold paste). The main window, which
+ * holds every question, shows the chained copy a question waits on.
+ */
+describe("a question waiting on a chained copy", () => {
+  const chain = { members: [3, 4, 5], expanded: [] as number[] };
+  it("shows that copy, the first one asked, and only a copy of the chain", () => {
+    expect(waitingToBeShown(chain, [4])).toBe(4);
+    expect(waitingToBeShown(chain, [9, 5, 4])).toBe(5);
+    expect(waitingToBeShown(chain, [9])).toBeNull();
+    expect(waitingToBeShown(chain, [])).toBeNull();
+  });
+  it("leaves it alone once it is shown", () => {
+    expect(waitingToBeShown({ members: [3, 4], expanded: [4] }, [4])).toBeNull();
+    // another copy is shown: the one asked waits its turn
+    expect(waitingToBeShown({ members: [3, 4], expanded: [3] }, [4])).toBeNull();
   });
 });

@@ -86,6 +86,24 @@ describe("a copy-chain panel", () => {
     unmount(panel);
   });
 
+  /**
+   * The app leg, 2026-12-06: a copy whose first file failed at once asked
+   * before its panel listened; the main window showed the question, the
+   * person skipped the file, and the panel, hearing nothing of it, said Done
+   * and left, as for a clean copy. The answer comes after the panel listens:
+   * that is enough to know the copy has something to see.
+   */
+  it("marks a copy whose question it missed but whose answer it heard, and stays", async () => {
+    const panel = mount(ChainPanel, { target: document.body });
+    flushSync();
+    await vi.waitFor(() => expect(handlers.has("error-resolved")).toBe(true));
+    await vi.waitFor(() => expect(phase()).toBe("waiting"));
+    handlers.get("error-resolved")!({ payload: { id: 1, jobId: 7, action: "skip" } });
+    handlers.get("job-completed")!({ payload: { id: 7 } });
+    await vi.waitFor(() => expect(phase()).toBe("done-problems"), { timeout: 2_000 });
+    unmount(panel);
+  });
+
   it("learns of a copy it looked for too early, and leaves when it is cancelled", async () => {
     jobsListed = [[]]; // its first look finds nothing yet
     const panel = mount(ChainPanel, { target: document.body });

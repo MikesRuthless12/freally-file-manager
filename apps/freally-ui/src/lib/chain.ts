@@ -70,6 +70,18 @@ export function troubles(kind: "error" | "collision" | "auto-resolved", resoluti
   return resolution === "skip" || resolution === "abort";
 }
 
+/**
+ * The chained copy a question waits on, to show in the main window, where the
+ * question is: the first one asked, while no copy is shown there already (one
+ * at a time). Null when there is none. The main window decides it, because it
+ * holds every question; a panel can open after its copy has asked (the app
+ * leg, 2026-12-06: a copy whose first file failed at once).
+ */
+export function waitingToBeShown(chain: ChainDto, askedJobs: number[]): number | null {
+  if (chain.expanded.length > 0) return null;
+  return askedJobs.find((job) => chain.members.includes(job)) ?? null;
+}
+
 // ---------- the app's commands (`copy_chain.rs`) ----------
 
 /** A panel for each of these jobs, at the foot of the chain. */
