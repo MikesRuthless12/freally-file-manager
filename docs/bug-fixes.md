@@ -8,13 +8,56 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-380 fixes, the newest on 2026-12-06.
+383 fixes, the newest on 2026-12-06.
 
 ## 2026-12
 
+### fix: GitHub's macOS and Windows runners go green: a deep tree that fits macOS's paths, the right-drag test in the long folder name
+
+`969a08a9`, 2026-12-06
+
+- macOS: a_deep_tree_is_walked_without_the_call_stack built 1,000 levels
+  of d/, a 2,000-byte path; macOS refuses any over 1,024 (PATH_MAX:
+  "File name too long"). There it is 400 levels on a 64 KiB stack, as
+  strict as 1,000 on 128 KiB (about 160 bytes a level; the old recursive
+  walk's frame held two metadata records, a directory handle and four
+  paths). Elsewhere unchanged.
+- Windows: the runner's temp folder is named by its short name
+  (C:\Users\RUNNER~1\...), and the right-drag test expected that name
+  while the shell hands the extension each item's long name, which the
+  app passes on, rightly. The test now works in the long name. Watched
+  failing here first with the temp folder under a short name (HAVOCS~1),
+  then passing with the short and the long one.
+
+### fix: cargo-vet goes green: the exemptions follow the dependencies as they are now
+
+`62d57ee6`, 2026-12-06
+
+Cause: the dependencies moved on (updates since the exemptions were last
+written) and supply-chain/config.toml still exempted the old versions.
+Fix: cargo vet regenerate exemptions, the project's existing policy brought
+up to date; imports.lock refreshed from the audits it already imports.
+Test: cargo vet --locked: Vetting Succeeded (219 fully audited, 84 partially
+audited, 808 exempted); the owner's addresses checked absent from supply-chain/.
+GitHub's runners now go fully green (the owner, 2026-12-06).
+
+### Public: bug reports file in this repository's own issues, and the roadmap records the day it went public
+
+`d85bad37`, 2026-12-06
+
+Freally File Manager went public on 2026-12-06 at the owner's word. A public
+app's issues go to its own repository (the owner's rule of 2026-12-03): the
+Report dialog's GitHub issue now opens freally-file-manager/issues/new, not
+the fleet's shared inbox (bugreport.rs ISSUES, GITHUB_NEW_ISSUE; the test
+a_report_goes_to_an_inbox_anyone_can_file_in changed first to the new
+address, which the old constant fails). The roadmap's next-session block says
+what was done and what is left: GitHub's three free runners made green, and
+his Support request for the 37 old pull-request refs. The fleet-wide CI rule
+(GitHub's free public runners first, every repository) with his words.
+
 ### fix: the local Linux runner goes green on a Windows host: the helper staged, inode flags read on ext4, a container's / said for what it is
 
-`7b8d407`, 2026-12-06
+`3828ba68`, 2026-12-06
 
 What broke (the local Linux runner, GitHub's minutes being used up, 08:15):
 1. stage-helper: "could not copy helper ... Operation not permitted": the
@@ -38,7 +81,7 @@ helper and fmt green.
 
 ### fix: a chained copy that asks before its panel listens is shown in the main window, and its panel stays marked
 
-`4a9dfe7`, 2026-12-06
+`8f3a3e45`, 2026-12-06
 
 What broke (the app leg, 2026-12-06 04:20 and 04:37, @window.copy-chain's
 second test): the question appeared, but the chain never showed the copy in
@@ -59,11 +102,11 @@ Test: copy-chain.test.ts "a question waiting on a chained copy" and
 chain-panel-words.test.ts "marks a copy whose question it missed", both
 watched failing first; vitest 391, …
 
-(the rest: `git show 4a9dfe7`)
+(the rest: `git show 8f3a3e45`)
 
 ### fix: a copy-chain panel says its status in words, and learns of a copy it looked for too early
 
-`f384cd8`, 2026-12-06
+`1b9264c8`, 2026-12-06
 
 What broke (the app leg's re-run, 2026-12-06): @window.copy-chain read the
 third panel's status as " {chain-waiting}", its translation key; the next
@@ -81,11 +124,11 @@ Test: chain-panel-words.test.ts, both cases watched failing first (the
 panel mounted against a mocked bridge: "Waiting its turn", not the key; a
 cancel heard after a too-early look leaves the chain).
 
-(the rest: `git show f384cd8`)
+(the rest: `git show 1b9264c8`)
 
 ### fix: the app leg never takes a copy-chain panel for the main window, names a test that leaves Explorer's copier changed, and slows the chain's copies enough to watch
 
-`9beeec1`, 2026-12-06
+`8537fba0`, 2026-12-06
 
 What broke and why:
 1. "no panel for job 55": at 512 KiB/s each 2 MiB copy ended in four
@@ -107,7 +150,7 @@ record. Proved by the re-run of the red specs.
 
 ### fix: the site no longer writes the old name inside "a copy that ends cleanly", and every language's changelog keys follow the English order
 
-`56499a4`, 2026-12-05
+`a6d94972`, 2026-12-05
 
 What broke (ci:local 2026-12-05 22:30): tonight's copy-chain paragraph and
 changelog line said "A copy that ends cleanly", which the site's
@@ -122,7 +165,7 @@ green; build-docs-site --check current.
 
 ### fix: the copy handler's drop test compares paths as the same file, so GitHub's 8.3 temp name passes
 
-`30bcdc9`, 2026-12-05
+`80c808c1`, 2026-12-05
 
 What broke (run 47600714212, 2026-12-05): the hand-off's arguments came back
 as C:\Users\runneradmin\AppData\Local\Temp\... while the test expected
@@ -137,7 +180,7 @@ the next Windows run proves it.
 
 ### fix: the copy chain shows one copy in the main window at a time, and a panel that can't open shows its copy there
 
-`f845ed7`, 2026-12-05
+`942de245`, 2026-12-05
 
 What broke (the closeout's review, 2026-12-05): copy A expanded (the hidden
 main window brought up for it), then copy B; sending A back to the chain hid
@@ -158,7 +201,7 @@ only_a_chained_copy_expands; clippy -D warnings clean.
 
 ### fix: the S3 server refuses a web page's request, now that it has no password
 
-`14f441f`, 2026-12-05
+`9c464e78`, 2026-12-05
 
 What broke: the closeout's review (2026-12-05) of the owner's choice of the
 same night ("S3 server open on this PC only"): with the SigV4 check removed,
@@ -178,7 +221,7 @@ and phase_48_server's 15 pass.
 
 ### Site and changelog: the copy chain, the night's fixes, and the S3 server refusing web pages, in 18 languages
 
-`3303c3c`, 2026-12-05
+`dcfb7421`, 2026-12-05
 
 The copy chain (17.5aj) was in no changelog: [Unreleased] gains it under
 Added, and the documentation's Right-click menus section a paragraph on it
@@ -197,14 +240,14 @@ licensed"; "and dual-licensed").
 
 ### fix: Settings ▸ Accessibility reaches every window, the copy chain's panels, the paste chooser and the drop stack too
 
-`39a3fec`, 2026-12-05
+`b6c9329a`, 2026-12-05
 
 What broke: the closeout's review (2026-12-05) found the windows other than
 the main one followed the saved theme but never the person's Accessibility
 settings: the copy chain's panels, the paste chooser and the drop stack kept
 100 % text, full colour and every motion whatever was chosen (the fleet's
 rule: really good accessibility, every screen).
-Cause: Settings ▸ Accessibility (3106247) applied itself through the main
+Cause: Settings ▸ Accessibility (20b41c5) applied itself through the main
 window's stores; followSavedTheme, which the other windows use, read the
 theme only.
 Fix: followSavedTheme applies the saved accessibility too, at the window's
@@ -214,7 +257,7 @@ failing first), and every window's entry, the chain's included, follows it.
 
 ### fix: the app leg's intro pass opens on a first run again, and its coverage reads what it ran
 
-`94ec011`, 2026-12-05
+`4a5aeccf`, 2026-12-05
 
 What broke (the leg of 2026-12-05 19:52, the first since the intro plays on
 the first run only):
@@ -235,11 +278,11 @@ Fix: e2e-app.mjs sets the record back to "not yet seen" (overwritten, never
 removed) before the intro pass; the stale claims are gone from coverage.json;
 fixtures.ts's invoke() notes its command in …
 
-(the rest: `git show 94ec011`)
+(the rest: `git show 4a5aeccf`)
 
 ### fix: Settings no longer loses a change made just as it opens
 
-`5d99c5e`, 2026-12-05
+`22aba714`, 2026-12-05
 
 What broke: the release app's leg (2026-12-05 19:52, @settings.forensic):
 after the second opening's OK, provenance.enableByDefault was still true,
@@ -257,7 +300,7 @@ Test: settings-fresh-on-open.test.ts (watched failing first); the app leg's
 
 ### 17.5aj the copy chain, and the owner's four patent decisions built (2026-12-05)
 
-`0f6feba`, 2026-12-05
+`1ce4fda6`, 2026-12-05
 
 THE COPY CHAIN (roadmap 17.5aj; the owner, 2026-11-22): every copy Freally
 takes from Explorer (a paste, a drag handed over, the chooser answered
@@ -273,11 +316,11 @@ Tests: copy_chain's layout/drag/anchor tests, copy-chain.test.ts, the app-leg
 spec 73-copy-chain.spec.ts (@window.copy-chain) and the cold-paste restart
 spec; 18 languages.
 
-(the rest: `git show 0f6feba`)
+(the rest: `git show 1ce4fda6`)
 
 ### fix: xtask bench-vs clears only the bench folder under the destination it was named, never C:, D: and E:
 
-`12de570`, 2026-12-05
+`7da520a9`, 2026-12-05
 
 C:, D: and E:, whatever destination was named.
 Cause: purge_bench_residue walked a fixed list of drives; D: is often another
@@ -289,7 +332,7 @@ a_bench_clears_only_the_destination_it_was_named.
 
 ### fix: the small-files speed test times its three copies in a rotated order, so none always follows the system copy's burst
 
-`2a02a59`, 2026-12-05
+`9781eba0`, 2026-12-05
 
 quiet tree copy 658 ms against the system's 265 ms; the floor is 2x).
 Cause: each round ran the system copy, then the quiet tree copy, then the
@@ -304,7 +347,7 @@ the hosted run confirms it.
 
 ### Legal check: the owner's rules and choices in the roadmap and the guide, the patent searches, and a gate that no longer lets a flag through
 
-`7b70a79`, 2026-12-05
+`e8af9f9f`, 2026-12-05
 
 The owner's words of 2026-12-05 night, word for word, as THE LEGAL REVIEW
 in docs/ROADMAP.md (and its handoff block), and in the build-prompts guide
@@ -323,11 +366,11 @@ His choices (dated, his words), each with its patent:
 The three that change code stay flagged in docs/legal-review.md until their
 code lands. The three patent searches are kept in docs/legal/.
 
-(the rest: `git show 7b70a79`)
+(the rest: `git show e8af9f9f`)
 
 ### Legal check (the owner's word, 2026-12-05 night): no one's brand in the pitch, every published test value and the site's fonts credited, a real producer's name out of the roadmap
 
-`9695417`, 2026-12-05
+`7b9acc38`, 2026-12-05
 
 The first part of the whole-codebase check for patents, copyright and
 trademarks (the patents follow). The owner's section goes first in the
@@ -351,7 +394,7 @@ and added to the scrub step of "Before going public", on the owner's yes.
 
 ### Third-party notices: every shipped crate and package credited, the .claude files with them, and a gate; the README's licence lines made true
 
-`5195974`, 2026-12-05
+`b78fe555`, 2026-12-05
 
 Before going public (the owner's steps, 2026-12-05). THIRD-PARTY-NOTICES.md is
 written from the lock files by scripts/third-party-notices.mjs (Freally
@@ -372,7 +415,7 @@ third-party notices; the legal register records the notices and CLAUDE.md.
 
 ### fix: the window-picture pin names freally-bugs' rewritten commit, so a fresh checkout can fetch it
 
-`a39f07d`, 2026-12-05
+`b4d18707`, 2026-12-05
 
 Cause: on 2026-12-05 freally-bugs' public history was rewritten (the address
 scrub), so its tag window-picture-v1 moved from 8953980 to c8a888c; Cargo.lock
@@ -382,9 +425,9 @@ are byte for byte the same (diff -r of both checkouts); cargo fetch --locked pas
 
 ### fix: the two ACL-count tests make their files in an ordinary folder
 
-`1a1588b`, 2026-12-05
+`a9baad72`, 2026-12-05
 
-What broke: hosted run on a970653, clippy + test (windows-latest), the first
+What broke: hosted run on e5cef90, clippy + test (windows-latest), the first
 run to reach freally-platform: nt_acl's
 a_files_own_entries_reach_its_copy_and_inherited_ones_stay_the_folders
 ("the two entries set above", left 5, right 2) and meta's
@@ -403,13 +446,13 @@ Test: both pass here; clippy clean. The hosted Windows run proves the runner.
 
 ### fix: the last two smoke tests with an elevated copy use a plain folder too
 
-`0a8a05c`, 2026-12-05
+`666a6b41`, 2026-12-05
 
-What broke: hosted run on 0f0f6f9, clippy + test (windows-latest), once every
+What broke: hosted run on 622f994, clippy + test (windows-latest), once every
 test of the helper crate itself passed: tests/smoke/phase_08_partials.rs:50,
 "expected ElevatedRetryOk, got ElevatedRetryFailed { ... os error 1920 }".
 
-Cause: as in 6bec401 and 7335156, an elevated copy built under the system's
+Cause: as in 3dcbcc6 and 2b9863a, an elevated copy built under the system's
 temp folder (here via TempDir::new), which on the runner has a component S-4's
 no-link walk refuses; phase_17d_helper.rs's elevated_retry_copies_a_real_file
 made its files the same way. Missed by the earlier sweep, which looked for
@@ -424,14 +467,14 @@ Windows and x86_64-unknown-linux-gnu.
 
 ### fix: the helper program's and spawn tests' elevated copies use a plain folder too
 
-`7335156`, 2026-12-05
+`2b9863ab`, 2026-12-05
 
-What broke: hosted run on 6bec401, clippy + test (windows-latest), once the
+What broke: hosted run on 3dcbcc6, clippy + test (windows-latest), once the
 library's two tests passed: crates/freally-helper/src/bin/helper.rs:333,
 "expected ElevatedRetryOk after grant, got ElevatedRetryFailed { ... os
 error 1920 }".
 
-Cause: as in 6bec401, an elevated copy built under the system's temp folder,
+Cause: as in 3dcbcc6, an elevated copy built under the system's temp folder,
 which on the runner has a component S-4's no-link walk refuses. The two spawn
 tests (phase_17d_spawn.rs), which run for real on the elevated runner, made
 their files the same way.
@@ -445,19 +488,19 @@ Windows and for x86_64-unknown-linux-gnu.
 
 ### fix: the junction test is Windows-only again, and its folder helper is on every OS
 
-`77a6c07`, 2026-12-05
+`a978f1fc`, 2026-12-05
 
-What broke: hosted run on 6bec401, clippy + test (ubuntu-latest): two E0425
+What broke: hosted run on 3dcbcc6, clippy + test (ubuntu-latest): two E0425
 errors; clippy stopped.
 
-Cause: 6bec401 inserted plain_tempdir() between the junction test's S-4 doc
+Cause: 3dcbcc6 inserted plain_tempdir() between the junction test's S-4 doc
 comment and `#[cfg(windows)]` and the test itself, so the attribute gated the
 helper (Windows-only) and the junction test, which runs `mklink`, lost its
 Windows-only gate and its doc comment. Windows compiled; Linux did not.
 
 Fix: the helper above the test's own header, ungated; the S-4 doc comment,
 `#[cfg(windows)]` and `#[test]` back together on the junction test. The diff
-against the version before 6bec401 is now only the helper and the two
+against the version before 3dcbcc6 is now only the helper and the two
 tempdir lines.
 
 Test: freally-helper's tests 29/29 here; `cargo clippy -p freally-helper
@@ -465,13 +508,13 @@ Test: freally-helper's tests 29/29 here; `cargo clippy -p freally-helper
 
 ### fix: the elevated helper's two copy tests make their folders where no link sits above them
 
-`6bec401`, 2026-12-05
+`3dcbcc68`, 2026-12-05
 
-What broke: hosted runs on cb87c7f and 9ca410a, clippy + test (windows-latest):
+What broke: hosted runs on 18535a2 and 53da13c, clippy + test (windows-latest):
 "ElevatedRetryFailed { localized_key: \"err-path-escape\", message: \"The file
 cannot be accessed by the system. (os error 1920)\" }"; they pass here.
 
-Cause: S-4 (c158edd) makes the elevated copy refuse a link or junction
+Cause: S-4 (fc6c2e0) makes the elevated copy refuse a link or junction
 anywhere on either path; these tests built their files under the system's
 temp folder, and the runner's has a component the no-follow walk cannot open.
 The rule is right; the tests' base was not plain.
@@ -486,14 +529,14 @@ proves the runner.
 
 ### fix: the installer's licence is the AGPL in paragraphs again, as the MSI dialog needs
 
-`b847266`, 2026-12-05
+`94eb5725`, 2026-12-05
 
-What broke: phase_16_package (hosted Linux run on 9ca410a, and ci:local):
+What broke: phase_16_package (hosted Linux run on 53da13c, and ci:local):
 "installer-license.txt paragraph 0 differs from LICENSE".
 
-Cause: the licence switch (0ba7b58, 2026-12-04) copied the new AGPL LICENSE
+Cause: the licence switch (aee87c2, 2026-12-04) copied the new AGPL LICENSE
 into installer-license.txt verbatim, hard-wrapped at 72 columns; WiX turns
-every line into its own spaced paragraph (06279b4), so the installer would
+every line into its own spaced paragraph (6301a6c), so the installer would
 have shown a gap after every line. Not seen sooner: cargo stops at the first
 failing test program, and no hosted Linux run had happened since.
 
@@ -504,7 +547,7 @@ Test: phase_16_package 11/11.
 
 ### fix: the instance-lock test says SKIP when a File Manager is already open on the desktop
 
-`916b9b9`, 2026-12-05
+`96e1887f`, 2026-12-05
 
 What broke: ci:local (2026-12-05), rust: test: the only failure of the
 workspace's tests, "first call should report first instance".
@@ -521,13 +564,13 @@ the gate: 496 of 497 in the crate and every other crate's tests passed.
 
 ### fix: the helper spawn tests say SKIP outside an elevated run, as S-17 made the pipe admin-only
 
-`9ca410a`, 2026-12-05
+`53da13c2`, 2026-12-05
 
 What broke: ci:local (2026-12-05), `cargo test -p freally-helper --features
 spawn-tests --test phase_17d_spawn`: elevated_retry_handshake_copies_file_non_elevated
 and elevated_retry_denied_before_grant timed out waiting for the helper.
 
-Cause: since 662fcfc (Gemini's review, S-17) a Windows helper pipe admits
+Cause: since fa8fb02 (Gemini's review, S-17) a Windows helper pipe admits
 elevated processes only, with its own test that an unelevated one cannot
 connect; these two tests start an unelevated helper, so outside an elevated
 run the connection can never come.
@@ -541,13 +584,13 @@ elevated processes only (S-17)" and pass; the hosted Windows run proves them.
 
 ### fix: the unit tests stand in for Web Animations once, so a dialog's transition no longer fails the run
 
-`125fff0`, 2026-12-05
+`97b2bbdd`, 2026-12-05
 
 What broke: `pnpm test:unit` (2026-12-05): 70 files, 375 tests passed, 2
 errors, exit 1, both while drop-staging-cancel.test.ts ran ("does not start
 the cancelled transfer").
 
-Cause: that test (B-66, d94f0cf) mounts DropStagingDialog, whose Svelte
+Cause: that test (B-66, 5e1d530) mounts DropStagingDialog, whose Svelte
 transition calls element.animate(), and jsdom has no Web Animations; only two
 other test files carried their own stand-in.
 
@@ -558,9 +601,9 @@ Test: `pnpm test:unit`, watched failing first (2 errors, exit 1), now exit 0.
 
 ### fix: the local-folder root's path-guard test uses a traversal as each OS spells one
 
-`965a506`, 2026-12-05
+`923fddd4`, 2026-12-05
 
-What broke: hosted run on cb87c7f, clippy + test (ubuntu-latest):
+What broke: hosted run on 18535a2, clippy + test (ubuntu-latest):
 `validate_local_root(&dto(r"C:\backups\..\Windows")).is_err()` was false.
 
 Cause: on Linux and macOS `\` is no path separator, so that string is one
@@ -574,7 +617,7 @@ other spelling.
 
 ### fix: the cross-volume test writes only to a volume the person names, never the owner's drives
 
-`3c26445`, 2026-12-05
+`57778306`, 2026-12-05
 
 What broke: ci:local (2026-12-05, 03:26): scenario_03_cross_volume_auto_overlapped
 created D:\phase42-xvol-MEkXOr\phase42-xvol.dst (256 MB) on D:, which on the
@@ -594,14 +637,14 @@ the stopped run left on the stick is left there for the owner.
 
 ### fix: Rust sources check out with LF everywhere, so the tests that read their own source pass on Windows runners
 
-`cb87c7f`, 2026-12-05
+`18535a2c`, 2026-12-05
 
-What broke: hosted run on 4cd56cc, clippy + test (windows-latest):
+What broke: hosted run on c8d8445, clippy + test (windows-latest):
 crates/freally-chunk-remote/src/lib.rs:387, Option::unwrap on None.
 
 Cause: GitHub's Windows checkout writes text files with CRLF, and about a
 dozen tests read their own source with include_str! and find a function's
-end by a newline-then-brace that a CRLF file never holds. 4cd56cc fixed one
+end by a newline-then-brace that a CRLF file never holds. c8d8445 fixed one
 such test; the rest were waiting.
 
 Fix: `*.rs text eol=lf` in .gitattributes. Every one of the 542 .rs files is
@@ -612,12 +655,12 @@ Test: the hosted Windows run (`git ls-files --eol '*.rs'`: 542 i/lf).
 
 ### fix: the Linux schedule smoke test asks for systemd's quoting, not the shell's
 
-`872e5cf`, 2026-12-05
+`fa36981c`, 2026-12-05
 
-What broke: hosted run on 4cd56cc, clippy + test (ubuntu-latest):
+What broke: hosted run on c8d8445, clippy + test (ubuntu-latest):
 tests/smoke/phase_14d_schedule.rs:194, `render.body.contains("'/path with space/spec.toml'")`.
 
-Cause: 19cbe92 (Gemini's review, S-38) made the systemd unit quote its path
+Cause: 02f349f (Gemini's review, S-38) made the systemd unit quote its path
 as one `ExecStart=` word in systemd's own double quotes (`ExecStart=` is not a
 shell; bash single quotes could split or merge arguments), with a unit test of
 its own; this smoke test, which runs off Windows only, still asked for the old
@@ -630,7 +673,7 @@ unit test already holds the same form.
 
 ### fix: SECURITY.md says the supply-chain gates again, and drops two stale "follow-ups"
 
-`822fbf1`, 2026-12-05
+`1032d1fc`, 2026-12-05
 
 What broke: phase_17b_supply_chain (2026-12-05): "docs/SECURITY.md must call
 out the cargo audit gate as live".
@@ -651,12 +694,12 @@ Test: phase_17b_supply_chain 5/5, phase_17g_hardening 5/5.
 
 ### fix: ci:local's cargo-audit ignores what deny.toml and the hosted job ignore, and a test holds all three
 
-`c1cf72f`, 2026-12-05
+`8bc3483c`, 2026-12-05
 
 What broke: ci:local (2026-12-05): cargo-audit red on curve25519-dalek 4.1.3's
 RUSTSEC-2026-0620.
 
-Cause: the exception (4c79b6d) went into deny.toml and ci.yml but not into the
+Cause: the exception (eaa7845) went into deny.toml and ci.yml but not into the
 third copy, scripts/ci-local.mjs's `auditIgnores` ("update all three
 atomically"); the lockstep test checked only deny.toml against ci.yml.
 
@@ -668,9 +711,9 @@ check would have failed); phase_17b 5/5.
 
 ### fix: the restore-index test reads its own source whatever the line endings
 
-`4cd56cc`, 2026-12-05
+`c8d84459`, 2026-12-05
 
-What broke: hosted run 47499861602 (8805dfd), clippy + test (windows-latest):
+What broke: hosted run 47499861602 (ac0e0fe), clippy + test (windows-latest):
 repository.rs:2212, `called Option::unwrap() on a None value`.
 
 Cause: the test (O-17, 2026-12-04) reads repository.rs with include_str! and
@@ -685,9 +728,9 @@ once normalised.
 
 ### fix: a Windows snapshot restored on Linux or macOS no longer makes a folder called "C:"
 
-`7985c28`, 2026-12-05
+`c8ddd5b8`, 2026-12-05
 
-What broke: hosted run 47499861602 (8805dfd), clippy + test (ubuntu-latest):
+What broke: hosted run 47499861602 (ac0e0fe), clippy + test (ubuntu-latest):
 rel_dst(r"C:\Users\mike\Docs2\c.txt", Some("C:/Users/mike/Docs")) gave
 "C:/Users/mike/Docs2/c.txt" on Linux, where Windows gives
 "Users/mike/Docs2/c.txt".
@@ -705,13 +748,13 @@ repository tests pass here (15).
 
 ### fix: after a passphrase change, the repository's key actions no longer send the old passphrase
 
-`544d7f9`, 2026-12-05
+`70e129f9`, 2026-12-05
 
 What broke: the app leg (2026-12-05), @library.keys: the passphrase changed
 from pw-one to pw-two, then Revoke on the recovery key: the guard caught
 "repository_remove_key: incorrect repository passphrase".
 
-Cause: since 97464a4 (Gemini's review, S-34) every key action (add, revoke,
+Cause: since e9f3c14 (Gemini's review, S-34) every key action (add, revoke,
 generate a recovery key) sends the wizard's "Existing password". A passphrase
 change cleared its own two fields but left the old passphrase there, a
 credential that no longer opens the repository.
@@ -724,13 +767,13 @@ first: the revoke sent pw-one); the wizard's secrets test still passes.
 
 ### fix: clippy: the accessibility test's struct update that changed nothing
 
-`f061b97`, 2026-12-05
+`b009243f`, 2026-12-05
 
-What broke: hosted run 47498403945 (40b8b4a), clippy + test (ubuntu-latest and
+What broke: hosted run 47498403945 (824f990), clippy + test (ubuntu-latest and
 windows-latest): `-D clippy::needless-update` at crates/freally-settings/src/lib.rs,
 `..AccessibilitySettings::default()` after all four fields were named.
 
-Cause: tonight's accessibility test (3106247) named every field and still
+Cause: tonight's accessibility test (20b41c5) named every field and still
 spread the default.
 
 Fix: the spread is gone. `cargo clippy -p freally-ui -p freally-settings
@@ -738,7 +781,7 @@ Fix: the spread is gone. `cargo clippy -p freally-ui -p freally-settings
 
 ### fix: the cursor kit synced to ae6e8fc4d6f8 (Gemini's kit findings), so check-cursor-kit passes
 
-`5547544`, 2026-12-05
+`88020e40`, 2026-12-05
 
 What broke: the local CI gate `check-cursor-kit` (2026-12-05): "src/cursor-kit is
 035d0c667378, the kit's source is ae6e8fc4d6f8".
@@ -754,13 +797,13 @@ Test: check-cursor-kit passes; the app's cursor unit tests pass on the new kit.
 
 ### fix: GNOME Files: the background menu with no folder offers nothing instead of raising
 
-`40b8b4a`, 2026-12-05
+`824f9907`, 2026-12-05
 
 What broke: hosted run 47497435140, "nautilus runtime load (GNOME Files
 extension)": get_background_items(None, None) raised
 `'NoneType' object has no attribute 'get_uri'`.
 
-Cause: 9f909a8 gave the background menu "Paste with Freally File Manager"
+Cause: 127df3f gave the background menu "Paste with Freally File Manager"
 into the folder shown, reading `args[-1].get_uri()` with no check; the runtime
 check still expected the background menu to contribute nothing.
 
@@ -772,9 +815,9 @@ hosted run), against the real Nautilus 3.0 typelib on the hosted job.
 
 ### fix: security updates: wasmtime 50.0.4, cookie 0.18.3, curve25519-dalek 5.1, off a yanked pin-project-lite
 
-`4c79b6d`, 2026-12-05
+`eaa78459`, 2026-12-05
 
-What broke: hosted run 47497435140 (162b8fd): cargo-audit (RustSec advisories)
+What broke: hosted run 47497435140 (693cd0e): cargo-audit (RustSec advisories)
 and cargo-deny (licenses + advisories) red. File Manager's hosted CI had not
 run green since 2026-09-28; advisories published since then were in its
 lockfile.
@@ -795,14 +838,14 @@ IFMA backend, which its build script compiles only on a nightly compiler
 builds on the pinned stable toolchain. 4.x comes with age 0.11 and has no fix
 below 5.1; drop it when age moves.
 
-(the rest: `git show 4c79b6d`)
+(the rest: `git show eaa78459`)
 
 ### fix: rustfmt: the no-AAC test is formatted
 
-`728930d`, 2026-12-05
+`b35ffe98`, 2026-12-05
 
-What broke: hosted run 47497435140 (162b8fd), rustfmt: `cargo fmt --all --
---check` wanted the assertion in no_aac_decoder_is_built_in (34ce781,
+What broke: hosted run 47497435140 (693cd0e), rustfmt: `cargo fmt --all --
+--check` wanted the assertion in no_aac_decoder_is_built_in (083992a,
 2026-12-05) split across lines.
 
 Cause: the test was written by hand and never put through cargo fmt.
@@ -811,7 +854,7 @@ Fix: cargo fmt -p freally-mergeview; `cargo fmt --all -- --check` is clean.
 
 ### fix: the app leg never reaches the owner's own File Manager
 
-`162b8fd`, 2026-12-05
+`693cd0ea`, 2026-12-05
 
 What broke: 2026-12-05, the owner's File Manager open (pid 20728, started from
 target/x86_64-pc-windows-msvc/release) while the leg ran:
@@ -836,12 +879,12 @@ naming the running File Manager (exit 1).
 
 ### fix: the privileged helper's root-proof error has its words in every language
 
-`379ce7b`, 2026-12-05
+`ca06aca3`, 2026-12-05
 
 What broke: `cargo run -p xtask -- i18n-lint` (2026-12-05): "keys referenced in
 source but missing from `en`: [err-helper-root-proof]".
 
-Cause: bfdc94c (Gemini's review, S-17, 2026-12-04) made the helper prove it
+Cause: 0d3e2df (Gemini's review, S-17, 2026-12-04) made the helper prove it
 runs as root on Linux and macOS, and its failure names the key
 err-helper-root-proof (crates/freally-helper/src/handler.rs), which no locale
 file held; a person would have read the key instead of a sentence.
@@ -853,7 +896,7 @@ keys each.
 
 ### SECURITY.md: the build-hardening section restored, and what isn't on said plainly
 
-`10e1bf1`, 2026-12-05
+`c43357c4`, 2026-12-05
 
 phase_17g_hardening was red: docs/SECURITY.md lost its Phase 17g section in the November recovery,
 and the test requires it to name RELRO. Written back from what the builds do (fat LTO, one codegen
@@ -864,14 +907,14 @@ arm64e). The comments and the doc now say so; turning them on is a follow-up.
 
 ### cargo-deny: the window-picture git pin carries its version, so bans no longer fails on a wildcard
 
-`1dc7cfc`, 2026-12-05
+`f02c21bd`, 2026-12-05
 
 `cargo deny check bans` was red before tonight: deny.toml denies wildcards, and a git dependency
 without a version counts as one. The pin now says version 1.0.0 (what the tag builds).
 
 ### Repository keys: removing a key, migrating, exporting, replicating and reusing an open repository all ask for its passphrase (Gemini's review, S-34; the owner: "ask for it", 2026-12-04)
 
-`97464a4`, 2026-12-04
+`e9f3c14a`, 2026-12-04
 
 What broke: the repository's passphrase gate guarded opening and adding
 a key, but not removing one (Repository::remove_key, the app command,
@@ -880,11 +923,11 @@ Repository::open), not replication's destination, and not
 open_or_reuse, which handed back an already-open handle (the default
 or the active repository) without asking.
 
-(the rest: `git show 97464a4`)
+(the rest: `git show e9f3c14a`)
 
 ### Licence: AGPL-3.0-only from 2026-12-04, with a closed-source commercial licence on request; the site's "free today / may be sold" lines say free, forever (the owner, 2026-12-04)
 
-`0ba7b58`, 2026-12-04
+`aee87c23`, 2026-12-04
 
 The owner chose AGPL-3.0-only with dual licensing for every repository,
 public and private ("i want all my repos, public and private to adopt
@@ -893,11 +936,11 @@ proprietary ("i am going to make mine free!!"). File Manager stays free
 for everyone; its repository stays private until its turn to go public.
 Nothing was ever released under the old licence.
 
-(the rest: `git show 0ba7b58`)
+(the rest: `git show aee87c23`)
 
 ### Elevation on Linux and macOS: the peer on the loopback port proves it runs as root before it hears a path (Gemini's review, S-17)
 
-`bfdc94c`, 2026-12-04
+`0d3e2dfc`, 2026-12-04
 
 What broke: on Linux and macOS the app waits for the root helper on a
 127.0.0.1 port, and anything on the machine can connect to it. A peer
@@ -917,13 +960,13 @@ account can't write in the directory; a process of the app's own account
 can't make a file root owns. The directory and the proof are removed
 afterwards. Windows is unchanged: its pipe admits administrators only.
 
-(the rest: `git show bfdc94c`)
+(the rest: `git show 0d3e2dfc`)
 
 ### Sanitize: the disk Linux or macOS runs from is never wiped, and a disk that can't be asked is refused (Gemini's review, S-50)
 
-`e17cc84`, 2026-12-04
+`4b1374f7`, 2026-12-04
 
-What broke: refuse_system_disk checked Windows only (f7593c9); on Linux
+What broke: refuse_system_disk checked Windows only (905ebed); on Linux
 and macOS a whole-drive sanitize of the system disk went ahead.
 
 The fix:
@@ -940,11 +983,11 @@ The fix:
   traced, and nothing is wiped. Free-space TRIM stays allowed on the
   system disk: it erases no file.
 
-(the rest: `git show e17cc84`)
+(the rest: `git show 4b1374f7`)
 
 ### Linux sanitize: an NVMe sanitize is waited for until the drive says it ended, and the log is read while nvme-cli runs (Gemini's review, S-43)
 
-`c8c4236`, 2026-12-04
+`f5b4ef4b`, 2026-12-04
 
 What broke: `nvme sanitize -a 1|2` returns as soon as the drive accepts
 the command; the erase runs on inside the drive for seconds or hours.
@@ -969,7 +1012,7 @@ pass; clippy clean for Linux. Not run on a real NVMe drive.
 
 ### Phone app: a scanned pairing link waits for Continue, Cancel hangs up, the token leaves the address on every start, and the page has a CSP (Gemini's review, S-24)
 
-`8522fe6`, 2026-12-04
+`82c6d1b6`, 2026-12-04
 
 What broke:
 - A pairing link opened on the phone was parsed and dialled at once, so
@@ -982,11 +1025,11 @@ What broke:
 - The web page had no Content-Security-Policy and sent its address as a
   referrer; the app's own CSP had no base-uri.
 
-(the rest: `git show 8522fe6`)
+(the rest: `git show 82c6d1b6`)
 
 ### Phone pairing: each connection keeps its own identity, and a key that is not hex is refused without a panic (Gemini's review, S-23)
 
-`d9f88a4`, 2026-12-04
+`5e5c3c70`, 2026-12-04
 
 What broke: the desktop's pairing server kept one phonePubkeyHex for
 every PeerJS connection. A second peer that never said hello had its
@@ -1008,7 +1051,7 @@ clippy clean. Not yet run with a real phone.
 
 ### Filename doctor and undo: no rename through a linked folder out of the scanned root, and a dangling link counts as something there (Gemini's review, S-47)
 
-`0ad27df`, 2026-12-04
+`8b2ce3a8`, 2026-12-04
 
 What broke:
 - the filename doctor's "both ends under the scanned root" check was
@@ -1035,9 +1078,9 @@ at_the_original_path_counts_as_occupied (red with exists()).
 
 ### Cloud and audit settings: a backend's secret is stored before its settings, an edit keeps its pins, and the audit log path takes the path guard (Gemini's review, S-49)
 
-`8e1b47d`, 2026-12-04
+`d7505dbf`, 2026-12-04
 
-What broke, the rest of S-49 (0af3ccb validated the sync, mount,
+What broke, the rest of S-49 (0b5844f validated the sync, mount,
 LocalFs, cache and object-key paths):
 - add_backend and update_backend saved settings first and stored the
   secret after, so a refused or locked credential store left a backend
@@ -1060,13 +1103,13 @@ Not changed, by the owner's rule of 2026-12-04 (only plugin URLs refuse
 local addresses): cloud endpoints and the TSA URL may name the local
 network (a self-hosted MinIO, a local TSA).
 
-(the rest: `git show 8e1b47d`)
+(the rest: `git show d7505dbf`)
 
 ### Compare view and thumbnails: pictures, audio and PDFs are read within limits (Gemini's review, S-42)
 
-`78b6c4f`, 2026-12-04
+`cace1810`, 2026-12-04
 
-What broke, the rest of S-42 (5578edd bounded the MP4 sample loop):
+What broke, the rest of S-42 (d77b20e bounded the MP4 sample loop):
 - pictures (the compare view, perceptual hashing, thumbnails) were
   decoded with image's defaults, which cap allocation at 512 MiB but not
   the size a header claims;
@@ -1084,13 +1127,13 @@ Left: a PSD layer with no red channel still panics inside the psd crate
 (get_channel(Red).unwrap(); its channels are private), recorded in
 docs/SECURITY_BACKLOG.md; PSD positions are already bounds-checked.
 
-(the rest: `git show 78b6c4f`)
+(the rest: `git show cace1810`)
 
 ### Backup importers: walks and objects within a node budget, Kopia's blob scan follows no links and resolves IZ objects, and Borg chunks are checked against their ids (Gemini's review, S-36)
 
-`ff90d1d`, 2026-12-04
+`4fc9c481`, 2026-12-04
 
-What broke, the rest of S-36 (231d65f capped decompression and KDF work):
+What broke, the rest of S-36 (4f4d49f capped decompression and KDF work):
 - the Kopia and restic tree walks, and Kopia's indirect objects, walked a
   DAG as a tree: subtrees or objects referenced twice at every level are
   2^depth visits, and an import ran for ever;
@@ -1109,13 +1152,13 @@ indirect_inner_id keeps everything after the first I. BorgKey reads
 id_key; read_chunk checks each chunk's HMAC against its id (the
 manifest's fixed all-zero id excepted).
 
-(the rest: `git show ff90d1d`)
+(the rest: `git show 4fc9c481`)
 
 ### S3 server: a signed streaming upload has every chunk's signature checked, and a Complete body is held to its payload hash (Gemini's review, S-21)
 
-`62cb329`, 2026-12-04
+`8557ef3d`, 2026-12-04
 
-What broke, the rest of S-21 (718a452 fixed the absent and unknown
+What broke, the rest of S-21 (07b3674 fixed the absent and unknown
 payload hashes and the staging folder):
 - STREAMING-AWS4-HMAC-SHA256-PAYLOAD uploads were de-framed but their
   chunk signatures never checked, so on this plain-HTTP surface a signed
@@ -1136,14 +1179,14 @@ trailer) gets a decoder that checks every chunk and refuses a chunk
 without a signature or with a wrong one; the unsigned forms carry none.
 complete_multipart compares the body's SHA-256 with a claimed hash.
 
-(the rest: `git show 62cb329`)
+(the rest: `git show 8557ef3d`)
 
 ### Collaboration: revocations name their roster and the removed key, the SAS ignores Bech32 case, and the admin seed is wiped (Gemini's review, S-32)
 
-`b60deca`, 2026-12-04
+`61bc6d9f`, 2026-12-04
 
 What broke, the rest of S-32 (the admin check, duplicate recipients and
-strict verification were fixed in 25d4557):
+strict verification were fixed in e2d3eb6):
 - a RevocationToken signed only (label, epoch), so one admin key's
   removal of "bob" in one roster was accepted in another roster sharing
   that admin key, where "bob" may be someone else;
@@ -1160,14 +1203,14 @@ it was signed: it cannot be bound after the fact. sas() lower-cases each
 key before hashing. generate zeroizes the seed (zeroize, already in the
 tree through ed25519-dalek).
 
-(the rest: `git show b60deca`)
+(the rest: `git show 61bc6d9f`)
 
 ### Provenance verify: strict signatures, file sizes checked, manifests read through a cap, the stamp time bound to its token, and no TSA redirects (Gemini's review, S-30)
 
-`1a85080`, 2026-12-04
+`6c561ccc`, 2026-12-04
 
 What broke, the rest of S-30 (the failed-signature oracle was fixed in
-b1f0740):
+ee7d526):
 - signatures were checked with ed25519's lax verify: a small-order
   public key with the identity as R and zero as s "verifies" any message,
   so a forged manifest could pass as signed;
@@ -1184,11 +1227,11 @@ take(512 MiB + 1) and refuses past it; timestamp::verify refuses a token
 whose genTime is not the recorded stamped_at; the TSA client follows no
 redirect.
 
-(the rest: `git show 1a85080`)
+(the rest: `git show 6c561ccc`)
 
 ### Plugins: a name differing only in case from an installed plugin is refused (Gemini's review, S-19)
 
-`133147e`, 2026-12-04
+`a6977881`, 2026-12-04
 
 What broke: on Windows and macOS (case-insensitive file systems) a plugin
 named EXIF-Rename installed into exif-rename's folder, replacing its code
@@ -1210,7 +1253,7 @@ installed_plugin_is_refused.
 
 ### Plugins: an install URL never reaches this machine or the local network, by its address, its resolved name, or a redirect (Gemini's review, S-19)
 
-`3a8abe3`, 2026-12-04
+`e24df38f`, 2026-12-04
 
 What broke: plugin_install_from_url took any https:// URL, so it would
 fetch from 127.0.0.1, the local network, or the cloud metadata address
@@ -1235,7 +1278,7 @@ a_name_resolving_only_to_local_addresses_is_refused.
 
 ### Provenance: a portable install's signing key lives in the stick's credential vault, and the plain key file is wiped (Gemini's review, S-48)
 
-`fce86f7`, 2026-12-04
+`931b2cea`, 2026-12-04
 
 What broke: the forensic signing key (ed25519) was a plain PEM file
 beside settings.toml, so on a portable install it sat unencrypted on the
@@ -1245,23 +1288,23 @@ Why: the key had one store, the file, on every kind of install; the
 portable credential vault (credentials.age, the user's passphrase) that
 cloud secrets already use was never used for it.
 
-(the rest: `git show fce86f7`)
+(the rest: `git show 931b2cea`)
 
 ### Report a bug: issues where anyone can file them, a picture of the window on send, the crash simulator for the developer only (the owner, 2026-12-03)
 
-`47221d8`, 2026-12-03
+`ee868a4f`, 2026-12-03
 
 The owner, 2026-12-03: reports with no server, the issue and the email the same,
 "the same image on both", the picture copied automatically; developer tools and
 test doors "only ... me using it myself for testing purposes".
 
-(the rest: `git show 47221d8`)
+(the rest: `git show ee868a4f`)
 
 ### Tree copy: the walk runs ahead of the copy again, so a job's totals are whole early (the app leg's copy.verify-progress red)
 
-`079e118`, 2026-12-03
+`bf9c0497`, 2026-12-03
 
-Since Gemini's O-2 (5ee850b: a copy permit before each file's task) the
+Since Gemini's O-2 (9c064e3: a copy permit before each file's task) the
 dispatcher held the walker's two-chunk channel for a chunk's whole copy,
 so the totals grew with the copy: the job's percent read 96 % of the
 first chunk (256 files, 8 MB), then fell to 34 % when the rest was found
@@ -1279,18 +1322,18 @@ freally-core test passes but the SECURITY.md doc test (red since
 
 ### Elevated helper: no link anywhere on either path, not only at its end (Gemini's review, S-4, critical)
 
-`c158edd`, 2026-12-03
+`fc6c2e04`, 2026-12-03
 
 The elevated copy opened src and dst with the no-follow flag, which
 guards only a path's last part: a junction or directory symlink above
 it redirected an elevated read or write anywhere on the disk (watched
 in the new test: a write through a junction overwrote the "victim").
 
-(the rest: `git show c158edd`)
+(the rest: `git show fc6c2e04`)
 
 ### Thumbnails: the cache's own month-old entries swept once a start (Gemini's review, O-24; the owner's yes, 2026-12-03: "thumbnail sweep only")
 
-`2b0bd8b`, 2026-12-03
+`d2547441`, 2026-12-03
 
 sweep_cache existed but nothing called it, held for the owner's word
 because the app would delete files of its own. Now it runs once a start,
@@ -1302,7 +1345,7 @@ held, as he said.
 
 ### One paste, drop or start of several items is ONE job: one row, one history row, one bar, one count, one countdown (owner's bug, 2026-12-02)
 
-`ccd325a`, 2026-12-02
+`3c47f366`, 2026-12-02
 
 A paste of 75 files from Explorer (the copy hook's hand-off) became 75
 jobs: 75 rows in the rail and 75 history rows, each file its own bar
@@ -1311,13 +1354,13 @@ landed. The window's own Add files, Add folders and drops went the same
 way: every route ends in shell::enqueue_jobs, which made a job per
 source.
 
-(the rest: `git show ccd325a`)
+(the rest: `git show 3c47f366`)
 
-### Resume after a crash skips the finished files by name, now that no rule asks (follows 1786f8e)
+### Resume after a crash skips the finished files by name, now that no rule asks (follows 00e061a)
 
-`54f7845`, 2026-12-02
+`6f9b7b90`, 2026-12-02
 
-1786f8e made a job started with no clash rule ask before replacing.
+00e061a made a job started with no clash rule ask before replacing.
 Resuming after a crash started its job with no rule and relied on the
 old default, Skip: the files finished before the crash are left as they
 are, and only those the crash left half-made are copied again
@@ -1327,7 +1370,7 @@ paste chooser's, which should ask.
 
 ### A job started with no clash rule asks before replacing, never skips silently (owner's bug, 2026-12-02)
 
-`1786f8e`, 2026-12-02
+`00e061a5`, 2026-12-02
 
 With Freally as the default copy handler, a shortcut dragged on the
 Desktop into a folder that already held one of its name was neither
@@ -1345,7 +1388,7 @@ profile (none by default) is still consulted first.
 
 ### Line endings: CRLF translation in one pass (Gemini's review, O-29)
 
-`7fa31ba`, 2026-12-02
+`cbf39b97`, 2026-12-02
 
 to_crlf normalized the file to LF into a whole copy, then expanded that
 into a second: two passes and two full-size buffers. One pass turns
@@ -1355,7 +1398,7 @@ trailing CR, LF CR, mixed runs).
 
 ### Onboarding QR made only when its modal opens; the staging dialog finds its groups in one pass (Gemini's review, O-28)
 
-`dad245d`, 2026-12-02
+`604c04f6`, 2026-12-02
 
 - The phone-onboarding modal made its QR code over IPC at every
   launch, open or not. It is made the first time the modal opens (and
@@ -1371,7 +1414,7 @@ many run at once, not how much work there is.
 
 ### Bench: the synthetic source written a mebibyte at a time, its size checked (Gemini's review, O-27)
 
-`5c5c00e`, 2026-12-02
+`88dc9b0a`, 2026-12-02
 
 xtask bench-vs wrote its synthetic source 256 bytes per call to an
 unbuffered file: about a million write calls for the default 256 MiB,
@@ -1383,7 +1426,7 @@ holds it is refused with a message.
 
 ### Phone dashboard polls only while it is seen, one wave at a time (Gemini's review, O-26)
 
-`ebef8f2`, 2026-12-02
+`02674248`, 2026-12-02
 
 The phone's dashboard asked the desktop for its jobs, history and
 totals every 5 s for good, with the app in the background too,
@@ -1399,7 +1442,7 @@ page compiles with Svelte 5's compiler with no warnings.
 
 ### UI: React and Fluent packages the Svelte app never imports are no longer listed (Gemini's review, O-25)
 
-`dc1a186`, 2026-12-02
+`81c27711`, 2026-12-02
 
 The app is Svelte; nothing in it imports React or Fluent (i18n.ts only
 names Fluent in a comment, and the kits' React layers aren't synced
@@ -1413,7 +1456,7 @@ them out.
 
 ### Hash panel's walk stops at its 2,000 rows; a cached thumbnail is written whole (Gemini's review, O-24, in part)
 
-`ca932f8`, 2026-12-02
+`8629ce44`, 2026-12-02
 
 - The hash panel shows 2,000 rows, but expand_targets had
   collect_files list and sort a whole tree first: millions of paths on
@@ -1438,7 +1481,7 @@ Not done here, each for a reason in the verdicts:
 
 ### Push notifications: one dispatcher per provider kept between jobs, every device at once (Gemini's review, O-23)
 
-`132c4e0`, 2026-12-02
+`aa55ef0a`, 2026-12-02
 
 Every finished job built a new signer and HTTP client for each paired
 device: FCM fetched a fresh OAuth token and every push opened a new
@@ -1450,7 +1493,7 @@ together.
 
 ### Drop Stack: a dispatch removes its entries in one save, each save its own temp file; a mount asks for its one history row (Gemini's review, O-22)
 
-`36467f5`, 2026-12-02
+`bd892ac0`, 2026-12-02
 
 - Dispatching the Drop Stack removed its entries one at a time, and
   each removal rewrote and renamed the whole dropstack.json: 2,000
@@ -1464,7 +1507,7 @@ together.
 
 ### Blocking work leaves the async workers: undo's move back, the history export, credential loads, the OTel flush (Gemini's review, O-21, part 4)
 
-`7bcb884`, 2026-12-02
+`ae6343f9`, 2026-12-02
 
 Async commands that did blocking work on their Tokio worker, stalling
 every task scheduled there:
@@ -1490,7 +1533,7 @@ second.
 
 ### Commands that read, seal, verify or write whole files run off the main thread (Gemini's review, O-21, part 3)
 
-`cdc0b1d`, 2026-12-02
+`38df1c45`, 2026-12-02
 
 A Tauri command without `async` runs on the main thread, and the
 window froze until it was done. Async now, their work on the blocking
@@ -1507,7 +1550,7 @@ moved there):
 
 ### Error log as a ring; a "keep both" rule finds its free name off the async worker (Gemini's review, O-21, part 1)
 
-`44ab795`, 2026-12-02
+`8780b5b0`, 2026-12-02
 
 - A full error log (10,000 entries) made room with Vec::remove(0),
   moving every entry for each error logged past the cap. The log is a
@@ -1518,7 +1561,7 @@ moved there):
 
 ### Conflict rules: each pattern compiled once and kept (Gemini's review, O-19)
 
-`a93625c`, 2026-12-02
+`1452dbcc`, 2026-12-02
 
 Every collision compiled each rule's glob into a regex twice, once to
 match the file's name and once its path: 2 x rules regex builds per
@@ -1530,7 +1573,7 @@ runs are compiled when first met, so nothing needs invalidating.
 
 ### Sync and watch: history read from its end, a pass reads its baselines once, an idle watcher sleeps (Gemini's review, O-18)
 
-`50f2c82`, 2026-12-02
+`2151f611`, 2026-12-02
 
 - recent_history parsed and sorted the whole history table, which only
   grows, to return its last few rows. Its keys sort as (timestamp,
@@ -1548,7 +1591,7 @@ runs are compiled when first met, so nothing needs invalidating.
 
 ### Backups: a restore looks its paths up in one index, the Borg export fetches each chunk by its hash, an S3 range read is one request (Gemini's review, O-17)
 
-`eae5752`, 2026-12-02
+`b42953e2`, 2026-12-02
 
 - restore_paths and restore_preview scanned every file of the
   snapshot for each path asked for: a 10,000-path restore from a
@@ -1572,7 +1615,7 @@ its own.
 
 ### Journal: a flush is one transaction, a job begins in one, a finished file is forgotten (Gemini's review, O-16)
 
-`a0fa2c6`, 2026-12-02
+`6180b8a7`, 2026-12-02
 
 - The sink's flush wrote each drained file in its own redb transaction,
   an fsync per file: a flush of 200 in-flight small files was 200
@@ -1585,7 +1628,7 @@ its own.
 
 ### Hash: a side of verify_pair that fails stops the other, and its error is the one returned (Gemini's review, O-15)
 
-`37a89d3`, 2026-12-02
+`33f7774b`, 2026-12-02
 
 verify_pair joined both hashes before looking at either: a source that
 was missing came back only once the destination had been hashed to its
@@ -1596,7 +1639,7 @@ that failed, never its sibling's "cancelled".
 
 ### Copy engine: a resume's prefix read once, one BLAKE3 for verify and the journal, the verify buffer sized to the file, buffers in whole blocks (Gemini's review, O-14)
 
-`ff14e4c`, 2026-12-02
+`ea0d7c12`, 2026-12-02
 
 - A resume hashed the destination's first bytes to decide, threw the
   hasher away, then read and hashed them all again to prime the
@@ -1617,7 +1660,7 @@ but it batches the short reads network drives return.
 
 ### Secure delete: a tree's drive probed once off the async worker, one buffer for every pass, no randomness thrown away (Gemini's review, O-13)
 
-`ac303a0`, 2026-12-02
+`2dd80592`, 2026-12-02
 
 - Every file of a tree probed its drive for the SSD advisory: on
   Windows a PowerShell run of up to two seconds, synchronously on the
@@ -1633,7 +1676,7 @@ but it batches the short reads network drives return.
 
 ### Diagnostics sampler: its own thread, at rest while no runner lives, rate over the time that went by (Gemini's review, O-12)
 
-`adf28ee`, 2026-12-02
+`9353a62f`, 2026-12-02
 
 The 1 Hz sampler ran on a Tokio worker for good: its PDH, /proc and
 sysinfo reads blocked the worker, and while nothing ran it still
@@ -1646,7 +1689,7 @@ whenever a round ran late; it divides by the time measured.
 
 ### Log tab: asks for the error log every 3 s while a job runs, not on every progress tick (Gemini's review, O-11)
 
-`0abda0c`, 2026-12-02
+`bb9c1c8b`, 2026-12-02
 
 The Log tab's effect read the job object, which is a new one on every
 progress tick, so each tick tore its 3 s poll down, set it up again and
@@ -1661,7 +1704,7 @@ props as a parent would.
 
 ### Activity list at scale: one shared pass, no re-sort mid-copy, a cached flush index, a faster pre-seed, capped long lists (Gemini's review, O-10)
 
-`cf408a6`, 2026-12-02
+`3eae9acb`, 2026-12-02
 
 With up to 250,000 rows in the activity list:
 - Each component scanned every row on every 100 ms flush: the running
@@ -1684,7 +1727,7 @@ With up to 250,000 rows in the activity list:
 
 ### Clipboard watcher: on its own thread, one handle and one read a look on Linux (Gemini's review, O-9)
 
-`5a918be`, 2026-12-02
+`6027063b`, 2026-12-02
 
 The watcher looked at the clipboard on a Tokio worker every half
 second. On Linux each look opened a new clipboard and read and hashed
@@ -1701,7 +1744,7 @@ Linux build and clippy run in WSL.
 
 ### Explorer hook: the handler's DLL loaded once, not every half second (Gemini's review, O-8)
 
-`d9a5099`, 2026-12-02
+`4c7b1e15`, 2026-12-02
 
 The watcher loaded the copy handler's DLL into the app again every
 round: a LoadLibraryW with no FreeLibrary (172,800 references a day),
@@ -1718,7 +1761,7 @@ the top-level windows.
 
 ### Repository commands do their scrypt, redb and disk work off the main thread (Gemini's review, O-7)
 
-`802b2d1`, 2026-12-02
+`4281a869`, 2026-12-02
 
 repository_create, _connect, _set_active, _change_password (scrypt,
 3 s and more), _remote_set (repo.stats), _list_keys and _remove_key
@@ -1731,7 +1774,7 @@ repository_list stays as it was: it only reads the settings in memory.
 
 ### Power poller: probes read on the blocking pool, only while the rules are on; battery manager and X11 session kept (Gemini's review, O-6)
 
-`945a07a`, 2026-12-02
+`52c39bc0`, 2026-12-02
 
 - The poller ran its probes (COM calls, the battery driver, a socket)
   on the async worker every five seconds. They run on the blocking
@@ -1754,7 +1797,7 @@ then reads once wanted. Linux build and tests run in WSL.
 
 ### Linux kernel copies run on the blocking pool, retry EINTR, and bound a chunk before narrowing it (Gemini's review, O-5)
 
-`f278a92`, 2026-12-02
+`2ea72f06`, 2026-12-02
 
 - Each 16 MiB copy_file_range or sendfile call ran on the async worker,
   so on a slow USB disk or NFS mount nothing else on it ran for the
@@ -1772,7 +1815,7 @@ time. The chunk math is tested with 4 GiB left.
 
 ### File server: S3 GETs stream, S3 lists page and walk off the async worker, SFTP's file calls leave it too (Gemini's review, O-4)
 
-`7d5bbe1`, 2026-12-02
+`d30297a8`, 2026-12-02
 
 - S3 GetObject read the whole object into memory before sending a byte;
   a large one could exhaust it. It streams from the file in 256 KiB
@@ -1793,7 +1836,7 @@ source pins keep the handler and the two S3 paths off the worker.
 
 ### Plugin host: the epoch ticker parks between hook calls, and a hook yields to the runtime (Gemini's review, O-3)
 
-`f29b561`, 2026-12-02
+`2516c26f`, 2026-12-02
 
 - The epoch ticker woke a thousand times a second for as long as a host
   lived, plugins running or not. It waits on a condvar while no hook
@@ -1811,7 +1854,7 @@ host yet, so today this ran in the crate's tests alone.
 
 ### Tree copy: a file's task spawned once a permit is free, finished ones reaped as it goes (Gemini's review, O-2)
 
-`5ee850b`, 2026-12-02
+`9c064e32`, 2026-12-02
 
 copy_tree_inner spawned a task for every file the walk found before
 taking a concurrency permit, and reaped none until the walk ended: a
@@ -1826,7 +1869,7 @@ runtime's live tasks: 402 at once before, a handful now.
 
 ### Journaled copies checkpoint every 2 s, not every 50 ms (Gemini's review, O-1)
 
-`8324399`, 2026-12-02
+`70cb56b8`, 2026-12-02
 
 A journaled copy checkpointed with every progress event: each time a
 flush, an fdatasync of the destination and a journal transaction,
@@ -1841,7 +1884,7 @@ The test paces a 4 MiB journaled copy to about two thirds of a second:
 
 ### Phone app: a 192 icon for install, no maskable claim its art can't keep, no language asked for nothing (Gemini's review, B-116)
 
-`77b8561`, 2026-12-02
+`7b634c7a`, 2026-12-02
 
 - Chromium installs a PWA that has a 192x192 icon, and the manifest had
   none. icon-192.png is resized from the 512 art.
@@ -1856,7 +1899,7 @@ The test paces a 4 MiB journaled copy to about two thirds of a second:
 
 ### CLI: --log-level used, flags nothing reads refused, a refused path exits 9, no nameless match in verify, an empty folder is 0 files (Gemini's review, B-115)
 
-`1aa43ab`, 2026-12-02
+`6cbb943f`, 2026-12-02
 
 - --log-level was taken and nothing used it: no tracing subscriber was
   installed. The engine's tracing goes to stderr at that level (stdout
@@ -1878,7 +1921,7 @@ Each smoke case and the verify test failed against the old code first.
 
 ### A button's failed IPC call is shown as a toast, not dropped (Gemini's review, B-114)
 
-`8141b8f`, 2026-12-02
+`6702e1cf`, 2026-12-02
 
 Buttons and menu items started an IPC call and dropped the promise it
 returned: a failure was an unhandled rejection, and the person saw
@@ -1893,7 +1936,7 @@ folder. The test pinning Don't resume's ask accepts the wrapper.
 
 ### Drop stack and paste chooser wear the theme chosen in Settings; the intro's fade timer cleared (Gemini's review, B-113)
 
-`2e2bb3f`, 2026-12-02
+`e9f40f3f`, 2026-12-02
 
 The two secondary windows applied the OS's theme once at their start:
 never the one chosen in Settings, never a change. followSavedTheme
@@ -1905,7 +1948,7 @@ app now. The intro cleared its hold timer but not its fade's.
 
 ### File server: running means running, plain HTTP answers only HTTP's verbs, a missing root refused, repeated signed headers signed whole (Gemini's review, B-112)
 
-`27496e6`, 2026-12-02
+`ae146f62`, 2026-12-02
 
 - server_status said running for a server whose task had ended (an
   error, a panic). ServerHandle::is_running asks the task.
@@ -1920,7 +1963,7 @@ app now. The intro cleared its hold timer but not its fade's.
 
 ### Intro: its record written on a fresh install, one hand-over; a failed task keeps its progress (Gemini's review, B-111)
 
-`344e4f3`, 2026-12-02
+`20bce0ff`, 2026-12-02
 
 - record_seen wrote beside the settings file without making its folder,
   which on a fresh install isn't there yet: the write failed, and the
@@ -1934,7 +1977,7 @@ app now. The intro cleared its hold timer but not its fade's.
 
 ### Show in folder: a trailing backslash no longer escapes the quote, relative paths made whole, off the main thread (Gemini's review, B-110)
 
-`ec1c5e0`, 2026-12-02
+`4016cecb`, 2026-12-02
 
 - Explorer's /select,"C:\dir\" read the trailing backslash as escaping
   the closing quote and opened the wrong folder. Trailing separators go;
@@ -1950,7 +1993,7 @@ absolute path can't be read as one.
 
 ### Phone: stays connected when only the broker drops, old peers can't end new ones, hello first and under its own name, live files keyed by number (Gemini's review, B-109)
 
-`0a0379b`, 2026-12-02
+`217efa65`, 2026-12-02
 
 - PeerJS's "disconnected" is the broker going, not the data channel,
   which keeps working; the phone read it as the session's end and
@@ -1970,11 +2013,11 @@ absolute path can't be read as one.
   first and repeats for two ticks a millisecond apart; Svelte 5
   refuses a repeated key. Each has its own number.
 
-(the rest: `git show 0a0379b`)
+(the rest: `git show 217efa65`)
 
 ### Only the newest answer shown, one UAC prompt per click, folders to the group that asked (Gemini's review, B-108)
 
-`076ee26`, 2026-12-02
+`01839dbc`, 2026-12-02
 
 Six components asked the backend again before an earlier ask had
 answered, and showed whichever answered last, even the older. Newest
@@ -1999,7 +2042,7 @@ was another group, or none.
 
 ### Preflight stops a copy onto a full disk; arrow keys move in the job list; start-with-OS waits for Apply; conflict dialog closes once (Gemini's review, B-107)
 
-`09df5fa`, 2026-12-02
+`4107dde0`, 2026-12-02
 
 - destination_free_bytes answered 0 when it couldn't read the volume,
   the same as a full disk, and the preflight read 0 as "couldn't tell":
@@ -2020,7 +2063,7 @@ was another group, or none.
 
 ### Job boost: cleared once its job ends, and a cleared boost not kept when the next fails (Gemini's review, B-106)
 
-`ac10837`, 2026-12-02
+`19f9f85c`, 2026-12-02
 
 A boost pauses the boosted job's running siblings until it's cleared,
 and Clear Boost was offered only while the job was active: a boosted
@@ -2032,7 +2075,7 @@ was tried again; it's dropped as soon as it's cleared.
 
 ### Window: no listener or timer outlives its component, and toasts keyed by their own number (Gemini's review, B-105)
 
-`aba965e`, 2026-12-02
+`4f338223`, 2026-12-02
 
 Components awaited listen(...)/onEvent(...) and kept the stop it
 returned. One that unmounted (a Settings tab switched away from, a
@@ -2055,7 +2098,7 @@ their 4.5 s shared a key, which Svelte 5 refuses. They have numbers.
 
 ### xtask release: pnpm run by the path that was found (Gemini's review, B-104)
 
-`440c598`, 2026-12-02
+`60b1b065`, 2026-12-02
 
 On Windows Command::new("pnpm") looks only for pnpm.exe, while pnpm
 installs a pnpm.cmd shim: which() found it, the path was thrown away,
@@ -2065,7 +2108,7 @@ to start, the resolved path runs.
 
 ### freally-i18n: its docs say what it is, a placeholder (Gemini's review, B-103)
 
-`fc87215`, 2026-12-02
+`d9bd9d8e`, 2026-12-02
 
 The crate's docs described a Fluent loader, a t!() macro family and
 loader/bundle/macros modules, none of which exists here or anywhere; its
@@ -2076,7 +2119,7 @@ xtask i18n-lint. Writing a loader nothing calls would be speculative.
 
 ### CLI: config keys checked and typed, reset keeps this machine's records, and every command tells a person and a script alike (Gemini's review, B-101)
 
-`337790f`, 2026-12-02
+`18494d1e`, 2026-12-02
 
 - config set wrote a key that isn't there (a typo, or the snake_case
   of --help's own example transfer.buffer_size) and the round trip
@@ -2096,7 +2139,7 @@ xtask i18n-lint. Writing a loader nothing calls would be speculative.
 
 ### Settings: saves at once each land whole, and portable bookmarks in any case and never climbing out (Gemini's review, B-100)
 
-`94e9fbf`, 2026-12-02
+`733c4838`, 2026-12-02
 
 - Settings::save_to and ProfileStore::write_profile staged through one
   fixed .tmp name, so two writers at once (the window and the CLI)
@@ -2116,7 +2159,7 @@ CompressionLevel::clamp).
 
 ### Decrypt: a locked SSH key opens with its passphrase, and a folder import passes over what isn't an identity (Gemini's review, B-99)
 
-`47c8338`, 2026-12-02
+`0bc2354b`, 2026-12-02
 
 - add_ssh took a passphrase and threw it away, so an SSH key locked
   with one could never be used. The key is now given to age with the
@@ -2135,7 +2178,7 @@ otherwise now says so.
 
 ### Cloud: no remote file deleted for a local failure, SFTP folders made, a missing upload caught, and OAuth answered after its check (Gemini's review, B-98)
 
-`c07ade1`, 2026-12-02
+`e729068b`, 2026-12-02
 
 - A streamed upload whose local file wouldn't open, before any writer
   existed, still ran the failed upload's cleanup and deleted the remote
@@ -2154,7 +2197,7 @@ otherwise now says so.
 
 ### Mobile push: one APNs token for its pushes, error bodies bounded, and the QR's scale checked (Gemini's review, B-97)
 
-`6d5a944`, 2026-12-02
+`af038acd`, 2026-12-02
 
 - APNs refuses a provider that mints a new token more often than every
   20 minutes (429, TooManyProviderTokenUpdates), and ApnsSigner signed
@@ -2169,7 +2212,7 @@ otherwise now says so.
 
 ### Audit log WORM: the log reopens on Windows, and the flag is set on the sink's own file (Gemini's review, B-96)
 
-`fb38161`, 2026-12-02
+`a1642fd9`, 2026-12-02
 
 - Windows' write-once guard was the read-only attribute, which also
   refuses the append open that reopens the log: from the second start
@@ -2190,7 +2233,7 @@ macOS module compiled and linted alone for aarch64-apple-darwin.
 
 ### Bottleneck: a reading that isn't a number can't hide a busy disk (Gemini's review, B-95)
 
-`573810a`, 2026-12-02
+`c588ac63`, 2026-12-02
 
 classify_snapshot picked the most saturated resource with total_cmp,
 which orders NaN above 100: a NaN reading (a CPU counter's first
@@ -2200,7 +2243,7 @@ as 0 there.
 
 ### VSS: COM left as found, and a shadow that can't be described isn't left on the volume (Gemini's review, B-94)
 
-`238ef14`, 2026-12-02
+`34b18a98`, 2026-12-02
 
 - Every CoInitializeEx, S_FALSE included, adds to the thread's count
   and wants its CoUninitialize; none was ever made. ensure_com_initialised
@@ -2215,7 +2258,7 @@ as 0 there.
 
 ### Shell extension: a copy's items read without using them up, failures never S_OK, and the DLL's whole path (Gemini's review, B-93)
 
-`8b28c7d`, 2026-12-02
+`e88c5c8e`, 2026-12-02
 
 - Reading a copy's items ran the caller's IEnumShellItems to its end.
   The operation keeps that enumerator to perform from, so when the
@@ -2236,7 +2279,7 @@ in-process tests rely on.
 
 ### Windows native copy: one Started for a sparse file, empty files copied, and the real volume's sector size (Gemini's review, B-92)
 
-`5f78f5a`, 2026-12-02
+`ae52b6b3`, 2026-12-02
 
 - A sparse source on Windows 11 22H2+ goes through CopyFile2, which
   sends its own Started and runs its own progress watch, after the
@@ -2251,11 +2294,11 @@ in-process tests rely on.
   u16, which wrapped past 65,535; more than fit is refused. The NTFS
   stream search closes its handle on every way out (a guard).
 
-(the rest: `git show 5f78f5a`)
+(the rest: `git show ae52b6b3`)
 
 ### Hourly backups: due through a repeated fall-back hour (Gemini's review, B-91)
 
-`6cafd69`, 2026-12-02
+`a6191295`, 2026-12-02
 
 The hourly schedule found the top of the hour with with_minute(0),
 which re-resolves the local time and gives up (single() -> None) in the
@@ -2267,7 +2310,7 @@ and failed at the first one before the change.
 
 ### History: deletes whole or not at all, a panic doesn't end it, hashes exact, and search folds case past ASCII (Gemini's review, B-90)
 
-`8cc631b`, 2026-12-02
+`9915e4a3`, 2026-12-02
 
 - delete_job and clear_all ran their two DELETEs outside a transaction,
   so a failure between them left a job without its items; each runs in
@@ -2289,7 +2332,7 @@ a write waits out another program's exclusive lock).
 
 ### Dry run and path rules: a deep tree walked on the heap, and three Windows edge cases (Gemini's review, B-89)
 
-`40cc7b3`, 2026-12-02
+`bd49dcee`, 2026-12-02
 
 - compute_tree_diff's walk recursed once per folder level, so a deep
   enough tree overflowed the walking thread's stack (the test, on a
@@ -2310,7 +2353,7 @@ junction-cycle part doesn't hold.
 
 ### Engine: every copy path ends once, cleans up after itself, and a move skips nothing a copy does (Gemini's review, B-88)
 
-`6b49cf2`, 2026-12-02
+`d1034d96`, 2026-12-02
 
 - The transform, cloud, sparse and symlink paths sent their own
   Completed whatever the source-stability guard asked, so a torn file
@@ -2332,11 +2375,11 @@ junction-cycle part doesn't hold.
   counted only data written, so a sparse file's bar (and the tree's
   totals) stopped short; it reports …
 
-(the rest: `git show 6b49cf2`)
+(the rest: `git show d1034d96`)
 
 ### Queues: a job's first end stands, and no job routed into a pruned queue (Gemini's review, B-87)
 
-`24f1344`, 2026-12-02
+`c880f0c8`, 2026-12-02
 
 - mark_completed and mark_failed overwrote any other end, so a cancel
   that raced the last write was reported as a success, and a failure
@@ -2353,7 +2396,7 @@ junction-cycle part doesn't hold.
 
 ### Clipboard: a paste read in one session, local file URIs only, and the Mac's pools drained (Gemini's review, B-86)
 
-`0db990e`, 2026-12-02
+`4d1c40a5`, 2026-12-02
 
 - Windows: a paste opened the clipboard twice, once for the files and
   once for Explorer's cut/copy flag; another app holding it at the
@@ -2377,7 +2420,7 @@ Apple's SDK for its C dependencies).
 
 ### Backup sources: filters editable, and a failed run always said so (Gemini's review, B-85)
 
-`5358e38`, 2026-12-02
+`d0cdd568`, 2026-12-02
 
 - A source's include filter and its skip-hidden switch, saved by an
   add, were never sent back (SourceConfigDto) and an edit couldn't
@@ -2393,7 +2436,7 @@ Apple's SDK for its C dependencies).
 
 ### File list import: a root holds whole folders only, in any case on Windows (Gemini's review, B-84)
 
-`2058ed9`, 2026-12-02
+`f3a45a05`, 2026-12-02
 
 common_root's Windows fallback compared lowercased strings, so a
 Photos folder "contained" Photos2026 and the suggested root came out
@@ -2403,7 +2446,7 @@ now use strip_root: whole components, compared in any case on Windows.
 
 ### Filename doctor: names cut by UTF-16 units, and the folders on the way judged too (Gemini's review, B-83)
 
-`de5be1d`, 2026-12-02
+`a06c5b94`, 2026-12-02
 
 - An over-long name was cut to 255 characters, while the limit (and the
   doctor's own check) counts UTF-16 units: a name of emoji stayed too
@@ -2418,7 +2461,7 @@ now use strip_root: whole components, compared in any case on Windows.
 
 ### Trash and undo: every outcome counted, Ctrl+Z past an undone job, and the undo's record right (Gemini's review, B-82)
 
-`14e809c`, 2026-12-02
+`dc13f564`, 2026-12-02
 
 - trash_delete counted the batch only inside the history branches, so
   with history on and its start record failing it reported 0 trashed
@@ -2435,7 +2478,7 @@ now use strip_root: whole components, compared in any case on Windows.
 
 ### Shell translations: a regional or cased tag gets its language (Gemini's review, B-81)
 
-`f2c0f1c`, 2026-12-02
+`1d8cc1d5`, 2026-12-02
 
 translations() looked the tag up exactly, so es-MX, pt-br or FR fell to
 English (the tray and the shell's own words), and normalise() matched
@@ -2445,7 +2488,7 @@ only with a region (zh -> zh-CN, pt-PT -> pt-BR).
 
 ### Collaboration roster: no stray admin key minted, and changes one at a time (Gemini's review, B-80)
 
-`04dcbf6`, 2026-12-02
+`91621fdb`, 2026-12-02
 
 collab_add_member fetched the admin key before reading the roster, and
 fetching minted and stored a fresh key when the store had none. On an
@@ -2467,7 +2510,7 @@ a debug build).
 
 ### Power rules: new jobs and saved Settings seen, and a thermal percent made a real cap (Gemini's review, B-79)
 
-`006dc35`, 2026-12-02
+`27a83f19`, 2026-12-02
 
 - The rules heard only the hardware: a job enqueued while on battery,
   metered or too hot ran on, and a changed rule waited for the next
@@ -2490,7 +2533,7 @@ a debug build).
 
 ### Live mirror: one per pair, both sides watched, Settings' engine, and stopped with its pair (Gemini's review, B-78)
 
-`2dca715`, 2026-12-02
+`ee2170c5`, 2026-12-02
 
 - Two starts could both pass `contains` before either inserted:
   try_claim checks and inserts under one lock.
@@ -2509,7 +2552,7 @@ a debug build).
 
 ### Explorer's icon: its size checked before a buffer is made for it (Gemini's review, B-77)
 
-`9e0c48e`, 2026-12-02
+`38b43769`, 2026-12-02
 
 explorer_icon_png sized its pixel buffer as (w * h * 4) as usize from
 the bitmap Windows reported, unchecked: a zero or negative side, or a
@@ -2518,7 +2561,7 @@ takes only 1 to 1024 a side, and the icon is skipped otherwise.
 
 ### Exit with running jobs: the cancelled runners finish their writes first (Gemini's review, B-76)
 
-`dc88261`, 2026-12-02
+`d5f97b14`, 2026-12-02
 
 On "Exit and cancel the running jobs?", app.exit(0) came straight after
 the cancel, before each runner wrote its cancelled status to the journal
@@ -2532,7 +2575,7 @@ the runner's last writes.
 
 ### Bandwidth source: a rule named only while its condition holds (Gemini's review, B-75)
 
-`e3de023`, 2026-12-02
+`aa931eef`, 2026-12-02
 
 build_shape_rate_dto reported "auto-cellular", "auto-metered" or
 "auto-battery" whenever such a rule was set, on any network and any
@@ -2547,7 +2590,7 @@ there is no progress yet for it to reset.
 
 ### History re-runs and scripted enqueues: Settings' options, and checked paths (Gemini's review, B-74)
 
-`6971484`, 2026-12-02
+`bec6ace8`, 2026-12-02
 
 A re-run from History built bare engine defaults: no verification, no
 timestamps, ACLs, sparseness or source-stability policy, and the
@@ -2566,7 +2609,7 @@ list is still copied whole, the same way every run.
 
 ### Size walks: the deadline checked at every entry, and no recursion (Gemini's review, B-73)
 
-`6c81113`, 2026-12-02
+`2af98a1c`, 2026-12-02
 
 path_total_bytes checked its 2-second budget only between roots, so one
 big root ran past it; every size walk and the streaming file walk
@@ -2581,7 +2624,7 @@ depth-first order.
 
 ### Settings saves: the lock held from the read to the swap, so no save is lost (Gemini's review, B-72)
 
-`bea5dce`, 2026-12-02
+`4e07c880`, 2026-12-02
 
 update_settings carried the backend-owned groups (pins, remotes,
 repositories, the EULA acceptance...) from a snapshot taken before the
@@ -2607,7 +2650,7 @@ before this push.
 
 ### OPAL encoders: their bounds checked in every build (Gemini's review, S-72)
 
-`9e98bdc`, 2026-12-02
+`3f1772fc`, 2026-12-02
 
 tiny_uint, short_bytes and medium_bytes checked their ranges with
 debug_assert! only. A release build folded an out-of-range value or
@@ -2626,7 +2669,7 @@ security review) before this push.
 
 ### Elevated helpers: request lines read to a limit (Gemini's review, S-71)
 
-`4871ec2`, 2026-12-02
+`b2a10f99`, 2026-12-02
 
 Both elevated helpers read each request line whole, as long as the
 peer liked, into memory.
@@ -2650,7 +2693,7 @@ code review, security review) before this push.
 
 ### Windows installer: no downgrade over a newer version (Gemini's review, S-70)
 
-`0ccb409`, 2026-12-02
+`7f9331e3`, 2026-12-02
 
 bundle.windows.allowDowngrades was true, so an older build, with
 whatever it had not yet fixed, could install over a newer one. It is
@@ -2666,7 +2709,7 @@ whether they follow is noted for the owner.
 
 ### Elevation: the grant recorded only once consent is given, and retried files written back to the job (Gemini's review, S-69)
 
-`780944f`, 2026-12-02
+`385d228b`, 2026-12-02
 
 - elevate_batch_apply recorded ElevationGranted before the UAC/polkit
   prompt, so a cancelled consent read in the audit log as a grant. Tier
@@ -2684,11 +2727,11 @@ whether they follow is noted for the owner.
   job's files_ok / files_failed with them, in one transaction. A row
   that was not failed is left alone.
 
-(the rest: `git show 780944f`)
+(the rest: `git show 385d228b`)
 
 ### Ask before an action that cannot be undone (Gemini's review, S-68)
 
-`ec49a5b`, 2026-12-02
+`a2ade060`, 2026-12-02
 
 Nine actions ran on a single click with no way back. Each now asks
 first, through askConfirm (which waits for the answer), before the call
@@ -2709,11 +2752,11 @@ Nine new messages in all 18 locales, each in that locale's existing
 words for snapshot, repository, profile and so on (written by Claude;
 a native speaker's read is welcome).
 
-(the rest: `git show ec49a5b`)
+(the rest: `git show a2ade060`)
 
 ### Settings and the repository wizard: secrets cleared on close, the Pushover token hidden (Gemini's review, S-67)
 
-`02e876a`, 2026-12-02
+`d4fc2c2b`, 2026-12-02
 
 Both dialogs stay mounted while closed, so what they held was there
 again on the next open:
@@ -2741,7 +2784,7 @@ push.
 
 ### Mobile: the install QR always encodes the published phone app; a broker address takes no path (Gemini's review, S-66)
 
-`d9a8343`, 2026-12-02
+`47a08238`, 2026-12-02
 
 - mobile_onboarding_qr took an address from the page and encoded
   whatever came into the install QR: a javascript: URL or a look-alike
@@ -2762,7 +2805,7 @@ push.
 
 ### Prune by the engine's clock, never the page's (Gemini's review, S-65)
 
-`1a41f72`, 2026-12-02
+`c017769b`, 2026-12-02
 
 repository_prune_policy, repository_prune and repository_prune_preview
 took `now_ms` over IPC and measured snapshot ages against it. A page
@@ -2785,7 +2828,7 @@ review, security review) before this push.
 
 ### CSV exports: a cell that reads as a formula is made text; the certificate's signing key read first and capped (Gemini's review, S-64)
 
-`acfdd9d`, 2026-12-02
+`4438dd29`, 2026-12-02
 
 - CSV: the failed-items, preflight, certificate, error-log and history
   exports wrote file names and error messages as they were, so a name
@@ -2805,11 +2848,11 @@ review, security review) before this push.
   is now read first, off the async thread (spawn_blocking), refused
   unread past 16 KiB; only then is anything written.
 
-(the rest: `git show acfdd9d`)
+(the rest: `git show 4438dd29`)
 
 ### Autostart: the Linux entry escaped by the Desktop Entry rules, and no control characters (Gemini's review, S-63)
 
-`2dcac69`, 2026-12-02
+`377d8aa3`, 2026-12-02
 
 render_desktop_entry escaped only `"` in the program path, and with a
 single backslash where the string rule needs it doubled. An install
@@ -2832,7 +2875,7 @@ Linux (WSL); clippy -D warnings clean on both. Reviewed by Claude
 
 ### Watcher: every path of an event checked against the root, and no `..` in an unresolved one (Gemini's review, S-62)
 
-`eb57f25`, 2026-12-02
+`987f9cab`, 2026-12-02
 
 - Only an event's first path was checked against the watched root. A
   rename out of the root came through as Renamed(inside, outside),
@@ -2854,7 +2897,7 @@ Linux (WSL); clippy -D warnings clean on both. Reviewed by Claude
 
 ### Mount: no placeholder chunk store at a fixed temp path (Gemini's review, S-61)
 
-`4fe1b8e`, 2026-12-02
+`e71e8b53`, 2026-12-02
 
 With no chunk store given, the FUSE and WinFsp backends each opened a
 placeholder store at <temp>/freally-mount-empty-<pid> (and
@@ -2878,7 +2921,7 @@ its change mirrors the FUSE one line for line. Reviewed by Claude
 
 ### Cloud: a real Azure account name, no SFTP path above the root, owner-only credential temp files, redacted OAuth Debug, provider-only device pages (Gemini's review, S-60)
 
-`1126d93`, 2026-12-02
+`c704c742`, 2026-12-02
 
 - Azure: the account name went into the endpoint's host as typed, so
   `evil.example/x?` or `a@b` sent the requests, and the account key,
@@ -2901,11 +2944,11 @@ its change mirrors the FUSE one line for line. Reviewed by Claude
 - OAuth device flow: any HTTPS page the response named was opened in
   the browser. …
 
-(the rest: `git show 1126d93`)
+(the rest: `git show c704c742`)
 
 ### Plugins: bounded reads, no WAT parser in shipped builds, safe capability scopes, and only declared hooks run (Gemini's review, S-59)
 
-`537b0fe`, 2026-12-02
+`ff36821d`, 2026-12-02
 
 - The plugin module and its plugin.toml were read whole, whatever their
   size. read_capped() refuses past 64 MB (the module) and 64 KB (the
@@ -2926,11 +2969,11 @@ Kept as it was: the compile-before-manifest order, which the existing
 tests pin for their diagnostics. With both reads capped, the order no
 longer decides how much work a bad plugin can cause.
 
-(the rest: `git show 537b0fe`)
+(the rest: `git show ff36821d`)
 
 ### Recovery UI: security headers on every response, no empty token, and bounded queries (Gemini's review, S-58)
 
-`1d65250`, 2026-12-02
+`b689347d`, 2026-12-02
 
 - The recovery pages carried no security headers, though tower-http's
   set-header layer was already a dependency. Every response, the 401
@@ -2947,11 +2990,11 @@ longer decides how much work a bad plugin can cause.
   History::items_for_page (LIMIT), and says "Showing the first 2000
   items" when the list is cut.
 
-(the rest: `git show 1d65250`)
+(the rest: `git show b689347d`)
 
 ### SFTP and HTTP servers: bounded handles, channels and writes, the root protected, secrets compared by digest (Gemini's review, S-57)
 
-`e7e7d29`, 2026-12-02
+`38238660`, 2026-12-02
 
 File Manager's homelab server (freally-server):
 - Open SFTP handles were unbounded, so a client could hold file
@@ -2974,11 +3017,11 @@ File Manager's homelab server (freally-server):
   prober the secret's length. Both now go through secret_eq(), which
   …
 
-(the rest: `git show e7e7d29`)
+(the rest: `git show 38238660`)
 
 ### System paste and CLI enqueue: links are never followed, the verb is checked, and the manifest is bounded (Gemini's review, S-56)
 
-`b2a52a3`, 2026-12-02
+`badf0712`, 2026-12-02
 
 - plain_transfer (the "System copy / move" paste on Linux and macOS)
   followed symlinks as it recursed. A link to its own folder recursed
@@ -2997,11 +3040,11 @@ File Manager's homelab server (freally-server):
   through the same traversal check as the argv paths. `--relative-to`,
   which shapes where each file lands, gets that check too.
 
-(the rest: `git show b2a52a3`)
+(the rest: `git show badf0712`)
 
 ### Bug reports: the home path and username are scrubbed in every spelling, and crash files are capped and owner-only (Gemini's review, S-55)
 
-`f856bad`, 2026-12-02
+`5e81627a`, 2026-12-02
 
 - scrub() replaced the home path only in the exact spelling the OS gave
   it, case and separators included. A Windows backtrace or log spells
@@ -3018,11 +3061,11 @@ File Manager's homelab server (freally-server):
   and a nanosecond stamp, so two crashes in one millisecond no longer
   share a name.
 
-(the rest: `git show f856bad`)
+(the rest: `git show 5e81627a`)
 
 ### Windows tools are started from Windows' own folders, never by bare name; logoff uses the real uid (Gemini's review, S-54)
 
-`a2ad9e2`, 2026-12-02
+`3c778bda`, 2026-12-02
 
 shutdown, rundll32, reg, explorer and powershell were started by bare
 name. Rust's Command looks in the app's own folder before System32, so a
@@ -3046,11 +3089,11 @@ whatever the environment says. It now passes the process's real uid
 Not changed: the two `cmd /C mklink` launches in freally-sync are in
 tests.
 
-(the rest: `git show a2ad9e2`)
+(the rest: `git show 3c778bda`)
 
 ### Elevated runs: each argument is quoted so Windows reads it back whole (Gemini's review, S-53)
 
-`a188826`, 2026-12-02
+`aa02ec99`, 2026-12-02
 
 run_self_elevated passed its arguments to ShellExecuteEx's
 lpParameters joined by spaces, as given. An argument holding a space, a
@@ -3076,7 +3119,7 @@ review) before this push.
 
 ### macOS Finder copy: only absolute paths reach osascript, so none can be read as an option (Gemini's review, S-52)
 
-`36ad5ad`, 2026-12-02
+`fc44df1e`, 2026-12-02
 
 The Finder copy ran `osascript -e <script> <destination> <sources…>`.
 osascript reads its options up to the first non-option, so a
@@ -3093,11 +3136,11 @@ be checked here (the owner has no Mac), and if it did, `item 1 of argv`
 would no longer be the destination and every Finder copy would break.
 The absolute-path rule closes the hole on its own.
 
-(the rest: `git show 36ad5ad`)
+(the rest: `git show fc44df1e`)
 
 ### Power: the thermal probe asks the OS, so a throttled CPU is seen at all (Gemini's review, B-57)
 
-`2cb2bef`, 2026-12-02
+`3f8fbeca`, 2026-12-02
 
 RealThermalProbe read CPUID leaf 0x16 and compared its base frequency with
 its maximum turbo. Both are fixed spec numbers, not live readings, and the
@@ -3119,11 +3162,11 @@ It now asks the OS (ThermalKind::OsReported):
   pause copies on a cool laptop.
 - Elsewhere, or when the OS does not say: not throttling, kind Unknown.
 
-(the rest: `git show 2cb2bef`)
+(the rest: `git show 3f8fbeca`)
 
 ### Remote cache: each write its own temp file, a failed refresh evicts; listing by prefix pinned (Gemini's review, B-47)
 
-`10072c9`, 2026-12-02
+`03d7d6f0`, 2026-12-02
 
 Gemini's B-47 had three parts.
 
@@ -3144,11 +3187,11 @@ Gemini's B-47 had three parts.
    now pins it (pack-1 and pack-2 listed, index-1 not), so a future OpenDAL
    that changes this fails here, not in the chunk store's accounting.
 
-(the rest: `git show 10072c9`)
+(the rest: `git show 03d7d6f0`)
 
 ### Chunker: streaming cuts what the whole file cuts, at file offsets, through short and interrupted reads (Gemini's review, B-45)
 
-`9f488fb`, 2026-12-02
+`7ef8e147`, 2026-12-02
 
 chunk_reader, the path every repository ingest takes, had four faults:
 
@@ -3170,11 +3213,11 @@ Existing repositories stay readable (manifests hold their chunk refs); a
 file streamed before this may dedup a little less against the same file
 streamed after.
 
-(the rest: `git show 9f488fb`)
+(the rest: `git show 7ef8e147`)
 
 ### File list: a filter applied while scrolled down draws its rows (Gemini's review, B-70)
 
-`33a340f`, 2026-12-02
+`11d2bf60`, 2026-12-02
 
 The File list draws only the rows around the scroll position it was last
 told. Switching the Show filter (all, in flight, done, failed) while
@@ -3195,7 +3238,7 @@ tests; svelte-check 0/0; the new test prettier-clean. Reviewed by Claude
 
 ### Settings: long paths and provenance get their dot and their defaults; Import asks no browser prompt (Gemini's review, B-69)
 
-`2922c72`, 2026-12-02
+`994abcdd`, 2026-12-02
 
 Gemini's B-69 had three parts.
 
@@ -3219,11 +3262,11 @@ Gemini's B-69 had three parts.
    settings-profile-import-prompt string is no longer used and is left in
    the locales.
 
-(the rest: `git show 2922c72`)
+(the rest: `git show 994abcdd`)
 
 ### Options tab: every choice it shows reaches the job, in the engine's own words (Gemini's review, B-68)
 
-`5eb274d`, 2026-12-02
+`2b3dc13a`, 2026-12-02
 
 The main window's Options tab said its choices apply to the next job
 started there. Gemini found, and I confirmed:
@@ -3243,11 +3286,11 @@ changed here, so a drive's own count still applies until then; Save as
 default reads the settings fresh and lays the tab's transfer section over
 them.
 
-(the rest: `git show 5eb274d`)
+(the rest: `git show 2b3dc13a`)
 
 ### Compact view: the prompts stay, a question brings the window back, When done fires (Gemini's review, B-67)
 
-`3a891b6`, 2026-12-02
+`8c1f98be`, 2026-12-02
 
 The compact view replaced the whole main view, prompts included: the error
 prompt or drawer, the collision batch, the drop and paste dialogs, the resume
@@ -3267,11 +3310,11 @@ never fired its When done action.
   answered unattended, the paste chooser, a drop to place) brings the full
   window back, since 680 x 220 cannot show its prompt.
 
-(the rest: `git show 3a891b6`)
+(the rest: `git show 8c1f98be`)
 
 ### Drop dialog: closing it during the preflight starts nothing and leaks nothing (Gemini's review, B-66)
 
-`d94f0cf`, 2026-12-02
+`5e1d5304`, 2026-12-02
 
 The Cancel button is disabled while the dialog is busy, but Escape, the
 backdrop and the close button still cleared the drop, which unmounted the
@@ -3289,11 +3332,11 @@ registered outside the try, so a failure there left the dialog busy.
 - PreflightModal: a probe that answers after the modal has gone reports
   nothing.
 
-(the rest: `git show d94f0cf`)
+(the rest: `git show 5e1d5304`)
 
 ### Resume prompt: auto-resume starts each interrupted job once (Gemini's review, B-65)
 
-`fa7992d`, 2026-12-02
+`2d821526`, 2026-12-02
 
 With "resume interrupted jobs automatically" on, the prompt's $effect started
 resumeAll() whenever rows were left. Each resume removed its row, which ran
@@ -3312,7 +3355,7 @@ Reviewed by Claude (simplify, code review, security review) before this push.
 
 ### CLI apply: a move moves, and the spec's options reach the engine (Gemini's review, B-60)
 
-`cb412e6`, 2026-12-02
+`0712455c`, 2026-12-02
 
 `freally apply` ran every planned action through copy_file with
 CopyOptions::default(). A `kind = "move"` spec copied and left every source in
@@ -3334,11 +3377,11 @@ an unreadable backoff. preserve.sparseness and preserve.security_metadata are
 kept on as the engine's default; as plain booleans they cannot tell "absent"
 from "no". Completions, retries and failures are said in human mode too.
 
-(the rest: `git show cb412e6`)
+(the rest: `git show 0712455c`)
 
 ### CLI: a single file plans into the folder, and several sources need a folder (Gemini's review, B-61)
 
-`6ed5231`, 2026-12-02
+`f63bf749`, 2026-12-02
 
 - plan_jobspec joined each entry's path relative to its source onto the
   destination. For a single-file source that relative path is empty, so the
@@ -3358,7 +3401,7 @@ before this push.
 
 ### Salvage: manifest gaps held to the file, a full destination stops the run, a folder is refused (Gemini's review, B-64)
 
-`4122104`, 2026-12-02
+`26e32451`, 2026-12-02
 
 Salvage copies a failing file block by block, zero-filling what will not read
 and mapping those gaps in a manifest so a later run retries only them.
@@ -3375,11 +3418,11 @@ and mapping those gaps in a manifest so a later run retries only them.
 - On Linux a folder opens like a file and was "salvaged" into a file of failed
   reads. The source must be a file.
 
-(the rest: `git show 4122104`)
+(the rest: `git show 26e32451`)
 
 ### Perceptual: similarity is measured over the hash's own 40 bits (Gemini's review, B-63)
 
-`5d5783c`, 2026-12-02
+`b7a7c63f`, 2026-12-02
 
 The image fingerprint is the default 8x8 DoubleGradient hash: 5 bytes, 40 bits,
 folded into a u64. similarity() divided the Hamming distance by 64. Two hashes
@@ -3398,7 +3441,7 @@ security review) before this push.
 
 ### Bandwidth shape: off lets nothing through, the same cap grants no fresh burst, and the unit helpers saturate (Gemini's review, B-59)
 
-`8bd14af`, 2026-12-02
+`23fa7256`, 2026-12-02
 
 - A cap of 0 ("off", as a bandwidth schedule sets it) was built as 1 byte a
   second with a burst of 1, so bytes still went through during an off window.
@@ -3421,7 +3464,7 @@ clippy -D warnings clean; rustfmt clean; the app builds. Reviewed by Claude
 
 ### Journal: a late checkpoint never turns a finished file back to in-flight (Gemini's review, B-58)
 
-`6d832b9`, 2026-12-02
+`38ec2685`, 2026-12-02
 
 The journal sink drains its pending checkpoints while holding its lock, but
 commits them to redb after releasing it. A finish_file on another thread could
@@ -3439,7 +3482,7 @@ review) before this push.
 
 ### restic export: the MAC key's r is stored clamped, as restic's own keys are (Gemini's review, B-46)
 
-`b57e8ac`, 2026-12-02
+`a12e615f`, 2026-12-02
 
 random_master_key stored `mac.r` as 16 raw random bytes. Gemini reports restic
 rejects such keys. I believe that overstates it: as far as I know restic's
@@ -3458,7 +3501,7 @@ code review, security review) before this push.
 
 ### Watch: dropping a watcher whose output is full returns instead of hanging (Gemini's review, B-52)
 
-`86696bf`, 2026-12-02
+`50daeb4a`, 2026-12-02
 
 Watcher::drop set the stop flag and joined the pump thread while its own
 receiver was still open. With the 1,024-event output channel full (a burst of
@@ -3476,7 +3519,7 @@ all tests passing; clippy -D warnings clean; rustfmt clean. Reviewed by Claude
 
 ### Watch: a file removed and written again in one window is reported changed, not gone (Gemini's review, B-51)
 
-`3a917fa`, 2026-12-02
+`5286398d`, 2026-12-02
 
 The debouncer collapses a path's events by priority, and Removed outranked
 everything. A file deleted and then created and written within one debounce
@@ -3497,7 +3540,7 @@ Reviewed by Claude (simplify, code review, security review) before this push.
 
 ### Sync delete: an edit made after the scan is kept, links are refused on both sides, and the right side wins (Gemini's review, B-49)
 
-`7b529ff`, 2026-12-02
+`e337e555`, 2026-12-02
 
 apply_delete propagates a delete the scan planned: the source side lost the
 file, so the destination's copy goes.
@@ -3515,11 +3558,11 @@ file, so the destination's copy goes.
   delete's own direction. The existing test pinned the inverted pair and now
   pins the corrected one.
 
-(the rest: `git show 7b529ff`)
+(the rest: `git show e337e555`)
 
 ### Sync: a delete on one side and an edit on the other never writes onto a one-way mode's source (Gemini's review, B-48)
 
-`26c2670`, 2026-12-02
+`ab4c5124`, 2026-12-02
 
 decide_action turned a delete-edit (one side deleted a file the other edited
 since the last sync) into a two-sided KeepConflict whatever the mode. Under the
@@ -3544,7 +3587,7 @@ security review) before this push.
 
 ### Sync: a resume or cancel during a pause is never lost (Gemini's review, B-50)
 
-`fe79bfe`, 2026-12-02
+`87ea9f7f`, 2026-12-02
 
 SyncControl::wait_while_paused read the state and only then created the
 `unpause.notified()` future. A resume() or cancel() that landed in between
@@ -3562,7 +3605,7 @@ push.
 
 ### Audit verify: an injected line fails the chain instead of being skipped (Gemini's review, B-42, part)
 
-`a550457`, 2026-12-02
+`9f23b06d`, 2026-12-02
 
 verify_chain skipped every CSV line starting with `event,` (meant for the header
 row) and every blank line. A line injected into a CSV audit log that begins
@@ -3581,11 +3624,11 @@ exploiting it means predicting the previous chain hash. An empty log still
 verifies, since a fresh log is empty; detecting truncation needs an anchor
 kept outside the file.
 
-(the rest: `git show a550457`)
+(the rest: `git show 9f23b06d`)
 
 ### Audit WORM (Linux): the inode-flag ioctls use the kernel's numbers, so append-only is really set (Gemini's review, B-41)
 
-`3b1d4d8`, 2026-12-02
+`a03eeaaa`, 2026-12-02
 
 FS_IOC_GETFLAGS and FS_IOC_SETFLAGS are `_IOR('f', 1, long)` and
 `_IOW('f', 2, long)` in linux/fs.h. Their numbers encode the argument size,
@@ -3605,7 +3648,7 @@ Reviewed by Claude (simplify, code review, security review) before this push.
 
 ### Cloud backends: an OAuth secret gives only its access token to the Authorization header (Gemini's review, B-40)
 
-`7336c9d`, 2026-12-02
+`22a5e610`, 2026-12-02
 
 The OAuth sign-in's keychain form is `<access>\n<refresh>\n<expires_at>`
 (OAuthTokenResponse::as_keychain_blob). make_operator handed the whole secret
@@ -3629,7 +3672,7 @@ review, security review) before this push.
 
 ### Provenance: a retried finalize still has every recorded file (Gemini's review, B-43)
 
-`e01e2e7`, 2026-12-02
+`9adb3772`, 2026-12-02
 
 signed_manifest took the recorded files out of the sink with mem::take. A
 finalize that failed after that (a timestamp authority that did not answer, a
@@ -3644,7 +3687,7 @@ tests passing; clippy -D warnings clean; rustfmt clean. Reviewed by Claude
 
 ### Recovery UI: the token link signs the browser in, so every page after it works (Gemini's review, B-37)
 
-`7b8cf18`, 2026-12-02
+`c54c14d7`, 2026-12-02
 
 The recovery page is opened at the documented http://127.0.0.1:<port>/?t=<token>.
 That loaded the landing page, but the token rode along on no page link and no
@@ -3658,11 +3701,11 @@ that cookie, compared in constant time like the other two forms. The
 Authorization header still works as before. No Secure flag: the server is
 plain HTTP on loopback.
 
-(the rest: `git show 7b8cf18`)
+(the rest: `git show c54c14d7`)
 
 ### Recovery server: a failed settings save stops the server, and an IPv6 bind works (Gemini's review, B-35)
 
-`f1843dc`, 2026-12-02
+`ef41deca`, 2026-12-02
 
 - With an auto-picked port, the recovery server was started and then the chosen
   port saved to settings. If that save failed, the `?` returned and dropped the
@@ -3682,7 +3725,7 @@ lib 404 of 404; clippy -D warnings clean; rustfmt clean. Reviewed by Claude
 
 ### S3 server: every upload stages under its own name (Gemini's review, B-36)
 
-`7d54930`, 2026-12-02
+`ba9225bc`, 2026-12-02
 
 PutObject staged its body at `path.with_extension("freally-part-<pid>")` before
 renaming it into place. That replaced the key's extension and used only the
@@ -3703,7 +3746,7 @@ tests passing; clippy -D warnings clean; rustfmt clean. Reviewed by Claude
 
 ### Chunk store: a read past the end of a file is clamped, not overflowed (Gemini's review, B-44)
 
-`e653567`, 2026-12-02
+`f7e4d011`, 2026-12-02
 
 materialise_range (the mount read callback and the exporters' reader) computed
 `offset + len` unchecked. A read asking for more than u64 holds past `offset`
@@ -3723,7 +3766,7 @@ review) before this push.
 
 ### Crypt hook: with compression before encryption refused, files are named .age, not .zst.age (Gemini's review, B-39)
 
-`b8a2e2c`, 2026-12-02
+`b66a510d`, 2026-12-02
 
 When EncryptionPolicy::allow_compression_before_encrypt is false (the CRIME
 side-channel guard), the transform writes no zstd stream. will_transform, the
@@ -3741,7 +3784,7 @@ security review) before this push.
 
 ### Encrypt transform: an I/O error is reported, not turned into a panic, and leaves no partial file (Gemini's review, B-38)
 
-`9cc4dac`, 2026-12-02
+`858469d3`, 2026-12-02
 
 EncryptionSink panics when dropped unfinished, on purpose and pinned by two
 tests. The panic stops a `?`-using caller from treating a stream with no MAC as
@@ -3758,11 +3801,11 @@ ciphertext stayed on disk.
   partial file when anything fails. A failure to open the source leaves an
   existing destination untouched.
 
-(the rest: `git show 9cc4dac`)
+(the rest: `git show 858469d3`)
 
 ### Drop Stack jobs take their options from Settings, as a main-window drop does (Gemini's review, B-34)
 
-`6a07caf`, 2026-12-02
+`e5d995e6`, 2026-12-02
 
 dispatch_all built its jobs' options by hand: the buffer size only, no
 verifier, the default error policy, no concurrency and no filters. A copy sent
@@ -3783,7 +3826,7 @@ review, security review) before this push.
 
 ### Settings: Reset and Load Profile apply like Save does, checks, side effects and audit included (Gemini's review, B-32)
 
-`9d21852`, 2026-12-02
+`c4cac3e9`, 2026-12-02
 
 update_settings did everything a settings change needs: it checked the PeerJS
 broker address, saved, published, applied each change at once (paste hotkey,
@@ -3800,11 +3843,11 @@ for Reset, and for Load Profile the narrow carry, this machine's secrets, and
 now the broker check (prepare_profile). The two commands gain an AppHandle
 parameter, which Tauri injects; the frontend's calls are unchanged.
 
-(the rest: `git show 9d21852`)
+(the rest: `git show c4cac3e9`)
 
 ### Repository restore: a Windows snapshot's prefix is stripped, not its whole tree recreated (Gemini's review, B-33)
 
-`5076dfc`, 2026-12-02
+`3cc006a3`, 2026-12-02
 
 restore_strip_prefix builds the common prefix with `/` separators
 ("C:/Users/mike/Docs"). rel_dst stripped it from the snapshot path before
@@ -3824,7 +3867,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### Global paste hotkey: compared as a shortcut, so the default one fires (Gemini's review, B-31)
 
-`1b5c695`, 2026-12-02
+`11eb0b7d`, 2026-12-02
 
 The global-shortcut handler turned the pressed shortcut into text,
 `shift+control+KeyV` (the plugin's own canonical form), and compared it, case
@@ -3843,7 +3886,7 @@ security review) before this push.
 
 ### Mounts use the backend the build has, the one the UI names (Gemini's review, B-30, part)
 
-`68e811e`, 2026-12-02
+`fab47b0b`, 2026-12-02
 
 mount_snapshot, mount_repo_snapshot, mount-on-launch and the CLI's mount all
 hard-wired NoopBackend, while the UI badge and the CLI message reported
@@ -3866,7 +3909,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### Keep-awake (Windows): a power request owned by its handle, not by whichever thread took it (Gemini's review, B-29)
 
-`39637b4`, 2026-12-02
+`636efc9a`, 2026-12-02
 
 The wake lock used SetThreadExecutionState, which sets the calling thread's
 execution state. The keep-awake guard is taken and dropped by async jobs, so
@@ -3887,11 +3930,11 @@ platform lib 137 of 137; clippy -D warnings clean; rustfmt clean; the app
 builds. Reviewed by Claude (simplify, code review, security review) before this
 push.
 
-### Phone bridge: fold an orphaned doc comment into find_job's (fixes clippy after 60e8a35)
+### Phone bridge: fold an orphaned doc comment into find_job's (fixes clippy after 497b5b1)
 
-`2ece0d1`, 2026-12-02
+`9be7e159`, 2026-12-02
 
-60e8a35 (B-28) was pushed with clippy failing: moving the shared every_queue
+497b5b1 (B-28) was pushed with clippy failing: moving the shared every_queue
 import left lookup_job_id's old doc comment orphaned above find_job's, and
 clippy -D warnings refused the empty line after it. The chained command
 committed despite the failed clippy, and the commit message said clippy was
@@ -3902,7 +3945,7 @@ commit); rustfmt clean.
 
 ### Power rules pause and release routed jobs too (Gemini's review, B-28)
 
-`60e8a35`, 2026-12-02
+`497b5b15`, 2026-12-02
 
 The power subscriber (battery, metered network, presentation, full screen, heat)
 paused and resumed only the legacy default queue's jobs. Every copy and move the
@@ -3922,7 +3965,7 @@ Reviewed by Claude (simplify, code review, security review) before this push.
 
 ### Phone remote: it sees and steers routed jobs, and its collision answers reach the desktop (Gemini's review, B-27)
 
-`65082bb`, 2026-12-02
+`d37800f4`, 2026-12-02
 
 The paired phone's remote-control bridge (AppStateRemoteControl) read and
 steered only the legacy default queue. Every copy and move the router places
@@ -3939,11 +3982,11 @@ Its collision answer was dropped with an Ok, and the desktop prompt waited on.
   prompt answer) are refused with err-mobile-unsupported-resolution, not
   swallowed.
 
-(the rest: `git show 65082bb`)
+(the rest: `git show d37800f4`)
 
 ### Runner: a job that cannot start fails before it writes history, and every exit drops its rules (Gemini's review, B-26)
 
-`f070d7e`, 2026-12-02
+`12e7cd2a`, 2026-12-02
 
 - A copy or a move with no destination failed only inside the engine match,
   after run_job had written its "running" history row, begun its journal entry
@@ -3967,7 +4010,7 @@ security review) before this push.
 
 ### Second-instance fast path: a normal launch claims the instance mutex (Gemini's review, B-23)
 
-`896098a`, 2026-12-02
+`c1ba6875`, 2026-12-02
 
 The named-pipe broker lets a shell-extension launch (--enqueue, --hash, --paste,
 handoff) hand its arguments to the running app in milliseconds instead of a full
@@ -3989,7 +4032,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### Drops on the Drop Stack stay on the Drop Stack (Gemini's review, B-24)
 
-`e9025e6`, 2026-12-02
+`c6801418`, 2026-12-02
 
 The app's window-event handler turned every window's file drop into an
 app-wide `drop-received` event. The Drop Stack window takes its own drops
@@ -4007,7 +4050,7 @@ Reviewed by Claude (simplify, code review, security review) before this push.
 
 ### Job gate: a dropped wait leaves the line instead of blocking every job after it (Gemini's review, B-25)
 
-`e7081d6`, 2026-12-02
+`35b4304e`, 2026-12-02
 
 JobGate::wait put a job's id in the line and took it out only on its own two
 paths (it started, or it saw its cancel flag). A wait whose future was dropped
@@ -4026,7 +4069,7 @@ gate's tests 5 of 5; clippy -D warnings clean; rustfmt clean. Reviewed by Claude
 
 ### Clipboard (macOS, Linux): file names decode to their own bytes, and a stray % no longer panics (Gemini's review, B-22)
 
-`085c649`, 2026-12-02
+`be228bcd`, 2026-12-02
 
 The file:// percent-decoder that reads files copied from Finder, Nautilus or
 Dolphin pushed each decoded byte as a char. Every non-ASCII name came back as
@@ -4048,7 +4091,7 @@ the URI-list parser's included, and clippy -D warnings clean. Reviewed by Claude
 
 ### Reflink and dedup: the clone or link is made beside the destination, never after unlinking it (Gemini's review, B-21)
 
-`ceb5276`, 2026-12-02
+`9b3d9061`, 2026-12-02
 
 reflink_inner, dedup's try_reflink and dedup's hard-link leg all unlinked the
 destination first and then made the clone or the link in its place:
@@ -4073,7 +4116,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### Sanitize: an NVMe drive's SANICAP is read from its own bytes, and the device descriptor unaligned (Gemini's review, B-20)
 
-`94eb32d`, 2026-12-02
+`5b4d1ef9`, 2026-12-02
 
 win_query_nvme_sanicap asks Windows for the drive's NVMe Identify Controller
 data. Two offsets were wrong, and together they read the thermal-management
@@ -4094,11 +4137,11 @@ strings were read to the end of the 1 KiB buffer rather than the bytes returned.
 It is now copied out with read_unaligned, and the strings come from the
 returned bytes only.
 
-(the rest: `git show 94eb32d`)
+(the rest: `git show 5b4d1ef9`)
 
 ### Parallel copy: a worker's I/O error ends the copy instead of hanging it (Gemini's review, B-19)
 
-`ee3ab50`, 2026-12-02
+`2be44357`, 2026-12-02
 
 parallel_chunk_copy's progress task looped until the byte count reached the
 total or a cancel was flagged. A worker that failed with an I/O error (a short
@@ -4118,7 +4161,7 @@ Reviewed by Claude (simplify, code review, security review) before this push.
 
 ### Shell extension: method slots are swapped with atomic stores, not writes through &mut (Gemini's review, B-18)
 
-`10ee517`, 2026-12-02
+`945ea506`, 2026-12-02
 
 The copy interceptor (IFileOperation) and the drop hook (IShellFolder,
 IDropTarget) replace method pointers in tables that other Explorer threads are
@@ -4140,7 +4183,7 @@ shellext 57 of 57; clippy -D warnings clean; rustfmt clean. Reviewed by Claude
 
 ### Shell extension: a drop target at a reused address no longer inherits the old folder (Gemini's review, B-17)
 
-`45cf8bc`, 2026-12-02
+`73c0cb78`, 2026-12-02
 
 The drop hook keeps a map from drop-target address to the folder it drops into.
 An entry is removed when the object's IDropTarget Release takes it to zero. An
@@ -4159,11 +4202,11 @@ Left in the handoff: the copy interceptor's PENDING queue has the same "released
 through another interface" gap, but no creation hook to evict at. Fixing it
 needs a design, not a timeout guess.
 
-(the rest: `git show 45cf8bc`)
+(the rest: `git show 73c0cb78`)
 
 ### Shell extension: a drag's medium is checked before Explorer reads it (Gemini's review, B-16)
 
-`042d132`, 2026-12-02
+`6cbcdb31`, 2026-12-02
 
 Two readers inside explorer.exe took a drag source's STGMEDIUM on trust:
 
@@ -4185,7 +4228,7 @@ security review) before this push.
 
 ### Shell extension: a registry string read can't write past its buffer in Explorer (Gemini's review, B-15)
 
-`f75c953`, 2026-12-02
+`eaf97e01`, 2026-12-02
 
 read_sz sized its buffer as byte_len / 2 UTF-16 units but told RegGetValueW the
 full byte_len. For a REG_SZ of odd byte length (e.g. 5 bytes, a 4-byte buffer),
@@ -4200,7 +4243,7 @@ this push.
 
 ### Archive importers: decompression and KDF work bounded (Gemini's review, S-36, part)
 
-`231d65f`, 2026-12-02
+`4f4d49f8`, 2026-12-02
 
 The Borg, restic and Kopia importers read archives Freally did not write.
 
@@ -4218,11 +4261,11 @@ Left in the handoff, the rest of S-36: Kopia's BlobStore following symlinks, the
 2^depth blow-up and IZ objects in the DAG walkers, and verifying Borg's chunk-id
 HMAC over the plaintext.
 
-(the rest: `git show 231d65f`)
+(the rest: `git show 4f4d49f8`)
 
 ### Provenance verify: a failed signature hashes nothing (Gemini's review, S-30, part)
 
-`b1f0740`, 2026-12-02
+`ee7d5264`, 2026-12-02
 
 verify_manifest hashed every file the manifest listed under its dst_root even when
 the manifest's signature failed, and the report gave each file's actual hash back
@@ -4242,7 +4285,7 @@ this push.
 
 ### Collab roster: only its admin removes a member; a recipient joins once; strict signatures (Gemini's review, S-32, part)
 
-`25d4557`, 2026-12-02
+`e2d3eb6f`, 2026-12-02
 
 - remove_member took any admin key. It removed the member and signed a revocation
   the roster's own admin never made, so the roster no longer verified. Now it
@@ -4265,7 +4308,7 @@ Reviewed by Claude (simplify, code review, security review) before this push.
 
 ### Linux autostart entry: a readable Exec line, quoted as the spec reads it (Gemini's review, S-15, part)
 
-`51077b5`, 2026-12-02
+`b475afe6`, 2026-12-02
 
 The copy handler's ~/.config/autostart entry was written with its Exec= line
 indented: an earlier edit had turned the string's line continuations into real
@@ -4280,11 +4323,11 @@ Not changed, after checking: Gemini's DLL half. The copy handler DLL cached in
 %LOCALAPPDATA% is the user's own folder, and anything that can write there runs as
 that user and can hook Explorer itself, so a hash check adds no boundary.
 
-(the rest: `git show 51077b5`)
+(the rest: `git show b475afe6`)
 
 ### Sanitize helpers (root): tools by full path, device nodes only, sedutil-cli without "--" (Gemini's review, S-43, part)
 
-`30df609`, 2026-12-02
+`6fddc192`, 2026-12-02
 
 The Linux and macOS sanitize helpers run as root.
 
@@ -4304,11 +4347,11 @@ The Linux and macOS sanitize helpers run as root.
 Left in the handoff: nvme sanitize returns while the drive still erases. Polling
 the sanitize log to completion needs a drive to prove it.
 
-(the rest: `git show 30df609`)
+(the rest: `git show 6fddc192`)
 
 ### Plugin installer: downloads and disk reads held to their caps; no state ahead of an install (Gemini's review, S-19, part)
 
-`513b0b1`, 2026-12-02
+`af672f42`, 2026-12-02
 
 - fetch_with_cap checked Content-Length, then took the whole body with bytes()
   before looking at the cap, so a chunked response (no length) of any size went
@@ -4326,11 +4369,11 @@ call). And treating plugin names case-blind, with grants revoked whenever the wa
 changes: that would make every update re-ask for permissions, against the upgrade
 path the installer is built around.
 
-(the rest: `git show 513b0b1`)
+(the rest: `git show af672f42`)
 
 ### FFmpeg: local files only, a sane seek time, and only an ffmpeg is run (Gemini's review, S-41)
 
-`f26b16b`, 2026-12-02
+`184955c9`, 2026-12-02
 
 - thumbnail_args gave ffmpeg its input with every protocol open, so a "file" named
   http://..., concat:... or lavfi:... made it fetch from the network (a
@@ -4354,7 +4397,7 @@ push.
 
 ### S3 server: signed writes held to their payload hash; the staging folder is not an object (Gemini's review, S-21, part)
 
-`718a452`, 2026-12-02
+`07b36748`, 2026-12-02
 
 - A SigV4-signed PUT or UploadPart without x-amz-content-sha256 was signed over the
   empty-body hash, yet its body went unchecked, so a captured signature carried any
@@ -4372,11 +4415,11 @@ in the handoff: CompleteMultipartUpload's XML body is not hashed, and aws-chunke
 chunk signatures are not verified (documented as UNSIGNED-PAYLOAD-equivalent
 trust). Verifying them is the remaining work.
 
-(the rest: `git show 718a452`)
+(the rest: `git show 07b36748`)
 
 ### Repository key file with no slots stays locked (Gemini's review, S-34, part)
 
-`60d2f5d`, 2026-12-02
+`4670403e`, 2026-12-02
 
 verify treated a repo-key.json whose slot list was empty as an unlocked repository.
 The app never writes one: removing the last slot is refused, and a v1 file migrates
@@ -4397,7 +4440,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### Drive wipe never touches the disk Windows runs from (Gemini's review, S-50)
 
-`f7593c9`, 2026-12-02
+`905ebed8`, 2026-12-02
 
 Nothing stopped sanitize_run (an NVMe sanitize, ATA secure erase or Opal crypto
 erase) from wiping the disk the system runs from. Before the helper's destructive
@@ -4418,7 +4461,7 @@ freally-ui 389 of 389; clippy -D warnings clean; rustfmt clean. Reviewed by Clau
 
 ### Drive wipe: confirmations belong to one drive; a drive with no model can't be confirmed (Gemini's review, S-50, part)
 
-`c1dc866`, 2026-12-02
+`ac458240`, 2026-12-02
 
 - The Sanitize tab kept both confirmation ticks, the typed model and the probe when
   another drive was chosen, so an irreversible hardware wipe stood ready against a
@@ -4442,7 +4485,7 @@ security review) before this push.
 
 ### SFTP: a key is never sent as a password; known_hosts honours ports and @revoked (Gemini's review, S-28)
 
-`7118425`, 2026-12-02
+`b705f82c`, 2026-12-02
 
 - The secret's KEY / KEY_ENC frame was matched before line endings were
   normalised, so a secret saved with CRLF fell through to the password branch: the
@@ -4460,11 +4503,11 @@ security review) before this push.
   verifier; it is now refused before connecting. Never trust on first use, as
   before.
 
-(the rest: `git show 7118425`)
+(the rest: `git show b705f82c`)
 
 ### Tree copies open their files following links only when the tree does (Gemini's review, S-27, part)
 
-`dcb94a0`, 2026-12-02
+`e5a9ff5c`, 2026-12-02
 
 copy_tree handed every file of the tree the caller's per-file options, where
 follow_symlinks is on by default, even when the tree is walked without following
@@ -4486,7 +4529,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### IPC paths through the guard in sync, mount, cloud and repository commands (Gemini's review, S-49, paths)
 
-`0af3ccb`, 2026-12-02
+`0b5844f2`, 2026-12-02
 
 Several commands took a path from the window without the IPC path guard (no ..,
 no control characters, not empty) that the rest of the app's commands use:
@@ -4507,11 +4550,11 @@ saving cloud settings only after the credential step succeeds, keeping the
 known_hosts and CA-bundle pins on update, and the audit log's file_path (read from
 settings, not IPC).
 
-(the rest: `git show 0af3ccb`)
+(the rest: `git show 0b5844f2`)
 
 ### Instance broker: this account's own pipe, local clients only, reads with deadlines (Gemini's review, S-16)
 
-`9a3d5a6`, 2026-12-02
+`6ead0580`, 2026-12-02
 
 The pipe a second instance hands its files to was named machine-wide and made with
 the default security: any local account could open it, read-only, and remote clients
@@ -4530,11 +4573,11 @@ in ReadFile on it, which could leave that read on a closed and reused handle.
   another thread).
 - The HMAC on each request already stopped another account forging one; unchanged.
 
-(the rest: `git show 9a3d5a6`)
+(the rest: `git show 6ead0580`)
 
 ### Elevation: consent tools by full path, bounded handshake reads, a failed peer no longer ends it (Gemini's review, S-17)
 
-`c351dc5`, 2026-12-02
+`9173ac67`, 2026-12-02
 
 - The consent tools were named bare: pkexec on Linux and osascript on macOS through
   the user's PATH, and PowerShell on Windows (the caller patched that one, but fell
@@ -4552,11 +4595,11 @@ in ReadFile on it, which could leave that read on a closed and reused handle.
   failure is now the peer's (PeerRejected): the listener drops it and keeps waiting
   for the real helper.
 
-(the rest: `git show c351dc5`)
+(the rest: `git show 9173ac67`)
 
 ### Elevation pipes admit elevated processes only (Gemini's review, S-17, Windows pipe)
 
-`662fcfc`, 2026-12-02
+`fa8fb02a`, 2026-12-02
 
 The pipe the app opens for its elevated helper (and the VSS helper's pair) granted
 read+write to BUILTIN\Administrators and to the user's own SID. Any unelevated
@@ -4575,7 +4618,7 @@ this push.
 
 ### Elevated self-runs do their one job before anything else (Gemini's review, S-14)
 
-`a5a2e6f`, 2026-12-02
+`980f226f`, 2026-12-02
 
 The runs the app starts elevated (--remove-copy-handlers, --trust-shell-package,
 --enable-long-paths) were dispatched only after run() had installed the panic hook
@@ -4590,7 +4633,7 @@ review, security review) before this push.
 
 ### Elevated handler removal trusts only the machine's classes (Gemini's review, S-13)
 
-`60f7638`, 2026-12-02
+`3fed65c4`, 2026-12-02
 
 The elevated --remove-copy-handlers run identified each machine-wide shell handler
 by reading its class's DLL from HKCU first, as Explorer does for the account. HKCU
@@ -4606,7 +4649,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### Scheduled jobs: no cmd.exe injection in the .bat, systemd's own quoting for ExecStart (Gemini's review, S-38)
 
-`19cbe92`, 2026-12-02
+`02f349f1`, 2026-12-02
 
 - freally-cli's Windows stanza put the spec path inside /TR with \" for its inner
   quotes. cmd.exe does not read \" as an escape: each quote flips its quoting, so
@@ -4623,11 +4666,11 @@ Phase 17a guard (pinned now by a test); and win_quote is right for its reader,
 freally.exe, whose argument parser reads "" inside quotes as a literal quote (and a
 Windows path cannot hold " anyway).
 
-(the rest: `git show 19cbe92`)
+(the rest: `git show 02f349f1`)
 
 ### Chunk reads survive a compaction that moved the chunk (Gemini's review, B-11, part)
 
-`00c6c4e`, 2026-12-02
+`0303cfa0`, 2026-12-02
 
 ChunkStore::get looked a chunk up, then read its pack. A mounted snapshot reads the
 repository's shared store while maintenance may compact it: compaction could move
@@ -4648,7 +4691,7 @@ review) before this push.
 
 ### Journal: each tree file its own row, every file counted once and whole (Gemini's review, B-9)
 
-`018c634`, 2026-12-02
+`8891db22`, 2026-12-02
 
 Three faults in the copy journal:
 
@@ -4668,11 +4711,11 @@ Three faults in the copy journal:
 The engine's resume checks every plan by hash, so the shared row defeated resumes
 but could not corrupt a copy.
 
-(the rest: `git show 018c634`)
+(the rest: `git show 8891db22`)
 
 ### Sync: no stale baseline on case-sensitive pairs, the right spelling on mixed ones (Gemini's review, B-12)
 
-`6b562a4`, 2026-12-02
+`2103cbd3`, 2026-12-02
 
 Two ways the case-folding in the sync planner could lose a file:
 
@@ -4690,11 +4733,11 @@ Left in the handoff: two spellings on a case-sensitive side of a mixed pair stil
 one in the plan (the other is not touched, never deleted); an explicit conflict
 would be better.
 
-(the rest: `git show 6b562a4`)
+(the rest: `git show 2103cbd3`)
 
 ### Chunk packs: right offsets after a failed write, durable before indexing, begun again if missing (Gemini's review, B-10)
 
-`af3e8a1`, 2026-12-02
+`9d515415`, 2026-12-02
 
 ActivePack::append wrote at its own byte count. A write that failed part-way (a full
 disk) grew the pack without the count, and every later chunk was indexed at the
@@ -4717,7 +4760,7 @@ review) before this push.
 
 ### Mounted job files show their real size; the FUSE body compiles again (Gemini's review, B-14)
 
-`d15d30f`, 2026-12-02
+`c7378c85`, 2026-12-02
 
 Both mount backends built every job file's attributes with synthesize_attr, which
 reports 0 bytes, so the OS never asked to read one. A shared JobSizes now works out
@@ -4732,11 +4775,11 @@ Config, u64 offsets. Its unmount now calls umount_and_join, since 0.17's join wa
 for someone else to unmount. tokio is a plain dependency of the crate (freally-history
 already brings it in). Also: blocks use div_ceil (the old sum could overflow).
 
-(the rest: `git show d15d30f`)
+(the rest: `git show c7378c85`)
 
 ### Cloud uploads keep one runtime, so pooled connections live (Gemini's review, B-13)
 
-`9a8acba`, 2026-12-02
+`3bf70e52`, 2026-12-02
 
 FreallyCloudSink built a current-thread runtime on a fresh thread for every upload and
 dropped it after. A target that keeps state on the runtime that first used it (SFTP
@@ -4754,7 +4797,7 @@ review, security review) before this push.
 
 ### Live mirror keeps mirroring after its first burst (Gemini's review, B-7)
 
-`137c647`, 2026-12-02
+`70ffe71a`, 2026-12-02
 
 The live mirror waited for events with a blocking watcher.next() on a spawn_blocking
 thread, holding Arc<Mutex<Watcher>>; to coalesce a burst it drained with another
@@ -4773,7 +4816,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### Overlapped copies take their tuning as a value, not the process environment (Gemini's review, B-3)
 
-`72bc347`, 2026-12-02
+`c425f21e`, 2026-12-02
 
 try_overlapped_copy_with_config handed each copy's per-device tuning (queue depth,
 buffer size, unbuffered or not) down by writing process-wide environment variables
@@ -4790,7 +4833,7 @@ Claude (simplify, code review, security review) before this push.
 
 ### Unbuffered Windows copies of any size (Gemini's review, B-4)
 
-`6783ef9`, 2026-12-02
+`fcb5aaed`, 2026-12-02
 
 A cross-volume copy of 1 GiB or more onto an NVMe or SATA drive takes the overlapped
 path with FILE_FLAG_NO_BUFFERING on the destination. Its last read of a file whose
@@ -4809,7 +4852,7 @@ clean. Reviewed by Claude (simplify, code review, security review) before this p
 
 ### macOS copy progress: pass copyfile the callback, not a stack address (Gemini's review, B-2)
 
-`9bfaf48`, 2026-12-02
+`309ccc3c`, 2026-12-02
 
 copyfile_state_set(state, COPYFILE_STATE_STATUS_CB, value) stores `value` as the
 function to call (as the context pointer just below is passed). The code passed
@@ -4824,7 +4867,7 @@ copyfile source and the code's own handling of the context pointer. Reviewed by 
 
 ### Audit log rotation keeps the log it rotates (Gemini's review, B-6)
 
-`150c28e`, 2026-12-02
+`fdd56f31`, 2026-12-02
 
 AuditSink::rotate swapped its append handle for File::create(&self.path) before
 renaming the log to `.1`, to let the rename through on Windows. File::create
@@ -4840,7 +4883,7 @@ security review) before this push.
 
 ### "When done" never fires on a change of choice (Gemini's review, B-1)
 
-`5f0e42b`, 2026-12-02
+`5c909a86`, 2026-12-02
 
 Picking a "When done" action in the footer after a run had finished reset the
 fire-once latch, and the footer's effect (which tracked the choice as well as the job
@@ -4858,7 +4901,7 @@ before this push.
 
 ### Audit logs: no field can forge another entry or field (Gemini's review, S-31, partly)
 
-`236c3c5`, 2026-12-02
+`5841f42e`, 2026-12-02
 
 - Syslog: a newline in a structured-data parameter (a job id, a user, a value) ended
   the line, and a forged entry could follow; \n and \r are escaped now.
@@ -4877,7 +4920,7 @@ review) before this push.
 
 ### CLI: a provenance private key is written new and private (Gemini's review, S-39, partly)
 
-`b7ccdc4`, 2026-12-02
+`e8221264`, 2026-12-02
 
 `freally provenance keygen` wrote the Ed25519 private key with std::fs::write: the
 default umask (0644, readable by every account on a Unix machine) and a silent
@@ -4895,7 +4938,7 @@ Reviewed by Claude (simplify, code review, security review) before this push.
 
 ### Repository restore: never through a link, and "keep both" never overwrites (Gemini's review, S-35)
 
-`685799c`, 2026-12-02
+`7211a266`, 2026-12-02
 
 - A restore checked only that each path was lexically inside the destination, then
   followed any link or junction under it, so a link there sent restored files (with
@@ -4911,7 +4954,7 @@ here); freally-chunk green; clippy -D warnings clean; rustfmt clean. Reviewed by
 
 ### Sync's links and conflict names, and eject's system drive (Gemini's review, S-37, S-46)
 
-`0e62f3c`, 2026-12-02
+`0ef733d9`, 2026-12-02
 
 - S-37: a sync conflict copy's name took the host label verbatim, so `../../evil`
   landed it outside the sync root; the label now keeps letters, digits, `-`, `_` and
@@ -4929,7 +4972,7 @@ the app's eject tests green; clippy -D warnings clean; rustfmt clean. Reviewed b
 
 ### Webhooks: no secret in an error or a log, no redirect, a timeout (Gemini's review, S-22, partly)
 
-`19e74c2`, 2026-12-02
+`355e3555`, 2026-12-02
 
 - An error named a webhook's "host" as everything between :// and the first /, so
   `user:pass@host` and a `?token=` (when the URL had no path) reached the message;
@@ -4950,7 +4993,7 @@ by Claude (simplify, code review, security review) before this push.
 
 ### Push notifications: a stub endpoint never receives the live token (Gemini's review, S-25, partly)
 
-`cf1d07c`, 2026-12-02
+`baea95a4`, 2026-12-02
 
 The push dispatcher attached the signer's live APNs/FCM bearer token to every send,
 the stub endpoint's included, and a stub endpoint is a URL from settings: whoever set
@@ -4966,7 +5009,7 @@ freally-mobile green; clippy -D warnings clean; rustfmt clean. Reviewed by Claud
 
 ### Plugins: a handle keeps its wall-time limit after its host is gone (Gemini's review, S-33)
 
-`b9d6086`, 2026-12-02
+`51347003`, 2026-12-02
 
 The clock that advances wasmtime's epoch (behind every plugin's wall-time budget)
 lived in PluginHost and stopped when the host was dropped, so a handle that outlived
@@ -4984,7 +5027,7 @@ clean. Reviewed by Claude (simplify, code review, security review) before this p
 
 ### File server: a blank secret admits no one, and an unknown sign-in mode fails closed (Gemini's review, S-20, partly)
 
-`693701a`, 2026-12-02
+`f877cdc6`, 2026-12-02
 
 Choosing bearer or basic sign-in and leaving the token or password blank let anyone in:
 the blank secret was matched by a blank credential over HTTP and SFTP, and over S3 a
@@ -5005,7 +5048,7 @@ push.
 
 ### Cloud offload: the release is a tag, never a path (Gemini's review, S-10, partly)
 
-`43efe32`, 2026-12-02
+`93723327`, 2026-12-02
 
 The offload script downloads the freally AppImage from this repository's release named
 by the wizard, then runs it as root. The release went through sanitize_label, which
@@ -5023,7 +5066,7 @@ clean. Reviewed by Claude (simplify, code review, security review) before this p
 
 ### An exported profile carries no secret (Gemini's review, S-12, partly)
 
-`2239b61`, 2026-12-02
+`3bdaab3b`, 2026-12-02
 
 A profile export (made to be shared) wrote the settings verbatim: the APNs .p8 key,
 the FCM service account, the recovery and server bearer tokens, the server's basic-auth
@@ -5042,7 +5085,7 @@ warnings clean for freally-settings and freally-ui; rustfmt clean. Reviewed by C
 
 ### Security fixes from Gemini's review, each checked in the code first (2026-12-02)
 
-`d52c085`, 2026-12-02
+`a04fb461`, 2026-12-02
 
 - S-5 (Linux part): the no-follow open flag is libc's own per architecture. It was
   x86's 0x20000 on every Linux; on arm and aarch64 O_NOFOLLOW is 0x8000 (0x20000 is
@@ -5058,11 +5101,11 @@ warnings clean for freally-settings and freally-ui; rustfmt clean. Reviewed by C
   one instruction once fuel allowed it), and the memory cap was per memory with 10,000
   memories allowed.
 
-(the rest: `git show d52c085`)
+(the rest: `git show a04fb461`)
 
 ### Security fixes from Gemini's review, each checked in the code first (2026-12-01 night)
 
-`b4ecf2d`, 2026-12-01
+`119768bc`, 2026-12-01
 
 Critical:
 - S-9: with a pinned key, a manifest whose signature was stripped fails verification
@@ -5082,17 +5125,17 @@ Critical:
   key drops that pairing instead of becoming all zeros; the always-authenticated
   dispatch() is test-only now (nothing else called it).
 
-(the rest: `git show b4ecf2d`)
+(the rest: `git show 119768bc`)
 
 ### Oscillate is now Freally Wavelyne: every mention renamed, the shared kits re-synced from Freally Bugs, the docs site rebuilt with its translations re-keyed (owner, 2026-12-01)
 
-`7c2071e`, 2026-12-01
+`c202be80`, 2026-12-01
 
 ## 2026-11
 
 ### Fixes from the app leg: only the main window asks before closing; a chosen New job keeps the pane; the column's own name
 
-`44a31d2`, 2026-11-17
+`dd5034a1`, 2026-11-17
 
 The app leg on the new build: 59 passed, 14 red, memory never near the
 floor (the virtual list holds), Pause all green again. The reds:
@@ -5110,7 +5153,7 @@ floor (the virtual list holds), Pause all green again. The reds:
 
 ### The copy handler proven on Linux in Docker: four Linux bugs found by it and fixed
 
-`25a0850`, 2026-11-17
+`cbf4c26a`, 2026-11-17
 
 Owner, 2026-11-17: "ensure that you get the Copy Handler done and tested
 for both Windows and for Linux with Docker before i get back". The Linux
@@ -5124,11 +5167,11 @@ end to end (docker/linux-e2e, Ubuntu 24.04, Xvfb, Nautilus 46, Nemo):
 - skipped: Nautilus's own right-click menu, which GTK 4 does not open on
   the virtual screen (a Live-To-Do row for a real desktop).
 
-(the rest: `git show 25a0850`)
+(the rest: `git show cbf4c26a`)
 
 ### Fixes from the app leg: auto-scroll's frame callbacks piled up to 8 GB; a job paused while queued starts paused; the File list fills its tab; the Linux catch proven under Xvfb
 
-`03a5f77`, 2026-11-17
+`1fb4d160`, 2026-11-17
 
 - The app leg on the new build saw the window's page grow to 8 GB and
   stop answering: auto-scroll queued a frame callback on every change to
@@ -5150,7 +5193,7 @@ end to end (docker/linux-e2e, Ubuntu 24.04, Xvfb, Nautilus 46, Nemo):
 
 ### Crash-resume: the files a crashed run left half made are recopied, never skipped as already there
 
-`24759da`, 2026-11-17
+`1a222974`, 2026-11-17
 
 Found by the app leg's restart pass: a resumed job skipped the file the
 crash cut short, because it existed at the destination. The resume now
@@ -5162,7 +5205,7 @@ a_resume_recopies_what_the_crashed_run_left_half_made_and_keeps_everything_else.
 
 ### The EULA form from the Freally Bugs eula-kit: the fleet's one form, its green I Agree
 
-`3ce1304`, 2026-11-17
+`9378355c`, 2026-11-17
 
 The owner (2026-11-17): "ensure that my EULA form for this app has the
 same green buttons as the Freally Bugs kit does". The kit (66667429fbd8,
@@ -5175,7 +5218,7 @@ in Freally green.
 
 ### Settings: Restore Defaults, OK, Cancel, Apply; light-theme dialogs; the header's badges; stacking fixes
 
-`055f470`, 2026-11-17
+`6a817da6`, 2026-11-17
 
 - Settings stages every change: nothing is saved until Apply or OK;
   Cancel, Escape, the close button and a click outside put it all back
@@ -5196,7 +5239,7 @@ theme-variables, e2e/header-layout.spec.ts; pictures: look-dialogs.
 
 ### Backend fixes found by the app leg: recent pairs, Re-run and resume land where the first run did
 
-`43b19b8`, 2026-11-17
+`80ab28e1`, 2026-11-17
 
 - A started batch records its source/destination pairs (newest first,
   four at most); the recent-pairs list was never filled.
@@ -5209,7 +5252,7 @@ a_rerun_lands_where_the_first_run_did (each watched red).
 
 ### App leg: fixes from its runs; 33 of 36 green on the installer build
 
-`9c30678`, 2026-11-17
+`d19f3b02`, 2026-11-17
 
 Roadmap 17.5k. From the runs of 01:10 and 01:53:
 - Settings → language: the select is found by the locales it offers, not
@@ -5230,11 +5273,11 @@ Roadmap 17.5k. From the runs of 01:10 and 01:53:
   central_* download, install, cancel and launch are "never:" rows
   (they install another app on the machine).
 
-(the rest: `git show 9c30678`)
+(the rest: `git show d19f3b02`)
 
 ### Security: the locked crates' patch-level fixes (rustls, tokio, zstd, wasmtime and others)
 
-`9aced8c`, 2026-11-17
+`216858dd`, 2026-11-17
 
 Roadmap 17.5u. `cargo deny check advisories` flagged crates locked before
 today. The fixes inside each crate's current version line are now in:
@@ -5263,7 +5306,7 @@ pre-release crypto-bigint.
 
 ### fix(bundle): give the installers a licence that reads as paragraphs
 
-`06279b4`, 2026-08-23
+`6301a6cf`, 2026-08-23
 
 The MSI's licence dialog put a blank gap after every single line.
 
@@ -5280,11 +5323,11 @@ paragraphs, none empty. `LICENSE` itself is unchanged — it stays wrapped
 for reading in the repo, where long lines would force horizontal
 scrolling instead.
 
-(the rest: `git show 06279b4`)
+(the rest: `git show 6301a6cf`)
 
 ### fix(mobile): stop dropping the phone, and show the wait while it connects
 
-`bcf768e`, 2026-08-23
+`d976db58`, 2026-08-23
 
 A paired phone disconnected during ordinary desktop use and could never
 get back. "Retry connection" reported connecting and then sat there.
@@ -5306,11 +5349,11 @@ immediately dead link — the phone reached its dashboard over a
 connection the desktop had just closed. Those two lifetimes are now
 separate: committing retires the token and keeps the channel.
 
-(the rest: `git show bcf768e`)
+(the rest: `git show d976db58`)
 
 ### fix(mobile): break the deadlock where each side waited for the other
 
-`c073c88`, 2026-08-23
+`cebec9f8`, 2026-08-23
 
 Pairing could not be completed. The phone showed its four glyphs, the
 desktop showed none, and its forty-second timeout correctly reported
@@ -5332,11 +5375,11 @@ The phone now connects and says hello as soon as the token parses,
 before anything is confirmed. Both screens then show glyphs at the same
 time, which is what the comparison was always meant to be.
 
-(the rest: `git show c073c88`)
+(the rest: `git show cebec9f8`)
 
 ### fix(mobile): the phone app's own logo 404'd once served from a subpath
 
-`1fe0941`, 2026-08-22
+`8cc76973`, 2026-08-22
 
 `App.svelte` carried `src="/icons/icon-128.png"`. Vite rewrites a
 root-absolute asset path inside `index.html` — the published HTML does
@@ -5353,13 +5396,13 @@ That needed `src/vite-env.d.ts`, which the phone app lacked while the
 desktop has had one all along — without it `svelte-check` rejects
 `import.meta.env` outright.
 
-Same failure as the desktop's mobile-onboarding logo in 2828c43: an
+Same failure as the desktop's mobile-onboarding logo in f72e762: an
 icon path that was never resolvable from where the page is actually
 served.
 
 ### fix(mobile): stop telling people to scan a QR their phone cannot open
 
-`45b9a19`, 2026-08-22
+`d7c22497`, 2026-08-22
 
 Scanning the pairing QR with a phone camera produces
 `net::ERR_UNKNOWN_URL_SCHEME`. `cthat-pair://` is a custom scheme, no
@@ -5382,11 +5425,11 @@ instructions pointed the other way:
 Both now say to copy the URL printed under the QR, and the phone screen
 names the error so someone who has already hit it recognises why.
 
-(the rest: `git show 45b9a19`)
+(the rest: `git show d7c22497`)
 
 ### fix(mobile): offer both public brokers, from a list
 
-`2369125`, 2026-08-22
+`ee36b765`, 2026-08-22
 
 The previous commit made the broker read-only on the grounds that there
 was only one value it could hold. Probing says otherwise: there are two.
@@ -5405,11 +5448,11 @@ difference wrongly. Typing is not possible, so an unusable broker is
 impossible to enter rather than caught after the fact, and the second
 entry is a real failover if the first is down.
 
-(the rest: `git show 2369125`)
+(the rest: `git show ee36b765`)
 
 ### fix(mobile): show the broker instead of asking for it
 
-`647104d`, 2026-08-22
+`efb791e0`, 2026-08-22
 
 The previous commit validated the broker field, which was the wrong
 shape of answer. The phone app ships
@@ -5432,11 +5475,11 @@ someone whose settings file already held a bad value, with no way to fix
 it from the UI. The same value now renders as an advisory line beneath
 the broker, which is reachable only by hand-editing the file.
 
-(the rest: `git show 647104d`)
+(the rest: `git show efb791e0`)
 
 ### fix(mobile): stop Settings → Mobile accepting a broker that cannot work
 
-`db170f0`, 2026-08-22
+`6fa46965`, 2026-08-22
 
 Typing `99999` or `dddddd` into the PeerJS broker field was accepted.
 Three separate failures stacked up to allow it.
@@ -5458,11 +5501,11 @@ and there is no save-on-close. The two toggles and the broker address
 were edited in memory and dropped when the modal closed, which is also
 why the value never reached the backend for anything to validate.
 
-(the rest: `git show db170f0`)
+(the rest: `git show 6fa46965`)
 
 ### fix(mobile): point the onboarding QR at a README anchor that exists
 
-`e251aa5`, 2026-08-22
+`c6a0e829`, 2026-08-22
 
 The QR's fallback URL ended `#mobile-companion`, but the heading is
 `### Mobile companion (Phase 37)`, which GitHub slugifies to
@@ -5479,7 +5522,7 @@ fails it with the list of headings that do exist.
 
 ### fix(mobile): show the install QR the pairing instructions point at
 
-`a98a34c`, 2026-08-22
+`a62743d2`, 2026-08-22
 
 Settings → Mobile told the reader to "scan the QR below with your
 camera" and then rendered no QR. The only code in the pane is the
@@ -5501,11 +5544,11 @@ carries `cthat-pair://<peer-id>?sas=…` for connecting it. Showing both
 at once would put two unlabelled 200px codes on one screen, which is
 worse than showing none.
 
-(the rest: `git show a98a34c`)
+(the rest: `git show a62743d2`)
 
 ### fix(ui): the first-run pairing prompt filled the whole window
 
-`0658930`, 2026-08-22
+`fa01f326`, 2026-08-22
 
 The mobile-companion modal came to roughly 600px tall against the 640px
 default window, so it ran edge to edge and read as a page rather than as
@@ -5522,7 +5565,7 @@ which scans fine from a phone at arm's length.
 
 ### fix(bundle): stop the installers doubling the version in their names
 
-`163583c`, 2026-08-22
+`f0816643`, 2026-08-22
 
 `productName` was "Freally File Manager v1.0.0" and Tauri appends
 `_{version}_{arch}_{lang}` of its own, so every artifact came out as
@@ -5547,7 +5590,7 @@ Verified by building and extracting the MSI: `freally-ui.exe` and
 
 ### fix(updates): one set of release notes, with a link you can click
 
-`dce8527`, 2026-08-22
+`8c8cf9a4`, 2026-08-22
 
 Two things wrong with the Updates pane, both visible in v1.0.0.
 
@@ -5561,11 +5604,11 @@ copies the body into `latest.json`, so the page and the in-app notes
 cannot drift. It only fills an empty body, leaving a hand-edited
 description alone.
 
-(the rest: `git show dce8527`)
+(the rest: `git show 8c8cf9a4`)
 
 ### fix(updater): make "Check for updates" able to reach its endpoint
 
-`3e2e5f6`, 2026-08-21
+`097bddd5`, 2026-08-21
 
 Clicking the button produced "manifest url is malformed: unsupported
 scheme: https://releases.freally.app/stable/windows-x86_64.json", every
@@ -5587,11 +5630,11 @@ only because the old client blocked. The scheme guard stays, as a guard
 rather than a limitation: the endpoint is user-settable, so `file://`
 and friends are still refused.
 
-(the rest: `git show 3e2e5f6`)
+(the rest: `git show 097bddd5`)
 
 ### fix(bundle): ship the privileged helper with the app
 
-`50f0dd9`, 2026-08-21
+`14cc006b`, 2026-08-21
 
 The installers contained exactly one file, `freally-ui`. `freally-helper`
 — which holds every elevated path the UI process must never touch —
@@ -5606,11 +5649,11 @@ compiled, its own tests passed, and elevation works from a dev checkout,
 where both binaries land in the same `target/` directory by accident.
 Only someone downloading an installer would ever hit it.
 
-(the rest: `git show 50f0dd9`)
+(the rest: `git show 14cc006b`)
 
 ### fix(ui): the mobile-onboarding logo pointed at a path that never existed
 
-`2828c43`, 2026-08-21
+`f72e7620`, 2026-08-21
 
 `/icons/icon-128.png` is not a real asset. Nothing under `public/` is
 called `icons`, and no file named `icon-128.png` exists anywhere in the
@@ -5629,7 +5672,7 @@ nothing else of this shape to fix.
 
 ### fix(test): the port assertion assumed the Linux argv shape
 
-`6bf88c9`, 2026-08-20
+`2a914f7e`, 2026-08-20
 
 macOS POSIX-quotes every field before the AppleScript layer — that is
 the escaping fix from Operation_Optimization doing its job — so the
@@ -5642,7 +5685,7 @@ The behaviour under test is unchanged: a port on the argv, and no
 
 ### fix(offload): point cloud-VM templates at an artifact that exists
 
-`ed673f5`, 2026-08-19
+`a1ea6cf7`, 2026-08-19
 
 The generated deployment templates ran:
 
@@ -5665,11 +5708,11 @@ through FUSE by default and a minimal cloud image has no libfuse2;
 that variable makes the runtime unpack to a temp dir instead, needing
 no kernel module and no extra package.
 
-(the rest: `git show ed673f5`)
+(the rest: `git show a1ea6cf7`)
 
 ### fix(ci): strike Azure from the apt MIRRORLIST, not sources.list
 
-`4a60130`, 2026-08-19
+`62430a65`, 2026-08-19
 
 The previous attempt edited /etc/apt/sources.list and sources.list.d.
 That was a no-op: GitHub's ubuntu runners resolve apt through
@@ -5697,7 +5740,7 @@ No shipped code changes.
 
 ### fix(ci): stop trusting a single Ubuntu mirror
 
-`01224a1`, 2026-08-19
+`d104a140`, 2026-08-19
 
 `azure.archive.ubuntu.com` — the mirror GitHub's runner images list
 first — went dark this afternoon. Because "Install Linux Tauri
@@ -5721,7 +5764,7 @@ changes.
 
 ### fix(release): raise the build timeout past what Build 4 needs
 
-`824c417`, 2026-08-19
+`75189d35`, 2026-08-19
 
 The v0.22.0 attempt published without any Linux artifacts. macOS
 finished in 17-20 min and Windows in 26, but ubuntu-latest ran 60m25s
@@ -5740,9 +5783,9 @@ wall. 120 leaves ~2x headroom over the observed 60m25s.
 
 ### fix(supply-chain): re-vet after the wasmtime 47 bump
 
-`a5a5a77`, 2026-08-18
+`a0aa8265`, 2026-08-18
 
-My own regression from 8155b12: I re-ran `cargo deny` and `cargo audit`
+My own regression from a85d7ee: I re-ran `cargo deny` and `cargo audit`
 after bumping wasmtime but not `cargo vet`, and the bump swapped in 37
 crate versions whose exemptions were still pinned to the 44.x /
 cranelift-0.131 set. CI caught it — 37 unvetted dependencies.
@@ -5759,7 +5802,7 @@ all four sections ok, phase_17b parity 5/5.
 
 ### fix: clear RUSTSEC-2026-0222 via wasmtime 47, deflake the volume watcher
 
-`8155b12`, 2026-08-18
+`a85d7eed`, 2026-08-18
 
 wasmtime 44 -> 47.0.3 with **zero code changes** — all 12 plugin
 sandbox tests pass untouched. That removes the last documented
@@ -5772,11 +5815,11 @@ Verified without the ignore: `cargo audit` exits 0, `cargo deny check`
 reports advisories/bans/licenses/sources all ok, and the parity smoke
 passes 5/5. ci.yml and ci-local.mjs now carry an identical 29-id list.
 
-(the rest: `git show 8155b12`)
+(the rest: `git show a85d7eed`)
 
 ### fix(e2e): unstick 50 specs — 15 passing becomes 65, 0 failing
 
-`da2ab61`, 2026-08-18
+`b9ed9c08`, 2026-08-18
 
 The suite was reporting 15 passed / 52 skipped and was being read as
 "0 failed". A real run had 50 failures underneath, from three causes,
@@ -5796,11 +5839,11 @@ none of which was the suite's own logic.
    at "Loading settings…" forever and the Footer threw on
    `$tasks.filter`.
 
-(the rest: `git show da2ab61`)
+(the rest: `git show b9ed9c08`)
 
 ### fix(ci): unbreak the Linux/macOS clippy legs, clear cargo-vet
 
-`8ebcc21`, 2026-08-18
+`69ca221d`, 2026-08-18
 
 Three fixes, all surfaced by the first CI run that got past checkout.
 
@@ -5827,7 +5870,7 @@ un-vetted dependency cannot reach an artifact.
 
 ### fix(ci): vendor freally-central in-tree — its repo no longer exists
 
-`03a9533`, 2026-08-18
+`45689e67`, 2026-08-18
 
 Every CI job that checked out submodules died at `actions/checkout`:
 
@@ -5837,7 +5880,7 @@ Every CI job that checked out submodules died at `actions/checkout`:
 The upstream repo is gone from the account, so the gitlink at 97b4a66
 was unresolvable. That took out all six clippy-test / tauri-build legs
 plus the Pages deploy before a line compiled — CI has been red on this
-since ebeb6d2 (2026-08-01), and it is not optional: the frontend imports
+since 1e61abf (2026-08-01), and it is not optional: the frontend imports
 the panel and its 18 locales straight out of vendor/freally-central.
 
 Commits the submodule's 193 tracked files at 97b4a66 directly into the
@@ -5852,7 +5895,7 @@ what generated the file locally.
 
 ### fix: Build 3 closeout — 15 handoff defects, review findings, CI speed
 
-`ffe1a92`, 2026-08-18
+`fea03f1d`, 2026-08-18
 
 Lands the fifteen defects a post-merge review found in Build 3, plus
 everything a /code-review + /security-review pass turned up on top of
@@ -5870,13 +5913,13 @@ removed and a Failed event is delivered. SourceStamp::of takes
 follow_symlinks so the guard fingerprints the file the copy actually
 reads.
 
-(the rest: `git show ffe1a92`)
+(the rest: `git show fea03f1d`)
 
 ## 2026-07
 
 ### fix(ci-local): drop the invalid --all-features flag from cargo-deny
 
-`097671c`, 2026-07-26
+`abedd123`, 2026-07-26
 
 `cargo deny check` has no `--all-features` option, so the local advisory
 step died with a usage error before it checked anything:
@@ -5899,7 +5942,7 @@ which never saw this flag. Local-only divergence.
 
 ### fix: Build 2 — 15 correctness bugs found by the xhigh code review
 
-`b58d865`, 2026-07-25
+`5e2e9679`, 2026-07-25
 
 All 15 were independently verified by the review's verify pass. Two are
 silent-data-loss shaped and are the reason this landed before the
@@ -5920,11 +5963,11 @@ salvage (FFM-M15):
   a gapped one-file salvage claimed the same file both succeeded and
   failed — and the FFM-M10 certificate printed that to a client.
 
-(the rest: `git show b58d865`)
+(the rest: `git show 5e2e9679`)
 
 ### fix(deny): pin freally-shellext dep version so cargo-deny bans passes
 
-`a5b4ba4`, 2026-07-20
+`1733c689`, 2026-07-20
 
 The FFM-M01 shellext dependency was added path-only; cargo-deny's `bans`
 check flags a version-less path dep as a wildcard and fails (blocking CI).
@@ -5932,7 +5975,7 @@ Add `version = "0.20"` to match every other internal-crate dependency.
 
 ### Fix flatpak app-id filename + stale doc product-name refs
 
-`68dd9ca`, 2026-07-01
+`330b0d9c`, 2026-07-01
 
 - packaging/linux/flatpak com.freally.desktop.yml -> com.freally.filemanager.yml
   so the flatpak app-id files match the bundle identifier (phase_16_package test).
@@ -5942,7 +5985,7 @@ Add `version = "0.20"` to match every other internal-crate dependency.
 
 ### fix(release): make the tauri bundle work (default-run + probe as example)
 
-`6a038cf`, 2026-07-01
+`64f79ff5`, 2026-07-01
 
 Two multi-binary bundling failures surfaced now that the release cuts the first
 build since the ct_elevate_probe [[bin]] was added post-v0.19.84:
@@ -5962,7 +6005,7 @@ error is updater signing, which needs the CI-only TAURI_SIGNING_PRIVATE_KEY.
 
 ### fix(release): set mainBinaryName so the tauri bundler finds the app binary
 
-`5eab5aa`, 2026-07-01
+`e2b88909`, 2026-07-01
 
 The copythat-ui crate gained a second binary (ct_elevate_probe, the Phase 17d UAC
 probe) after v0.19.84, making it a multi-binary crate. tauri v2 needs
@@ -5973,7 +6016,7 @@ target because the bundler can't resolve the main binary. Pin it to `copythat-ui
 
 ### fix(clippy): sort_by_key(Reverse) in Repository::sources for rust 1.96
 
-`c2066ab`, 2026-07-01
+`315a1ce3`, 2026-07-01
 
 CI's stable toolchain rolled to rust 1.96, whose unnecessary_sort_by lint now
 flags the descending sort_by in Repository::sources() under -D warnings (the
@@ -5983,7 +6026,7 @@ CI job on all three OS.
 
 ### Phase 49h-50i + code-review fixes: backup engine, exporters, backend, replication, keys
 
-`300ee35`, 2026-07-01
+`56f8ccd5`, 2026-07-01
 
 Ships the Kopia-class backup + interop expansion on copythat-chunk::Repository
 and the Library UI, all reviewed and validated:
@@ -5999,13 +6042,13 @@ and the Library UI, all reviewed and validated:
 Fixes all 15 findings from a max-effort multi-agent code review; a parallel
 security review came back clean:
 
-(the rest: `git show 300ee35`)
+(the rest: `git show 56f8ccd5`)
 
 ## 2026-06
 
 ### fix(phase-50): address Borg + Kopia code-review findings
 
-`e04c906`, 2026-06-30
+`b7dbe84d`, 2026-06-30
 
 /code-review (high) on the new Borg + Kopia importers + /security-review
 (clean, no >=8). Fixes:
@@ -6030,20 +6073,20 @@ Kopia (migrate/kopia.rs):
 - Dedup manifest entries by parsed timestamp, not string compare (mixed
   RFC3339 fractional precision misorders).
 
-(the rest: `git show e04c906`)
+(the rest: `git show b7dbe84d`)
 
 ### fix(phase-49,50): address code-review + security-review findings
 
-`0d8a5cf`, 2026-06-29
+`4b360559`, 2026-06-29
 
 Code review (10 verified findings) + security review (clean, no >=8) on
-d48fae0..HEAD. Fixes:
+b7cd5a3..HEAD. Fixes:
 
-(the rest: `git show 0d8a5cf`)
+(the rest: `git show 4b360559`)
 
 ### style(phase-49,50): rustfmt + clippy doc-continuation fix
 
-`3a573da`, 2026-06-29
+`9565b6ea`, 2026-06-29
 
 - `cargo fmt --all` normalization of state.rs (phase 49) + migrate.rs.
 - migrate.rs: flatten a nested doc list to prose to satisfy
@@ -6055,7 +6098,7 @@ Validation green: fmt --check · clippy --workspace --all-targets
 
 ### fix(provenance): silence --all-features clippy (conditional import + ? operator)
 
-`34b8729`, 2026-06-29
+`1f343693`, 2026-06-29
 
 Two pre-existing clippy warnings that only surface under `--features tsa`
 (CI runs clippy without --all-features, so they never blocked it; a local
@@ -6070,7 +6113,7 @@ clean both ways.
 
 ### fix(phase-48): give the OTel reqwest exporter a rustls crypto provider
 
-`a0b3819`, 2026-06-29
+`9c59c6c6`, 2026-06-29
 
 The OTLP/HTTP exporter's reqwest 0.13 client panicked "No provider set" under
 the workspace feature union — `cargo test -p` and clippy passed, but
@@ -6087,14 +6130,14 @@ context) + Docker Linux; cargo-deny clean.
 
 ### fix(phase-48): scheme-aware `copythat serve` banner
 
-`76b8f46`, 2026-06-29
+`170ad198`, 2026-06-29
 
 `copythat serve --sftp` printed an `http://` URL with a `/metrics` hint;
 print `sftp://<addr>` (no metrics) for SFTP, `http://` + metrics otherwise.
 
 ### fix(phase-47/48): resolve code-review + security-review findings
 
-`a14b4eb`, 2026-06-28
+`6d92ffff`, 2026-06-28
 
 Code-review (10 confirmed):
 - webhook: a transport error now reports host + category only — the full
@@ -6116,11 +6159,11 @@ Code-review (10 confirmed):
   single job runs (otherwise the global throughput and one job's disk
   readings refer to different …
 
-(the rest: `git show a14b4eb`)
+(the rest: `git show 6d92ffff`)
 
 ### fix(phase-47): register diag-aria/diag-tooltip placeables in the i18n substitution test
 
-`46aaa9a`, 2026-06-28
+`183e725c`, 2026-06-28
 
 The Phase 47 bottleneck-badge keys introduced `{ $cause }` / `{ $rate }`
 placeables; phase_11c_substitute's round-trip leaves any placeable without
@@ -6130,7 +6173,7 @@ before the push.)
 
 ### fix(phase-31b): make non-Windows presence probes unit structs (CI E0423)
 
-`2fa8892`, 2026-06-28
+`f489940b`, 2026-06-28
 
 The non-Windows RealPresentationProbe / RealFullscreenProbe were `type`
 aliases to the stub, but ProbeSet::production() uses them as values
@@ -6149,7 +6192,7 @@ Phase: 31b
 
 ### fix(phase-48): drop dead ServerHandle shape-check in serve()
 
-`7ddc2f0`, 2026-06-28
+`709a9272`, 2026-06-28
 
 Code-review finding #8: serve() constructed `let _ = ServerHandle { config };`
 purely as a "shape check" then immediately dropped it — dead code
@@ -6163,7 +6206,7 @@ Phase: 48
 
 ### fix(phase-31b): drop the cap power-rule option; add server error locale keys
 
-`12c416a`, 2026-06-28
+`e78d0d9d`, 2026-06-28
 
 Code-review fixes (findings #2/#9):
 
@@ -6187,7 +6230,7 @@ Phase: 31b
 
 ### fix(phase-31b): defer Linux/macOS presence probes to stub; split Windows presentation vs fullscreen
 
-`ad6d214`, 2026-06-28
+`23ea8b99`, 2026-06-28
 
 Code-review fixes (findings #1/#3/#4/#5/#7/#10):
 
@@ -6208,11 +6251,11 @@ Code-review fixes (findings #1/#3/#4/#5/#7/#10):
 - Drop the now-unused zbus dep from copythat-power; update the phase_31b
   smoke (Linux path is the stub now). Non-blocking Linux probe = 31c.
 
-(the rest: `git show ad6d214`)
+(the rest: `git show 23ea8b99`)
 
 ### fix(xtask): register copythat-diag + copythat-server in WORKSPACE_CRATES
 
-`2c1af5d`, 2026-06-28
+`644bc8dc`, 2026-06-28
 
 The phase-47/48 scaffolds added crates/copythat-diag + crates/copythat-server
 to Cargo.toml [workspace] members but not to the WORKSPACE_CRATES tripwire
@@ -6230,7 +6273,7 @@ Phase: 47
 
 ### fix(phase-17d): keep the unix elevation socket path under macOS SUN_LEN
 
-`4b764c1`, 2026-06-28
+`00afcee7`, 2026-06-28
 
 The non-elevated handshake smoke failed on the macOS CI runner with
 "path must be shorter than SUN_LEN": macOS $TMPDIR is a long
@@ -6250,11 +6293,11 @@ node is tightened to 0600. This drops the prior 0700 private subdir
 (couldn't fit the macOS limit) for the random-name + 0600 model; the
 earlier /security-review's model already tolerated same-user processes.
 
-(the rest: `git show 4b764c1`)
+(the rest: `git show 00afcee7`)
 
 ### fix(ci): de-flake volume_watch arrival test (bounded wait, not fixed sleep)
 
-`d8af918`, 2026-06-28
+`35ba1110`, 2026-06-28
 
 `detects_arrival_then_departure` used fixed 120ms sleeps against a 20ms
 poll, and a contended macOS runner starved the watcher thread past that
@@ -6270,7 +6313,7 @@ Smoke-Test: cargo test -p copythat-cli --lib volume_watch -- PASS (4/4); fmt + c
 
 ### fix(ci): make phase_07b Invoke test path-compare host-stable
 
-`4b09bdb`, 2026-06-28
+`9635f6cb`, 2026-06-28
 
 collect_paths_extracts_filesystem_path_from_a_real_shell_item_array
 failed on the windows-latest runner: tempfile's path carried an 8.3
@@ -6283,10 +6326,10 @@ the check is stable across hosts. Passes locally before and after.
 
 ### fix(ci): re-pin phase_16 updater pubkey to the regenerated key
 
-`6b0aa0c`, 2026-06-28
+`8f403775`, 2026-06-28
 
 `tauri_conf_uses_ad_hoc_codesign` pinned the old minisign pubkey
-(keyid 590185311DBC5E0). Commit 0b596db regenerated the updater
+(keyid 590185311DBC5E0). Commit 083530d regenerated the updater
 keypair and updated apps/copythat-ui/src-tauri/tauri.conf.json to the
 new key (keyid C05A1979353327ED) but left the test's pinned constant on
 the old value, so `cargo test` failed on every OS and main went red.
@@ -6299,7 +6342,7 @@ Smoke-Test: cargo test -p copythat-ui --test phase_16_package -- PASS (7/7).
 
 ### fix(release): per-arch macOS updater bundle + generate latest.json from signed assets
 
-`113c81c`, 2026-06-27
+`0f92cf6f`, 2026-06-27
 
 Two fixes so the signed auto-updater actually works end-to-end:
 
@@ -6311,37 +6354,37 @@ Also drop the bare *.tar.gz from the Linux collect glob so the .deb internals (c
 
 ### fix(release): collect bundles from workspace-root target/, not src-tauri/target/
 
-`047cdad`, 2026-06-27
+`cc58bffb`, 2026-06-27
 
 The build legs succeeded and SIGNED correctly, but every Collect step searched apps/copythat-ui/src-tauri/target/<triple>/release/bundle and found nothing -> 'Pattern release-staging/* does not match any files', so the release published 0 assets. CopyThat is a Cargo workspace, so the Tauri app's bundles land in the workspace-root target/<triple>/release/bundle. Point all three Collect steps there.
 
 ### fix(release): regenerate updater signing keypair, update pubkey
 
-`0b596db`, 2026-06-27
+`083530db`, 2026-06-27
 
 The TAURI_SIGNING_PRIVATE_KEY secret was malformed (started with '-', not valid base64), failing the v0.19.84 release build at the signing step: 'failed to decode base64 secret key: Invalid symbol 45, offset 0'. Generated a fresh free ed25519/minisign keypair, updated both repo secrets, and point tauri.conf.json updater.pubkey at the new public key. Safe for a first release - no installed clients depend on the old key.
 
 ### fix(watch): suppress *.tmp leak in FSEvents Any/Other rename branch (macOS)
 
-`7930d6a`, 2026-06-26
+`ca1ba08b`, 2026-06-26
 
 phase_26_atomic_save_collapses_to_modified leaked Modified(save-N.tmp) on macOS: the RenameMode::Other|Any branch (FSEvents uses it for ambiguous single-path renames) pushed Modified for every path checking only is_dropped, never KnownTemp. Linux uses RenameMode::Both and Windows From/To, so only macOS hit it. Route KnownTemp paths through note_temp_removed (suppress + record for split-rename pairing) and try_claim_create the canonical target, mirroring the dedicated branches. Local: fmt + clippy -D warnings clean, cargo test -p copythat-watch green.
 
 ### fix(mount,watch): cross-OS job label + suppress *.tmp leaks in rescan
 
-`a661e9c`, 2026-06-26
+`c4ae8c44`, 2026-06-26
 
 Two cross-OS test divergences --no-fail-fast surfaced on unix/macOS: (1) mount job_label_from_summary used Path::file_name(), which on a unix host doesn't split Windows-style C:\dst\archive history paths -> mislabeled by-date/by-job-id nodes; split on both separators like escape_path. Fixes build_from_rows_emits_three_views + phase_33_mount case1 on unix. (2) the macOS FSEvents directory-coalesce / overflow rescan pushed Modified for every child without the KnownTemp filter the per-event Modify handler applies -> leaked Modified(*.tmp) atomic-save staging events; apply the same suppression in both rescan paths. Fixes phase_26_atomic_save_collapses_to_modified on macOS. Local: fmt + clippy -D warnings clean, cargo test -p copythat-mount green.
 
 ### ci: fix macOS phase_17c dst placeholder assertion + free ubuntu disk
 
-`0444c4d`, 2026-06-26
+`a5d86975`, 2026-06-26
 
 Two newly-surfaced CI reds (were masked behind the now-fixed cross-OS clippy): (1) macOS - copy_file leaves an empty dst placeholder when the O_NOFOLLOW source open fails (Linux leaves none); the ELOOP protection works + zero bytes are copied, so assert no-bytes-written on both OSes and keep the strict no-placeholder check Linux-only. (2) ubuntu - clippy+test debug compiles exhaust runner disk (os error 28); free ~25GB of unused preinstalled SDKs before building.
 
 ### ci: fix phase_31b_real_probes compile on Linux/macOS clippy
 
-`7ca6d5a`, 2026-06-26
+`4f999104`, 2026-06-26
 
 The phase_31b smoke (registered under copythat-power) only compiled on
 Windows; the Linux/macOS clippy jobs hit hard compile errors that were
@@ -6365,7 +6408,7 @@ locally on Windows: clippy -D warnings clean + all 4 tests pass.
 
 ### ci: fix clippy -D warnings + cargo-vet parse error (free/local)
 
-`7c0e911`, 2026-06-26
+`1a07a526`, 2026-06-26
 
 clippy (copythat-platform):
 - topology.rs: move `PathBuf` import into the cfg(windows) `win_probe`
@@ -6388,11 +6431,11 @@ all pass.
 
 ### i18n: regenerate 17 locales via Claude + native-name picker; also includes pre-existing CI fixes (nix/forbid-unsafe, clippy, perceptual/power, smoke-test guards)
 
-`ff3e784`, 2026-06-21
+`898adcc8`, 2026-06-21
 
 ### fix(ci): clippy needless_range_loop + derivable_impls + yanked aes->0.9.1
 
-`83423f0`, 2026-06-21
+`32405d65`, 2026-06-21
 
 Locally validated: cargo clippy --workspace --all-targets -D warnings = clean,
 cargo deny check = advisories/bans/licenses/sources ok, cargo test = all pass except
@@ -6401,7 +6444,7 @@ which is unrelated to these changes and not included here.
 
 ### fix(ci): update russh->0.60.3 (RUSTSEC-2026-0154/CryptoVec) + ignore unmaintained proc-macro-error2 (RUSTSEC-2026-0173)
 
-`449a0f2`, 2026-06-21
+`85265f95`, 2026-06-21
 
 russh-cryptovec vulns are fixed in russh 0.60.3 (keeps the SFTP feature, no removal).
 proc-macro-error2 is unmaintained with no safe upgrade (transitive: age -> i18n-embed-fl,
@@ -6410,7 +6453,7 @@ build-time proc-macro) -> documented ignore in deny.toml + the lockstepped cargo
 
 ### fix(ci): add libc dep to copythat-core (E0433) + rustfmt drift
 
-`5a81e31`, 2026-06-21
+`764bcf57`, 2026-06-21
 
 copythat-core/src/engine.rs uses libc::posix_fadvise in the Linux paranoid-verify
 path but the crate didn't declare libc -> E0433 broke clippy/tauri/i18n/test on unix.
@@ -6421,7 +6464,7 @@ cargo fmt --all to clear the rustfmt CI drift.
 
 ### fix(phase-47): revert size-thresholded hybrid for 24H2+ ReFS reflink
 
-`bf7ad3c`, 2026-04-30
+`0a4900fd`, 2026-04-30
 
 Tried routing small files (< 1 GiB) on 24H2+ ReFS through CopyFileExW
 on the hypothesis that the explicit FSCTL had per-call overhead that
@@ -6447,7 +6490,7 @@ workflows so this is still net positive.
 
 ### fix(phase-46): revert NVMe-specific overlapped/NO_BUFFERING regressions
 
-`870261d`, 2026-04-30
+`b6034722`, 2026-04-30
 
 Phase 46 routed same-volume NVMe ≥256 MiB through the hand-rolled
 IOCP overlapped pipeline and dropped the NVMe NO_BUFFERING floor to
@@ -6471,11 +6514,11 @@ Kept Phase 46's elevated lazy-zero default (SetFileValidData when
 SE_MANAGE_VOLUME_NAME is held); it contributes to warm-cache wins
 on mixed-tree workloads with no measured regression.
 
-(the rest: `git show 870261d`)
+(the rest: `git show b6034722`)
 
 ### fix(phase-45.7): post-review hardening — IPC validation, tray race, shared JobId counter
 
-`cc624e5`, 2026-04-30
+`bf4baea7`, 2026-04-30
 
 Post-review pass over Phase 45 (fd58583..f15f1b0) addressing 14
 findings from /review + /security-review (7 bugs + 7 security,
@@ -6503,11 +6546,11 @@ overlapping):
   attributes each registry-routed job with its originating queue
   id, so they're visible under the right JobListTabs tab.
 
-(the rest: `git show cc624e5`)
+(the rest: `git show bf4baea7`)
 
 ### feat(phase-45.1): QueueRegistry backend data model + CI audit drift fix
 
-`403396a`, 2026-04-30
+`8844376c`, 2026-04-30
 
 Phase 45.1 — pure Rust backend, no UI yet — for the named-queues UX
 scaffold (Phase 45 ships drag-progress-merge / F2 / tray destinations
@@ -6527,11 +6570,11 @@ copythat-core::queue:
   emits `JobRemoved` on the source + `JobAdded` on the destination.
   `Arc::ptr_eq` guard makes self-merge a no-op.
 
-(the rest: `git show 403396a`)
+(the rest: `git show 8844376c`)
 
 ### feat(phase-44): SSD-aware whole-drive sanitize + version regression to 0.19.84
 
-`35f13d8`, 2026-04-29
+`32a7177a`, 2026-04-29
 
 Phase 44 first cut ships the Rust API surface for honest secure
 delete on flash media. Per-file overwrite is meaningless on SSDs
@@ -6547,11 +6590,11 @@ flexible). Every workspace crate, Tauri config, package.json,
 locale brand string, and embedded "Copy That v..." reference is
 updated.
 
-(the rest: `git show 35f13d8`)
+(the rest: `git show 32a7177a`)
 
 ### fix(phase-42-43): re-review regression + 4 hardening follow-ups
 
-`affb6f3`, 2026-04-29
+`59962bb9`, 2026-04-29
 
 Second post-review hardening pass — re-running /review and
 /security-review on the prior commit (9d88cbd) surfaced one
@@ -6578,11 +6621,11 @@ sites:
   - dense path: fires only on FreshStart (resume reuses the
     existing prefix; no overwrite-from-byte-0 to capture).
 
-(the rest: `git show affb6f3`)
+(the rest: `git show 59962bb9`)
 
 ### fix(phase-42-43): post-review hardening pass
 
-`d822309`, 2026-04-29
+`60485f26`, 2026-04-29
 
 Consolidated /review + /security-review for Phase 42 (rolling
 versions + perceptual dedup) and Phase 43 (forensic chain-of-
@@ -6609,22 +6652,22 @@ Added a `force_async_loop` gate that's `verify.is_some() ||
 provenance.is_some()` and forced the sparse-aware + fast_copy_hook
 branches through it (mirrors the existing verify gate).
 
-(the rest: `git show d822309`)
+(the rest: `git show 60485f26`)
 
 ### fix(phase-38-40): post-review hardening pass
 
-`ac5e8d5`, 2026-04-29
+`43b9731b`, 2026-04-29
 
 Bundle of code-review follow-ups across phases 38, 39, and 40 from a
 two-agent review pass. Security-review agent found zero exploitable
 vulnerabilities at >=0.8 confidence; code-review agent found real
 correctness + UX bugs that this commit closes.
 
-(the rest: `git show ac5e8d5`)
+(the rest: `git show 43b9731b`)
 
 ### fix(phase-42): close 4 wave-1 MEDIUM deferrals - IPC DTO bridge, AuditSink::flush, FTPS CA bundle, hardlink-set hook
 
-`8c3b941`, 2026-04-26
+`bb33a11c`, 2026-04-26
 
 Wave-2 follow-ups for the four MEDIUM items wave-1 left open:
 
@@ -6646,20 +6689,20 @@ Wave-2 follow-ups for the four MEDIUM items wave-1 left open:
    state.audit.flush() - correct synchronization primitive, no
    wall-clock guess required. Test added to confirm behaviour.
 
-(the rest: `git show 8c3b941`)
+(the rest: `git show bb33a11c`)
 
 ### test(phase-42): panic-recovery + edge-case coverage for new unsafe paths
 
-`d51b4d6`, 2026-04-26
+`53bef2aa`, 2026-04-26
 
 Lock in the wave-1 hardening with regression tests across
 copythat-platform, copythat-crypt, and copythat-audit:
 
-(the rest: `git show d51b4d6`)
+(the rest: `git show 53bef2aa`)
 
 ### fix(ipc): wire Phase 42 TransferSettings fields into CopyOptions + handle ChallengeResponse variant in path-validation gate
 
-`cd3be3b`, 2026-04-26
+`8070b135`, 2026-04-26
 
 Two integration follow-ups from the fix-swarm cherry-picks:
 
@@ -6678,7 +6721,7 @@ Two integration follow-ups from the fix-swarm cherry-picks:
 
 ### fix(phase-42): bridge paranoid_verify + sharing_violation knobs into TransferSettings + dedupe test fixture
 
-`a3e29a6`, 2026-04-26
+`43aa9821`, 2026-04-26
 
 Add three Phase 42 engine fields to TransferSettings so the settings
 layer can carry user customisation across the IPC boundary into
@@ -6707,11 +6750,11 @@ Documentation-only:
   defaults to off while LockedFilePolicyChoice defaults to Ask, so
   future contributors don't "fix" the asymmetry.
 
-(the rest: `git show a3e29a6`)
+(the rest: `git show 43aa9821`)
 
 ### fix(topology+dropstack): Mutex poison recovery + dropstack TOCTOU + case-insensitive dedup + load validation
 
-`25c8482`, 2026-04-26
+`b26fc899`, 2026-04-26
 
 - topology.rs: replace `if let Ok(guard) = cache.lock()` silent
   bypass with `unwrap_or_else(|e| e.into_inner())` + eprintln
@@ -6737,11 +6780,11 @@ Documentation-only:
     `remove` (retain filter) now go through it so
     `C:\File.txt` and …
 
-(the rest: `git show 25c8482`)
+(the rest: `git show b26fc899`)
 
 ### fix(meta): ADS colon parsing + FinderInfo name+len classifier + foreign-xattr policy routing + FNV collision
 
-`2a61dab`, 2026-04-26
+`f0a65b8c`, 2026-04-26
 
 - parse_ads_name: strip ":$DATA" by exact suffix instead of rfind(':')
   so a stream name containing a colon is not truncated; also reject
@@ -6766,7 +6809,7 @@ Documentation-only:
 
 ### fix(shred+sparse+wakelock): surface sync_all failures + SsdAdvisory::Unknown + range-entries cap + IOPMAssertion log
 
-`36b3fc8`, 2026-04-26
+`447fcf6d`, 2026-04-26
 
 - secure-delete engine: per-pass sync_all errors now emit
   PassFlushFailed advisory before returning the hard failure, so the
@@ -6790,11 +6833,11 @@ Documentation-only:
   IOPMAssertionRelease's return code and eprintln!s on non-success.
   A leaked wake-lock …
 
-(the rest: `git show 36b3fc8`)
+(the rest: `git show 447fcf6d`)
 
 ### fix(sync+watch): vector-clock recheck before delete + overflow-rescan canon cache + conflict-file dedup suffix
 
-`2fd46d6`, 2026-04-26
+`c34dba79`, 2026-04-26
 
 Three correctness gaps in sync + watcher subsystems:
 
@@ -6815,11 +6858,11 @@ Three correctness gaps in sync + watcher subsystems:
   same-second conflicts on the same relpath occur. Prior behavior
   silently overwrote earlier preservation files via the rename.
 
-(the rest: `git show 2fd46d6`)
+(the rest: `git show c34dba79`)
 
 ### fix(ipc): mobile path-validation gate + enqueue dst-isdir + empty-secret reject + audit-flush-drain
 
-`2d42948`, 2026-04-26
+`fe456529`, 2026-04-26
 
 - mobile_handle_remote_command: pre-emptively validate every
   RemoteCommand variant carrying paths (StartCopy.sources/destination,
@@ -6842,11 +6885,11 @@ Three correctness gaps in sync + watcher subsystems:
   per write, but the post-snapshot window is the race we actually
   care about closing).
 
-(the rest: `git show 2d42948`)
+(the rest: `git show fe456529`)
 
 ### fix(broker): per-message HMAC auth + heap-Vec 64 KiB cap + ack timeout + MUTEX_HANDLE doc
 
-`1254aeb`, 2026-04-26
+`d9d1502e`, 2026-04-26
 
 Hardens the Phase 40 second-instance broker pipe against four
 findings from the Tauri-IPC security review.
@@ -6868,11 +6911,11 @@ findings from the Tauri-IPC security review.
   pattern (HANDLE not Send), the deliberate non-close (process
   exit releases it), and the Local\ namespace session-locality.
 
-(the rest: `git show 1254aeb`)
+(the rest: `git show d9d1502e`)
 
 ### fix(mobile): pairing nonce challenge + identity-swap invalidation + dup-param reject + stub error responses
 
-`75bcda0`, 2026-04-26
+`03fd45c7`, 2026-04-26
 
 Hardens the mobile pairing + remote-command surface against the
 findings the cloud/mobile/sync security review flagged:
@@ -6896,7 +6939,7 @@ findings the cloud/mobile/sync security review flagged:
 
 ### fix(cloud): PUT atomicity + OAuth URL + keyring TOCTOU + empty-secret reject
 
-`a6e4932`, 2026-04-26
+`4aa0e4c2`, 2026-04-26
 
 - sink.rs: streaming put validates bytes_uploaded == announced_total
   before returning Ok; on mismatch or worker error, best-effort delete
@@ -6920,7 +6963,7 @@ findings the cloud/mobile/sync security review flagged:
 
 ### fix(crypto+audit): explicit finish + chain-hash non-circular + CSV-injection sanitizer + constant-time compare
 
-`9d5c65b`, 2026-04-26
+`d2bce8e9`, 2026-04-26
 
 Critical correctness + security fixes across the crypto and audit
 subsystems:
@@ -6947,11 +6990,11 @@ subsystems:
    leading single-quote so Excel / LibreOffice / Numbers do not
    auto-evaluate planted formulas in exported audit reports.
 
-(the rest: `git show 9d5c65b`)
+(the rest: `git show d2bce8e9`)
 
 ### fix(engine): resume + retry hardening — AlreadyComplete journal finalize, no_follow on resume, real errno preserved
 
-`99b9a56`, 2026-04-26
+`a5b97064`, 2026-04-26
 
 Cherry-picked from worktree-agent-a2c763356b674a80a (commit 209ae16) with
 conflict resolution merging the agent's "preserve real errno" fix on top
@@ -6961,7 +7004,7 @@ of HEAD's Phase 42 configurable retry knobs.
 
 ### fix(phase-42): CopyFile2 ABI safety — HRESULT facility check, extern system, offset asserts, threshold 1 GiB cap
 
-`c5c3e57`, 2026-04-26
+`276bc843`, 2026-04-26
 
 Hardens the Phase 42 CopyFile2 hand-rolled FFI surface in
 `copythat-platform::native::windows` against five reviewer-flagged
@@ -6979,11 +7022,11 @@ issues uncovered by the cross-confirmed swarm review:
    the two coincide, but `extern "system"` insulates the surface from
    any future 32-bit Windows port (where it resolves to `stdcall`).
 
-(the rest: `git show c5c3e57`)
+(the rest: `git show 276bc843`)
 
 ### fix(phase-42): IOCP loop hardening — inline_queue cancel drain, SetFileCompletionNotificationModes guard, OpCtx generation
 
-`117e648`, 2026-04-26
+`4deb224b`, 2026-04-26
 
 Hardens the Phase 42 overlapped-IOCP pipeline against five edge cases
 identified by a 10-agent swarm review of windows_overlapped.rs:
@@ -6998,11 +7041,11 @@ identified by a 10-agent swarm review of windows_overlapped.rs:
    the drain takes in_flight to zero. debug_assert on
    inline_queue.is_empty() before the truncate seals the contract.
 
-(the rest: `git show 117e648`)
+(the rest: `git show 4deb224b`)
 
 ### fix(ui): tauri async_runtime context for setup-hook spawns
 
-`8db525e`, 2026-04-26
+`bafda572`, 2026-04-26
 
 Two related panics on `cargo run -p copythat-ui` cold start, both
 "there is no reactor running, must be called from the context of a
@@ -7032,7 +7075,7 @@ fire.
 
 ### fix(ci): clippy 1.95 + env-var override for NO_BUFFERING threshold
 
-`a51e8bf`, 2026-04-26
+`7cac9d5b`, 2026-04-26
 
 Two unrelated changes bundled because they both touch
 copythat-platform / copythat-ui src-tauri:
@@ -7053,7 +7096,7 @@ copythat-platform / copythat-ui src-tauri:
 
 ### fix(ci): unblock macOS clippy + Linux Tauri build (drag_and_drop + dead code)
 
-`7309b78`, 2026-04-26
+`fb6107f4`, 2026-04-26
 
 Two more cross-OS-only failures the previous fix didn't catch:
 
@@ -7074,7 +7117,7 @@ baseline; beat TeraCopy 854).
 
 ### fix(ci): unblock Linux + macOS builds (zbus + extern + cfg gates)
 
-`2d3e5ae`, 2026-04-26
+`02d52db1`, 2026-04-26
 
 CI surfaced three pre-existing bugs that the Windows-only local
 qa-automate ran past:
@@ -7100,7 +7143,7 @@ matrix will validate Linux + macOS on the next push.
 
 ### fix(qa-automate): clear baseline failures from xtask qa-automate
 
-`80528cd`, 2026-04-26
+`7a900657`, 2026-04-26
 
 - xtask qa.rs: spawn pnpm.cmd on Windows (Rust's Command::new doesn't
   resolve .cmd extensions, so bare `pnpm` failed with "program not found"
@@ -7123,11 +7166,11 @@ matrix will validate Linux + macOS on the next push.
   on `&'static str` literals
 - cargo fmt sweep across the crates touched …
 
-(the rest: `git show 80528cd`)
+(the rest: `git show 7a900657`)
 
 ### fix(phase-38-followup-8): VSS_CTX_APP_ROLLBACK so shadow survives create call
 
-`6d73f07`, 2026-04-25
+`79aa0a34`, 2026-04-25
 
 The COM port's first end-to-end run on a real Windows admin machine
 surfaced VSS_E_OBJECT_NOT_FOUND (HRESULT 0x80042308) on
@@ -7156,7 +7199,7 @@ clean.
 
 ### fix(phase-38-followup-8): strip em-dashes from VSS test fixtures
 
-`16e42fa`, 2026-04-25
+`3446482f`, 2026-04-25
 
 Windows PowerShell 5.1 reads .ps1 files as Windows-1252 unless
 they have a UTF-8 BOM. The em-dashes I'd written in comments and
@@ -7170,7 +7213,7 @@ under PowerShell 5.1's default encoding.
 
 ### fix(phase-38-followup-8): PowerShell 5.1 parser quirk on subexpression-inside-paren-string
 
-`a7117d5`, 2026-04-25
+`17e94c11`, 2026-04-25
 
 PowerShell 5.1 mis-tokenises double-quoted strings of the form
 `"... ($($x.Foo) bytes) ..."` — the literal '(' before the
@@ -7186,7 +7229,7 @@ parser regressions.
 
 ### fix(phase-38-followup-8): $PSScriptRoot fallback for PowerShell 5.1
 
-`576d2be`, 2026-04-25
+`23306ce5`, 2026-04-25
 
 `$PSScriptRoot` is empty when PowerShell 5.1 evaluates the
 param-block default for a script invoked via
@@ -7203,7 +7246,7 @@ where `$PSScriptRoot` is populated reliably, with fallback to
 
 ### fix(a11y): add tabindex + Escape handler to dialog-role elements
 
-`dac9d87`, 2026-04-24
+`bff493b5`, 2026-04-24
 
 Clears the four pre-existing svelte-check warnings on
 `ResumePromptModal.svelte` and `SyncDrawer.svelte`:
@@ -7225,7 +7268,7 @@ files_with_problems across the whole frontend (138 files).
 
 ### feat(phase-20): crash/reboot resume via redb-backed WAL journal
 
-`b6405a9`, 2026-04-22
+`6a2c93de`, 2026-04-22
 
 A power-cut at 96% of a 2 TB transfer no longer means starting over.
 Every 50 ms the engine fsync's the destination and writes a checkpoint
@@ -7234,11 +7277,11 @@ launch a resume modal lists every unfinished job; the user chooses
 resume / discard per row, and the engine BLAKE3-verifies the partial
 destination's prefix before seeking past it.
 
-(the rest: `git show b6405a9`)
+(the rest: `git show 6a2c93de`)
 
 ### fix(phase-18-ci): skip rpm bundle on ubuntu debug CI build
 
-`d000ec9`, 2026-04-22
+`d4299f45`, 2026-04-22
 
 The ubuntu-latest Tauri debug build step on PR #3 CI run 24799604751
 hung silently inside `rpmbuild` for ~27 minutes after the appimage +
@@ -7254,7 +7297,7 @@ releases with its own higher timeout + fresh cache.
 
 ### fix(phase-18-ci): raise tauri-build timeout to 45 min for cold-cache ubuntu
 
-`8b45fd4`, 2026-04-22
+`3690a91b`, 2026-04-22
 
 PR #3 CI run 24798029145 passed 8 of 9 jobs but "Tauri debug build
 (ubuntu-latest)" hit the 30-min cap with the cache cold. The job needs
@@ -7266,7 +7309,7 @@ the original 30-min cap.
 
 ### fix(phase-18-ci): silence macOS unused_unsafe on objc2-app-kit calls
 
-`b5c4e7c`, 2026-04-22
+`67db644c`, 2026-04-22
 
 CI clippy on macos-latest rejects the `unsafe` blocks around
 `NSPasteboard::generalPasteboard` + `changeCount` + `pasteboardItems`
@@ -7279,7 +7322,7 @@ Discovered by PR #3 CI run 24797789296.
 
 ### fix(phase-18-ci): POSIX backslash test, updater sigs, CDLA allowlist
 
-`be7b120`, 2026-04-22
+`0ca5fb4f`, 2026-04-22
 
 CI on PR #3 surfaced three issues the local Windows run missed:
 
@@ -7301,11 +7344,11 @@ CI on PR #3 surfaced three issues the local Windows run missed:
    deferred, which is consistent with the rest of the Phase 15 / 16
    posture.
 
-(the rest: `git show be7b120`)
+(the rest: `git show 0ca5fb4f`)
 
 ### fix(phase-08-smoke): expect 4 log entries, not 3
 
-`c040bcc`, 2026-04-20
+`fe82b854`, 2026-04-20
 
 The `skip_all_of_kind_lets_tree_finish_and_logs_three_errors`
 smoke test's expected-count was off-by-one, but the miscount only
@@ -7328,14 +7371,14 @@ Actual engine behaviour — confirmed by reading
    `ErrorRegistry::log_auto`, which appends another log entry
    (`resolution = "auto-skip"`).
 
-(the rest: `git show c040bcc`)
+(the rest: `git show fe82b854`)
 
 ### fix(secure-delete): loop0 regression in ssd::strip_partition_suffix
 
-`c6e9596`, 2026-04-19
+`0b9c3a7c`, 2026-04-19
 
 CI caught that copythat-secure-delete's copy of strip_partition_suffix
-had the same bug as the copythat-platform copy that landed 4cde99d
+had the same bug as the copythat-platform copy that landed 730a72c
 (origin main HEAD before this branch). The secure-delete copy was
 missed by the earlier fix because the two modules share no code --
 both ports of the logic exist separately.
@@ -7347,16 +7390,16 @@ name itself (the `o p 0` sequence), not a partition suffix; the old
 guard only checked that the tail was digits, not that the char
 before the `p` was a digit.
 
-Fix (mirrors the 4cde99d patch): require `head_ends_in_digit` before
+Fix (mirrors the 730a72c patch): require `head_ends_in_digit` before
 stripping. Real partition suffixes always have a digit immediately
 before the `p` (e.g. `nvme0n1 p 3`, `mmcblk0 p 2`); `loop0` does not,
 so the match falls through and the device name is returned as-is.
 
-(the rest: `git show c6e9596`)
+(the rest: `git show 0b9c3a7c`)
 
 ### fix(platform): strip_partition_suffix must require digit before 'p' (loop0 regression)
 
-`4cde99d`, 2026-04-17
+`730a72c5`, 2026-04-17
 
 CI Linux clippy+test caught a real bug: strip_partition_suffix("loop0")
 returned "loo" because rfind('p') matched the 'p' inside the device
@@ -7375,7 +7418,7 @@ Phase: meta/18+
 
 ### fix(tests): drop event receivers to prevent deadlock on slow CI disks
 
-`99e93b0`, 2026-04-17
+`b2eb2cdb`, 2026-04-17
 
 Root cause of the 6-hour clippy+test hang on macOS / Linux / Windows
 runners (Phase 3+4 era and Phase 5+6 today): every helper that doesn't
@@ -7392,11 +7435,11 @@ events fire under the 16 KiB / 50 ms throttle, well under 64). On a
 GitHub-hosted runner with slower disk I/O the same workload generates
 100+ events and pegs the buffer immediately.
 
-(the rest: `git show 99e93b0`)
+(the rest: `git show b2eb2cdb`)
 
 ### fix(ci): macOS unsafe blocks, Linux unused import, cargo-deny wildcards + ARR
 
-`f7f7b05`, 2026-04-17
+`4a2a8d9a`, 2026-04-17
 
 Three CI failures from the Phase 5+6 run, fixed forward in one commit:
 
@@ -7415,11 +7458,11 @@ Three CI failures from the Phase 5+6 run, fixed forward in one commit:
    removing the test removes the need for the import. Production code
    does not use `MetadataExt`.
 
-(the rest: `git show f7f7b05`)
+(the rest: `git show 4a2a8d9a`)
 
 ### fix(phase-01): bump rand dev-dep to 0.9 to clear RUSTSEC-2026-0097
 
-`012aaa4`, 2026-04-16
+`bde63e23`, 2026-04-16
 
 cargo-deny failed the Phase 1 CI run on an [unsound] advisory against
 `rand 0.8.5` (the library is unsound when `log` + `thread_rng` are both
