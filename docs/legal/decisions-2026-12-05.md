@@ -108,6 +108,21 @@ The owner's rule of the same night (*"the original patent/copyright/trademarked 
 **Ours.** App: **Freally File Manager**, brand **Freally**.
 - *Does now:* the intro is the fleet's silent scanner over the app's own logo; the sample-made `intro.wav` and `music.json` left the tip on 2026-11-30 (`73a51f8`). They remain in commits of 2026-11-17 to 2026-11-30 and are to be removed from the history at its rewrite, on his word.
 
+### 10. The owner's guided pass (patents, WalkMe Ltd.) — cleared, nothing to change
+
+**Theirs.**
+- **US 12,136,422 B2**, *Automatically executing operations sequences with clickable elements*. Owner: WalkMe Ltd. Priority 2015-09-22; filed 2022-10-09; granted 2024-11-05; anticipated expiration 2035-09-22 (its Google Patents page). Active on 2026-12-05. The claim that came near: replaying a sequence of operations recorded while a user performed it.
+- **US 12,405,809 B2**, *GUI element acquisition using a plurality of alternative representations of the GUI element*. Owner: WalkMe Ltd. Priority 2019-04-30; filed 2021-10-28; granted 2025-09-02; adjusted expiration 2040-04-20 (its Google Patents page). Active on 2026-12-05. The claim that came near: finding an interface element by several alternative representations that must all identify the same single element.
+
+Both were found and read by Freally Sourcerer's check the same night (its record 5, with the dates its own pages give); File Manager's pass was checked against them here.
+
+**Ours.** App: **Freally File Manager**, brand **Freally**.
+- *Does now:* the owner's guided pass (roadmap 17.5m part 6) walks each open row of `Live-To-Do-List.md`'s *Needs you* section, shows its step on the release app over its DevTools connection while he watches, and waits for his OK. It is test tooling run on his own PC (`pnpm test:guided`: `e2e/guided/pass.ts`, `panel.ts`, `routines.ts`, `setups.json`; `scripts/guided/steps.mjs`, `answers.mjs`); nothing of it is in the app's own code.
+- *Uses:* Playwright (Apache-2.0) over WebView2's DevTools protocol.
+- *How it differs:* its steps are the list's own rows, written by hand, and a few routines written by hand in code; nothing is ever recorded from a person's actions, so US 12,136,422 does not read. Each control is found by one locator (a role and a name, or one selector); nothing asks several representations to agree, so US 12,405,809 does not read.
+- *The other ways, had one read:* free: a checklist he works by hand, with no automation; *for later, if money allows:* a licence from WalkMe Ltd., to negotiate.
+- *Decision:* none needed: no claim reads. He is told with this night's report, and it stays as built; if he would rather hold it, it is test tooling and the app loses nothing.
+
 ## Where each decision is written
 
 Each decision is written in the roadmap (`docs/ROADMAP.md` › *THE LEGAL REVIEW*, as his choice, dated, in his words), in the build-prompts guide where it changes the plan (`freally-file-manager-Build-Prompts-Guide.md`), in the changelog (`docs/CHANGELOG.md` and the site's `scripts/site/changelog.md`), and in the register (`docs/legal-review.md`), whose release gate (`scripts/check-legal-flags.mjs`) refuses a release while any of them is still open. The commits that carry them are in this repository's history, dated.
