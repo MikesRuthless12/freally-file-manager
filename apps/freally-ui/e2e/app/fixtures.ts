@@ -96,7 +96,10 @@ async function mainWindow(browser: Browser): Promise<Page> {
     const page = browser
       .contexts()
       .flatMap((c) => c.pages())
-      .find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack|paste-chooser|splash/.test(p.url()));
+      // Never a small window of the app's own: the drop stack, the paste
+      // chooser, the intro, a copy-chain panel (a worker restarted beside a
+      // panel took it for the window, 2026-12-05: "Target page ... closed").
+      .find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack|paste-chooser|splash|chain\.html/.test(p.url()));
     if (page) {
       await page.waitForFunction(
         () => Boolean((window as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke),
@@ -323,6 +326,14 @@ export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }
       const crashBefore = await invoke<{ pendingCrash: string | null }>(page, "bug_report_context")
         .then((c) => c.pendingCrash)
         .catch(() => null);
+      // Who copies Explorer's pastes, as this test found it: a test that leaves
+      // it changed sends every later paste another way (2026-12-05: the restart
+      // pass's cold paste found "freally", and showed no chooser).
+      const copier = () =>
+        invoke<{ shell: { pasteEngine: string } }>(page, "get_settings")
+          .then((s) => s.shell.pasteEngine)
+          .catch(() => null);
+      const copierBefore = await copier();
 
       await use({
         expect: (f) => expected.push(f),
@@ -345,6 +356,7 @@ export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }
         .locator('.toast[data-kind="error"]')
         .allInnerTexts()
         .catch(() => [] as string[]);
+      const copierAfter = await copier();
       const crashAfter = await invoke<{ pendingCrash: string | null }>(page, "bug_report_context")
         .then((c) => c.pendingCrash)
         .catch(() => null);
@@ -365,6 +377,9 @@ export const test = base.extend<{ guard: Guard; pickers: Pickers }, { app: App }
           .map((l) => `a console error: ${l}`),
         ...toasts.filter((t) => !allowedToasts.some((a) => a.test(t))).map((t) => `an error toast: ${t}`),
         ...(crashAfter && crashAfter !== crashBefore ? [`the app recorded a crash: ${crashAfter.slice(0, 400)}`] : []),
+        ...(copierBefore !== null && copierAfter !== null && copierAfter !== copierBefore
+          ? [`the test left Explorer's copier changed: ${copierBefore} → ${copierAfter} (Settings ▸ Shell)`]
+          : []),
       ];
       // Dismiss what this test left open, so the next starts at rest: a
       // drawer over a modal needs more than one Escape, and each waits out

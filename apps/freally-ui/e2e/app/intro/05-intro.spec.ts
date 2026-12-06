@@ -97,7 +97,7 @@ test("the Freally intro plays on the first run only: no Skip in Settings, and th
     const pages = () => browser.contexts().flatMap((c) => c.pages());
     let main: Page | undefined;
     await expect
-      .poll(() => (main = pages().find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack|paste-chooser|splash/.test(p.url()))) !== undefined, {
+      .poll(() => (main = pages().find((p) => /tauri\.localhost/.test(p.url()) && !/dropstack|paste-chooser|splash|chain\.html/.test(p.url()))) !== undefined, {
         timeout: 30_000,
       })
       .toBe(true);

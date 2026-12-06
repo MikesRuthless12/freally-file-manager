@@ -281,6 +281,12 @@ try {
     writeFileSync(join(coldSrc, 'one.txt'), 'one');
     writeFileSync(join(coldSrc, 'two.txt'), 'two two');
     setClipboardFiles([join(coldSrc, 'one.txt'), join(coldSrc, 'two.txt')]);
+    // The cold paste is the chooser's: Explorer's copier set to "ask" in the
+    // profile, whatever the main pass left (2026-12-05: "freally", and no
+    // chooser; the guard now names a test that leaves it changed).
+    const toml = join(home, 'app', 'FreallyData', 'settings.toml');
+    if (existsSync(toml))
+      writeFileSync(toml, readFileSync(toml, 'utf8').replace(/^paste-engine = ".*"$/m, 'paste-engine = "ask"'));
     app = await startApp({ tool: 'e2e-app', exe, keep: true, args: ['--paste', coldDest] });
     const again = pass({ phase: 'relaunch', app, out: restartReport });
     status = status || again;

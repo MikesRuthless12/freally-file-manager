@@ -112,7 +112,10 @@ test("copy chain: three pastes, three chained panels; the chain moves as one; ex
       dto: {
         ...before,
         shell: { ...before.shell, pasteEngine: "freally" },
-        network: { ...before.network, mode: "fixed", fixedBytesPerSecond: 512 * 1024 },
+        // 64 KiB/s: each 2 MiB copy takes half a minute, so none can say Done
+        // and leave while the test still looks at it (at 512 KiB/s the first
+        // ended in four seconds: "no panel for job 55", 2026-12-05).
+        network: { ...before.network, mode: "fixed", fixedBytesPerSecond: 64 * 1024 },
       },
     });
 
