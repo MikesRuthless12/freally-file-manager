@@ -294,7 +294,9 @@ do not exercise the vulnerable `rsa` crate code path:
   no "many-decryptions-over-the-network" vector. ed25519 / age
   X25519 recipients (the default) never invoke `rsa`.
 - **`reqsign 0.16.5`** (Phase 32 cloud OAuth signing for GCS
-  service-account JWTs and S3 presigned URLs): `rsa 0.9.10` mints
+  service-account JWTs and S3 presigned URLs; ⚠ since 2026-12-05 neither
+  driver is built, the S3 and GCS backends held for a patent, so this
+  entry describes code no longer in the build): `rsa 0.9.10` mints
   signatures locally before the request leaves the user's
   machine. The downstream cloud service receives only the signed
   artefact, not its internal timing.

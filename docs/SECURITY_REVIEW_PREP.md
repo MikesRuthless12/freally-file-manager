@@ -87,9 +87,9 @@ Paths below are short: `src-tauri/` is `apps/freally-ui/src-tauri/src/`; a bare 
 ### 3.4 The file server (`freally-server`, `freally serve`)
 
 - WebDAV, plain HTTP and S3 share one axum listener; SFTP is its own (`freally-server/src/`). Nothing binds until the user runs `freally serve` or starts it in Settings → Server (`server_start`).
-- **CLI defaults** (`freally-cli/src/cli.rs`): `--bind 127.0.0.1:8080`, `--root .`. Auth: `--token` (bearer) or `--user`/`--password` (Basic; for S3 the access key and secret, checked by a full SigV4 recomputation). The bearer token is not required on `/metrics`. A lone `--sftp` errors in the CLI (its SSH transport is a follow-up).
+- **CLI defaults** (`freally-cli/src/cli.rs`): `--bind 127.0.0.1:8080`, `--root .`. Auth: `--token` (bearer) or `--user`/`--password` (Basic). S3 takes neither: since 2026-12-05 it serves loopback only with no password, refusing a web page's request and any name but this computer's own (the owner's choice; SigV4 is patented). The bearer token is not required on `/metrics`. A lone `--sftp` errors in the CLI (its SSH transport is a follow-up).
 - **Boundary** (`docs/SECURITY.md` § Phase 48): a non-loopback bind with no auth prints a warning; credentials compared in constant time; one lexical jail over a canonicalised root for S3 and SFTP (WebDAV uses `dav-server`'s `LocalFs`); `--readonly` enforced server-side; SFTP reads capped at 256 KiB.
-- **Since the review:** a key resolving to the root refused (S-7); signed payload hashes and streaming chunk signatures checked (S-21); a blank secret admits no one and an unknown mode fails closed (S-20); bounded SFTP handles, channels and writes, the root protected (S-57); staging file names unique (B-36).
+- **Since the review:** a key resolving to the root refused (S-7); signed payload hashes and streaming chunk signatures checked (S-21; the signature check itself removed on 2026-12-05, the owner's choice, with the S3 server confined to this computer); a blank secret admits no one and an unknown mode fails closed (S-20); bounded SFTP handles, channels and writes, the root protected (S-57); staging file names unique (B-36).
 - **Webhooks and OTLP** go out only where the operator points them (S-22: no redirects, 15 s timeout, redacted Debug).
 
 ### 3.5 The recovery web UI (`freally-recovery`)
@@ -102,7 +102,7 @@ Paths below are short: `src-tauri/` is `apps/freally-ui/src-tauri/src/`; a bare 
 
 ### 3.6 Cloud targets (`freally-cloud`)
 
-- Backends: S3, R2, B2, Azure Blob, GCS, OneDrive, Google Drive, Dropbox, WebDAV, SFTP, FTP, local folder (`backend.rs`), mostly through `opendal`; SFTP through `russh`.
+- Backends: Azure Blob, OneDrive, Google Drive, Dropbox, WebDAV, SFTP, FTP, local folder (`backend.rs`), mostly through `opendal`; SFTP through `russh`. S3, R2, B2 and GCS are held since 2026-12-05 (the owner's choice: SigV4 is patented): `services-s3` and `services-gcs` are not built, and `deny.toml` bans the signing crates.
 - OAuth: device code, and PKCE with a one-connection loopback listener on `127.0.0.1:<auto-port>` (`oauth_pkce.rs`; 8 KiB request line, S-29).
 - SFTP host keys: a pin is required before connecting; `known_hosts` port-scoped and `@revoked` honoured (S-28). A Semgrep rule bans an accept-anything host-key branch.
 - Cloud offload templates (`offload.rs`): the release is a plain tag, never a path (S-10, partly).

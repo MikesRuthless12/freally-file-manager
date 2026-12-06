@@ -114,13 +114,17 @@ deltas:
   (`ct_eq`) on every request across the WebDAV/HTTP, SFTP, and S3 paths,
   so a 401-loop attacker cannot recover a credential byte-by-byte by
   timing.
-- **S3 AWS SigV4 verification.** With `AuthMode::Basic`, `--user` is the
-  access-key-id and `--password` is the secret key. The handler recomputes
-  the full `AWS4-HMAC-SHA256` chain (canonical request → string-to-sign →
-  date/region/service-derived signing key → HMAC signature) and compares
-  the access-key-id *and* the signature in constant time. `AuthMode::None`
-  is open by design; `AuthMode::Bearer` is rejected for S3 up front in
-  `serve()` (S3 has no bearer concept) with `ServerError::Bind`.
+- **S3: this computer's own programs only, no password** (since
+  2026-12-05, the owner's choice: AWS Signature V4 request signing is
+  patented, Amazon's US 11,356,457, so the SigV4 check was removed;
+  `docs/legal-review.md`). `serve()` refuses S3 with any password or token,
+  or on any address but loopback (`s3_refusal`, `ServerError::Bind`), and
+  `authorize` refuses a request a web page made (`Origin` or
+  `Sec-Fetch-Site`) or one addressed to a name other than this computer's
+  own, so a site open in the browser can neither post at it nor read it
+  through DNS rebinding. A client's signed chunk framing is read past,
+  never checked. Every other process of the person's own on this PC can use
+  it, as with any loopback server without a password.
 - **One lexical path jail, shared by S3 and SFTP.** WebDAV/HTTP inherit
   `dav-server`'s own `LocalFs` jail; S3 and SFTP each implement their own.
   Both canonicalise `--root` at startup — a root that cannot be

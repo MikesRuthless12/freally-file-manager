@@ -29,6 +29,18 @@ type Provenance = { enableByDefault: boolean; showAfterJob: boolean; tsaUrl: str
 const stored = async (page: Page) =>
   (await invoke<{ provenance?: Provenance }>(page, "get_settings")).provenance;
 
+/**
+ * Whatever happens in the test, the next specs' copies are not signed: on
+ * 2026-12-05 this test failed before putting the switch back, and every later
+ * copy of the run wrote a manifest (the small-files bench ran at a quarter of
+ * its speed, 265 files/s against its 400 floor).
+ */
+test.afterEach(async ({ page }) => {
+  const now = await invoke<{ provenance?: Provenance }>(page, "get_settings").catch(() => null);
+  if (now?.provenance?.enableByDefault)
+    await invoke(page, "update_settings", { dto: { ...now, provenance: { ...now.provenance, enableByDefault: false } } });
+});
+
 async function forensicTab(page: Page): Promise<Locator> {
   await page.locator("footer").getByRole("button", { name: /settings/i }).click();
   const modal = page.getByRole("dialog").filter({ hasText: "Settings" }).first();
