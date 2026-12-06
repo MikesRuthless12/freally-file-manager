@@ -81,13 +81,10 @@ pub fn run_vs_with(secure_cleanup: bool) -> Result<(), String> {
     let size_bytes = bench_size_bytes(size_mb)
         .ok_or_else(|| format!("FREALLY_BENCH_VS_SIZE_MB={size_mb} is too large"))?;
 
-    // Blow away lingering bench artefacts from previous runs
-    // across C:, D:, E: so every measurement sees a cold
-    // destination. `tempfile::tempdir()` cleans on drop for C:
-    // but the user-specified override paths on D:\ and E:\ stay
-    // around unless we wipe them explicitly. A second pass at the
-    // end (after the bench) keeps the volumes tidy for the next
-    // invocation.
+    // Blow away a lingering bench folder from a previous run under the
+    // destination the person named, so every measurement sees a cold
+    // destination. `tempfile::tempdir()` cleans on drop for the default;
+    // a second pass at the end (after the bench) keeps it tidy.
     purge_bench_residue();
 
     // Fair-comparison fix: put src and dst in *separate* subdirs.
@@ -209,23 +206,23 @@ async fn secure_shred_dst(dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Delete any leftover `freally-bench-vs/` directories on C:, D:,
-/// and E: (whichever exist). The name is predictable — every run
-/// creates one under whichever drive is the destination — so
-/// we never touch unrelated user data. Missing directories are
-/// silently ignored; each is a non-fatal best-effort clean.
+/// The bench folders a run may clear: only the one it makes under the
+/// destination the person named (`FREALLY_BENCH_DST`). It once cleared
+/// `freally-bench-vs` at the root of C:, D: and E: on every run, whatever
+/// was named, and D: is often another project's own drive (the Freally OS
+/// stick, which no other project touches; found 2026-12-05).
+fn bench_residue(named: Option<&std::ffi::OsStr>) -> Vec<PathBuf> {
+    named
+        .map(|dst| PathBuf::from(dst).join("freally-bench-vs"))
+        .into_iter()
+        .collect()
+}
+
+/// Delete the leftover `freally-bench-vs/` under the named destination.
+/// A missing directory is silently ignored; a non-fatal best-effort clean.
 fn purge_bench_residue() {
-    let candidates: &[&str] = if cfg!(windows) {
-        &[
-            r"C:\freally-bench-vs",
-            r"D:\freally-bench-vs",
-            r"E:\freally-bench-vs",
-        ]
-    } else {
-        &["/tmp/freally-bench-vs"]
-    };
-    for path in candidates {
-        let p = Path::new(path);
+    for p in bench_residue(std::env::var_os("FREALLY_BENCH_DST").as_deref()) {
+        let p = p.as_path();
         if p.exists() {
             match fs::remove_dir_all(p) {
                 Ok(()) => eprintln!("bench-vs: cleaned {}", p.display()),
@@ -692,6 +689,18 @@ fn print_markdown(rows: &[Row], size_bytes: usize) {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    /// Only the destination the person named is cleared, never a drive it
+    /// wasn't told about (found 2026-12-05: C:, D: and E: on every run).
+    #[test]
+    fn a_bench_clears_only_the_destination_it_was_named() {
+        assert!(bench_residue(None).is_empty());
+        let named = std::ffi::OsString::from(r"F:\bench");
+        assert_eq!(
+            bench_residue(Some(named.as_os_str())),
+            vec![PathBuf::from(r"F:\bench").join("freally-bench-vs")]
+        );
+    }
 
     /// O-27 (Gemini, 2026-12-01): the synthetic source was written 256
     /// bytes per call to an unbuffered file, about a million calls for
