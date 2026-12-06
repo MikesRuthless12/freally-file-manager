@@ -1,4 +1,25 @@
-## ⛔⛔ NEXT SESSION, FIRST TASK — 2026-12-05 night: the whole codebase and every branch, checked for patents, copyright and trademarks (the owner's word)
+## ▶▶▶ NEXT SESSION, FIRST — 2026-12-05, late night (from this app's session): finish the 17.5aj closeout
+
+**Where it stands.** The legal check below is **done** (his four choices built and pushed, `0f6feba`; every record in `docs/legal/decisions-2026-12-05.md`, theirs then ours, items 1–10; `docs/legal-review.md` has no open flag, the gate passes). 17.5aj THE COPY CHAIN is built and reviewed (six slices, eight findings fixed, each test watched failing first: `f845ed7`, `14f441f`, `39a3fec`, `5d99c5e`, `94ec011`, `3e2f7a2`). The site, the changelogs (18 languages), the README and the security docs say what the app now does; `docs/bug-fixes.md` holds 374 fixes (`c009913`).
+
+**Left, in order:**
+1. **`ci:local`, full, gate by gate.** The run of 2026-12-05 21:32 was **stopped by Claude Code for critically low memory** (other sessions' compiles beside it) at the Rust test gate's compile, with 20 of 22 gates done green (cargo-vet, warn only, red as before). ⛔ Not restarted: the owner's word first (memory `memory-reaper-stops-heavy-runs`). Compare with `ci-local-full-20261205-0357.log`.
+2. **The release build** (C: had 215.8 GB free; the rule wants 200 GB) **and the whole app leg** (`--own-target`). What to read in it:
+   - `@look.intro` and the coverage: fixed in the harness (`94ec011`): the intro pass now opens as a first run, the 31 stale claims are gone, `invoke()` writes its own calls in the ledger, and the own-target Explorer skip prints as SKIPPED.
+   - `@settings.forensic`: the Settings bug it found is fixed (`5d99c5e`); the spec now always switches signing back off.
+   - `@bench.many-files` (265 files/s on 2026-12-05 19:52): a knock-on of the forensic red (every later copy wrote a manifest); expected back at 1,100–1,900.
+   - `@relaunch.resume`: rewritten for the owner's choice (`3e2f7a2`): the cut-short copy is *Interrupted* in History, and its re-run lands whole.
+   - `@relaunch.paste-cold`: on 19:52 the cold paste copied without showing the chooser, with `paste-engine = "ask"` saved. Not reproduced from the code; that build was made mid-way through the copy-chain work. Judge it on the fresh build.
+   - `@window.copy-chain`: its first run on a release build. Then 17.5aj's Done block, its box ticked, and its Live-To-Do row (*needs you watching*: three Explorer pastes at once).
+3. **GitHub's runs:** `47600714212` (`0f6feba`): Linux clippy + test green in 28.1 min, Windows still running when this was written (it carries the small-files fix, `2a02a59`); `47603772446` (`f845ed7`) queued. Read both, gate by gate.
+4. **Go public, step 3 (the address scrub):** `scrub.py prepare` waits for **his answer**: do the old intro's files (`--path apps/freally-ui/src/intro-kit/scene-file-manager --invert-paths`) and the real producer's name in four commit messages go into the **same** rewrite ("on his yes", below)? `prepare` won't overwrite a copy it made, so it runs once, after his answer, and after this closeout's last push. Push and `local` only with him.
+5. **Found by the review, older than tonight, not yet fixed:** the WebDAV and plain-HTTP servers, run with no password, have the same DNS-rebinding exposure the S3 server had (a page's own name resolving to 127.0.0.1). The HTTP server serves browsers, so only a `Host` check fits there, not the `Origin` refusal S3 got. A task, with its test watched failing first.
+6. **Then the next phase: 17.5ak ULTRA-OPTIMIZE.**
+
+## ✅ DONE 2026-12-05 night — the whole codebase and every branch, checked for patents, copyright and trademarks (the owner's word)
+
+**Done the same night:** both agents ran at once; every finding went to him with its workarounds; his choices are built (`0f6feba`) and recorded (`docs/legal/decisions-2026-12-05.md`). What follows is the task as it was set.
+
 
 The owner, 2026-12-05 (in Freally Wavelyne's chat): *"i also need to do it for "Takelight and Capture" in their handoff as the first task and for any future tasks to ensure that i am not copying anyone's exact work"*, *"or getting copyright claims/patent claims against me"*. The same night, through Freally OS's session: run a full patent, trademark and copyright check across the **entire codebase and its repository (every branch, public or private)**, and its website pages, under his global rule *Nothing of anyone else's*. Do it **before any other task**, *NOTHING MOVES WHILE IDLE* included.
 
