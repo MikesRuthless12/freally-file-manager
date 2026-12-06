@@ -8,9 +8,254 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-361 fixes, the newest on 2026-12-05.
+374 fixes, the newest on 2026-12-05.
 
 ## 2026-12
+
+### fix: the copy chain shows one copy in the main window at a time, and a panel that can't open shows its copy there
+
+`f845ed7`, 2026-12-05
+
+What broke (the closeout's review, 2026-12-05): copy A expanded (the hidden
+main window brought up for it), then copy B; sending A back to the chain hid
+the main window while B was still out of the chain, so B could be seen
+nowhere. And a panel whose window couldn't be made left its copy running
+with nothing on screen, the error in a hidden window.
+Cause: expanding added to a set of expanded copies without sending the first
+back, and the window was hidden for whichever copy had brought it up; the
+failed window build only forgot the copy.
+Fix: expand() and restore(), pure steps over the chain: expanding a copy
+sends any other back, and a window the chain brought up stays up for the copy
+it now shows; a failed panel shows its copy in the main window, as before the
+chain (show_in_main, shared with Expand). Also relayout always tells the
+windows, so forget no longer told them twice.
+Test: expanding_a_second_copy_sends_the_first_back_and_the_window_stays_for_it
+(watched failing on the old rule), a_window_the_person_had_open_stays_open,
+only_a_chained_copy_expands; clippy -D warnings clean.
+
+### fix: the S3 server refuses a web page's request, now that it has no password
+
+`14f441f`, 2026-12-05
+
+What broke: the closeout's review (2026-12-05) of the owner's choice of the
+same night ("S3 server open on this PC only"): with the SigV4 check removed,
+loopback alone kept nothing out. A page could post a form at 127.0.0.1 (a
+DeleteObjects POST needs no preflight), or give a name of its own that
+resolves here (DNS rebinding) and read and write as if same-origin.
+Cause: the signature had been the only thing a page couldn't forge; nothing
+looked at who was asking.
+Fix: authorize() refuses a request a browser made (an Origin or a
+Sec-Fetch-Site header; the AWS command line, rclone and S3 libraries send
+neither) and one whose Host is not this computer's own (localhost or a
+loopback address, with or without a port).
+Test: a_request_from_a_web_page_is_refused,
+a_request_addressed_to_another_name_is_refused (both watched failing on the
+old code), this_computers_own_programs_are_served; the server's 42 lib tests
+and phase_48_server's 15 pass.
+
+### Site and changelog: the copy chain, the night's fixes, and the S3 server refusing web pages, in 18 languages
+
+`3303c3c`, 2026-12-05
+
+The copy chain (17.5aj) was in no changelog: [Unreleased] gains it under
+Added, and the documentation's Right-click menus section a paragraph on it
+(docs.shell.p4). Fixed: Settings losing a change made as it opens, a cut-short
+job left Running in History, Settings ▸ Accessibility reaching every window.
+The S3 line says it refuses any request a web page makes. The site's Markdown
+can't nest italics in bold, so "Running" in that bold line is plain. All 17
+other languages translated (1 key, 5 changelog blocks); node
+scripts/build-docs-site.mjs --check: current, 275 keys in 18 languages, 143
+changelog blocks.
+
+Also the roadmap's LEGAL REVIEW mirrors the record rule's reach (relayed by
+Freally OS, his words: "especially the apps on the freallyproducts.com website
+and the website itself"; "and any public repos of mine that are agpl-3.0
+licensed"; "and dual-licensed").
+
+### fix: Settings ▸ Accessibility reaches every window, the copy chain's panels, the paste chooser and the drop stack too
+
+`39a3fec`, 2026-12-05
+
+What broke: the closeout's review (2026-12-05) found the windows other than
+the main one followed the saved theme but never the person's Accessibility
+settings: the copy chain's panels, the paste chooser and the drop stack kept
+100 % text, full colour and every motion whatever was chosen (the fleet's
+rule: really good accessibility, every screen).
+Cause: Settings ▸ Accessibility (3106247) applied itself through the main
+window's stores; followSavedTheme, which the other windows use, read the
+theme only.
+Fix: followSavedTheme applies the saved accessibility too, at the window's
+start and whenever it comes forward.
+Test: secondary-theme.test.ts "takes Settings ▸ Accessibility too" (watched
+failing first), and every window's entry, the chain's included, follows it.
+
+### fix: the app leg's intro pass opens on a first run again, and its coverage reads what it ran
+
+`94ec011`, 2026-12-05
+
+What broke (the leg of 2026-12-05 19:52, the first since the intro plays on
+the first run only):
+1. @look.intro: "the intro's window opened" false. The main pass's own first
+   start was the profile's first run: the intro played there, unwatched, and
+   was recorded (FreallyData/splash.json "seen": true), so the intro pass,
+   reopening that profile, rightly showed none.
+2. 31 coverage claims of splash_seen / splash_finished no test called: Settings
+   called splash_seen only for the Skip setting, removed on 2026-12-04.
+3. The intro pass's ledger was empty (calls: [] for both its tests), while
+   every other test's had its calls. Tauri's bridge goes over postMessage for
+   good once one request of a window fails, and the intro pass attaches in
+   the app's first second; postMessage sends no request a test can hear.
+4. shell.explorer-entries "no test of it passed": under --own-target it skips
+   by design, saying the entries are the owner's, and the check counted every
+   skip as a hole.
+Fix: e2e-app.mjs sets the record back to "not yet seen" (overwritten, never
+removed) before the intro pass; the stale claims are gone from coverage.json;
+fixtures.ts's invoke() notes its command in …
+
+(the rest: `git show 94ec011`)
+
+### fix: Settings no longer loses a change made just as it opens
+
+`5d99c5e`, 2026-12-05
+
+What broke: the release app's leg (2026-12-05 19:52, @settings.forensic):
+after the second opening's OK, provenance.enableByDefault was still true,
+and every later copy of the run wrote a manifest.
+Cause: the dialog stays mounted while closed and kept its last copy of the
+settings, so it showed that copy at once on the next opening; the fresh read
+(one per opening, since 2026-11-17) landed a moment later and put the switch
+back; OK, finding nothing changed, saved nothing. A person quick enough loses
+a change the same way.
+Fix: the copy and what is saved are forgotten when Settings closes, so the
+next opening shows Loading until its read lands; an action's save that lands
+after the close no longer rebuilds a partial copy.
+Test: settings-fresh-on-open.test.ts (watched failing first); the app leg's
+@settings.forensic proves it on the release build.
+
+### 17.5aj the copy chain, and the owner's four patent decisions built (2026-12-05)
+
+`0f6feba`, 2026-12-05
+
+THE COPY CHAIN (roadmap 17.5aj; the owner, 2026-11-22): every copy Freally
+takes from Explorer (a paste, a drag handed over, the chooser answered
+"Freally") gets a small panel of its own (chain.html, ChainPanel.svelte,
+copy_chain.rs), never the full window. The panels hang edge to edge from the
+work area's top right at one width; dragging any panel's bar (or its arrow
+keys) moves the whole chain; Expand shows the copy in the main window with its
+files (the chain closes up) and Back to the chain puts it in its place; a
+clean copy says Done for two seconds and leaves, one with errors, skipped
+files or conflicts stays, marked, until closed; a question brings the main
+window. No intro for a copy, cold or warm (splash::launch_may_play, tested).
+Tests: copy_chain's layout/drag/anchor tests, copy-chain.test.ts, the app-leg
+spec 73-copy-chain.spec.ts (@window.copy-chain) and the cold-paste restart
+spec; 18 languages.
+
+(the rest: `git show 0f6feba`)
+
+### fix: xtask bench-vs clears only the bench folder under the destination it was named, never C:, D: and E:
+
+`12de570`, 2026-12-05
+
+C:, D: and E:, whatever destination was named.
+Cause: purge_bench_residue walked a fixed list of drives; D: is often another
+project's own drive (the Freally OS boot stick, which no other project
+touches), found by the TASK-DOCS1 rebuild of PERFORMANCE_TUNING.md.
+Fix: bench_residue() names only <FREALLY_BENCH_DST>/freally-bench-vs, and
+nothing when no destination was named (the temp folder cleans itself); test
+a_bench_clears_only_the_destination_it_was_named.
+
+### fix: the small-files speed test times its three copies in a rotated order, so none always follows the system copy's burst
+
+`2a02a59`, 2026-12-05
+
+quiet tree copy 658 ms against the system's 265 ms; the floor is 2x).
+Cause: each round ran the system copy, then the quiet tree copy, then the
+progress tree copy, so the quiet copy always came straight after 400 new
+files the virus scan was still reading: it lost every round, here (331 ms
+against the progress copy's 266) and on the runner, though for a 4 KiB file
+the two differ only in whether CopyFileExW gets its progress callback. It
+failed here once too (ci-local 2026-11-22).
+Fix: each round takes the three in another order, so each path takes each
+place once, and the best of three is kept. Passes locally (2 tests, 2.5 s);
+the hosted run confirms it.
+
+### Legal check: the owner's rules and choices in the roadmap and the guide, the patent searches, and a gate that no longer lets a flag through
+
+`7b70a79`, 2026-12-05
+
+The owner's words of 2026-12-05 night, word for word, as THE LEGAL REVIEW
+in docs/ROADMAP.md (and its handoff block), and in the build-prompts guide
+where they change how every task list starts: the whole plan checked for
+patents, copyright and trademarks before its first task; a background agent
+for the code and plan, another for the patents; nothing built until he
+chooses; royalty-free-to-all patents allowed.
+
+His choices (dated, his words), each with its patent:
+- the resume journal: "Design around now" (Apple US 2022/0365906, allowed);
+- three-tree sync: "Keep it off by default" (Phase 52's plan now stays
+  outside the sync-engine family of US 10,949,445);
+- S3: "S3 server open on this PC only; hold S3 backends" (Amazon US
+  11,356,457, SigV4);
+- pairing: "Direct only, no relay" (Microsoft US 9,265,079).
+The three that change code stay flagged in docs/legal-review.md until their
+code lands. The three patent searches are kept in docs/legal/.
+
+(the rest: `git show 7b70a79`)
+
+### Legal check (the owner's word, 2026-12-05 night): no one's brand in the pitch, every published test value and the site's fonts credited, a real producer's name out of the roadmap
+
+`9695417`, 2026-12-05
+
+The first part of the whole-codebase check for patents, copyright and
+trademarks (the patents follow). The owner's section goes first in the
+handoff (docs/ROADMAP.md), word for word.
+
+Cause: the README's first line, the installer's description (tauri.conf.json)
+and the Flatpak, Chocolatey and winget manifests said the app "matches every
+TeraCopy feature": another's name in this one's pitch, and a claim no one can
+prove. Fix: each now describes the app in its own words. The README's MSRV is
+1.97, as the workspace says.
+
+Cause: the notices listed only shipped code. Fix: THIRD-PARTY-NOTICES.md
+gains the test data (RFC 1321, FIPS 180-2, BLAKE3's vectors, xxHash, RFC 7636,
+AWS's SigV4 examples) and the site's fonts (Inter, JetBrains Mono, OFL 1.1),
+each with its source and terms; the notices' tests pin both (watched red).
+
+Also: docs/ROADMAP.md described the retired intro's beat by a real producer's
+name; removed at the tip. The same name and the old intro's sample-made files
+remain in history (2026-11-17..30): recorded as open in docs/legal-review.md
+and added to the scrub step of "Before going public", on the owner's yes.
+
+### Third-party notices: every shipped crate and package credited, the .claude files with them, and a gate; the README's licence lines made true
+
+`5195974`, 2026-12-05
+
+Before going public (the owner's steps, 2026-12-05). THIRD-PARTY-NOTICES.md is
+written from the lock files by scripts/third-party-notices.mjs (Freally
+Sourcerer's xtask generator, ported to Node so no compile is needed): 1,008
+crates the app, the privileged helper and Explorer's copy handler link (normal
+dependencies only), the 28 packages the window and the phone companion run
+(with what a build compiles in: Svelte, Vite, Workbox), their NOTICE files,
+and what the repository holds from others that never ships: .claude/CLAUDE.md
+(andrej-karpathy-skills, MIT, with its text) and the three skills
+(Anthropic's frontend-design, Apache-2.0; Cloudflare's security-audit and
+Next Level Builder's ui-ux-pro-max, MIT), each checked against its public
+source. `--check` and its tests run in ci:local (watched red without the file).
+
+Cause: the AGPL switch of 2026-12-04 left the README's "All Rights Reserved"
+badge and a paragraph saying no permission is granted to use or copy the code.
+Fix: the badge says AGPL-3.0-only, and the paragraph now points to the
+third-party notices; the legal register records the notices and CLAUDE.md.
+
+### fix: the window-picture pin names freally-bugs' rewritten commit, so a fresh checkout can fetch it
+
+`a39f07d`, 2026-12-05
+
+Cause: on 2026-12-05 freally-bugs' public history was rewritten (the address
+scrub), so its tag window-picture-v1 moved from 8953980 to c8a888c; Cargo.lock
+still named 8953980, which no branch or tag holds any more.
+Fix: Cargo.lock names c8a888c0eb24a6c8ef82dcc008b28c544122a978. The crate's files
+are byte for byte the same (diff -r of both checkouts); cargo fetch --locked passes.
 
 ### fix: the two ACL-count tests make their files in an ordinary folder
 
