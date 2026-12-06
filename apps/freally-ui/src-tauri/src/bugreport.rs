@@ -35,11 +35,12 @@ use serde::Serialize;
 /// instantly attributable to the right Havoc app.
 const APP_NAME: &str = "Freally File Manager";
 /// Pre-filled issue URL. The user submits it while signed in — no token.
-/// ⛔ The fleet's public inbox while this app's repository is private (the owner,
-/// 2026-12-03): nobody else can file an issue in a private repository. The day it
-/// goes public, this becomes its own `…/issues/new` again.
-pub const ISSUES: &str = "https://github.com/MikesRuthless12/freally-bugs/issues";
-const GITHUB_NEW_ISSUE: &str = "https://github.com/MikesRuthless12/freally-bugs/issues/new";
+/// ⛔ Its own issues since the repository went public (2026-12-06): the rule, a
+/// public app's issues go to its own repository. While it was private (the owner,
+/// 2026-12-03) they went to the fleet's public inbox, `freally-bugs`, since nobody
+/// else can file an issue in a private repository.
+pub const ISSUES: &str = "https://github.com/MikesRuthless12/freally-file-manager/issues";
+const GITHUB_NEW_ISSUE: &str = "https://github.com/MikesRuthless12/freally-file-manager/issues/new";
 /// Where an emailed report goes — sent by the user's own mail client.
 const REPORT_EMAIL: &str = "freallyproducts@gmail.com";
 /// Gmail web compose. Plain https, no API key; nothing sends until the
@@ -576,15 +577,15 @@ mod tests {
         assert!(test_doors(true, None), "a debug build");
     }
 
-    /// ⛔ The owner, 2026-12-03: this app's repository is private, so nobody but its
-    /// owner can file an issue there (a 404 for everyone else). A report goes to the
-    /// fleet's public inbox, `freally-bugs`, until the repository goes public; the
-    /// app's name leads the title, so the inbox tells the apps apart.
+    /// ⛔ The owner, 2026-12-03: a report goes where anyone can file it. While this
+    /// app's repository was private that was the fleet's public inbox, `freally-bugs`;
+    /// since it went public (2026-12-06) it is its own issues (the rule: a public app's
+    /// issues go to its own repository).
     #[test]
     fn a_report_goes_to_an_inbox_anyone_can_file_in() {
         let gh = github_url("t", "b");
         assert!(
-            gh.starts_with("https://github.com/MikesRuthless12/freally-bugs/issues/new?"),
+            gh.starts_with("https://github.com/MikesRuthless12/freally-file-manager/issues/new?"),
             "{gh}"
         );
     }
