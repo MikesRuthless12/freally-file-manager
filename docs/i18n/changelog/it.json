@@ -1,5 +1,12 @@
 {
   "changelog.69c6a54708de": "[Non ancora uscito]",
+  "changelog.4bb384e12775": "Modificato: niente che appartenga ad altri (le scelte del proprietario, 2026-12-05)",
+  "changelog.5b228b40fcce": "Un controllo dell'intera app su brevetti, diritto d'autore e marchi (`docs/legal-review.md`) ha trovato quattro funzioni che si avvicinavano a brevetti in vigore. Il proprietario ha scelto come cambia ciascuna:",
+  "changelog.6e16d56e8707": "**Il server S3 serve solo i programmi di questo computer, senza password.** Non verifica più le firme delle richieste, il cui metodo (AWS Signature V4) è brevettato.",
+  "changelog.3d3c5ec47e66": "**Amazon S3, Cloudflare R2, Backblaze B2 e Google Cloud Storage sono sospesi come destinazioni.** Restano elencati nelle Impostazioni, contrassegnati come non disponibili, e non firmano nulla; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP e le cartelle funzionano come prima.",
+  "changelog.343758f3b23b": "**Il companion mobile collega sempre il telefono e il PC direttamente.** Il suo traffico non viene mai inoltrato tramite un server; se una rete blocca una connessione diretta, lo segnala.",
+  "changelog.8f93dae78ce1": "**Una copia sull'unità in cui l'app tiene i suoi dati non conserva alcun record di ripresa.** Se l'app si ferma a metà copia, rieseguirla dalla Cronologia salta i file già copiati e rifà il resto; le copie su altre unità riprendono a metà file come prima.",
+  "changelog.539ed84f2128": "Inoltre: ogni valore di test pubblicato e i font del sito web sono citati con i relativi crediti in `THIRD-PARTY-NOTICES.md`, e le descrizioni dell'app non nominano più un altro prodotto.",
   "changelog.f3ec8e880a46": "Licenza",
   "changelog.aa782337ef3c": "**AGPL-3.0-only dal 2026-12-04, con una licenza commerciale closed source su richiesta** (freallyproducts@gmail.com). Resta gratuito per tutti, per sempre. Le versioni pubblicate prima mantengono la licenza con cui sono state pubblicate.",
   "changelog.e11730432e3f": "Il contratto di licenza viene mostrato ancora una volta al prossimo avvio, perché il suo testo è cambiato.",

@@ -59,6 +59,15 @@
 </nav>
 <div class="releases"><article class="release release--latest" id="unreleased">
 <h2 class="release__head" data-i18n-html="changelog.69c6a54708de"><span class="release__meta"><span class="release__ver">Unreleased</span></span></h2>
+<h3 id="unreleased-changed-nothing-of-anyone-else-s-the-owner-s-choices-2026-12-05" data-i18n-html="changelog.4bb384e12775">Changed: nothing of anyone else's (the owner's choices, 2026-12-05)</h3>
+<p data-i18n-html="changelog.5b228b40fcce">A check of the whole app for patents, copyright and trademarks (<code>docs/legal-review.md</code>) found four features that came near patents in force. The owner chose how each changes:</p>
+<ul>
+<li data-i18n-html="changelog.6e16d56e8707"><strong>The S3 server serves only programs on this computer, without a password.</strong> It no longer checks request signatures, whose method (AWS Signature V4) is patented.</li>
+<li data-i18n-html="changelog.3d3c5ec47e66"><strong>Amazon S3, Cloudflare R2, Backblaze B2 and Google Cloud Storage are held as destinations.</strong> They stay listed in Settings, marked as not available, and sign nothing; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP and folders work as before.</li>
+<li data-i18n-html="changelog.343758f3b23b"><strong>The phone companion always connects the phone and the PC directly.</strong> Its traffic is never relayed through a server; a network that blocks a direct connection says so.</li>
+<li data-i18n-html="changelog.8f93dae78ce1"><strong>A copy onto the drive the app keeps its data on keeps no resume record.</strong> If the app stops mid-copy, re-running it from History skips the files already copied and redoes the rest; copies to other drives resume mid-file as before.</li>
+</ul>
+<p data-i18n-html="changelog.539ed84f2128">Also: every published test value and the website's fonts are credited in <code>THIRD-PARTY-NOTICES.md</code>, and the app's descriptions no longer name another product.</p>
 <h3 id="unreleased-licence" data-i18n-html="changelog.f3ec8e880a46">Licence</h3>
 <ul>
 <li data-i18n-html="changelog.aa782337ef3c"><strong>AGPL-3.0-only from 2026-12-04, with a closed-source commercial licence on request</strong> (freallyproducts@gmail.com). It stays free for everyone, forever. Versions published before this keep the licence they were published with.</li>

@@ -1,5 +1,12 @@
 {
   "changelog.69c6a54708de": "[Yayımlanmadı]",
+  "changelog.4bb384e12775": "Değiştirildi: başkasına ait hiçbir şey yok (uygulama sahibinin seçimleri, 2026-12-05)",
+  "changelog.5b228b40fcce": "Uygulamanın tamamında patentler, telif hakkı ve ticari markalar için yapılan bir denetim (`docs/legal-review.md`), yürürlükteki patentlere yaklaşan dört özellik buldu. Uygulama sahibi her birinin nasıl değişeceğini seçti:",
+  "changelog.6e16d56e8707": "**S3 sunucusu yalnızca bu bilgisayardaki programlara, parolasız hizmet verir.** Yöntemi (AWS Signature V4) patentli olan istek imzalarını artık denetlemez.",
+  "changelog.3d3c5ec47e66": "**Amazon S3, Cloudflare R2, Backblaze B2 ve Google Cloud Storage hedef olarak askıya alındı.** Ayarlar'da listelenmeye devam eder, kullanılamaz olarak işaretlenir ve hiçbir şey imzalamaz; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP ve klasörler eskisi gibi çalışır.",
+  "changelog.343758f3b23b": "**Mobil yardımcı, telefonu ve PC'yi her zaman doğrudan bağlar.** Trafiği hiçbir zaman bir sunucu üzerinden aktarılmaz; doğrudan bağlantıyı engelleyen bir ağda bunu bildirir.",
+  "changelog.8f93dae78ce1": "**Uygulamanın verilerini tuttuğu sürücüye yapılan bir kopya, devam kaydı tutmaz.** Uygulama kopyanın ortasında durursa, kopyayı Geçmiş'ten yeniden çalıştırmak zaten kopyalanmış dosyaları atlar ve geri kalanını yeniden yapar; diğer sürücülere yapılan kopyalar eskisi gibi dosyanın ortasından devam eder.",
+  "changelog.539ed84f2128": "Ayrıca: yayımlanan her test değeri ve web sitesinin yazı tipleri `THIRD-PARTY-NOTICES.md` içinde kaynak gösterilerek belirtilmiştir ve uygulamanın açıklamaları artık başka bir ürünün adını anmıyor.",
   "changelog.f3ec8e880a46": "Lisans",
   "changelog.aa782337ef3c": "**2026-12-04 itibarıyla AGPL-3.0-only; istek üzerine kapalı kaynak ticari lisans** (freallyproducts@gmail.com). Herkes için sonsuza dek ücretsiz kalır. Bundan önce yayımlanan sürümler, yayımlandıkları lisansı korur.",
   "changelog.e11730432e3f": "Metni değiştiği için lisans sözleşmesi bir sonraki açılışta bir kez daha gösterilir.",

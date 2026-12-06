@@ -1,5 +1,12 @@
 {
   "changelog.69c6a54708de": "[Non publié]",
+  "changelog.4bb384e12775": "Modifié : rien qui appartienne à d'autres (les choix du propriétaire, 2026-12-05)",
+  "changelog.5b228b40fcce": "Une vérification de toute l'app portant sur les brevets, le droit d'auteur et les marques (`docs/legal-review.md`) a trouvé quatre fonctionnalités qui s'approchaient de brevets en vigueur. Le propriétaire a choisi comment chacune change :",
+  "changelog.6e16d56e8707": "**Le serveur S3 ne sert que les programmes de cet ordinateur, sans mot de passe.** Il ne vérifie plus les signatures des requêtes, dont la méthode (AWS Signature V4) est brevetée.",
+  "changelog.3d3c5ec47e66": "**Amazon S3, Cloudflare R2, Backblaze B2 et Google Cloud Storage sont suspendus comme destinations.** Ils restent listés dans les Réglages, marqués comme indisponibles, et ne signent rien ; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP et les dossiers fonctionnent comme avant.",
+  "changelog.343758f3b23b": "**Le compagnon mobile connecte toujours le téléphone et le PC directement.** Son trafic n'est jamais relayé par un serveur ; si un réseau bloque une connexion directe, il le signale.",
+  "changelog.8f93dae78ce1": "**Une copie vers le disque où l'app garde ses données ne conserve aucun enregistrement de reprise.** Si l'app s'arrête en cours de copie, la relancer depuis l'Historique ignore les fichiers déjà copiés et refait le reste ; les copies vers d'autres disques reprennent en milieu de fichier comme avant.",
+  "changelog.539ed84f2128": "En outre : chaque valeur de test publiée et les polices du site web sont créditées dans `THIRD-PARTY-NOTICES.md`, et les descriptions de l'app ne nomment plus aucun autre produit.",
   "changelog.f3ec8e880a46": "Licence logicielle",
   "changelog.aa782337ef3c": "**AGPL-3.0-only depuis le 2026-12-04, avec une licence commerciale à code source fermé sur demande** (freallyproducts@gmail.com). Il reste gratuit pour tous, pour toujours. Les versions publiées avant gardent la licence sous laquelle elles ont été publiées.",
   "changelog.e11730432e3f": "Le contrat de licence s'affiche une nouvelle fois au prochain démarrage, car son texte a changé.",

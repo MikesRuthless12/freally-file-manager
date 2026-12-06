@@ -1,5 +1,12 @@
 {
   "changelog.69c6a54708de": "[Belum dirilis]",
+  "changelog.4bb384e12775": "Diubah: tidak ada milik orang lain (pilihan pemilik, 2026-12-05)",
+  "changelog.5b228b40fcce": "Pemeriksaan seluruh aplikasi terkait paten, hak cipta, dan merek dagang (`docs/legal-review.md`) menemukan empat fitur yang mendekati paten yang masih berlaku. Pemilik memilih bagaimana masing-masing berubah:",
+  "changelog.6e16d56e8707": "**Server S3 hanya melayani program di komputer ini, tanpa kata sandi.** Server ini tidak lagi memeriksa tanda tangan permintaan, yang metodenya (AWS Signature V4) dipatenkan.",
+  "changelog.3d3c5ec47e66": "**Amazon S3, Cloudflare R2, Backblaze B2, dan Google Cloud Storage ditangguhkan sebagai tujuan.** Semuanya tetap tercantum di Pengaturan, ditandai tidak tersedia, dan tidak menandatangani apa pun; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP, dan folder berfungsi seperti sebelumnya.",
+  "changelog.343758f3b23b": "**Pendamping seluler selalu menghubungkan ponsel dan PC secara langsung.** Lalu lintasnya tidak pernah diteruskan melalui server; bila jaringan memblokir koneksi langsung, hal itu diberitahukan.",
+  "changelog.8f93dae78ce1": "**Salinan ke drive tempat aplikasi menyimpan datanya tidak menyimpan catatan lanjutan.** Jika aplikasi berhenti di tengah penyalinan, menjalankannya lagi dari Riwayat akan melewati berkas yang sudah tersalin dan mengerjakan ulang sisanya; salinan ke drive lain tetap dilanjutkan dari tengah berkas seperti sebelumnya.",
+  "changelog.539ed84f2128": "Selain itu: setiap nilai uji yang dipublikasikan dan font situs web dicantumkan kreditnya di `THIRD-PARTY-NOTICES.md`, dan deskripsi aplikasi tidak lagi menyebut produk lain.",
   "changelog.f3ec8e880a46": "Lisensi",
   "changelog.aa782337ef3c": "**AGPL-3.0-only sejak 2026-12-04, dengan lisensi komersial sumber tertutup atas permintaan** (freallyproducts@gmail.com). Tetap gratis untuk semua orang, selamanya. Versi yang diterbitkan sebelumnya tetap memakai lisensi saat diterbitkan.",
   "changelog.e11730432e3f": "Perjanjian lisensi ditampilkan sekali lagi saat aplikasi dimulai berikutnya, karena kata-katanya berubah.",

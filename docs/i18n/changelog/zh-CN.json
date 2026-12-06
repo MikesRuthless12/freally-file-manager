@@ -1,5 +1,12 @@
 {
   "changelog.69c6a54708de": "[未发布]",
+  "changelog.4bb384e12775": "变更：不含任何他人之物（所有者的选择，2026-12-05）",
+  "changelog.5b228b40fcce": "对整个应用进行的专利、版权和商标检查（`docs/legal-review.md`）发现有四项功能接近仍然有效的专利。所有者为每一项选择了修改方式：",
+  "changelog.6e16d56e8707": "**S3 服务器只为本机上的程序提供服务，不需要密码。** 它不再校验请求签名，因为这种签名方式（AWS Signature V4）受专利保护。",
+  "changelog.3d3c5ec47e66": "**Amazon S3、Cloudflare R2、Backblaze B2 和 Google Cloud Storage 作为目标已被暂停。** 它们仍列在设置中，标记为不可用，且不签署任何内容；Google Drive、OneDrive、Dropbox、Azure、WebDAV、FTP、SFTP 和文件夹照常可用。",
+  "changelog.343758f3b23b": "**移动端伴侣始终让手机与电脑直接连接。** 它的流量从不经由服务器中转；如果网络阻止直接连接，它会说明这一点。",
+  "changelog.8f93dae78ce1": "**复制到应用存放自身数据的驱动器时，不保留续传记录。** 如果应用在复制中途停止，从历史记录中重新运行该复制会跳过已复制的文件，并重做其余部分；复制到其他驱动器时，仍像以前一样从文件中途续传。",
+  "changelog.539ed84f2128": "此外：每个已发布的测试数值和网站使用的字体都已在 `THIRD-PARTY-NOTICES.md` 中注明出处，应用的描述也不再提及其他产品。",
   "changelog.f3ec8e880a46": "许可证",
   "changelog.aa782337ef3c": "**自 2026-12-04 起采用 AGPL-3.0-only，并可应要求提供闭源商业许可证**（freallyproducts@gmail.com）。它对所有人永久免费。此前发布的版本保留其发布时的许可证。",
   "changelog.e11730432e3f": "由于措辞有变，下次启动时会再显示一次许可协议。",

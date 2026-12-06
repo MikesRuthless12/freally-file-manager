@@ -5,6 +5,16 @@ All notable changes to Freally File Manager, newest first. Every version here is
 
 ## [Unreleased]
 
+### Changed: nothing of anyone else's (the owner's choices, 2026-12-05)
+
+A check of the whole app for patents, copyright and trademarks (`docs/legal-review.md`) found four features that came near patents in force. The owner chose how each changes:
+- **The S3 server serves only programs on this computer, without a password.** It no longer checks request signatures, whose method (AWS Signature V4) is patented.
+- **Amazon S3, Cloudflare R2, Backblaze B2 and Google Cloud Storage are held as destinations.** They stay listed in Settings, marked as not available, and sign nothing; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP and folders work as before.
+- **The phone companion always connects the phone and the PC directly.** Its traffic is never relayed through a server; a network that blocks a direct connection says so.
+- **A copy onto the drive the app keeps its data on keeps no resume record.** If the app stops mid-copy, re-running it from History skips the files already copied and redoes the rest; copies to other drives resume mid-file as before.
+
+Also: every published test value and the website's fonts are credited in `THIRD-PARTY-NOTICES.md`, and the app's descriptions no longer name another product.
+
 ### Licence
 
 - **AGPL-3.0-only from 2026-12-04, with a closed-source commercial licence on request**

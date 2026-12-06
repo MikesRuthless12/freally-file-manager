@@ -1,5 +1,12 @@
 {
   "changelog.69c6a54708de": "[Não lançado]",
+  "changelog.4bb384e12775": "Alterado: nada que seja de outros (as escolhas do proprietário, 2026-12-05)",
+  "changelog.5b228b40fcce": "Uma verificação do app inteiro quanto a patentes, direitos autorais e marcas (`docs/legal-review.md`) encontrou quatro recursos que chegavam perto de patentes em vigor. O proprietário escolheu como cada um muda:",
+  "changelog.6e16d56e8707": "**O servidor S3 atende só programas deste computador, sem senha.** Ele não verifica mais as assinaturas das requisições, cujo método (AWS Signature V4) é patenteado.",
+  "changelog.3d3c5ec47e66": "**Amazon S3, Cloudflare R2, Backblaze B2 e Google Cloud Storage ficam suspensos como destinos.** Continuam listados nas Configurações, marcados como indisponíveis, e não assinam nada; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP e pastas funcionam como antes.",
+  "changelog.343758f3b23b": "**O companheiro móvel sempre conecta o celular e o PC diretamente.** Seu tráfego nunca é retransmitido por um servidor; quando uma rede bloqueia a conexão direta, ele avisa.",
+  "changelog.8f93dae78ce1": "**Uma cópia para a unidade onde o app guarda seus dados não mantém registro de retomada.** Se o app parar no meio da cópia, executá-la de novo pelo Histórico pula os arquivos já copiados e refaz o resto; cópias para outras unidades retomam do meio do arquivo como antes.",
+  "changelog.539ed84f2128": "Além disso: todo valor de teste publicado e as fontes do site recebem crédito em `THIRD-PARTY-NOTICES.md`, e as descrições do app não citam mais outro produto.",
   "changelog.f3ec8e880a46": "Licença",
   "changelog.aa782337ef3c": "**AGPL-3.0-only desde 2026-12-04, com uma licença comercial de código fechado sob pedido** (freallyproducts@gmail.com). Continua gratuito para todos, para sempre. As versões publicadas antes mantêm a licença com que foram publicadas.",
   "changelog.e11730432e3f": "O contrato de licença é mostrado mais uma vez na próxima inicialização, porque seu texto mudou.",

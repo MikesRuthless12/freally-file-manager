@@ -1,5 +1,12 @@
 {
   "changelog.69c6a54708de": "[Niewydane]",
+  "changelog.4bb384e12775": "Zmieniono: nic, co należy do innych (wybory właściciela, 2026-12-05)",
+  "changelog.5b228b40fcce": "Przegląd całej aplikacji pod kątem patentów, praw autorskich i znaków towarowych (`docs/legal-review.md`) wykazał cztery funkcje, które zbliżały się do obowiązujących patentów. Właściciel wybrał, jak każda z nich się zmienia:",
+  "changelog.6e16d56e8707": "**Serwer S3 obsługuje tylko programy na tym komputerze, bez hasła.** Nie sprawdza już podpisów żądań, których metoda (AWS Signature V4) jest opatentowana.",
+  "changelog.3d3c5ec47e66": "**Amazon S3, Cloudflare R2, Backblaze B2 i Google Cloud Storage są wstrzymane jako cele.** Nadal widnieją w Ustawieniach, oznaczone jako niedostępne, i niczego nie podpisują; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP i foldery działają jak dotąd.",
+  "changelog.343758f3b23b": "**Towarzysz mobilny zawsze łączy telefon i PC bezpośrednio.** Jego ruch nigdy nie jest przekazywany przez serwer; gdy sieć blokuje połączenie bezpośrednie, informuje o tym.",
+  "changelog.8f93dae78ce1": "**Kopia na dysk, na którym aplikacja trzyma swoje dane, nie zapisuje rekordu wznawiania.** Jeśli aplikacja zatrzyma się w trakcie kopiowania, ponowne uruchomienie kopii z Historii pomija już skopiowane pliki i wykonuje resztę od nowa; kopie na inne dyski wznawiają się w połowie pliku jak dotąd.",
+  "changelog.539ed84f2128": "Ponadto: każda opublikowana wartość testowa i czcionki strony internetowej są wymienione wraz z autorami w `THIRD-PARTY-NOTICES.md`, a opisy aplikacji nie nazywają już żadnego innego produktu.",
   "changelog.f3ec8e880a46": "Licencja",
   "changelog.aa782337ef3c": "**AGPL-3.0-only od 2026-12-04, z komercyjną licencją o zamkniętym kodzie na życzenie** (freallyproducts@gmail.com). Oprogramowanie pozostaje bezpłatne dla wszystkich, na zawsze. Wersje opublikowane wcześniej zachowują licencję, na której je opublikowano.",
   "changelog.e11730432e3f": "Umowa licencyjna pojawi się jeszcze raz przy następnym uruchomieniu, ponieważ zmieniło się jej brzmienie.",

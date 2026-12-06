@@ -1,5 +1,12 @@
 {
   "changelog.69c6a54708de": "[Sin publicar]",
+  "changelog.4bb384e12775": "Cambiado: nada que pertenezca a otros (las decisiones del propietario, 2026-12-05)",
+  "changelog.5b228b40fcce": "Una revisión de toda la app en busca de patentes, derechos de autor y marcas (`docs/legal-review.md`) encontró cuatro funciones que se acercaban a patentes vigentes. El propietario eligió cómo cambia cada una:",
+  "changelog.6e16d56e8707": "**El servidor S3 solo da servicio a los programas de esta computadora, sin contraseña.** Ya no comprueba las firmas de las solicitudes, cuyo método (AWS Signature V4) está patentado.",
+  "changelog.3d3c5ec47e66": "**Amazon S3, Cloudflare R2, Backblaze B2 y Google Cloud Storage quedan en suspenso como destinos.** Siguen apareciendo en Ajustes, marcados como no disponibles, y no firman nada; Google Drive, OneDrive, Dropbox, Azure, WebDAV, FTP, SFTP y las carpetas funcionan como antes.",
+  "changelog.343758f3b23b": "**El compañero móvil siempre conecta el teléfono y la PC directamente.** Su tráfico nunca se retransmite a través de un servidor; si una red bloquea la conexión directa, lo indica.",
+  "changelog.8f93dae78ce1": "**Una copia a la unidad donde la app guarda sus datos no guarda registro de reanudación.** Si la app se detiene a mitad de la copia, volver a ejecutarla desde el Historial omite los archivos ya copiados y rehace el resto; las copias a otras unidades se reanudan a mitad de archivo como antes.",
+  "changelog.539ed84f2128": "Además: cada valor de prueba publicado y las fuentes del sitio web tienen su crédito en `THIRD-PARTY-NOTICES.md`, y las descripciones de la app ya no nombran otro producto.",
   "changelog.f3ec8e880a46": "Licencia",
   "changelog.aa782337ef3c": "**AGPL-3.0-only desde el 2026-12-04, con una licencia comercial de código cerrado a petición** (freallyproducts@gmail.com). Sigue siendo gratuito para todos, para siempre. Las versiones publicadas antes conservan la licencia con la que se publicaron.",
   "changelog.e11730432e3f": "El acuerdo de licencia se muestra una vez más en el próximo inicio, porque su texto cambió.",
