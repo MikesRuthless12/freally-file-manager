@@ -1496,7 +1496,11 @@ mod tests {
             "a folder that exists is not walked up to its root"
         );
         assert!(facts.serial.is_some() && facts.fs.is_some(), "{facts:?}");
-        assert_eq!(facts, ask_volume_by_path(&deep), "the same answer as the walk");
+        assert_eq!(
+            facts,
+            ask_volume_by_path(&deep),
+            "the same answer as the walk"
+        );
     }
 
     /// A folder not made yet has no handle to ask: it is answered by its

@@ -59,7 +59,11 @@ fn tell_windows(full: bool) {
     // system decides, as for any process that never asked.
     let state = PROCESS_POWER_THROTTLING_STATE {
         Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-        ControlMask: if full { PROCESS_POWER_THROTTLING_EXECUTION_SPEED } else { 0 },
+        ControlMask: if full {
+            PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+        } else {
+            0
+        },
         StateMask: 0,
     };
     // SAFETY: a documented struct of the documented size, for the current
@@ -134,7 +138,11 @@ mod tests {
         drop(first);
         assert_eq!(told_not_to_throttle(), Some(true), "a job still runs");
         drop(second);
-        assert_eq!(told_not_to_throttle(), Some(false), "the choice is Windows' again");
+        assert_eq!(
+            told_not_to_throttle(),
+            Some(false),
+            "the choice is Windows' again"
+        );
     }
 
     #[test]
