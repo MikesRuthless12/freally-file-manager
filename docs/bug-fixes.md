@@ -8,9 +8,27 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-384 fixes, the newest on 2026-12-06.
+385 fixes, the newest on 2026-12-06.
 
 ## 2026-12
+
+### fix: WebDAV and plain HTTP with no password on loopback answer only this computer's name (DNS rebinding)
+
+`82083a0d`, 2026-12-06
+
+Cause: found by the closeout's review (2026-12-05): loopback alone doesn't
+keep a page out; a page open in the person's browser can give a name of its
+own that resolves to 127.0.0.1 (DNS rebinding) and read the answers. The S3
+server got its guard that night; these two hadn't.
+Fix: with no password on a loopback address, dav_fallback refuses a request
+whose Host isn't localhost or a loopback address
+(addressed_to_this_computer, sharing S3's names_this_computer). A browser is
+a rightful client here, so Origin isn't refused as on S3. A server with a
+password, or one put on the network (warned at its start), is unchanged.
+Test: host_tests::a_page_giving_its_own_name_is_refused_with_no_password,
+watched failing first (200 for attacker.example), and
+a_server_on_the_network_or_with_a_password_keeps_its_names; the crate's 44
+unit and 15 end-to-end tests pass, clippy -D warnings clean.
 
 ### fix: the ticker test waits for its ticks instead of a fixed 40 ms (GitHub's macOS runner)
 
