@@ -8,9 +8,30 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-391 fixes, the newest on 2026-12-07.
+392 fixes, the newest on 2026-12-07.
 
 ## 2026-12
+
+### fix: cargo-audit and cargo-deny red on GitHub (serde_json 1.0.149 under two RustSec advisories published 2026-12-06)
+
+`97a20b08`, 2026-12-07
+
+What broke: GitHub's run 47793817022 on b803453a went red on cargo-audit
+and cargo-deny; the run before it (ed24e328, 08:06 UTC) had both green.
+
+Why: two advisories against serde_json 1.0.149 were published on
+2026-12-06: RUSTSEC-2026-0649 (deserializing a RawValue from a Map skips
+JSON validation) and RUSTSEC-2026-0650 (parsing a Value from untrusted
+input can overflow the stack). Both are patched in 1.0.157.
+
+The fix: serde_json 1.0.149 -> 1.0.157 in the workspace's Cargo.lock and
+in the four plugins' own locks (dedup-warning, notify-discord, notify-ntfy,
+organize-by-exif); nothing else moved. cargo-vet's exemption moved with it
+(supply-chain/config.toml), and THIRD-PARTY-NOTICES.md regenerated (the
+new release's manifest lists no authors, so that column is empty; its
+licence, MIT OR Apache-2.0, is unchanged).
+
+(the rest: `git show 97a20b08`)
 
 ### fix: the app leg took the owner's right-drag entries away (its Explorer test judged his entries by the paste command alone)
 
