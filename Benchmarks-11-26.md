@@ -404,3 +404,21 @@ Its legal check ran first (two agents at once, the night's record in
   and the slower side decides, so a hard disk is never read by eight
   workers. A count the job, a drive's group or Settings names still wins.
   Tests watched failing first (NVMe gave four), then green.
+- **7 Dec 00:15** Analysis: **two per-file looks read again, and kept.**
+  After lever 1 the call stacks leave little beside `CopyFileExW`'s own
+  work but the engine's looks at each file. Two were candidates; both stay,
+  for the copy's safety:
+  - *The clash check skipped in a folder the job just made* (cleared by the
+    legal check): two source names can land on one destination name inside
+    a brand-new folder (a case-sensitive source with `A.txt` and `a.txt`
+    copied to NTFS; two long names shortened alike), and only the per-file
+    check lets the job's clash choice (ask, keep both, skip) see the second.
+    Skipping it would overwrite one with the other silently. Not done.
+  - *The stability guard's after-look handed back from the native copy*
+    (`CopyFileExW` passes the source's open handle to our callback): an
+    editor's atomic save replaces the source by rename while the copy reads
+    the old file through that handle. The look by path sees the new file
+    and a move keeps its source; a look through the handle would see the
+    old one, and the move would delete the version that was never copied.
+    The saving was about one open a file (about 3 % on the tiny files);
+    not worth that risk. Not done.

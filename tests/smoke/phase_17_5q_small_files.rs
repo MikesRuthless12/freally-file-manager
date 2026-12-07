@@ -112,6 +112,29 @@ async fn tree(src: &Path, dst: &Path, progress: bool) -> Duration {
     took
 }
 
+/// Every file copied through the engine's single-file copy, one after
+/// another, progress on.
+async fn one_at_a_time(files: &[PathBuf], dst: &Path) -> Duration {
+    std::fs::create_dir_all(dst).expect("mkdir");
+    let (tx, reader) = drained();
+    let started = Instant::now();
+    for (i, file) in files.iter().enumerate() {
+        copy_file(
+            file,
+            &dst.join(format!("{i}.bin")),
+            options(true),
+            CopyControl::new(),
+            tx.clone(),
+        )
+        .await
+        .expect("copy_file");
+    }
+    let took = started.elapsed();
+    drop(tx);
+    let _ = reader.await;
+    took
+}
+
 fn per_second(took: Duration) -> f64 {
     FILES as f64 / took.as_secs_f64()
 }
@@ -122,7 +145,7 @@ async fn a_folder_of_small_files_copies_as_fast_as_the_system_can() {
     let src = tmp.path().join("src");
     let files = seed(&src);
 
-    // The best of three rounds for each: the workspace's other tests share
+    // The best of four rounds for each: the workspace's other tests share
     // the disk, and one of their bursts once made a round 2.2 times the
     // system's while alone it is two thirds (2026-11-22, `ci:local`).
     //
@@ -134,10 +157,16 @@ async fn a_folder_of_small_files_copies_as_fast_as_the_system_can() {
     // for a 4 KiB file the two differ only in whether `CopyFileExW` is
     // given its progress callback (2026-12-05). Rotated, each path takes
     // each place once.
-    let (mut plain, mut quiet, mut shown) = (Duration::MAX, Duration::MAX, Duration::MAX);
-    for round in 0..3 {
-        for step in 0..3 {
-            match (round + step) % 3 {
+    //
+    // The one-at-a-time copy is in the rotation too. Timed once, last, it
+    // came straight after 3 600 new files: on GitHub's Windows runner it
+    // took 1.32 s against the system's 180 ms (2026-12-07, run
+    // 47761041966), while on this PC it was 1.6 times the system's.
+    let (mut plain, mut quiet, mut shown, mut single) =
+        (Duration::MAX, Duration::MAX, Duration::MAX, Duration::MAX);
+    for round in 0..4 {
+        for step in 0..4 {
+            match (round + step) % 4 {
                 // 1. The yardstick: the system's own copy, one file at a time.
                 0 => {
                     let plain_dst = tmp.path().join(format!("plain-{round}"));
@@ -154,33 +183,18 @@ async fn a_folder_of_small_files_copies_as_fast_as_the_system_can() {
                     quiet = quiet.min(tree(&src, &dst, false).await);
                 }
                 // 3. The engine's tree copy, progress on: the app's path.
-                _ => {
+                2 => {
                     let dst = tmp.path().join(format!("shown-{round}"));
                     shown = shown.min(tree(&src, &dst, true).await);
+                }
+                // 4. One file at a time through the engine, progress on.
+                _ => {
+                    let dst = tmp.path().join(format!("single-{round}"));
+                    single = single.min(one_at_a_time(&files, &dst).await);
                 }
             }
         }
     }
-
-    // 4. One file at a time through the engine, progress on.
-    let single_dst = tmp.path().join("single");
-    std::fs::create_dir_all(&single_dst).expect("mkdir");
-    let (tx, reader) = drained();
-    let started = Instant::now();
-    for (i, file) in files.iter().enumerate() {
-        copy_file(
-            file,
-            &single_dst.join(format!("{i}.bin")),
-            options(true),
-            CopyControl::new(),
-            tx.clone(),
-        )
-        .await
-        .expect("copy_file");
-    }
-    let single = started.elapsed();
-    drop(tx);
-    let _ = reader.await;
 
     eprintln!(
         "small files ({FILES} x {SIZE} B):\n  \
