@@ -8,9 +8,40 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-385 fixes, the newest on 2026-12-06.
+387 fixes, the newest on 2026-12-06.
 
 ## 2026-12
+
+### fix: more copy workers made a copy of small files slower (a folder's volume asked by walking its path)
+
+`0f1269f7`, 2026-12-06
+
+What broke: on 10,000 files of 4 KB the engine took 6.3 s with 4 workers,
+6.6 s with 8 and 9.0 s with 16. More workers were slower.
+
+The cause: before each file the engine asks which volume its folders are
+on. The answer is remembered for each folder, but asking meant
+GetVolumePathNameW, which opens every folder up to the drive's root looking
+for a mount point: 2.45 ms an ask on a folder ten deep. Every worker that
+reached a new folder at the same moment asked it. Sampled call stacks of a
+16-worker copy put about 280 samples in that walk against about 520 in the
+copy itself.
+
+The fix: ask_volume reads the serial and the file system from the folder's
+own handle (GetVolumeInformationByHandleW, 0.064 ms) and walks the path
+only when the folder can't be opened (not made yet). The handle also
+answers for where a junction's files really land.
+
+The test, watched failing first: a folder that exists is answered with no
+walk up its path, and with the walk's own answer; a folder not made yet is
+still answered by its path.
+
+Measured (median of three, the same run): 16 workers 9.20 s to 6.08 s
+(34 % faster), 8 workers 7.36 to 6.28 s, 4 workers 8.11 to 7.78 s.
+
+### Bug-fix log harvested: the WebDAV/HTTP DNS-rebinding fix
+
+`2bc9411a`, 2026-12-06
 
 ### fix: WebDAV and plain HTTP with no password on loopback answer only this computer's name (DNS rebinding)
 
