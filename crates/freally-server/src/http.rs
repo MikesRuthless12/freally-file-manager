@@ -39,6 +39,8 @@ struct HttpState {
     readonly: bool,
     /// `Some` when WebDAV or plain-HTTP file access is enabled.
     dav: Option<Arc<DavHandler>>,
+    /// No password on a loopback address: answer only requests addressed to this computer.
+    this_computer_only: bool,
 }
 
 /// Build the axum router for the file-serving protocols.
@@ -69,11 +71,17 @@ pub(crate) fn build_router(
         ))
     });
 
+    let this_computer_only = matches!(config.auth, AuthMode::None)
+        && config
+            .bind_addr
+            .parse::<std::net::SocketAddr>()
+            .is_ok_and(|a| a.ip().is_loopback());
     let state = HttpState {
         metrics,
         auth: Arc::new(config.auth.clone()),
         readonly: config.readonly,
         dav,
+        this_computer_only,
     };
 
     Ok(Router::new()
@@ -127,6 +135,13 @@ async fn metrics_handler(State(state): State<HttpState>) -> Response {
 /// `readonly`, then delegates to the WebDAV handler, counting successful
 /// writes (by bytes actually streamed) into the metrics registry.
 async fn dav_fallback(State(state): State<HttpState>, req: Request) -> Response {
+    if state.this_computer_only && !addressed_to_this_computer(&req) {
+        return (
+            StatusCode::FORBIDDEN,
+            "with no password, this server answers only this computer's own name",
+        )
+            .into_response();
+    }
     if let Some(resp) = check_auth(&state.auth, req.headers()) {
         return resp;
     }
@@ -168,6 +183,20 @@ async fn dav_fallback(State(state): State<HttpState>, req: Request) -> Response 
     // which axum's `Body::new` wraps directly.
     let (parts, body) = dav_resp.into_parts();
     Response::from_parts(parts, axum::body::Body::new(body))
+}
+
+/// ⛔ Found by the closeout's review (2026-12-05): with no password on a loopback address,
+/// loopback alone does not keep a web page out. A page open in the person's browser can give a
+/// name of its own that resolves to 127.0.0.1 (DNS rebinding) and read the served folder; its
+/// browser still names that page's host in `Host`. The person's own programs and browser tabs
+/// address the server as `localhost` or a loopback address. Unlike S3, a browser is a rightful
+/// client here, so only the name is checked, not `Origin`.
+fn addressed_to_this_computer(req: &Request) -> bool {
+    req.headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .or_else(|| req.uri().authority().map(|a| a.as_str()))
+        .is_some_and(crate::s3::names_this_computer)
 }
 
 /// RAII active-request guard: increments `active_jobs` on construction and
@@ -311,5 +340,73 @@ mod method_tests {
         assert!(dav.contains(DavMethod::PropFind) && dav.contains(DavMethod::MkCol));
         let dav_ro = dav_methods(&[Protocol::WebDav], true);
         assert!(dav_ro.contains(DavMethod::PropFind) && !dav_ro.contains(DavMethod::MkCol));
+    }
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::*;
+    use tower::Service;
+
+    fn config(bind: &str, auth: AuthMode, root: &Path) -> ServerConfig {
+        ServerConfig {
+            bind_addr: bind.to_string(),
+            protocols: vec![Protocol::WebDav],
+            auth,
+            root: root.to_path_buf(),
+            readonly: false,
+        }
+    }
+
+    async fn status(config: &ServerConfig, host: &str) -> StatusCode {
+        let mut router = build_router(config, Arc::new(MetricsRegistry::default())).unwrap();
+        let req = Request::builder()
+            .uri("/")
+            .header(header::HOST, host)
+            .body(axum::body::Body::empty())
+            .unwrap();
+        std::future::poll_fn(|cx| <Router as Service<Request>>::poll_ready(&mut router, cx))
+            .await
+            .unwrap();
+        router.call(req).await.unwrap().status()
+    }
+
+    /// Found by the closeout's review (2026-12-05): with no password on a loopback address, a
+    /// web page open in the person's browser could give a name of its own that resolves to
+    /// 127.0.0.1 (DNS rebinding) and read the served folder. A request addressed to any name but
+    /// this computer's own is refused.
+    #[tokio::test]
+    async fn a_page_giving_its_own_name_is_refused_with_no_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = config("127.0.0.1:8080", AuthMode::None, dir.path());
+        for host in [
+            "attacker.example:8080",
+            "attacker.example",
+            "10.0.0.5:8080",
+            "localhost.example.com:8080",
+        ] {
+            assert_eq!(status(&open, host).await, StatusCode::FORBIDDEN, "{host}");
+        }
+        for host in ["127.0.0.1:8080", "localhost:8080", "[::1]:8080"] {
+            assert_ne!(status(&open, host).await, StatusCode::FORBIDDEN, "{host}");
+        }
+    }
+
+    /// The check is for a loopback server with no password only: one the person put on the
+    /// network (warned at its start) answers any name, and one with a password asks for it.
+    #[tokio::test]
+    async fn a_server_on_the_network_or_with_a_password_keeps_its_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let lan = config("0.0.0.0:8080", AuthMode::None, dir.path());
+        assert_ne!(status(&lan, "my-pc.lan:8080").await, StatusCode::FORBIDDEN);
+        let basic = AuthMode::Basic {
+            user: "u".into(),
+            password: "p".into(),
+        };
+        let guarded = config("127.0.0.1:8080", basic, dir.path());
+        assert_eq!(
+            status(&guarded, "attacker.example").await,
+            StatusCode::UNAUTHORIZED
+        );
     }
 }

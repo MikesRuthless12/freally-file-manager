@@ -751,8 +751,8 @@ fn from_this_computers_programs(req: &Request) -> bool {
     host.is_some_and(names_this_computer)
 }
 
-/// `localhost`, a loopback address, or either with a port.
-fn names_this_computer(host: &str) -> bool {
+/// `localhost`, a loopback address, or either with a port. Shared with the HTTP server's check.
+pub(crate) fn names_this_computer(host: &str) -> bool {
     let name = match host.strip_prefix('[') {
         Some(rest) => rest.split_once(']').map_or("", |(inside, _)| inside),
         None => host.rsplit_once(':').map_or(host, |(name, _)| name),

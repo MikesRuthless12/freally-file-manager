@@ -125,6 +125,14 @@ deltas:
   through DNS rebinding. A client's signed chunk framing is read past,
   never checked. Every other process of the person's own on this PC can use
   it, as with any loopback server without a password.
+- **WebDAV/HTTP with no password on loopback: this computer's name only**
+  (since 2026-12-06, found by the closeout's review of 2026-12-05). A
+  request addressed to any name but `localhost` or a loopback address is
+  refused (`addressed_to_this_computer`, shared `names_this_computer`), so
+  a web page can't read the served folder through DNS rebinding. A browser
+  is a rightful client here, so `Origin` is not refused as on S3. A server
+  with a password, or one put on the network (warned at its start), keeps
+  every name.
 - **One lexical path jail, shared by S3 and SFTP.** WebDAV/HTTP inherit
   `dav-server`'s own `LocalFs` jail; S3 and SFTP each implement their own.
   Both canonicalise `--root` at startup — a root that cannot be

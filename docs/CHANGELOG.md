@@ -20,6 +20,7 @@ Also: every published test value and the website's fonts are credited in `THIRD-
 
 ### Fixed
 
+- **The WebDAV and plain-HTTP servers, run on this computer with no password, answer only this computer's own name.** A web page open in the browser could give a name of its own that leads to this computer (DNS rebinding) and read the served folder; such a request is now refused. A server with a password, or one put on the network, is unchanged.
 - **Settings no longer loses a change made just as it opens.** Settings kept its last copy of your settings while closed and showed it at once on the next opening; its fresh read, landing a moment later, put back anything changed meanwhile, and OK then had nothing to save. Settings now shows *Loading* until its read lands. Found by the release-app test (unticking *Sign every new job*, then OK, left it on); every fix's cause is in [`docs/bug-fixes.md`](bug-fixes.md).
 - **A job cut short by a crash or a reboot no longer stays Running in History for good.** At the next start it is marked *Interrupted*, and running it again from History skips the files already copied whole.
 - **Settings ▸ Accessibility reaches every window.** Text size, colour vision, high contrast and reduced motion applied to the main window only; the copy chain's panels, the paste chooser and the drop stack now follow them too.
