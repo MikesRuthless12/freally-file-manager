@@ -8,9 +8,30 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-390 fixes, the newest on 2026-12-07.
+391 fixes, the newest on 2026-12-07.
 
 ## 2026-12
+
+### fix: the app leg took the owner's right-drag entries away (its Explorer test judged his entries by the paste command alone)
+
+`81f049be`, 2026-12-07
+
+What broke: tonight's full app leg (2026-12-07 03:25) left the owner's
+Explorer entries gone: his right-drag handler (Freally.Drop and its CLSID,
+pointing at his own shell DLL) and his Freally.Paste key. Found by saving
+them with reg export before the leg and comparing after: all three gone.
+Put back from that copy the same night, checked identical.
+
+Why: @shell.explorer-entries decided "the owner had entries" from the paste
+command alone. His paste command was missing but his right-drag entries
+were not, so it treated him as having none, and its --unregister-shell
+afterwards removed everything. When he did have a paste command it left the
+leg's registration pointing at the leg's build instead. The copy handler's
+choice, its program's path and its loader in the Run key were never saved
+at all, and a --copy-handler loader started by the leg's tests outlived it
+(it blocked the next leg from starting until stopped by its PID).
+
+(the rest: `git show 81f049be`)
 
 ### fix: the small-files speed floor timed its one-at-a-time copy once, last, after 3,600 new files (red on GitHub's Windows runner)
 
