@@ -4,6 +4,12 @@ The owner, going to bed (2026-12-06, about 8:45 PM CST): *"i want you to work on
 
 **State at handoff:** everything below this block is done. GitHub's three runners were 13 of 13 green on `5adf0739`; the last pushes (`82083a0d`, the WebDAV/HTTP DNS-rebinding fix, and `2bc9411a`, the bug-fix log) were running on GitHub. Support ticket #5109049 is open (his to watch). No heavy job of this repo is running.
 
+**Where the night stands (kept current after every finished task):**
+- ✅ **Step 2, the legal check, done 2026-12-06 23:10–00:10:** both agents at once; everything in 17.5ak clear but **one lever held** (the redraw slowed down during fast copies) and **one question about existing code** (the merge-move against Apple US 8,694,550: **flagged**, so `ci:local`'s legal gate reads red until he chooses; recommended: no change). Both wait for him: `docs/legal/decisions-2026-12-06.md`.
+- **Step 1, GitHub:** run `47755293335` on `82083a0d`: 12 of 13 green so far (clippy + test macOS 17.9 min, Linux 19.0), Windows' clippy + test still running.
+- **Step 3, building 17.5ak:** the baseline measured (`Benchmarks-11-26.md` § 12); first lever under way: a folder's volume asked of the folder itself (the path walk was 2.45 ms an ask against 0.064 ms).
+- Explorer's spinning core is **not ours**: Internet Download Manager's `IDMNetMon64.DLL` thread (§ 12).
+
 **The night, in order:**
 1. **GitHub first:** `gh run list --limit 3`; any red on `2bc9411a` or later is fixed first (a test watched failing first where it can be built here), until 13 of 13 green on Linux, macOS and Windows.
 2. **17.5ak ULTRA-OPTIMIZE, the legal check of its whole task list first** (global rule: *Before a new task list is started, every item on it is checked first*): two background agents **at the same time**, one listing what 17.5ak (and the phase after it) would build from the docs and code, one searching the patents in force against that list (Google Patents, every near hit's claims read), with copyright and trademarks. What the plan's own documents already show to be clean passes with that said. Every finding is recorded in `docs/legal-review.md` with **several workarounds, free ones first, each with its cost and a measured figure for how close it comes**, and its decision record in `docs/legal/`.
@@ -2206,6 +2212,19 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         *Verify:* the three trees at or past Robocopy in the median of three; `@bench.many-files` and
         the platform's floor tests still hold; the site and README updated with the new figures (all
         18 languages) if they beat the 2026-11-21 quiet-night ones.
+        **⛔ Checked before any of it was built (2026-12-06 night, two agents at once; `docs/legal-review.md`
+        › *The 17.5ak check*, `docs/legal/patent-search-2026-12-06-ultra-optimize.md`):** every lever above
+        is clear **but one, held for the owner's choice:** the rows drawn four times a second **during very
+        fast copies** (a redraw slowed down when events come fast reads near the Skype/Microsoft family
+        US 8,345,600, 9,514,627, 10,509,679, EP 2,449,459, to about 2031); one fixed rate at every speed is
+        clear, and today's fixed 100 ms stays until he chooses (`docs/legal/decisions-2026-12-06.md`, record
+        1). Added and cleared the same night: the copier opting out of Windows' power throttling while a
+        job runs (measured 19 % on the small tree), and a folder's volume asked of the folder itself instead
+        of walking its path. ⚠ Kept static, never adapted at run time: worker counts, queue depths, buffer
+        and chunk sizes, the redraw rate (the patents behind each are in the register). ⚠ Never rename a
+        whole missing subfolder inside a merge-move (Apple US 8,694,550, record 2, a question for him about
+        the existing merge-move). Not built without a fuller search: a fallback to a block clone timed
+        against an expected time.
   - [ ] **17.5l — THE WEBKIT LEG: every feature tested fast in WebKit (Takelight's way) in the Linux CI,
         the WebKit rules, and the red tests re-run by themselves** (owner,
         2026-10-24: *"can you add this beta webkit playwright leg to each one of

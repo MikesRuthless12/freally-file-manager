@@ -296,3 +296,55 @@ run can.
 - **Big files:** a 0.4 s copy, where one run each way is within noise (0.88× and 1.15×).
 - **The window keeps up:** a job's end was drawn 3–20 ms after the engine finished, and file rows stopped arriving within 0–73 ms.
 - **The docs site is unchanged.** These runs aren't on the same quiet PC as last night, so they don't replace its figures (tiny files ≈ 1.0×, mixed 1.90×, big 1.26×). A rerun once Windows Update has finished would.
+
+## 12. 17.5ak ULTRA-OPTIMIZE, the night of 6 to 7 December 2026
+
+The roadmap's step 17.5ak: every lever tried, measured before and after
+outside the sandbox (three runs each, the median), kept only if it wins.
+Its legal check ran first (two agents at once, the night's record in
+`docs/legal/`).
+
+- **6 Dec 23:20** Analysis: **a quiet PC first.** Explorer was spinning one
+  CPU core again (5.3 s of CPU in 5 s; 15.7 hours of CPU since it started),
+  as it has since 20 November. One thread does it. Its start routine is in
+  `IDMNetMon64.DLL` (Internet Download Manager 6.43.20, by Tonec, which loads
+  its network monitor into Explorer), and twelve call stacks taken from that
+  thread were all that module's own loop (`IDMNetMon64.DLL` → `KERNELBASE` →
+  `ntdll`, and `IDMNetMon64.DLL` → `win32u`). **Our shell extension is loaded
+  in Explorer but on none of those stacks: the spinning core is not ours.**
+  It is the owner's to change if he wants it gone (close or update that
+  download manager, or keep it out of Explorer); nothing in this app can fix
+  it. A second process, `UninstallMonitor.exe` (protected, its path not
+  readable), used about 16 % of a core. Both are on every run tonight, so
+  tonight's seconds compare only within a run, as on 22 November.
+- **6 Dec 23:30** Test: **the baseline**, the engine as it is on `5a956460`
+  (`tree_bench`, release, the app's options: security metadata, sparse
+  files, progress), 10,000 files of 4 KB, C: to C:, three runs each,
+  interleaved, timed through PowerShell (outside the sandbox). Medians:
+
+  | What | Time |
+  |---|---|
+  | Robocopy, one thread | 8.09 s |
+  | Robocopy `/MT:4` | 4.06 s |
+  | Robocopy `/MT:8` | 5.04 s |
+  | the engine, 4 workers (the app's default) | 6.33 s |
+  | the engine, 8 workers | 6.64 s |
+  | the engine, 16 workers | 9.01 s |
+  | the engine, 4 workers, Windows' power throttling off for it | **5.14 s** |
+
+  More workers are still slower than four. And Windows' power throttling
+  (EcoQoS) costs this copy 19 %: the benchmark runs in the background as a
+  console program, as the app does whenever its window is not in front
+  (every copy taken from Explorer). The app never opts out today.
+- **6 Dec 23:50** Analysis: **where 16 workers wait.** Every thread of the
+  engine sampled 200 times (its call stacks, through Windows' own stack
+  walker) during a 16-worker copy of the small tree (6.88 s). Beside the
+  copy's own work in `CopyFileExW` (about 520 samples), about 280 were in
+  `GetVolumeNameForVolumeMountPointW`, which `GetVolumePathNameW` calls on
+  every folder up a path, opening each. That is the engine's question
+  "which volume is this folder on", asked once for each folder (and again
+  after five seconds), but by all 16 workers at once when they reach a new
+  folder together. Timed on its own: **2.45 ms an ask** on the bench's deep
+  folder (0.70 ms on `C:\Users\miken`), against **0.064 ms** for the same
+  answer read from the folder's own handle (`GetVolumeInformationByHandleW`:
+  the same serial, the same file system), 38 times less.
