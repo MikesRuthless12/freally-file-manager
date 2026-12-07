@@ -1840,8 +1840,46 @@ fn now_ms() -> u64 {
 /// How many files a tree copy works on at once: the count the job, its
 /// drive's group or Settings named, else what its own two drives take
 /// (17.5ak: eight from NVMe to NVMe, four otherwise).
-fn tree_workers(named: Option<usize>, src: &std::path::Path, dst: &std::path::Path) -> usize {
-    named.unwrap_or_else(|| freally_platform::topology::tree_workers_for(src, dst))
+async fn tree_workers(
+    named: Option<usize>,
+    source_is_dir: bool,
+    src: &std::path::Path,
+    dst: &std::path::Path,
+) -> usize {
+    tree_workers_by(
+        named,
+        source_is_dir,
+        src,
+        dst,
+        freally_platform::topology::tree_workers_for,
+    )
+    .await
+}
+
+/// [`tree_workers`], with the question to the drives given (a test's own).
+///
+/// The drives are asked only for a folder with no count named, and on a
+/// blocking thread: their probe opens the folder and the volume, and a
+/// share that doesn't answer would hold a runtime thread for its whole
+/// timeout (found in the 2026-12-07 review). A single file has no workers.
+async fn tree_workers_by(
+    named: Option<usize>,
+    source_is_dir: bool,
+    src: &std::path::Path,
+    dst: &std::path::Path,
+    ask_drives: impl FnOnce(&std::path::Path, &std::path::Path) -> usize + Send + 'static,
+) -> usize {
+    use freally_platform::topology::DEFAULT_TREE_WORKERS;
+    match named {
+        Some(n) => n,
+        None if !source_is_dir => DEFAULT_TREE_WORKERS,
+        None => {
+            let (src, dst) = (src.to_path_buf(), dst.to_path_buf());
+            tokio::task::spawn_blocking(move || ask_drives(&src, &dst))
+                .await
+                .unwrap_or(DEFAULT_TREE_WORKERS)
+        }
+    }
 }
 
 /// Phase 9 — insert the `jobs` row at job start. Returns `None` if
@@ -1868,7 +1906,7 @@ async fn run_one(
         .await
         .map(|m| m.is_dir())
         .unwrap_or(false);
-    let workers = tree_workers(tree_concurrency, src, dst_path);
+    let workers = tree_workers(tree_concurrency, source_is_dir, src, dst_path).await;
     let tree_options = |file: CopyOptions| TreeOptions {
         file,
         collision: collision_policy.clone(),
@@ -2318,15 +2356,55 @@ mod preflight_tests {
 
     /// 17.5ak: a count the job, a drive's group or Settings name wins; with
     /// none (Settings on Auto) the job's own two drives decide.
-    #[test]
-    fn a_named_worker_count_wins_and_auto_asks_the_jobs_drives() {
+    #[tokio::test]
+    async fn a_named_worker_count_wins_and_auto_asks_the_jobs_drives() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let (src, dst) = (tmp.path().join("from"), tmp.path().join("to"));
-        assert_eq!(tree_workers(Some(3), &src, &dst), 3);
+        assert_eq!(tree_workers(Some(3), true, &src, &dst).await, 3);
         assert_eq!(
-            tree_workers(None, &src, &dst),
+            tree_workers(None, true, &src, &dst).await,
             freally_platform::topology::tree_workers_for(&src, &dst)
         );
+    }
+
+    /// ⛔ Found in the 2026-12-07 review: the drives were asked on the async
+    /// runtime, for every job. Their probe opens the folder and the volume:
+    /// a share that doesn't answer held a runtime thread for its whole
+    /// timeout, even for a single file, which has no workers at all. They
+    /// are asked only for a folder with no count named, on a blocking thread.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_drives_are_asked_only_for_a_folder_and_never_on_the_runtime() {
+        let (src, dst) = (
+            std::path::Path::new("C:/from"),
+            std::path::Path::new("D:/to"),
+        );
+        let runtime = std::thread::current().id();
+        let asked_on = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let seen = asked_on.clone();
+        let n = tree_workers_by(None, true, src, dst, move |_, _| {
+            *seen.lock().unwrap() = Some(std::thread::current().id());
+            8
+        })
+        .await;
+        assert_eq!(n, 8);
+        let asked_on = asked_on
+            .lock()
+            .unwrap()
+            .expect("a folder on Auto asks its drives");
+        assert_ne!(
+            asked_on, runtime,
+            "asked on a blocking thread, not the runtime's"
+        );
+
+        let never = |_: &std::path::Path, _: &std::path::Path| -> usize {
+            panic!("these drives are never asked")
+        };
+        assert_eq!(
+            tree_workers_by(None, false, src, dst, never).await,
+            freally_platform::topology::DEFAULT_TREE_WORKERS,
+            "a single file has no workers to count"
+        );
+        assert_eq!(tree_workers_by(Some(3), true, src, dst, never).await, 3);
     }
 }
 
