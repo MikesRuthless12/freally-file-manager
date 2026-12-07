@@ -110,6 +110,8 @@ The owner's rule *Before a new task list is started, every item on it is checked
 | A folder's volume asked of the folder itself (`GetVolumeInformationByHandleW`) instead of walking its path | cleared | Windows' documented call; nothing to search beyond the volume identity already cleared |
 | Falling back to a block clone when a copy runs slower than expected | not built | nothing found, but its shape is US 9,325,583's (a measured time against an expected one): not built without a fuller search |
 | Explorer's spinning core (found tonight: Internet Download Manager's `IDMNetMon64.DLL` thread, not ours) | cleared | not ours, nothing built |
+| A hard disk's big files (2026-12-07, the owner's race against Robocopy and Windows): from 256 MB through the overlapped copier in 128 MB writes, one in flight, past the cache, on any bus | cleared (passed on the plan's own record, no new search) | the kind this check already cleared: fixed size thresholds for unbuffered copies and larger fixed buffers, a table by drive. Fixed entries of the per-drive table (`topology.rs`), never adapted while copying (⚠ Cohesity 8,533,374, Dell 11,811,870 claim sizes adapted at run time; not done). ⚠ Not built, and not to be without a search: a file's turn or the worker count set from its size (the Oracle, Micro Focus, Adobe, Hitachi, Verizon and Pixspan rows above) |
+| The drive probe of the system drive opened with no access (2026-12-07, a bug fix) | cleared | Windows' documented storage query (`IOCTL_STORAGE_QUERY_PROPERTY`); nothing new is done, the same table is read for C: as for other drives |
 
 ### The plan: every unfinished item of the roadmap and the build-prompts guide
 

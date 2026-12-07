@@ -499,3 +499,137 @@ Its legal check ran first (two agents at once, the night's record in
   is dropped from 17.5ak, and the record recommends keeping 100 ms. The
   app against the bare engine in these rounds: 79 % on the tiny files,
   76–81 % on the mixed tree.
+
+
+## 13. The race against Robocopy and Windows, 7 December 2026
+
+The owner, back in the morning: *"I also want to ensure that our file
+copier/mover is just as fast as Windows because i know that robocopy is
+faster than Windows and i want to ensure that mine beats both, if at all
+possible on as many tests as possible"*; and of the lever 17.5ak left
+untried, *"go ahead and try it and then test it with our own benchmarks"*.
+At his word, his two external drives were raced too (*"Both E: and D:"*):
+the T7 (Samsung, USB, solid-state, exFAT) and the easystore (WD, USB, hard
+disk, NTFS). Every run's folder was removed by the script that made it; both
+drives' free space was read before and after (unchanged), and nothing was
+left behind.
+
+How it was timed (scratchpad `race.ps1`, through PowerShell, outside the
+sandbox): each tree copied, or moved from a fresh untimed copy on C:, by
+Robocopy (one thread, the default), Robocopy `/MT:8`, Windows' own copy
+engine (`SHFileOperationW`, which runs Explorer's copy engine, here with no
+window) and the engine with the app's passes and the app's own worker rule
+(`tree_bench app,full,conc=auto`); the tools interleaved run by run, one
+untimed warm-up read first, every file counted after each run. Freally
+Wavelyne's session ran a read-only history audit on one core, at below-normal
+priority, through most of the morning's race; it hit every tool alike.
+
+- **7 Dec 08:00** Test: `@look.caption` on the overnight release build, the
+  firewall prompt answered: **passed** (3.7 s; 5 passed, 1 skipped, 12.2 s).
+- **7 Dec 08:43** Test: **one blocking call per small file**, the lever
+  17.5ak left untried (a small file's before-look, `CopyFileExW`, access
+  list and after-look in one trip off the async runtime instead of one
+  each). The engine A/B, `45a925a0` against the change, the app's passes,
+  eight workers, C: to C:, five runs each, medians: 10,000 files **4.090 s →
+  4.040 s** (1 %, inside the runs' spread), 1,200 mixed files 0.520 s →
+  0.530 s. The engine finds nothing to win; the release app is timed both
+  ways from one build (`FREALLY_ONE_CALL=0`) before it is kept or dropped.
+- **7 Dec 08:44–10:15** Test: **the race**, medians (three runs; the
+  easystore's small trees one run, its others two), seconds:
+
+  | To | Op | Tree | Freally | Robocopy /MT:8 | Robocopy | Windows |
+  |---|---|---|---|---|---|---|
+  | C: | copy | 10,000 × 4 KB | **4.15** | 5.87 | 13.48 | 62.91 |
+  | C: | copy | 1,200 mixed | **0.58** | 0.74 | 2.10 | 7.51 |
+  | C: | copy | 2 × 512 MB | **0.378** | 0.407 | 0.519 | 0.485 |
+  | C: | move | 10,000 × 4 KB | **0.057** | 6.26 | 18.22 | 0.103 |
+  | C: | move | 1,200 mixed | **0.028** | 0.87 | 2.14 | 0.063 |
+  | C: | move | 2 × 512 MB | **0.026** | 0.56 | 0.66 | 0.066 |
+  | T7 | copy | 10,000 × 4 KB | **38.05** | 54.06 | 59.17 | 128.61 |
+  | T7 | copy | 1,200 mixed | **5.38** | 6.59 | 11.69 | 22.71 |
+  | T7 | copy | 2 × 512 MB | **2.50** | 4.38 | 3.03 | 4.99 |
+  | T7 | move | 10,000 × 4 KB | **39.78** | 58.57 | 78.25 | 198.65 |
+  | T7 | move | 1,200 mixed | **7.42** | 9.43 | 13.45 | 34.41 |
+  | T7 | move | 2 × 512 MB | **2.60** | 2.63 | 3.41 | 3.56 |
+  | easystore | copy | 10,000 × 4 KB | **21.72** | 27.03 | 37.09 | 114.21 |
+  | easystore | copy | 1,200 mixed | **8.04** | 8.65 | 11.88 | 22.06 |
+  | easystore | copy | 2 × 512 MB | 18.66 | 18.77 | **14.99** | 16.50 |
+  | easystore | move | 10,000 × 4 KB | **23.20** | 25.58 | 42.67 | 167.17 |
+  | easystore | move | 1,200 mixed | **8.57** | 8.82 | 9.48 | 23.61 |
+  | easystore | move | 2 × 512 MB | **15.39** | 15.94 | 18.78 | 19.81 |
+
+  **Freally fastest in 17 of 18.** Windows' engine is the slowest on every
+  tree of small files (15× ours on C:); a move on one drive is a rename for
+  Freally and Windows alike, and a copy and delete for Robocopy. The one
+  loss: big files to the hard disk.
+- **7 Dec 10:17** Analysis, the hard disk: **found the drive probe failing on
+  C:**. The probe printed the easystore as USB/hard disk and the T7 as
+  USB/solid-state, but C: (a KIOXIA NVMe) as "Other, unknown": it opened
+  the volume for reading, which Windows grants on the system drive only to
+  an administrator. So the app never gave C: to C: the eight workers 17.5ak
+  measured. Fixed (`d9675b88`: opened with no access; the storage query
+  needs none), test watched failing without an administrator's rights.
+- **7 Dec 10:17–10:24** Test: the worker count on the hard disk (C: to the
+  easystore). 10,000 files: one worker 30.1 s, two 27.7 s, four **22.2 s**
+  (Robocopy /MT:8 23.0). 1,200 mixed: 10.7 / 8.5 / 9.6 s (Robocopy 13.2).
+  Fewer workers lose the small files, so four stay.
+- **7 Dec 10:29** Test: the big files, **the disk settled between runs**
+  (the script waits until the disk writes under 1 MB/s for three seconds: a
+  hard disk is still writing a run's last data, held in Windows' cache, when
+  the next run starts). Six runs, medians: Freally, one worker **12.69 s**,
+  Windows 13.90, Freally (four) 14.24, Robocopy 14.80, `/MT:8` 15.32. Two
+  big copies side by side seek the disk's head between them.
+- **7 Dec 10:38** Test: past the cache (`FREALLY_NO_BUFFERING_THRESHOLD_MB=256`),
+  four runs: 14.41 s against 15.95 s through it, faster in every round
+  (Windows 16.13). Built as a rule, then re-raced on a quieter disk at
+  10:46: Freally 12.35, Windows **10.52**, Robocopy 10.75, `/MT:8` 12.58.
+  Still behind.
+- **7 Dec 10:56 and 11:01** Test: **bigger writes**, through the overlapped
+  copier, past the cache, three runs each: 1 MB × 4 in flight 13.57 s, 16 MB
+  × 2 11.89 s, 64 MB × 2 10.78 s, 64 MB × 1 11.12 s, 256 MB × 1 10.43 s
+  (one 12.77), **128 MB × 1 10.53 s** (10.46, 10.53, 10.74: ahead of
+  Robocopy's 11.43 and Windows' 13.74 in every round). Taken: a hard disk,
+  on any bus, takes files from 256 MB through the overlapped copier in
+  128 MB writes, one in flight, past the cache; fixed entries of the
+  per-drive table, never adapted while copying (the register's 17.5ak
+  check), 128 MB of memory per big file in flight.
+- **7 Dec 10:50** Test: C: to C: again with the probe fixed (eight
+  workers): 10,000 files **4.00 s** (`/MT:8` 5.59, Robocopy 12.35, Windows
+  57.24), 1,200 mixed **0.53 s** (0.73, 1.57, 6.58), 2 × 512 MB **0.368 s**
+  (0.387, 0.480, 0.482).
+- **7 Dec 11:08** Test: **the gap, closed**, the rule built in, no
+  switches, settled. Copied, four runs: **Freally 10.79 s**, `/MT:8` 12.95,
+  Robocopy 13.21, Windows 13.56 (ours fastest in three of four; 13.26 the
+  other). Moved, three runs: **Freally 10.62 s**, `/MT:8` 14.20, Robocopy
+  15.07, Windows 18.08 (ours fastest in all three).
+- **7 Dec 11:17–11:44** Release build from `e7d938f5` (the app 21.5 min,
+  the command line 5.1 min, the helper 0.6 min).
+- **7 Dec 11:45** Test: **the one call in the release app**, timed both ways
+  from the one build (`FREALLY_ONE_CALL=0` for every file the async way),
+  `bench-app.mjs --workload=small,mixed --tools=app`, eight rounds,
+  alternating on/off/off/on. 10,000 files: on 5.22, 5.01, 4.90, 4.96 s
+  (median **4.99**), off 4.90, 4.94, 4.93, 5.11 (median **4.94**): level.
+  1,200 mixed: on 0.59, 0.57, 0.58, 0.63 (median **0.585**), off 0.66, 0.63,
+  0.63, 0.58 (median **0.63**): **7 % faster on**, ahead in three of the four
+  pairs. In the app the async runtime also carries the window's events, so
+  a trip less per file shows where the bare engine showed nothing. **Kept**
+  (`FREALLY_ONE_CALL=0` stays, to time it again). The app against this
+  morning's overnight build: 10,000 files about 4.9–5.0 s against 5.94 s
+  (most of it the probe fix's eight workers).
+- **7 Dec 11:47** Test: **the race live on the screen** (the owner: *"test
+  this with a real command line window of robocopy and windows and with my
+  release version of my app itself as well, right like cdp-style"*):
+  `bench-app.mjs --workload=small,mixed,large --live`, C: to C., Robocopy in
+  its own console window with its normal output, Windows' copy with its own
+  dialog, the release app driven over CDP:
+
+  | Tree | the app | Robocopy (its window) | Windows (its dialog) | the command line |
+  |---|---|---|---|---|
+  | 10,000 × 4 KB | **4.89 s** | 25.30 s | 31.31 s | 5.42 s |
+  | 1,200 mixed | **0.72 s** | 3.04 s | 4.60 s | 0.51 s |
+  | 2 × 512 MB | **0.43 s** | 0.86 s | 0.72 s | 0.45 s |
+
+  The app 5.2×, 4.3× and 2.0× Robocopy, 6.4×, 6.4× and 1.7× Windows; every
+  file and every history row there, the window never held more than 15 ms.
+  A console that prints every file name costs Robocopy itself: its own
+  summary said 24 s for the small tree, against about 12 s hidden.

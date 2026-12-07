@@ -8,11 +8,18 @@ The owner, back at about 07:30 and here for a while (his words): *"as far as the
    - **17.5ak-H2 (Apple US 8,694,550): changed, so no reading of the claim applies.** A move into a folder already there now leaves the source folders it emptied and says so (claim 1's last step, deleting the emptied source folder, is never performed; nor its whole-subfolder move). Record 2 in `docs/legal/decisions-2026-12-06.md`, the register (**changed**), 17.5ak-H2, the guide, the changelogs. The legal gate is green, so GitHub's three *clippy + test* jobs go green with it.
    - **17.5ak-H1: dropped.** Today's fixed 100 ms stays (it costs a copy nothing, and a fixed rate is outside every claim of the family).
    - **17.5l and 17.5m: in Phase 17.5, next, before its closeout and the next tag** (the v1 line's RC mark, owed since `v1.0.0`; the second WebKit run stays at `v2.0.0-rc`).
-3. ☐ **One blocking call per small file**, tried and measured against today's engine with our own benchmarks; kept only if it wins.
-4. ☐ **Windows' own copy in the benchmark** (Explorer's copy engine) beside Robocopy, for copies and moves; any test where the app is behind, worked on.
-5. ☐ **The release build, last**; the app's benchmarks and the changed specs on it; the target cleaned; the release exe left at HEAD (Explorer's paste runs it); this block, the bug-fix log and GitHub's run reported gate by gate.
+3. ✅ **One blocking call per small file** (`e7d938f5`), built test-first (7 tests watched failing). The engine alone: 10,000 files 4.09 → 4.04 s, the mixed tree 0.52 → 0.53 s (nothing). **The release app, timed both ways from one build** (`FREALLY_ONE_CALL=0`), eight alternating rounds: 10,000 files level (4.99 s on, 4.94 off), **the mixed tree 7 % faster** (0.585 s on, 0.63 off; ahead in three of four pairs): in the app the runtime also carries the window's events. **Kept**, the switch with it.
+4. ✅ **The race against Robocopy and Windows** (`Benchmarks-11-26.md` § 13; at his word his T7 and easystore too, *"Both E: and D:"*, nothing left on either): copies and moves of three trees to three drives, **Freally fastest in 17 of 18**. Found and fixed on the way: **the drive probe of C: needed an administrator** (`d9675b88`), so Auto never gave his NVMe its eight workers.
+5. ✅ **The one loss closed** (his word: *"fix the hard disk large-file gap, then do the release build"*, *"after new benchmarks for the large-file gap"*): 2 × 512 MB to the hard disk, two copies side by side seeking its head. A hard disk's files from 256 MB now go through the overlapped copier in 128 MB writes, one in flight, past the cache (`e7d938f5`, test watched failing; fixed table entries, the register's cleared kind). Re-raced, settled: copied **10.79 s** against Robocopy `/MT:8` 12.95, Robocopy 13.21, Windows 13.56; moved **10.62 s** against 14.20, 15.07, 18.08.
+6. ✅ **The release build** (11:17–11:44, from `e7d938f5`: the app 21.5 min, the command line 5.1, the helper 0.6), and on it:
+   - **the one call timed in the app**, both ways from the one build: kept (item 3);
+   - ✅ **the race live on the screen** (11:47, `bench-app.mjs --live`: Robocopy in its own console window, Windows' copy with its own dialog, the app over CDP): 10,000 files **4.89 s** against 25.30 and 31.31 (5.2× Robocopy, 6.4× Windows), 1,200 mixed **0.72 s** against 3.04 and 4.60, 2 × 512 MB **0.43 s** against 0.86 and 0.72;
+   - ✅ **the whole app leg: 120 of 120** (12:10, `app-leg-full-20261207-1210.log`: 115 main in 611.1 s against 662.5 s last night, 3 relaunch, 2 intro; `@bench.many-files` 1,984 files/s). The first run (11:49) went red from test 61 on: **his own Explorer started his copy-handler loader at 11:56** (his handler is Freally), it took the paste pipe, and every Explorer test after it timed out; the leg's end then stopped his loader as if it were the leg's. Fixed (`5cd397e8`, test watched failing): the leg stops only loaders started while its own Explorer tests ran. His loader started again as his Run key starts it (12:22, today's build). `@activity.follow`'s check fixed to the row the list follows (eight files in flight now);
+   - ✅ **the target cleaned** (24.1 GB of intermediates; the release files kept, his loader's app among them; C: 286.9 GB free); Wavelyne told.
 
-**Where the day stands:** Wavelyne (`freally-wavelyne-5c`) has no heavy job running or planned and asked to be told when the release build and its clean end. 08:09: 20.2 GB RAM free, C: 283.5 GB free.
+**Where the day stands (every task above done):** ✅ GitHub on `45a925a0` (his choices): **13 of 13 green**, the first since the flag opened (clippy + test Linux 16.8 min, Windows 22.7, macOS 22.2). ✅ On `e7d938f5` (the speed work): **13 of 13 green** (clippy + test Linux 18.8, Windows 18.6, macOS 16.5; the two macOS jobs re-run once GitHub had a runner, as on every run today: *"not acquired by Runner … capacity constraints"*). The docs and the leg's fixes pushed after it; their run is read in this block's last commit. Nothing heavy of this session runs; Wavelyne knows. The bug-fix log: 395 fixes.
+
+**Next session (his word: *"after you do the improvements and do another release build, i will start a new session and we will start the next phase"*):** Phase 17.5's next tasks are **17.5l (the WebKit leg)** and **17.5m (the RC mark, parts 2–6)**, placed today as the v1 line's RC mark, before 17.5h and the next tag. Their legal check: both build tests and reviews only, cleared on 2026-12-06 (`docs/legal-review.md` › *The 17.5ak check*). ⚠ Run the app leg while he is away, or ask him not to use Explorer's copy and paste during it: his copy handler is Freally, and his Explorer starts its loader, which takes the leg's paste pipe.
 
 ## ▶▶▶▶ OVERNIGHT, 2026-12-06 from 10 PM CST to 2026-12-07 afternoon: a fresh File Manager session, unattended (the owner's word)
 
@@ -2304,6 +2311,13 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         - *Not tried:* one blocking call per small file, and events batched per file: the call stacks
           after the first lever show almost nothing outside `CopyFileExW` and the safety looks, and the
           change would rework the engine's whole per-file path (cancel, pause, error policy, events).
+          **Tried 2026-12-07 at the owner's word** (*"go ahead and try it and then test it with our own
+          benchmarks"*): one blocking call per small file (`e7d938f5`), every safety step kept; the
+          engine alone level, **the release app 7 % faster on the mixed tree** and level on tiny files:
+          kept (`Benchmarks-11-26.md` § 13). The same day: the drive probe of C: fixed (`d9675b88`:
+          it needed an administrator, so Auto never gave an NVMe system drive its eight workers), and a
+          hard disk's big files written in 128 MB writes, one in flight, past the cache (the one race
+          of 18 Robocopy and Windows had won, now won by 17–20 %).
         - *Verify:* the release app past Robocopy on all three trees (medians of three, 2.82×, 4.16×,
           1.43× its one thread; a noisy PC); `@bench.many-files` 2,012 files/s; the whole app leg 114 of
           115 (`@look.caption`: a firewall prompt from another session's run held the foreground); the

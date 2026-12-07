@@ -8,9 +8,42 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-393 fixes, the newest on 2026-12-07.
+395 fixes, the newest on 2026-12-07.
 
 ## 2026-12
+
+### Fix: the app leg stopped the owner's own copy-handler loader, and the follow test checked a row the list does not follow
+
+`5cd397e8`, 2026-12-07
+
+Found 2026-12-07 in the whole app leg on the day's release build, the owner
+at his PC.
+
+(the rest: `git show 5cd397e8`)
+
+### Fix: the drive probe of the system drive needed an administrator, so Auto never gave an NVMe C: its eight workers
+
+`d9675b88`, 2026-12-07
+
+Found 2026-12-07 in the owner's race against Robocopy and Windows: the
+topology probe of the owner's C: (a KIOXIA NVMe, which Windows reports as
+NVMe) came back "Other, unknown", while his two USB drives probed right.
+The probe opened the volume (\\.\C:) for reading, and Windows grants that on
+the system drive only to an administrator; the open failed, the probe fell
+back to its conservative default, and Auto's worker count (17.5ak lever 3,
+eight NVMe to NVMe, measured 3 % on tiny files and 15 % on a mixed tree)
+never took effect on his PC. Also every per-drive table keyed on the
+system drive (buffer sizes, queue depth) read the fallback.
+
+Fix: the volume is opened with no access at all; IOCTL_STORAGE_QUERY_PROPERTY
+needs none. After it, C: probes as NVMe/SSD and Auto gives C: to C: eight
+workers; the USB drives are unchanged (the T7 USB/SSD, the easystore
+USB/hard disk).
+
+Test watched failing first, without an administrator's rights:
+topology::tests::the_system_drive_is_probed_without_an_administrators_rights
+(the temp folder's volume must answer the storage query). The platform's
+151 library tests pass; clippy and fmt clean.
 
 ### fix: a job asked its drives for a worker count on the async runtime, and for a single file too (the night's review)
 
