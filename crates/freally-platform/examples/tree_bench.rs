@@ -36,32 +36,12 @@ async fn main() {
             .iter()
             .any(|p| p == name || (p == "app" && matches!(name, "meta" | "sparse" | "progress")))
     };
-    // `full`: the process opts out of Windows' power throttling
-    // (efficiency mode), as a copier the user is waiting on should.
-    #[cfg(windows)]
-    if passes.iter().any(|p| p == "full") {
-        use windows_sys::Win32::System::Threading::{
-            GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-            PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
-            ProcessPowerThrottling, SetProcessInformation,
-        };
-        let state = PROCESS_POWER_THROTTLING_STATE {
-            Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-            ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
-            StateMask: 0,
-        };
-        // SAFETY: a documented struct of the documented size, for the
-        // current process's own pseudo-handle.
-        let ok = unsafe {
-            SetProcessInformation(
-                GetCurrentProcess(),
-                ProcessPowerThrottling,
-                &state as *const _ as *const core::ffi::c_void,
-                std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
-            )
-        };
-        eprintln!("power throttling off: {}", ok != 0);
-    }
+    // `full`: the run held at full speed, out of Windows' power throttling
+    // (efficiency mode), as the app and the command line hold every job.
+    let _full_speed = passes
+        .iter()
+        .any(|p| p == "full")
+        .then(freally_platform::full_speed);
     let conc = passes
         .iter()
         .find_map(|p| p.strip_prefix("conc=").and_then(|n| n.parse().ok()))
