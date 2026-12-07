@@ -8,9 +8,35 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-392 fixes, the newest on 2026-12-07.
+393 fixes, the newest on 2026-12-07.
 
 ## 2026-12
+
+### fix: a job asked its drives for a worker count on the async runtime, and for a single file too (the night's review)
+
+`0cc56ed7`, 2026-12-07
+
+What broke: since ba512ce2 (Auto's worker count from each job's own
+drives), run_one called freally_platform::topology::tree_workers_for for
+every job, directly on the async runtime. Its probe opens the folder and
+the volume and asks the driver: blocking calls, cached per volume only
+after the first answer. A share that doesn't answer (a sleeping NAS, an
+unreachable server) holds a runtime thread for the whole SMB timeout, and
+it did so even for a single file, which has no tree workers at all.
+
+Found by the session's own review of the night's code, in slices
+(/simplify, /code-review, /security-review), slice 2.
+
+The fix: tree_workers_by asks the drives only for a folder with no count
+named, and on a blocking thread (spawn_blocking); a single file takes the
+default without asking; a named count wins without asking.
+
+Test: runner::preflight_tests::
+the_drives_are_asked_only_for_a_folder_and_never_on_the_runtime, a
+current-thread runtime that records the thread the drives are asked on and
+panics if asked for a single file or a named count. Watched failing first
+(asked on ThreadId(4), the runtime's own), then green; the crate's 511
+library tests pass, clippy -D warnings clean.
 
 ### fix: cargo-audit and cargo-deny red on GitHub (serde_json 1.0.149 under two RustSec advisories published 2026-12-06)
 
