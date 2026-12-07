@@ -422,3 +422,58 @@ Its legal check ran first (two agents at once, the night's record in
     old one, and the move would delete the version that was never copied.
     The saving was about one open a file (about 3 % on the tiny files);
     not worth that risk. Not done.
+- **7 Dec 03:20** Test: **the app itself, on tonight's release build**
+  (built from `ed24e328`, all three levers in;
+  `node apps/freally-ui/scripts/bench-app.mjs --workload=all`,
+  three runs back to back, the release app driven over WebView2 on a
+  scratch profile, its history, journal and activity list all running;
+  Robocopy here is its default, one thread). Medians of three:
+
+  | Tree | Robocopy | bare engine | **the app** | the app ÷ Robocopy | the app ÷ the engine |
+  |---|---|---|---|---|---|
+  | 10,000 × 4 KB | 16.75 s | 4.69 s | **5.94 s** | 2.82× | 79 % |
+  | 1,200 mixed (456 MB) | 2.79 s | 0.69 s | **0.67 s** | 4.16× | 103 % |
+  | 2 × 512 MB | 0.59 s | 0.38 s | **0.41 s** | 1.43× | 93 % |
+
+  Every run succeeded, every history row written (10,000 of 10,000), the
+  window never held longer than 35 ms. ⚠ **Not a quiet PC:** Robocopy's
+  one thread took 16 to 18 s on the tiny files, three times its 5.3 s on
+  the quiet night of 22 November (Internet Download Manager's thread in
+  Explorer, the other session's one-core audit). The app's own time on
+  that tree, 5.94 s, is the same as that quiet night's 5.89 to 5.94 s, on
+  a PC that slowed Robocopy threefold; the ratios above are tonight's
+  only. The site and README keep the 22 November figures until a quiet
+  PC measures these again (the roadmap's rule).
+- **7 Dec 03:23** Test: **the big-file paths**, each against Windows'
+  own `CopyFileExW` (the engine's default), interleaved, three runs each,
+  the app's passes and full speed on (`tree_bench app,full`; one variable
+  set per run). Medians:
+
+  | Path | 2 × 512 MB | one 4 GiB file |
+  |---|---|---|
+  | **`CopyFileExW`, buffered (today's default)** | **0.31 s** | **2.11 s** |
+  | parallel chunks (`FREALLY_PARALLEL_CHUNKS=4`) | 0.46 s | 4.11 s |
+  | IoRing (`FREALLY_IORING_IO=1`) | 0.63 s | 3.39 s |
+  | unbuffered overlapped I/O (`FREALLY_OVERLAPPED_IO=1`) | 0.65 s | 3.88 s |
+  | `COPY_FILE_NO_BUFFERING` from 256 MB (`FREALLY_NO_BUFFERING_THRESHOLD_MB=256`) | 0.65 s | 2.96 s |
+  | Robocopy, one thread (its whole process, start-up included) | 1.03 s | 3.05 s |
+
+  **None beats the default**, on either size: the system's buffered copy
+  is 1.5 to 2.1 times as fast as every other path here, where the file
+  fits in free memory (18 GB free). The default stays as it is; the four
+  paths stay opt-in. (The unbuffered threshold stays where Phase 43 put
+  it, at free memory or 16 GB, whichever is larger.)
+- **7 Dec 03:25** Test: **the whole app leg on tonight's release build**
+  (`node apps/freally-ui/scripts/e2e-app.mjs --no-build`, log
+  `app-leg-full-20261207-0325.log`): **114 of 115 passed** in 662.5 s
+  (the last full leg, 6 Dec 04:37: 113 of 115 in 584.7 s). The app's own
+  floor held: `@bench.many-files` copied 2,000 small files at **2,012 files
+  a second** (floor 400; 1,663 on 6 Dec, 1,394 on 21 Nov). The one red,
+  `@look.caption`, failed again run by itself (03:39): the title bar
+  photographed at `#050705` against the theme's `#090c09` (the test allows
+  3 levels; these are 4 and 5 off). The photo shows why, most likely: a
+  Windows Security prompt from the other session's test run (a firewall
+  question for that app) sat in front and held the foreground, so this
+  window was drawn as an inactive one. It passed on 6 Dec, and nothing
+  tonight touched the title bar. To be run again by itself once that
+  prompt is answered.

@@ -41,6 +41,7 @@ import { join } from 'node:path';
 import { argv, env, exit, platform } from 'node:process';
 
 import { appExe, emptied, REPO_ROOT, scratchDir, startApp, targetRoot, TRIPLE, UI_ROOT } from './lib/app.mjs';
+import { restoreOwnerRegistry, saveOwnerRegistry, stopLeftoverLoaders } from './lib/owner-registry.mjs';
 
 // Playwright's own entry, run with this Node: `npx.cmd playwright` went
 // through the `.bin` shim, whose `%~dp0` cmd.exe reads as the current
@@ -140,6 +141,24 @@ if (others.length > 0) {
   exit(1);
 }
 
+// ⛔ His own registry (found 2026-12-07: the Explorer test took his right-drag
+// entries away, and the copy handler's choice, path and Run-key loader stayed
+// as the last test left them): saved as found before the leg, and what the
+// leg changed put back after it; the loaders its tests started are stopped.
+const legStarted = new Date();
+const owners = platform === 'win32' ? saveOwnerRegistry(scratchDir('owner-registry')) : null;
+function putBackOwnersRegistry() {
+  if (!owners) return;
+  const stopped = stopLeftoverLoaders(legStarted);
+  if (stopped.length > 0) console.log(`▶ the copy handler's loaders the leg started, stopped: pid ${stopped.join(', ')}`);
+  const steps = restoreOwnerRegistry(owners);
+  console.log(
+    steps.length > 0
+      ? `▶ his registry put back as found: ${steps.map((s) => `${s.args[0]} ${s.args[1]}`).join('; ')}`
+      : '▶ his registry: as found',
+  );
+}
+
 // ⛔⛔ THE OWNER'S GUIDED PASS (roadmap 17.5m part 6; `pnpm test:guided`):
 // the same release app on a scratch profile of its own, and instead of the
 // specs the pass (`e2e/guided/guided.spec.ts`), as long as he takes. Heard:
@@ -163,6 +182,7 @@ if (flag('--guided-test')) {
       }).status ?? 1;
   } finally {
     guidedApp.stop();
+    putBackOwnersRegistry();
   }
   exit(guidedStatus);
 }
@@ -331,6 +351,12 @@ try {
   console.error(`e2e-app: ${error.message ?? error}`);
 } finally {
   app?.stop();
+  try {
+    putBackOwnersRegistry();
+  } catch (error) {
+    console.error(`e2e-app: his registry could not be put back (${error.message ?? error}); the copies are in ${owners?.dir}`);
+    status = status || 1;
+  }
 }
 // What the last run left, for the closeout's report.
 try {

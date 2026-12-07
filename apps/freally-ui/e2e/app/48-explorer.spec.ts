@@ -23,6 +23,8 @@ import { join, resolve } from "node:path";
 
 import type { Page } from "@playwright/test";
 
+import { restoreOwnerRegistry, saveOwnerRegistry } from "../../scripts/lib/owner-registry.mjs";
+
 import { BIG_COUNT, bigFolder, countIn } from "./big";
 import { clearClipboard, setClipboardFiles } from "./clipboard";
 import { chooserOpen, chooserWindow, ENV, expect, invoke, paths, test } from "./fixtures";
@@ -97,7 +99,9 @@ test("Explorer: the entries are written for the release app; its paste brings up
     Boolean(process.env.FM_E2E_TARGET_DIR),
     "the leg built into its own target beside the owner's build: Explorer's entries are his, untouched",
   );
-  const hadEntries = regValue(PASTE_KEY) !== null;
+  // His entries as found (found 2026-12-07: judged by the paste command alone,
+  // his right-drag entries were taken away), put back exactly after.
+  const saved = saveOwnerRegistry(test.info().outputPath("registry"));
   try {
     execFileSync(RELEASE_EXE, ["--register-shell"], { windowsHide: true, stdio: "ignore" });
 
@@ -129,10 +133,9 @@ test("Explorer: the entries are written for the release app; its paste brings up
     await expect.poll(() => countIn(join(dest, "ExplorerCopy")), { timeout: 60_000 }).toBe(BIG_COUNT);
     await forTheOwner(page);
   } finally {
-    if (!hadEntries) {
-      execFileSync(RELEASE_EXE, ["--unregister-shell"], { windowsHide: true, stdio: "ignore" });
-      expect(regValue(PASTE_KEY), "the registry as it was found").toBeNull();
-    }
+    execFileSync(RELEASE_EXE, ["--unregister-shell"], { windowsHide: true, stdio: "ignore" });
+    restoreOwnerRegistry(saved);
+    expect(restoreOwnerRegistry(saved), "the registry as it was found").toEqual([]);
   }
 });
 
