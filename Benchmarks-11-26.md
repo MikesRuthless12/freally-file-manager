@@ -336,7 +336,7 @@ Its legal check ran first (two agents at once, the night's record in
   (EcoQoS) costs this copy 19 %: the benchmark runs in the background as a
   console program, as the app does whenever its window is not in front
   (every copy taken from Explorer). The app never opts out today.
-- **6 Dec 23:50** Analysis: **where 16 workers wait.** Every thread of the
+- **6 Dec 23:35** Analysis: **where 16 workers wait.** Every thread of the
   engine sampled 200 times (its call stacks, through Windows' own stack
   walker) during a 16-worker copy of the small tree (6.88 s). Beside the
   copy's own work in `CopyFileExW` (about 520 samples), about 280 were in
@@ -348,3 +348,21 @@ Its legal check ran first (two agents at once, the night's record in
   folder (0.70 ms on `C:\Users\miken`), against **0.064 ms** for the same
   answer read from the folder's own handle (`GetVolumeInformationByHandleW`:
   the same serial, the same file system), 38 times less.
+- **6 Dec 23:45** Coding, **lever 1 (workers past 4): a folder's volume
+  asked of the folder itself.** `ask_volume` (`native/windows.rs`) reads
+  the serial and the file system from the folder's own handle
+  (`GetVolumeInformationByHandleW`) and walks the path only when the folder
+  can't be opened (not made yet). A test watched failing first (one walk for
+  a folder that exists), then green; the platform's 20 Windows tests pass.
+- **6 Dec 23:50** Test after lever 1, small tree, three runs each,
+  interleaved (the PC busier than at 23:30: Robocopy's one thread took
+  16.2 s, so only the ratios within this run count):
+
+  | Workers | before | after | |
+  |---|---|---|---|
+  | 4 | 8.11 s | 7.78 s | 4 % faster |
+  | 8 | 7.36 s | 6.28 s | 15 % faster |
+  | 16 | 9.20 s | 6.08 s | **34 % faster** |
+
+  Robocopy `/MT:4` in the same run: 7.07 s. **More workers now help instead
+  of hurting** (16 workers beat 4 by 22 %). Kept.

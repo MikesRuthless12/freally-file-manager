@@ -1198,11 +1198,24 @@ fn asked_of_the_system() -> &'static std::sync::Mutex<std::collections::HashMap<
     ASKED.get_or_init(Default::default)
 }
 
-/// Ask the system: the folder's volume root (`GetVolumePathNameW`), then
-/// that volume's serial and file system in one `GetVolumeInformationW`.
-fn ask_volume(folder: &Path) -> VolumeFacts {
-    use windows_sys::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW};
+// How many times this thread walked a path up to its volume root.
+#[cfg(test)]
+thread_local! {
+    static PATH_WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
+/// Ask the system about a folder's volume: of the folder itself where it
+/// exists, else by its path.
+///
+/// ⛔ Never by its path first. `GetVolumePathNameW` opens every folder up to
+/// the drive's root looking for a mount point: 2.45 ms an ask on a folder
+/// ten deep, against 0.064 ms for the same answer read from the folder's
+/// own handle (measured 2026-12-06). With sixteen workers reaching a new
+/// folder together, the walks were most of what kept a copy of small files
+/// from going faster with more workers. The handle also answers for where
+/// the folder's files really land when it is a junction to another drive,
+/// which the walk did not.
+fn ask_volume(folder: &Path) -> VolumeFacts {
     #[cfg(test)]
     {
         *asked_of_the_system()
@@ -1211,6 +1224,79 @@ fn ask_volume(folder: &Path) -> VolumeFacts {
             .entry(folder.to_path_buf())
             .or_default() += 1;
     }
+    ask_volume_by_handle(folder).unwrap_or_else(|| ask_volume_by_path(folder))
+}
+
+/// The serial and file system of the volume a folder is on, read from the
+/// folder's own handle (`GetVolumeInformationByHandleW`). `None` when the
+/// folder can't be opened (not made yet, no right to read its attributes).
+fn ask_volume_by_handle(folder: &Path) -> Option<VolumeFacts> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, GetVolumeInformationByHandleW, OPEN_EXISTING,
+    };
+
+    let wide = crate::win_path::wide(folder);
+    // SAFETY: `wide` is NUL-terminated; the security attributes and the
+    // template are documented as optional (null). Only the attributes are
+    // asked for, sharing everything, so nobody else's use is blocked;
+    // `FILE_FLAG_BACKUP_SEMANTICS` is what opens a folder.
+    let handle = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS,
+            std::ptr::null_mut(),
+        )
+    };
+    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+        return None;
+    }
+    let mut serial: u32 = 0;
+    let mut fs_name_buf: [u16; 64] = [0; 64];
+    // SAFETY: `handle` is open until the `CloseHandle` below; `serial`
+    // lives for the call; `fs_name_buf` holds every documented file-system
+    // name; the unused out-parameters take NULL per the Win32 contract.
+    let ok = unsafe {
+        GetVolumeInformationByHandleW(
+            handle,
+            std::ptr::null_mut(),
+            0,
+            &mut serial,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            fs_name_buf.as_mut_ptr(),
+            fs_name_buf.len() as u32,
+        )
+    };
+    // SAFETY: opened above, closed once.
+    unsafe { CloseHandle(handle) };
+    (ok != 0).then(|| facts_from(serial, &fs_name_buf))
+}
+
+/// The facts from a volume's serial and its NUL-terminated file-system name.
+fn facts_from(serial: u32, fs_name_buf: &[u16]) -> VolumeFacts {
+    let len = fs_name_buf.iter().position(|&c| c == 0).unwrap_or(0);
+    let fs = String::from_utf16_lossy(&fs_name_buf[..len])
+        .trim()
+        .to_ascii_lowercase();
+    VolumeFacts {
+        serial: Some(serial as u64),
+        fs: if fs.is_empty() { None } else { Some(fs) },
+    }
+}
+
+/// The folder's volume root (`GetVolumePathNameW`), then that volume's
+/// serial and file system in one `GetVolumeInformationW`.
+fn ask_volume_by_path(folder: &Path) -> VolumeFacts {
+    use windows_sys::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW};
+
+    #[cfg(test)]
+    PATH_WALKS.with(|n| n.set(n.get() + 1));
 
     let wide = crate::win_path::wide(folder);
 
@@ -1249,16 +1335,7 @@ fn ask_volume(folder: &Path) -> VolumeFacts {
     if ok == 0 {
         return VolumeFacts::default();
     }
-
-    // The buffer is NUL-terminated; trim before lossy-decoding.
-    let len = fs_name_buf.iter().position(|&c| c == 0).unwrap_or(0);
-    let fs = String::from_utf16_lossy(&fs_name_buf[..len])
-        .trim()
-        .to_ascii_lowercase();
-    VolumeFacts {
-        serial: Some(serial as u64),
-        fs: if fs.is_empty() { None } else { Some(fs) },
-    }
+    facts_from(serial, &fs_name_buf)
 }
 
 /// Best-effort filesystem-name probe.
@@ -1397,6 +1474,40 @@ mod tests {
             asked,
             asked + std::time::Duration::from_secs(60)
         ));
+    }
+
+    /// ⛔ The fault behind more workers copying slower (2026-12-06): a
+    /// folder's volume was asked by walking its path (`GetVolumePathNameW`
+    /// opens every folder up to the drive's root: 2.45 ms an ask on a deep
+    /// folder, against 0.064 ms read from the folder's own handle), and
+    /// every worker that reached a new folder at the same moment asked it.
+    /// A folder that exists is asked through its own handle, with no walk,
+    /// and the answer is the walk's.
+    #[test]
+    fn a_folder_that_exists_is_asked_through_its_own_handle_not_its_path() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let deep = tmp.path().join("a").join("b").join("c").join("d");
+        std::fs::create_dir_all(&deep).expect("mkdir");
+        let walks = PATH_WALKS.with(std::cell::Cell::get);
+        let facts = ask_volume(&deep);
+        assert_eq!(
+            PATH_WALKS.with(std::cell::Cell::get) - walks,
+            0,
+            "a folder that exists is not walked up to its root"
+        );
+        assert!(facts.serial.is_some() && facts.fs.is_some(), "{facts:?}");
+        assert_eq!(facts, ask_volume_by_path(&deep), "the same answer as the walk");
+    }
+
+    /// A folder not made yet has no handle to ask: it is answered by its
+    /// path, as before (a copy's destination folder can be asked about
+    /// before the copy makes it).
+    #[test]
+    fn a_folder_not_made_yet_is_still_answered_by_its_path() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let not_yet = tmp.path().join("not-made-yet");
+        assert_eq!(ask_volume(&not_yet), ask_volume_by_path(tmp.path()));
+        assert!(ask_volume(&not_yet).serial.is_some());
     }
 
     #[test]
