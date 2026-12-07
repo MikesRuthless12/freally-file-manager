@@ -9,7 +9,10 @@
 //!
 //! Passes: `meta` (the security-metadata hook), `sparse` (the extent
 //! hook), `progress` (the platform's per-chunk progress callback),
-//! `conc=N` (tree workers), `app` (all three, as the app's defaults).
+//! `conc=N` (tree workers; `conc=auto`, the app's own rule from the two
+//! drives), `app` (all three, as the app's defaults), `move` (the tree
+//! moved, not copied: `<src>` is gone after), `keep` (the copy left in
+//! place for the caller to check and remove).
 //! Each run copies into a fresh folder under `<dst-root>` and prints
 //! `seconds files/s`.
 
@@ -17,7 +20,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use freally_core::{CopyControl, CopyEvent, CopyOptions, TreeOptions, copy_tree};
+use freally_core::{
+    CopyControl, CopyEvent, CopyOptions, MoveOptions, TreeOptions, copy_tree, move_tree,
+};
 
 #[tokio::main(flavor = "multi_thread")]
 async fn main() {
@@ -42,9 +47,24 @@ async fn main() {
         .iter()
         .any(|p| p == "full")
         .then(freally_platform::full_speed);
+    if passes.iter().any(|p| p == "topo") {
+        // What the topology probe sees for each side, and Auto's workers.
+        let parent = root.parent().unwrap_or(&root);
+        eprintln!(
+            "src {:?}\ndst {:?}\nauto workers {}",
+            freally_platform::topology::probe(&src),
+            freally_platform::topology::probe(parent),
+            freally_platform::topology::tree_workers_for(&src, &root)
+        );
+        return;
+    }
     let conc = passes
         .iter()
-        .find_map(|p| p.strip_prefix("conc=").and_then(|n| n.parse().ok()))
+        .find_map(|p| match p.strip_prefix("conc=") {
+            Some("auto") => Some(freally_platform::topology::tree_workers_for(&src, &root)),
+            Some(n) => n.parse().ok(),
+            None => None,
+        })
         .unwrap_or_else(|| TreeOptions::default().concurrency);
 
     let mut opts = CopyOptions {
@@ -128,14 +148,26 @@ async fn main() {
         return;
     }
     let tree = TreeOptions {
-        file: opts,
+        file: opts.clone(),
         concurrency: conc,
         ..TreeOptions::default()
     };
     let t0 = Instant::now();
-    let report = copy_tree(&src, &dst, tree, CopyControl::new(), tx)
-        .await
-        .expect("copy_tree");
+    let report = if passes.iter().any(|p| p == "move") {
+        std::fs::create_dir_all(&root).expect("dst-root");
+        let moving = MoveOptions {
+            copy: opts,
+            tree: Some(tree),
+            ..MoveOptions::default()
+        };
+        move_tree(&src, &dst, moving, CopyControl::new(), tx)
+            .await
+            .expect("move_tree")
+    } else {
+        copy_tree(&src, &dst, tree, CopyControl::new(), tx)
+            .await
+            .expect("copy_tree")
+    };
     let took = t0.elapsed().as_secs_f64();
     let events = drain.await.unwrap_or(0);
     println!(
@@ -148,5 +180,7 @@ async fn main() {
         report.files as f64 / took,
         report.files,
     );
-    let _ = std::fs::remove_dir_all(&dst);
+    if !passes.iter().any(|p| p == "keep") {
+        let _ = std::fs::remove_dir_all(&dst);
+    }
 }

@@ -5,6 +5,9 @@
  * what the engine can do.
  *
  *   1. `robocopy`               the system's own copier, the yardstick;
+ *   1b. Windows' copy           the shell's copy engine, Explorer's own copy
+ *                               and paste, with no window (`lib/shell-copy.ps1`;
+ *                               the owner, 2026-12-07: *"mine beats both"*);
  *   2. the bare engine          `freally copy`, what `xtask bench` and
  *                               `COMPETITOR-TEST.md` have always timed;
  *   3. the release app          the real window, its real bridge, its
@@ -21,7 +24,15 @@
  *
  * Usage: node scripts/bench-app.mjs [--workload=small|mixed|large|all]
  *          [--files=N] [--label=<name>] [--no-app] [--min-ratio=0.5]
- *          [--exe=<another build of the app>]
+ *          [--exe=<another build of the app>] [--live]
+ *
+ * `--live` (the owner, 2026-12-07: *"test this with a real command line
+ * window of robocopy and windows and with my release version of my app
+ * itself"*, *"in real-time"*): every tool on the screen as a person sees
+ * it. Robocopy in a console window of its own with its normal output, each
+ * file as it goes (its own summary, read from its log, printed after);
+ * Windows' copy with its own progress dialog; the release app in its window
+ * as always. Each is timed the same way as without `--live`.
  *
  * Needs the release build: `pnpm tauri build --target x86_64-pc-windows-msvc
  * --no-bundle` and `cargo build --release --target x86_64-pc-windows-msvc -p
@@ -39,8 +50,9 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { argv, exit, platform } from 'node:process';
+import { fileURLToPath } from 'node:url';
 
 import { emptied, invoke, mainWindow, releaseDir, scratchDir, startApp } from './lib/app.mjs';
 
@@ -78,8 +90,12 @@ const minRatio = Number(flag('min-ratio', 0));
 const filesOverride = Number(flag('files', 0));
 /** Another build of the app to time (a kept copy of an older one, for a before and after). */
 const appBinary = flag('exe', null);
+/** Every tool on the screen, in real time (see `--live` above). */
+const live = Boolean(flag('live', false));
 
 const ROOT = scratchDir('bench');
+/** This script's own folder. */
+const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Every file under `dir`, counted, with their bytes. */
@@ -126,6 +142,7 @@ function fixture(name) {
 const seconds = (t0) => Number(process.hrtime.bigint() - t0) / 1e9;
 
 function robocopy(src, dst) {
+  if (live) return robocopyLive(src, dst);
   const t0 = process.hrtime.bigint();
   const run = spawnSync(
     'robocopy',
@@ -137,6 +154,62 @@ function robocopy(src, dst) {
   // robocopy: 0–7 are successes, 8 and up are failures.
   if (run.status === null || run.status >= 8) throw new Error(`robocopy failed (${run.status})`);
   return { seconds: took };
+}
+
+/**
+ * Robocopy in a console window of its own, its normal output scrolling as it
+ * copies (`cmd /c start /wait`, so the window is Robocopy's own). Timed from
+ * launch to exit, `start`'s few milliseconds included; Robocopy's own summary
+ * comes from its log (`/TEE` writes the screen and the log alike).
+ */
+function robocopyLive(src, dst) {
+  const log = join(dst, '..', `robocopy-${basename(dst)}.log`);
+  const q = (p) => `"${p}"`;
+  const line = [
+    '/c start "Robocopy (the race)" /wait robocopy',
+    q(src),
+    q(join(dst, basename(src))),
+    '/E /R:0 /W:0 /TEE',
+    `/LOG:${q(log)}`,
+  ].join(' ');
+  const t0 = process.hrtime.bigint();
+  const run = spawnSync('cmd', [line], { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
+  const took = seconds(t0);
+  if (run.status !== 0) throw new Error(`robocopy's window failed (${run.status})`);
+  // Robocopy's own figures: the totals table and its timing line.
+  const said = existsSync(log)
+    ? readFileSync(log, 'utf8')
+        .split(/\r?\n/)
+        .filter((l) => /^\s*(Dirs|Files|Bytes|Times|Speed)\s*:/.test(l))
+    : [];
+  for (const l of said) console.log(`    robocopy says: ${l.trim()}`);
+  rmSync(log, { force: true });
+  return { seconds: took };
+}
+
+/**
+ * Windows' own copy, as Explorer makes it: the shell's file operation with
+ * no window. Its time is the operation's own (PowerShell's start is not
+ * waited on in Explorer), read from the helper's one line of JSON.
+ */
+function windowsCopy(src, dst) {
+  const run = spawnSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      join(SCRIPTS, 'lib', 'shell-copy.ps1'),
+      src,
+      join(dst, basename(src)),
+      // With its own progress dialog, as Explorer shows it.
+      ...(live ? ['-Ui'] : []),
+    ],
+    { encoding: 'utf8', windowsHide: true },
+  );
+  if (run.status !== 0) throw new Error(`Windows' copy failed: ${run.stderr || run.stdout}`);
+  return { seconds: JSON.parse(run.stdout.trim().split(/\r?\n/).at(-1)).seconds };
 }
 
 function engine(src, dst) {
@@ -369,6 +442,7 @@ try {
     const onlyTools = flag('tools', null);
     const tools = [
       ['robocopy', (dst) => robocopy(src.dir, dst)],
+      ['windows', (dst) => windowsCopy(src.dir, dst)],
       ['engine', (dst) => engine(src.dir, dst)],
       ...(withApp ? [['app', (dst) => viaApp(src.dir, dst, src.files)]] : []),
     ].filter(([tool]) => !onlyTools || String(onlyTools).split(',').includes(tool));
@@ -409,10 +483,14 @@ try {
       }
       rmSync(dst, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
-    const { engine: e, app: a, robocopy: r } = row.tools;
+    const { engine: e, app: a, robocopy: r, windows: w } = row.tools;
     if (r && a) {
       row.appOverRobocopy = a.filesPerSecond / r.filesPerSecond;
       console.log(`  the app copies at ${row.appOverRobocopy.toFixed(2)}× robocopy`);
+    }
+    if (w && a) {
+      row.appOverWindows = a.filesPerSecond / w.filesPerSecond;
+      console.log(`  the app copies at ${row.appOverWindows.toFixed(2)}× Windows' own copy`);
     }
     if (e && a) {
       row.appOverEngine = a.filesPerSecond / e.filesPerSecond;

@@ -61,6 +61,26 @@ impl FastCopyHook for PlatformFastCopyHook {
             Ok(done(src, dst, outcome))
         })
     }
+
+    /// A small file in the engine's one blocking call (17.5ak,
+    /// 2026-12-07): Windows' `CopyFileExW` right here. Elsewhere the async
+    /// path keeps it (a block clone is tried first on those systems).
+    fn copy_small_blocking(
+        &self,
+        src: &std::path::Path,
+        dst: &std::path::Path,
+        source: &std::fs::Metadata,
+    ) -> Option<std::io::Result<()>> {
+        #[cfg(target_os = "windows")]
+        {
+            crate::native::copy_small_blocking(src, dst, source)
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (src, dst, source);
+            None
+        }
+    }
 }
 
 fn done(src: PathBuf, dst: PathBuf, outcome: crate::FastCopyOutcome) -> FastCopyHookOutcome {

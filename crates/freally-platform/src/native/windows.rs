@@ -498,10 +498,7 @@ pub(crate) async fn try_native_copy(
         //   SMB    → 1 MiB / QD 8 / NO_BUFFERING off
         let buffer_kb = dst_topo.recommended_buffer_bytes() / 1024;
         let slots = dst_topo.recommended_queue_depth();
-        let no_buffering = matches!(
-            dst_topo.bus_type,
-            crate::topology::BusType::Nvme | crate::topology::BusType::Sata
-        );
+        let no_buffering = dst_topo.overlapped_past_the_cache();
         return super::windows_overlapped::try_overlapped_copy_with_config(
             src,
             dst,
@@ -745,6 +742,68 @@ pub(crate) async fn try_native_copy(
             "CopyFileExW spawn_blocking panicked: {join_err}"
         ))),
     }
+}
+
+/// A small file copied right here, for a caller already off the async
+/// runtime (the engine's one blocking call per small file, 17.5ak,
+/// 2026-12-07): Windows' own `CopyFileExW`, as the async path calls it for
+/// a small file, with no progress callback (a file of at most
+/// `ONE_CALL_LIMIT` copies in a few milliseconds). `None` for a file the
+/// async path must take: a share (its traffic compression and that
+/// event), a destination on the source's own volume that is not NTFS (a
+/// block clone is tried there first, as the dispatcher does), a cloud
+/// placeholder or a sparse file (CopyFile2's sparse copy), or a big-file
+/// path asked for by its environment switch.
+pub(crate) fn copy_small_blocking(
+    src: &Path,
+    dst: &Path,
+    source: &std::fs::Metadata,
+) -> Option<io::Result<()>> {
+    use std::os::windows::fs::MetadataExt;
+    const SPARSE: u32 = 0x0000_0200;
+    const RECALL_ON_OPEN: u32 = 0x0004_0000;
+    const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+    let total = source.len();
+    if source.file_attributes() & (SPARSE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
+        || crate::topology::is_unc_path(dst)
+        || super::windows_ioring::requested(total).is_some()
+        || super::windows_overlapped::requested(total).is_some()
+        || super::parallel::requested_chunks(total).is_some()
+    {
+        return None;
+    }
+    // The dispatcher's own rule: a block clone is tried only on one volume
+    // that is not NTFS (unknown counts as one volume).
+    let one_volume = match (volume_serial(src), volume_serial(dst)) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    };
+    if one_volume && filesystem_name(dst).as_deref() != Some("ntfs") {
+        return None;
+    }
+    let src_w = wide(src);
+    let dst_w = wide(dst);
+    let mut cancel_pending: BOOL = FALSE;
+    // SAFETY: both buffers are NUL-terminated UTF-16 owned by this scope;
+    // no progress routine, so no context pointer outlives the call.
+    let ok = unsafe {
+        CopyFileExW(
+            src_w.as_ptr(),
+            dst_w.as_ptr(),
+            None,
+            std::ptr::null(),
+            &mut cancel_pending as *mut BOOL,
+            0,
+        )
+    };
+    Some(if ok == TRUE {
+        Ok(())
+    } else {
+        // SAFETY: GetLastError is thread-local and valid after a failure.
+        Err(io::Error::from_raw_os_error(
+            unsafe { GetLastError() } as i32
+        ))
+    })
 }
 
 // ---------------------------------------------------------------------

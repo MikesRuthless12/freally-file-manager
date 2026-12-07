@@ -386,24 +386,38 @@ pub async fn transfer(
         // signatures keep round-tripping.
         return Ok(MetaApplyOutcome::default());
     }
-    tokio::task::spawn_blocking(move || {
-        let mut outcome = MetaApplyOutcome::default();
-        if streams {
-            let mut snap = ops.capture(&src)?;
-            policy.filter(&mut snap);
-            if !snap.is_empty() {
-                outcome = ops.apply(&dst, &snap, &policy)?;
-            }
+    tokio::task::spawn_blocking(move || transfer_blocking(ops.as_ref(), &src, &dst, &policy))
+        .await
+        .map_err(|e| std::io::Error::other(format!("meta transfer join: {e}")))?
+}
+
+/// [`transfer`] on the calling thread, for a caller already off the async
+/// runtime (a small file's one blocking call).
+pub fn transfer_blocking(
+    ops: &dyn MetaOps,
+    src: &std::path::Path,
+    dst: &std::path::Path,
+    policy: &MetaPolicy,
+) -> std::io::Result<MetaApplyOutcome> {
+    let streams = policy.preserve_motw
+        || policy.preserve_xattrs
+        || policy.preserve_posix_acls
+        || policy.preserve_selinux
+        || policy.preserve_resource_forks;
+    let mut outcome = MetaApplyOutcome::default();
+    if streams {
+        let mut snap = ops.capture(src)?;
+        policy.filter(&mut snap);
+        if !snap.is_empty() {
+            outcome = ops.apply(dst, &snap, policy)?;
         }
-        // The access list last: the streams are written while the copy
-        // still has the rights its folder gave it.
-        if policy.preserve_nt_acls {
-            ops.copy_access_control(&src, &dst)?;
-        }
-        Ok(outcome)
-    })
-    .await
-    .map_err(|e| std::io::Error::other(format!("meta transfer join: {e}")))?
+    }
+    // The access list last: the streams are written while the copy
+    // still has the rights its folder gave it.
+    if policy.preserve_nt_acls {
+        ops.copy_access_control(src, dst)?;
+    }
+    Ok(outcome)
 }
 
 #[cfg(test)]

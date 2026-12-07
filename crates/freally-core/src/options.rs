@@ -805,7 +805,30 @@ pub trait FastCopyHook: Send + Sync + std::fmt::Debug {
         let _ = len;
         self.try_copy(src, dst, opts, ctrl, events)
     }
+
+    /// The whole copy of a small file (at most [`ONE_CALL_LIMIT`] bytes),
+    /// made right here on the calling thread, which is already off the
+    /// async runtime: the engine runs its before-look, this copy, the
+    /// access list and its after-look in one blocking call instead of a
+    /// trip each (17.5ak, 2026-12-07). `source` is the before-look.
+    /// `None` when this hook has no such path for this file: the engine
+    /// then goes the async way ([`try_copy_known`](Self::try_copy_known)).
+    /// Sends no event (the engine sends them). The default has none.
+    fn copy_small_blocking(
+        &self,
+        src: &std::path::Path,
+        dst: &std::path::Path,
+        source: &std::fs::Metadata,
+    ) -> Option<std::io::Result<()>> {
+        let _ = (src, dst, source);
+        None
+    }
 }
+
+/// The largest file [`FastCopyHook::copy_small_blocking`] is asked to copy
+/// in one blocking call: a file this small copies in a few milliseconds,
+/// so it needs no progress of its own and no cancel inside its copy.
+pub const ONE_CALL_LIMIT: u64 = 1024 * 1024;
 
 impl Default for CopyOptions {
     fn default() -> Self {

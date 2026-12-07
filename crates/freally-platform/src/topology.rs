@@ -102,14 +102,16 @@ impl VolumeTopology {
         const KIB: usize = 1024;
         const MIB: usize = 1024 * 1024;
         match (self.bus_type, self.media_class) {
+            // A hard disk, on any bus: 128 MB writes (the owner's race,
+            // 2026-12-07: big files to a USB hard disk ahead of Robocopy
+            // and Windows; see `a_hard_disk_takes_big_files_in_128_mb_writes_one_at_a_time`).
+            (_, MediaClass::Hdd) => 128 * MIB,
             // NVMe — assume Gen3-class minimum; deeper queues with
             // larger buffers go through the auto-overlapped path,
             // which has its own knob.
             (BusType::Nvme, _) => MIB,
             // SATA SSD: flat curve 128K-1M, settle on 256K.
             (BusType::Sata, MediaClass::Ssd) => 256 * KIB,
-            // SATA HDD: cache-friendly large blocks.
-            (BusType::Sata, MediaClass::Hdd) => 4 * MIB,
             (BusType::Sata, _) => MIB,
             // USB / UASP enclosures — moderate.
             (BusType::Usb, _) => 512 * KIB,
@@ -131,9 +133,10 @@ impl VolumeTopology {
     /// and the overlapped-pipeline path in `windows_overlapped.rs`.
     pub fn recommended_queue_depth(&self) -> usize {
         match (self.bus_type, self.media_class) {
+            // A hard disk: one write in flight (its head streams one).
+            (_, MediaClass::Hdd) => 1,
             (BusType::Nvme, _) => 8,
             (BusType::Sata, MediaClass::Ssd) => 4,
-            (BusType::Sata, MediaClass::Hdd) => 1,
             (BusType::Sata, _) => 4,
             (BusType::Usb, _) => 4, // vendor bridges choke deeper
             (BusType::Sd, _) | (BusType::Mmc, _) => 2,
@@ -196,9 +199,20 @@ impl VolumeTopology {
         const GIB: u64 = 1024 * 1024 * 1024;
         match self.bus_type {
             BusType::Smb | BusType::Iscsi | BusType::Raid | BusType::FileBackedVirtual => Some(GIB),
+            // A hard disk's big files, wherever they come from (2026-12-07).
+            _ if self.media_class == MediaClass::Hdd => Some(256 * 1024 * 1024),
             _ if is_cross_volume => Some(GIB),
             _ => None,
         }
+    }
+
+    /// Whether the overlapped copier writes to this volume past the cache.
+    /// NVMe and SATA always did (the Phase 41 table); a hard disk on any
+    /// bus does too (2026-12-07: through the cache, two copies' pages are
+    /// written out side by side and the disk's head seeks between them).
+    pub fn overlapped_past_the_cache(&self) -> bool {
+        matches!(self.bus_type, BusType::Nvme | BusType::Sata)
+            || self.media_class == MediaClass::Hdd
     }
 }
 
@@ -637,15 +651,38 @@ mod tests {
         assert_eq!(d.bytes_per_physical_sector, 4096);
     }
 
+    /// The owner's race of 2026-12-07 (`Benchmarks-11-26.md` § 13): two
+    /// files of 512 MB to a USB hard disk, the disk settled between runs.
+    /// Windows' own copy 13.74 s and Robocopy 11.43 s (medians of three);
+    /// ours through the cache 12.46 s, which put the two copies' writes
+    /// side by side and the disk's head between them; past the cache in
+    /// 1 MB writes 13.57 s, 16 MB 11.89 s, 64 MB 11.12 s, and **128 MB,
+    /// one at a time, 10.53 s**, ahead of both in every round. A hard
+    /// disk's files from 256 MB go through the overlapped copier in
+    /// 128 MB writes, one in flight, past the cache, on any bus. Fixed
+    /// for the kind of drive, never adapted while copying (the register's
+    /// 17.5ak check).
     #[test]
-    fn hdd_recommends_4mib_qd1() {
-        let h = VolumeTopology {
-            bus_type: BusType::Sata,
-            media_class: MediaClass::Hdd,
-            bytes_per_physical_sector: 4096,
-        };
-        assert_eq!(h.recommended_buffer_bytes(), 4 * 1024 * 1024);
-        assert_eq!(h.recommended_queue_depth(), 1);
+    fn a_hard_disk_takes_big_files_in_128_mb_writes_one_at_a_time() {
+        const MIB: u64 = 1024 * 1024;
+        for bus in [BusType::Usb, BusType::Sata] {
+            let h = on(bus, MediaClass::Hdd);
+            assert_eq!(h.recommended_buffer_bytes(), 128 * MIB as usize, "{bus:?}");
+            assert_eq!(h.recommended_queue_depth(), 1, "{bus:?}");
+            for cross_volume in [false, true] {
+                assert_eq!(
+                    h.auto_overlapped_threshold(cross_volume),
+                    Some(256 * MIB),
+                    "{bus:?}, cross-volume {cross_volume}"
+                );
+            }
+            assert!(h.overlapped_past_the_cache(), "{bus:?}");
+        }
+        // A solid-state USB drive keeps what it had.
+        let ssd = on(BusType::Usb, MediaClass::Ssd);
+        assert_eq!(ssd.auto_overlapped_threshold(false), None);
+        assert_eq!(ssd.auto_overlapped_threshold(true), Some(1024 * MIB));
+        assert!(!ssd.overlapped_past_the_cache());
     }
 
     #[test]

@@ -89,8 +89,41 @@ pub async fn copy_file(
         return Err(CopyError::path_too_long(src, dst, len));
     }
     let policy = opts.source_stability;
+    // A small file: its looks, its copy and its access list in one
+    // blocking call (17.5ak, 2026-12-07). A file it declines goes the
+    // async way below with the look it already took.
+    let mut known = None;
+    if one_call_fits(&opts) {
+        match copy_in_one_call(src, dst, &opts, &ctrl, &events).await {
+            OneCall::Declined(look) => known = look,
+            OneCall::Failed(err) => return Err(err),
+            OneCall::Copied {
+                report,
+                before,
+                after,
+            } => {
+                let verdict = if policy == SourceStability::Off {
+                    StabilityVerdict::Stable
+                } else {
+                    evaluate(Some(before), after, policy)
+                };
+                let keep = opts.keep_partial || opts.cloud_sink.is_some();
+                return settle(
+                    verdict,
+                    Some(before),
+                    after,
+                    report,
+                    true,
+                    keep,
+                    dst,
+                    &events,
+                )
+                .await;
+            }
+        }
+    }
     if policy == SourceStability::Off {
-        return copy_file_once(src, dst, opts, ctrl, events, None, None).await;
+        return copy_file_once(src, dst, opts, ctrl, events, None, known).await;
     }
 
     // Stamp the same file the copy will actually read: `copy_file_once`
@@ -106,12 +139,15 @@ pub async fn copy_file(
     // One look at the source serves the stamp and the copy both: the copy
     // reads the same details next, before any byte moves (2026-11-21: a
     // look opens the file on Windows, and a small file had four).
-    let looked = if follow {
-        tokio::fs::metadata(src).await
-    } else {
-        tokio::fs::symlink_metadata(src).await
-    }
-    .ok();
+    let looked = match known {
+        Some(look) => Some(look),
+        None => if follow {
+            tokio::fs::metadata(src).await
+        } else {
+            tokio::fs::symlink_metadata(src).await
+        }
+        .ok(),
+    };
     let before = looked.as_ref().map(SourceStamp::from_metadata);
     // Only `Recopy` can need the options a second time. `CopyOptions`
     // is ~40 fields with eight `Option<Arc<dyn …>>` hooks, so cloning
@@ -151,49 +187,18 @@ pub async fn copy_file(
     let after = SourceStamp::of(src, follow).await;
 
     match evaluate(before, after, policy) {
-        StabilityVerdict::Stable => {
-            emit_completed(withheld, &events, &report).await;
-            Ok(report)
-        }
-        StabilityVerdict::Fail => {
-            // Route through the same exit as every other engine
-            // failure so the torn destination is removed (unless the
-            // caller asked to keep partials) and `CopyEvent::Failed`
-            // is delivered. Returning a bare `Err` left a full-size,
-            // correctly-dated, internally-inconsistent file at the
-            // destination — which the next run under skip-existing or
-            // newer-only would treat as already copied — and the
-            // single-file UI path never learned the job had failed,
-            // because it only sees failures via that event.
-            let detail = describe(before, after);
-            finalize_error(
+        verdict @ (StabilityVerdict::Stable | StabilityVerdict::Fail | StabilityVerdict::Warn) => {
+            settle(
+                verdict,
+                before,
+                after,
+                report,
+                withheld,
                 keep_partial || !local_dst,
-                &events,
-                CopyError::source_changed(src, dst, &detail),
                 dst,
+                &events,
             )
             .await
-        }
-        StabilityVerdict::Warn => {
-            let detail = describe(before, after);
-            let _ = events
-                .send(CopyEvent::SourceChanged {
-                    src: src.to_path_buf(),
-                    detail: detail.clone(),
-                    recopying: false,
-                })
-                .await;
-            // Carry the verdict out in the report. `Warn` keeps the
-            // bytes, but a caller that is about to delete or trash the
-            // source on the strength of this `Ok` — `move_file`'s slow
-            // path, the runner's move-to-trash path — has to be able
-            // to see that the destination is not a faithful copy.
-            let report = CopyReport {
-                source_changed: Some(detail),
-                ..report
-            };
-            emit_completed(withheld, &events, &report).await;
-            Ok(report)
         }
         StabilityVerdict::Recopy => {
             let _ = events
@@ -287,6 +292,230 @@ async fn emit_completed(withheld: bool, events: &mpsc::Sender<CopyEvent>, report
             rate_bps: report.rate_bps,
         })
         .await;
+}
+
+/// The stability guard's verdict on a copied file, for every verdict but
+/// `Recopy` (which copies again, in [`copy_file`]). `withheld`: the file's
+/// `Completed` is still to send. `keep`: a torn file the verdict fails is
+/// left where it is (the caller keeps partials, or the destination is not
+/// a local file).
+#[allow(clippy::too_many_arguments)]
+async fn settle(
+    verdict: crate::stability::StabilityVerdict,
+    before: Option<crate::stability::SourceStamp>,
+    after: Option<crate::stability::SourceStamp>,
+    report: CopyReport,
+    withheld: bool,
+    keep: bool,
+    dst: &Path,
+    events: &mpsc::Sender<CopyEvent>,
+) -> Result<CopyReport, CopyError> {
+    use crate::stability::StabilityVerdict;
+    match verdict {
+        StabilityVerdict::Fail => {
+            // Route through the same exit as every other engine
+            // failure so the torn destination is removed (unless the
+            // caller asked to keep partials) and `CopyEvent::Failed`
+            // is delivered. Returning a bare `Err` left a full-size,
+            // correctly-dated, internally-inconsistent file at the
+            // destination — which the next run under skip-existing or
+            // newer-only would treat as already copied — and the
+            // single-file UI path never learned the job had failed,
+            // because it only sees failures via that event.
+            let detail = describe(before, after);
+            finalize_error(
+                keep,
+                events,
+                CopyError::source_changed(&report.src, dst, &detail),
+                dst,
+            )
+            .await
+        }
+        StabilityVerdict::Warn | StabilityVerdict::Recopy => {
+            let detail = describe(before, after);
+            let _ = events
+                .send(CopyEvent::SourceChanged {
+                    src: report.src.clone(),
+                    detail: detail.clone(),
+                    recopying: false,
+                })
+                .await;
+            // Carry the verdict out in the report. `Warn` keeps the
+            // bytes, but a caller that is about to delete or trash the
+            // source on the strength of this `Ok` — `move_file`'s slow
+            // path, the runner's move-to-trash path — has to be able
+            // to see that the destination is not a faithful copy.
+            let report = CopyReport {
+                source_changed: Some(detail),
+                ..report
+            };
+            emit_completed(withheld, events, &report).await;
+            Ok(report)
+        }
+        StabilityVerdict::Stable => {
+            emit_completed(withheld, events, &report).await;
+            Ok(report)
+        }
+    }
+}
+
+/// What a small file's one blocking call came back with.
+enum OneCall {
+    /// Not taken: not a file for it, or the hook has no such path. The
+    /// before-look, when one was taken, is handed on so the async way does
+    /// not look again.
+    Declined(Option<std::fs::Metadata>),
+    /// Copied, `Started` sent: the report, and the guard's two looks.
+    Copied {
+        report: CopyReport,
+        before: crate::stability::SourceStamp,
+        after: Option<crate::stability::SourceStamp>,
+    },
+    /// The copy failed: `Failed` sent, the partial removed unless kept.
+    Failed(CopyError),
+}
+
+/// Whether a file under these options may go in one blocking call: only
+/// where the async way would take the fast hook too, with nothing it does
+/// between the looks and the copy that the call would skip (a version
+/// kept of the file replaced, a jail checked, bytes hashed or shaped).
+fn one_call_fits(opts: &CopyOptions) -> bool {
+    // `FREALLY_ONE_CALL=0` at launch: every file the async way, so one
+    // build times the lever both ways (17.5ak, 2026-12-07).
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let off = *OFF.get_or_init(|| std::env::var("FREALLY_ONE_CALL").is_ok_and(|v| v == "0"));
+    !off && opts.fast_copy_hook.is_some()
+        && opts.source_stability != crate::stability::SourceStability::Recopy
+        && opts.verify.is_none()
+        && opts.provenance.is_none()
+        && !opts.shape.as_ref().is_some_and(|s| s.is_limiting())
+        && opts.strategy != CopyStrategy::AlwaysAsync
+        && opts.cloud_sink.is_none()
+        && opts.transform.is_none()
+        && opts.dest_jail_root.is_none()
+        && !opts.fail_if_exists
+        && !(opts.versioning.enabled && opts.versioning_sink.is_some())
+}
+
+/// A small file in one trip off the async runtime: the before-look, the
+/// hook's own blocking copy, the access list and the after-look, where
+/// the async way takes a trip for each (17.5ak, tried at the owner's word,
+/// 2026-12-07). Every step of the async way is kept, in the same order.
+/// ⚠ One task does all of one file: a file's copy is never split into
+/// separately queued work items (the 2026-12-06 check, US 10,089,185).
+async fn copy_in_one_call(
+    src: &Path,
+    dst: &Path,
+    opts: &CopyOptions,
+    ctrl: &CopyControl,
+    events: &mpsc::Sender<CopyEvent>,
+) -> OneCall {
+    use crate::stability::{SourceStability, SourceStamp};
+    // A paused or stopped job, or a path the async way refuses, is
+    // answered there, with its own events.
+    if ctrl.is_paused()
+        || ctrl.is_cancelled()
+        || validate_path_no_traversal(src).is_err()
+        || validate_path_no_traversal(dst).is_err()
+    {
+        return OneCall::Declined(None);
+    }
+    let Some(hook) = opts.fast_copy_hook.clone() else {
+        return OneCall::Declined(None);
+    };
+    enum Blocking {
+        Declined(Option<std::fs::Metadata>),
+        Failed(std::io::Error),
+        Copied {
+            look: std::fs::Metadata,
+            took: Duration,
+            after: Option<SourceStamp>,
+        },
+    }
+    let (src_owned, dst_owned) = (src.to_path_buf(), dst.to_path_buf());
+    let follow = opts.follow_symlinks;
+    let sparse = opts.preserve_sparseness && opts.sparse_ops.is_some();
+    let access_list = opts
+        .meta_ops
+        .clone()
+        .filter(|_| opts.meta_policy.preserve_nt_acls);
+    let guarded = opts.source_stability != SourceStability::Off;
+    let call = tokio::task::spawn_blocking(move || {
+        let look_at = |path: &Path| {
+            if follow {
+                std::fs::metadata(path)
+            } else {
+                std::fs::symlink_metadata(path)
+            }
+        };
+        let Ok(look) = look_at(&src_owned) else {
+            return Blocking::Declined(None);
+        };
+        if !look.is_file()
+            || look.len() > crate::options::ONE_CALL_LIMIT
+            || (sparse && crate::sparse::may_have_holes(&look))
+        {
+            return Blocking::Declined(Some(look));
+        }
+        let started = Instant::now();
+        match hook.copy_small_blocking(&src_owned, &dst_owned, &look) {
+            None => Blocking::Declined(Some(look)),
+            Some(Err(e)) => Blocking::Failed(e),
+            Some(Ok(())) => {
+                let took = started.elapsed();
+                if let Some(ops) = access_list
+                    && let Err(e) = crate::meta::transfer_blocking(
+                        ops.as_ref(),
+                        &src_owned,
+                        &dst_owned,
+                        &crate::meta::MetaPolicy::access_list_only(),
+                    )
+                {
+                    tracing_log_meta_failure(&dst_owned, &e);
+                }
+                let after = guarded
+                    .then(|| look_at(&src_owned).ok())
+                    .flatten()
+                    .map(|md| SourceStamp::from_metadata(&md));
+                Blocking::Copied { look, took, after }
+            }
+        }
+    })
+    .await;
+    match call {
+        Err(_) | Ok(Blocking::Declined(None)) => OneCall::Declined(None),
+        Ok(Blocking::Declined(look)) => OneCall::Declined(look),
+        Ok(Blocking::Failed(e)) => {
+            let err = CopyError::from_io(src, dst, e);
+            if !opts.keep_partial {
+                let _ = tokio::fs::remove_file(dst).await;
+            }
+            let _ = events.send(CopyEvent::Failed { err: err.clone() }).await;
+            OneCall::Failed(err)
+        }
+        Ok(Blocking::Copied { look, took, after }) => {
+            let bytes = look.len();
+            let _ = events
+                .send(CopyEvent::Started {
+                    src: src.to_path_buf(),
+                    dst: dst.to_path_buf(),
+                    total_bytes: bytes,
+                })
+                .await;
+            OneCall::Copied {
+                report: CopyReport {
+                    src: src.to_path_buf(),
+                    dst: dst.to_path_buf(),
+                    bytes,
+                    duration: took,
+                    rate_bps: rate_bps(bytes, took),
+                    source_changed: None,
+                },
+                before: SourceStamp::from_metadata(&look),
+                after,
+            }
+        }
+    }
 }
 
 /// The terminal [`CopyEvent::Completed`] for `report`: sent now, or, when

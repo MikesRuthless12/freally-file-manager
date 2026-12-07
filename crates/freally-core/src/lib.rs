@@ -155,9 +155,9 @@ pub use meta::{
 pub use options::{
     ChunkStoreSink, CloudSink, CopyOptions, CopyStrategy, DEFAULT_BUFFER_SIZE,
     DEFAULT_TREE_CONCURRENCY, ErrorAction, ErrorPolicy, FastCopyHook, FastCopyHookOutcome,
-    JournalSink, LockedFilePolicy, MAX_BUFFER_SIZE, MIN_BUFFER_SIZE, MoveOptions, ResumePlan,
-    ShapeSink, SnapshotGuard, SnapshotHook, SnapshotLease, TransformOutcome, TransformSink,
-    TreeOptions,
+    JournalSink, LockedFilePolicy, MAX_BUFFER_SIZE, MIN_BUFFER_SIZE, MoveOptions, ONE_CALL_LIMIT,
+    ResumePlan, ShapeSink, SnapshotGuard, SnapshotHook, SnapshotLease, TransformOutcome,
+    TransformSink, TreeOptions,
 };
 pub use provenance::{OutboardEncoder, ProvenancePolicy, ProvenanceSink};
 pub use queue::{

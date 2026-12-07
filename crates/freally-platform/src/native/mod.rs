@@ -48,7 +48,9 @@ pub(crate) use macos::{filesystem_name, is_ssd, try_native_copy};
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
-pub(crate) use windows::{filesystem_name, is_ssd, try_native_copy, volume_serial};
+pub(crate) use windows::{
+    copy_small_blocking, filesystem_name, is_ssd, try_native_copy, volume_serial,
+};
 #[cfg(target_os = "windows")]
 pub(crate) mod parallel;
 #[cfg(target_os = "windows")]
