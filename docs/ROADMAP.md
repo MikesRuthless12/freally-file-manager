@@ -2133,7 +2133,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         Explorer pass names its build through a marker its restore removes,
         and it puts the loader's entry back as it found it. ⚠ The proof is a
         real restart with the installed app: a Live-To-Do row (needs you).
-  - [ ] **17.5ah — AS FAST AS ROBOCOPY, AND AS FAST AS ITS ENGINE** (owner, 2026-11-21:
+  - [x] **17.5ah — AS FAST AS ROBOCOPY, AND AS FAST AS ITS ENGINE** (owner, 2026-11-21:
         *"we need to ensure that my app is as fast or faster than Robocopy, especially on big
         file copying"*; *"we need to get the speed of the app to match the speed of the engine"*).
         The night of 21–22 November (`Benchmarks-11-26.md`, every run timed): seven fixes. The
@@ -2147,6 +2147,13 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         extra checks (0.2 s), the window's drawing (0.35 s), workers past 4 (no gain; Robocopy
         /MT:4 2.79 s). *Verify:* `@look.still-while-copying`, `@bench.many-files`,
         `bench-app.mjs --workload=small,mixed,large` outside the sandbox, at or under Robocopy.
+        **✅ Done 2026-12-07, its Left list answered by 17.5ak:** workers past 4 now help (the volume
+        asked of the folder itself; eight NVMe to NVMe), the window's drawing measured at no cost
+        (100 ms against 250 ms: 4.976 s against 4.981 s), the after-look kept for safety, the extra
+        checks kept (they are his safety settings). On the release build that night: the app 2.82×,
+        4.16× and 1.43× Robocopy's one thread on the three trees (medians of three); 79 %, 103 % and
+        93 % of its bare engine; `@look.still-while-copying` and `@bench.many-files` (2,012 files/s)
+        green in the whole app leg.
   - [x] **17.5ai — NOTHING MOVES WHILE IDLE** (owner, 2026-11-22: a global rule for every app,
         *"if it costs that much of the cpu core plus some gpu, let's ensure we stop that as a global
         rule on all my apps"*). Done here first, and the fleet's reference: the wordmark stands still,
