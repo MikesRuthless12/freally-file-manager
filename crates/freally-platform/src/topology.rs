@@ -340,7 +340,7 @@ fn win_probe(path: &Path) -> Option<VolumeTopology> {
     use std::path::PathBuf;
     use std::ptr;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
     };
@@ -386,13 +386,17 @@ fn win_probe(path: &Path) -> Option<VolumeTopology> {
     let mut device_wide: Vec<u16> = OsStr::new(&device_path).encode_wide().collect();
     device_wide.push(0);
 
-    // Open the volume. No write access; share-all so we don't block
+    // Open the volume with no access at all: the storage queries below
+    // need none, and asking to read the volume is refused on the system
+    // drive to anyone but an administrator, so every probe of C: failed
+    // and fell back to "Other, unknown" (found 2026-12-07: Auto never gave
+    // an NVMe system drive its eight workers). Share-all so we don't block
     // anyone else.
     // SAFETY: device_wide is NUL-terminated.
     let h = unsafe {
         CreateFileW(
             device_wide.as_ptr(),
-            GENERIC_READ,
+            0,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             ptr::null_mut(),
             OPEN_EXISTING,
@@ -572,6 +576,22 @@ mod tests {
         assert_eq!(fewer_workers(hdd, nvme), 4);
         assert_eq!(fewer_workers(nvme, hdd), 4);
         assert_eq!(fewer_workers(None, nvme), 4);
+    }
+
+    /// Found 2026-12-07: the probe opened the volume for reading, which
+    /// Windows grants on the system drive only to an administrator, so for
+    /// everyone else every probe of C: failed and fell back to "Other,
+    /// unknown": Auto never gave an NVMe system drive its eight workers.
+    /// The storage query needs no access at all. The temp folder is on the
+    /// system drive; this runs without an administrator's rights here (the
+    /// owner's PC), where it failed before the fix.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_system_drive_is_probed_without_an_administrators_rights() {
+        assert!(
+            win_probe(&std::env::temp_dir()).is_some(),
+            "the system drive's volume answered the storage query"
+        );
     }
 
     /// RC mark, 2026-11-18: the IOCTL's answer lands in a byte buffer
