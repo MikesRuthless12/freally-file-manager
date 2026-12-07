@@ -8,9 +8,54 @@ Gathered from the history by Freally Bugs' `fixes/harvest.py` (the owner, 2026-1
 cause and everything as a part of my changelogs"*). It is run again after each fix;
 a fix's commit says what broke, why, and how it was fixed.
 
-387 fixes, the newest on 2026-12-06.
+390 fixes, the newest on 2026-12-07.
 
 ## 2026-12
+
+### fix: the small-files speed floor timed its one-at-a-time copy once, last, after 3,600 new files (red on GitHub's Windows runner)
+
+`b34db2b4`, 2026-12-07
+
+What broke: run 47761041966 on GitHub's Windows runner failed
+phase_17_5q_small_files: the engine's single-file copy, one file at a
+time, took 1.32 s for 400 files against the system's 180 ms (past the
+test's 4x allowance), while both tree copies beat the system's copy
+(2,396 and 2,077 files/s against 2,226).
+
+The cause: the test times its other three paths in rotation, best of
+three, because the virus scan still reading the files just written slows
+whatever comes next (2026-12-05). The one-at-a-time step was left out of
+it: timed once, last, straight after 3,600 new files. On this PC it is 1.6
+to 1.8 times the system's copy; nothing in the night's changes touches a
+single file's copy per file (the volume memory is asked once a folder).
+
+The fix: the one-at-a-time copy joins the rotation (four steps, four
+rounds, each path in each place once) and keeps its best round, as the
+others do. Green here: one at a time 704 ms against the system's 400 ms.
+It could not be watched failing here: the slow round is the runner's.
+
+Also: the night's log (two per-file looks kept, and why) and the
+overnight block's GitHub line.
+
+### fix: clippy red on the full-speed test helper (bool::then with a closure)
+
+`2cbb3cba`, 2026-12-06
+
+What broke: clippy -D warnings (GitHub's clippy + test gate) refused
+full_speed.rs's test helper, `(ok != 0).then(|| …)` on a cheap value
+(unnecessary_lazy_evaluations).
+The cause: c72a07e7 was committed before clippy ran on it.
+The fix: then_some. Clippy with GitHub's settings is clean on
+freally-platform, freally-cli and freally-ui (all targets); rustfmt clean.
+
+### fix: rustfmt red on the volume test and the full-speed module (lines too long)
+
+`611e3b14`, 2026-12-06
+
+What broke: 0f1269f7's new test and c72a07e7's new module each had a line
+past rustfmt's width, so GitHub's rustfmt gate goes red on 56ece3f8.
+The cause: both were written without running cargo fmt before the commit.
+The fix: rustfmt on both files; cargo fmt --all -- --check is clean.
 
 ### fix: more copy workers made a copy of small files slower (a folder's volume asked by walking its path)
 
