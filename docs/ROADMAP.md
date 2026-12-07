@@ -6,7 +6,7 @@ The owner, going to bed (2026-12-06, about 8:45 PM CST): *"i want you to work on
 
 **Where the night stands (kept current after every finished task):**
 - ✅ **Step 2, the legal check, done 2026-12-06 23:10–23:40:** both agents at once; everything in 17.5ak clear but **one lever held** (the redraw slowed down during fast copies) and **one question about existing code** (the merge-move against Apple US 8,694,550: **flagged**; recommended: no change). ⚠ **The flag turns GitHub red by design:** `xtask`'s `release::tests::the_register_holds_no_open_flag` runs in `cargo test --workspace` on all three runners (and `ci:local`'s two legal gates), so every run's *clippy + test* fails on that one test until he chooses; every other test is read from the logs and reported apart. Not reworded and not switched off: the gate is his rule (*nothing flagged is released*). Both wait for him: `docs/legal/decisions-2026-12-06.md`.
-- **Step 1, GitHub:** ✅ run `47755293335` on `82083a0d` (the last code before tonight): **13 of 13 green** (clippy + test macOS 17.9 min, Linux 19.0, Windows 25.5). From `5f01b9b1` on, every run's three *clippy + test* jobs fail on the one legal-gate test above and nothing else (macOS and Linux read: 178 test binaries passed, then `xtask`'s one red; the doc-tests after it don't run while the flag is open). Two slips of mine never reached a gate (rustfmt and clippy on tonight's code: their runs were replaced by the fixing push). Run `47761041966` on `5f430900` (all three levers): 10 of 13 green; Linux (15.1 min) and macOS (18.1) red only on the legal-gate test, tonight's new tests passing; **Windows red on a real flake** (`phase_17_5q_small_files`: the one-at-a-time step, timed once and last, right after 3,600 new files, took 7.3× the system's copy on the runner, 1.6× here): fixed by timing it in the rotation like the others, best of four (`b34db2b4`). ✅ **Run `47764452109` on `b34db2b4`: 10 of 13 green, the flake gone** (Windows passes `a_folder_of_small_files_copies_as_fast_as_the_system_can`); the three *clippy + test* jobs red only on the legal-gate test (Linux 19.2 min, macOS 19.5, Windows 22.6). That is the most GitHub can show until he decides on the flag. Run `47777320560` on `ed24e328`: the same, 10 of 13 (each red job: 176 test binaries passed, then only the legal-gate test). Run `47793817022` on `b803453a`: **cargo-audit and cargo-deny went red** on two RustSec advisories published 2026-12-06 against `serde_json` 1.0.149 (RUSTSEC-2026-0649, -0650): moved to 1.0.157 in every lock, the vet exemption and the notices with it (`97a20b08`; audit, deny, vet and the notices check all pass here as CI runs them).
+- **Step 1, GitHub:** ✅ run `47755293335` on `82083a0d` (the last code before tonight): **13 of 13 green** (clippy + test macOS 17.9 min, Linux 19.0, Windows 25.5). From `5f01b9b1` on, every run's three *clippy + test* jobs fail on the one legal-gate test above and nothing else (macOS and Linux read: 178 test binaries passed, then `xtask`'s one red; the doc-tests after it don't run while the flag is open). Two slips of mine never reached a gate (rustfmt and clippy on tonight's code: their runs were replaced by the fixing push). Run `47761041966` on `5f430900` (all three levers): 10 of 13 green; Linux (15.1 min) and macOS (18.1) red only on the legal-gate test, tonight's new tests passing; **Windows red on a real flake** (`phase_17_5q_small_files`: the one-at-a-time step, timed once and last, right after 3,600 new files, took 7.3× the system's copy on the runner, 1.6× here): fixed by timing it in the rotation like the others, best of four (`b34db2b4`). ✅ **Run `47764452109` on `b34db2b4`: 10 of 13 green, the flake gone** (Windows passes `a_folder_of_small_files_copies_as_fast_as_the_system_can`); the three *clippy + test* jobs red only on the legal-gate test (Linux 19.2 min, macOS 19.5, Windows 22.6). That is the most GitHub can show until he decides on the flag. Run `47777320560` on `ed24e328`: the same, 10 of 13 (each red job: 176 test binaries passed, then only the legal-gate test). Run `47793817022` on `b803453a`: **cargo-audit and cargo-deny went red** on two RustSec advisories published 2026-12-06 against `serde_json` 1.0.149 (RUSTSEC-2026-0649, -0650): moved to 1.0.157 in every lock, the vet exemption and the notices with it (`97a20b08`; audit, deny, vet and the notices check all pass here as CI runs them). ✅ Run `47794439542` on `9749fecd` (the fix): **10 of 13**, cargo-audit, cargo-deny and cargo-vet green; the macOS Tauri build was cancelled without a runner (no step ran) and passed re-run alone (11.5 min); the three *clippy + test* red only on the legal-gate test (176 binaries passed in each; Linux 14.6 min, macOS 20.7, Windows 25.1). Run `47802369135` on `6f941cf8`: **10 of 13**, the same three only (Linux 19.4, macOS 19.6, Windows 25.0).
 - **Step 3, building 17.5ak** (`Benchmarks-11-26.md` § 12, every figure the median of three, timed outside the sandbox):
   - ✅ **Lever 1, more workers no longer slower** (`0f1269f7`): a folder's volume read from the folder's own handle, not by walking its path (2.45 ms an ask against 0.064 ms). 16 workers 9.20 s → 6.08 s on 10,000 small files.
   - ✅ **Lever 2, full speed while a job runs** (`c72a07e7`): Windows' power throttling off for the copier while any job runs (6.33 s → 5.14 s, 19 %).
@@ -17,10 +17,12 @@ The owner, going to bed (2026-12-06, about 8:45 PM CST): *"i want you to work on
   - ✅ **The big-file paths** (03:23): Windows' buffered `CopyFileExW`, today's default, beats every other path on 2 × 512 MB (0.31 s) and on 4 GiB (2.11 s; parallel chunks 4.11, IoRing 3.39, overlapped 3.88, unbuffered from 256 MB 2.96, Robocopy 3.05). Nothing changed: the four stay opt-in.
   - ✅ **The whole app leg** (03:25, `app-leg-full-20261207-0325.log`): **114 of 115** in 662.5 s (last full 584.7 s); `@bench.many-files` 2,012 files/s (floor 400). The one red, `@look.caption`, is most likely the screen's (a Windows Security prompt from Wavelyne's own test run held the foreground, so the window was drawn inactive; it failed the same way run alone at 03:39): run it again alone once he answers that prompt.
   - ⚠ **Found in the leg's harness, fixed** (`e2e/app/48-explorer.spec.ts`): the Explorer test judged "the owner has entries" by the paste command alone; his paste command was missing but his right-drag entries were not, so the leg took them away. Restored tonight from a copy saved before the leg (identical, checked). Fixed in `81f049be`: the leg itself now saves every key of his it can write (the Explorer keys, `HKCU\Software\Freally\FileManager`, the Run value) and puts back only what changed, and stops the copy-handler loaders its tests started (one had outlived the leg and blocked the next start). Proved alone at 03:47 (`app-leg-only-20261207-0347.log`): passed, one loader stopped, every key byte-identical to before.
-  - ⚠ **For him:** `HKCU\…\Run` holds `FreallyCopyHandler`, pointing at `target\x86_64-pc-windows-msvc\release\freally-file-manager.exe --copy-handler` (probably written by the app legs since 6 Dec; with no copy-handler choice in the registry it starts and ends at once at login). Left as found: his to keep or remove.
+  - ⚠ **For him:** his registry holds Explorer's copy handler set to Freally (`HKCU\Software\Freally\FileManager`: `CopyHandler` = `freally`, `AppPath` = this repository's `target\x86_64-pc-windows-msvc\release\freally-file-manager.exe`), and `HKCU\…\Run` starts that build's loader at login (`FreallyCopyHandler`, `--copy-handler`), which puts Freally's paste into Explorer. Whether that was his own choice before tonight or the app legs' (6 Dec and tonight) can't be told: nothing saved it before tonight's first leg. Left exactly as found; the leg now keeps it as found. His to keep, or to set back to Windows in Settings ▸ Shell.
+  - ✅ **The redraw's cost, the figure record 1 owed** (05:19–05:26): the release app built twice (today's 100 ms; a fixed 250 ms built only to measure, never committed), four interleaved rounds: 10,000 small files **4.976 s against 4.981 s**, the mixed tree 0.707 s against 0.750 s. Today's redraw costs a fast copy nothing, so the held lever has nothing to win: recommended, keep 100 ms and drop it (record 1, the register, 17.5ak-H1). Then the release app rebuilt from HEAD (13.8 min; its bundle checked: `ACTIVITY_FLUSH_MS` 100) and the target cleaned (4.6 GB).
+  - ✅ **17.5ak done** (its Done note in the roadmap): what was built, measured, not taken and not tried, each with its figure or reason. Its two items for him are tasks of their own: **17.5ak-H1** (held) and **17.5ak-H2** (flagged).
   - Wavelyne's session is now `freally-wavelyne-5c` (it was `freally-wavelyne-db` when this block was written).
   - ✗ **Two per-file looks not taken, for safety** (§ 12, 00:15): skipping the clash check in a folder the job made itself (a case-folding or short-name clash would go unnoticed) and taking the after-look from the source's open handle (a move during an atomic save could delete the new version it never copied). Both stay as they are.
-- The bug-fix log harvested again: 390 fixes (tonight's four: the volume walk, rustfmt, clippy, the Windows speed-floor flake).
+- The bug-fix log harvested after each fix: 392 fixes (tonight's six: the volume walk, rustfmt, clippy, the Windows speed-floor flake, the app leg's registry, the `serde_json` advisories).
 - Explorer's spinning core is **not ours**: Internet Download Manager's `IDMNetMon64.DLL` thread (§ 12).
 
 **The night, in order:**
@@ -2198,7 +2200,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         but these); the cold paste (`@relaunch.paste-cold`) opens the chooser alone, then the copy's
         panel, no intro. Still open: the Live-To-Do row, *needs you watching* (three real Explorer
         pastes at once).
-  - [ ] **17.5ak — ULTRA-OPTIMIZE: try every lever, on all three trees** (owner, 2026-11-22: *"can we
+  - [x] **17.5ak — ULTRA-OPTIMIZE: try every lever, on all three trees** (owner, 2026-11-22: *"can we
         try to make my app have better benchmarks across the board for all of them in the next session
         and just try to see if we can ultra-optimize my app … if not it's fine, i just know that end
         users are going to LOVE this app!!"*). **The next session's second task, after 17.5aj.** An
@@ -2238,14 +2240,38 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         whole missing subfolder inside a merge-move (Apple US 8,694,550, record 2, a question for him about
         the existing merge-move). Not built without a fuller search: a fallback to a block clone timed
         against an expected time.
+        **✅ Done 2026-12-07** (the unattended night; every figure in `Benchmarks-11-26.md` § 12):
+        - *A quiet PC:* Explorer's spinning core is **not ours** (Internet Download Manager's
+          `IDMNetMon64.DLL` thread; his to change), so tonight's seconds compare only within a run.
+        - *Built and kept:* a folder's volume asked of the folder itself (`0f1269f7`: more workers no
+          longer slower, 16 workers 9.20 → 6.08 s); full speed while a job runs, Windows' power
+          throttling off (`c72a07e7`, 19 %); Auto's workers from the drives, eight NVMe to NVMe
+          (`ba512ce2`, 3 % tiny, 15 % mixed).
+        - *Measured, nothing to change:* the big-file paths (Windows' buffered `CopyFileExW` beats
+          IoRing, overlapped I/O, parallel chunks and unbuffered copies on 2 × 512 MB and on 4 GiB);
+          the rows' redraw (today's 100 ms costs a fast copy nothing: 17.5ak-H1 below).
+        - *Not taken, for safety:* the after-look read through the copy's own handle (a move during an
+          atomic save could delete the version never copied); the clash check skipped in a folder the job
+          made (case-folding and short-name clashes). The "extra checks" are his safety settings (the
+          stability guard, locked-file retry, security metadata, sparse files, Mark-of-the-Web): kept.
+        - *Not tried:* one blocking call per small file, and events batched per file: the call stacks
+          after the first lever show almost nothing outside `CopyFileExW` and the safety looks, and the
+          change would rework the engine's whole per-file path (cancel, pause, error policy, events).
+        - *Verify:* the release app past Robocopy on all three trees (medians of three, 2.82×, 4.16×,
+          1.43× its one thread; a noisy PC); `@bench.many-files` 2,012 files/s; the whole app leg 114 of
+          115 (`@look.caption`: a firewall prompt from another session's run held the foreground); the
+          platform's tests green on GitHub's three runners (only the legal-gate test red, by design).
+          The site and README keep 22 Nov's quiet-PC figures until a quiet PC measures again.
   - [ ] **17.5ak-H1 — HELD for the owner's choice: the file rows redrawn less often during very fast
         copies** (the 2026-12-06 night's check; `docs/legal/decisions-2026-12-06.md`, record 1). A redraw
         that slows down when events come fast reads near Skype/Microsoft's US 8,345,600, 9,514,627,
         10,509,679 and EP 2,449,459 (in force to about 2031-03-23). Not built; today's fixed 100 ms
         (`ACTIVITY_FLUSH_MS`, `src/lib/stores.ts`) ships. His choices, free first: keep 100 ms
         (recommended); one fixed rate of four a second, always; a rate he picks in Settings; a rate fixed
-        per job before it starts; wait until 2031; a licence, for later. Its measured cost goes in the
-        record before he chooses.
+        per job before it starts; wait until 2031; a licence, for later. **Measured 2026-12-07:** today's
+        100 ms costs a fast copy nothing (10,000 small files 4.976 s against 4.981 s with a fixed 250 ms,
+        medians of four, the release app both ways), so the lever has nothing to win; recommended: keep
+        100 ms and drop the item.
   - [ ] **17.5ak-H2 — FLAGGED, a question for the owner: the existing merge-move** (record 2). Moving a
         folder into one that already exists, file by file, then removing the emptied source folders,
         meets Apple's US 8,694,550 (in force to about 2031-03-09) only on one conditional reading of

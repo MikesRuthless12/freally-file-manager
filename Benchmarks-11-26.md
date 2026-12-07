@@ -477,3 +477,25 @@ Its legal check ran first (two agents at once, the night's record in
   window was drawn as an inactive one. It passed on 6 Dec, and nothing
   tonight touched the title bar. To be run again by itself once that
   prompt is answered.
+- **7 Dec 05:19** Test: **what today's row redraw costs a fast copy**
+  (the figure owed by the legal record before the owner chooses:
+  `docs/legal/decisions-2026-12-06.md`, record 1). The release app built
+  twice from the same tree: today's file rows flushed every 100 ms, and a
+  build with a fixed 250 ms (four a second, the cleared alternative; built
+  only to measure, never committed). `bench-app.mjs --workload=small,mixed
+  --exe=<each build>`, four rounds, the order swapped each round. Medians:
+
+  | Tree | the app, 100 ms (today) | the app, 250 ms fixed | Robocopy, one thread |
+  |---|---|---|---|
+  | 10,000 × 4 KB | **4.976 s** (5.10, 4.98, 4.97, 4.85) | 4.981 s (5.02, 4.96, 5.00, 4.95) | 14.05 s / 13.80 s |
+  | 1,200 mixed (456 MB) | **0.707 s** | 0.750 s | 2.26 s / 2.10 s |
+
+  **No measurable cost:** the tiny files take the same time both ways
+  (0.1 %), and the mixed tree is a little faster with today's 100 ms,
+  within the run's noise. Whatever the 0.35 s of window work found on
+  22 Nov was, the redraw rate no longer moves the copy's time (which change
+  since then did it was not traced). So drawing the rows less often wins
+  nothing: the item
+  is dropped from 17.5ak, and the record recommends keeping 100 ms. The
+  app against the bare engine in these rounds: 79 % on the tiny files,
+  76–81 % on the mixed tree.

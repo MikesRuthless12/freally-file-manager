@@ -35,6 +35,7 @@ Dates marked *(est.)* are estimates; the rest are read from each patent's own pa
   4. **A rate fixed per job before it starts** from what is known in advance (a planned file count above a set number): free; the claims key on events received, which this doesn't use, but it is a step closer to their idea, so it is listed, not recommended.
   5. **Wait** until about 2031-03-23 (the last member): free; the switched design waits five years.
   6. *For later, if money allows:* a licence from Microsoft (none offered publicly; to negotiate).
+- *The figure owed, measured 2026-12-07 05:19–05:26* (`Benchmarks-11-26.md` § 12): the release app built twice from the same tree, once with today's 100 ms and once with a fixed 250 ms (way 2, built only to measure, never committed), timed alternately four rounds each by `bench-app.mjs`. 10,000 files of 4 KB: **4.976 s with 100 ms, 4.981 s with 250 ms** (medians; the same within 0.1 %). 1,200 mixed files: 0.707 s against 0.750 s (250 ms a little slower, within the run's noise). **Today's redraw costs a fast copy nothing measurable**, so way 1 gives up no speed against way 2 or against the switched design, which during a fast copy draws exactly as often as way 2. The lever has nothing left to win: recommended, way 1, and 17.5ak's redraw item dropped.
 - *His decision:* waiting.
 
 ### 2. Moving a folder into one that already exists (existing code): flagged, a question of claim reach
