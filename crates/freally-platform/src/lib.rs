@@ -85,6 +85,8 @@ pub mod disk;
 mod dispatcher;
 pub mod drives;
 pub mod final_path;
+/// The copier at full speed while a job runs (Windows' power throttling off).
+pub mod full_speed;
 pub mod hardlink_set;
 mod helpers;
 mod hook;
@@ -123,6 +125,7 @@ pub use dedup::{DedupMode, DedupOptions, DedupOutcome, DedupStrategy, HardlinkPo
 pub use disk::DiskBusySampler;
 pub use dispatcher::fast_copy;
 pub use drives::{DriveInfo, list_drives};
+pub use full_speed::{FullSpeed, full_speed};
 pub use helpers::{
     DEFAULT_HDD_CONCURRENCY, filesystem_name, free_space_bytes, is_cow_filesystem, is_ssd,
     recommend_concurrency, supports_reflink, volume_id,

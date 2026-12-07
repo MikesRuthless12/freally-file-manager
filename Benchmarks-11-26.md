@@ -366,3 +366,13 @@ Its legal check ran first (two agents at once, the night's record in
 
   Robocopy `/MT:4` in the same run: 7.07 s. **More workers now help instead
   of hurting** (16 workers beat 4 by 22 %). Kept.
+- **7 Dec 00:00** Coding, **lever 2: the copier at full speed while a job
+  runs.** `freally_platform::full_speed()` (a counted guard, `full_speed.rs`)
+  tells Windows not to throttle this process's execution speed
+  (`SetProcessInformation`, `ProcessPowerThrottling`) while any job runs,
+  and the last job's end gives the choice back to Windows. Held by the app's
+  job runner (beside keep-awake) and by the command line's copy and move.
+  A test watched failing first (the process still throttled while a job
+  held it), then green. Its measure is 23:30's: 6.33 s against 5.14 s, 19 %
+  faster on the small tree (the benchmark tool's own `full` switch makes the
+  same call). Kept; the app-level figure comes with the release build.

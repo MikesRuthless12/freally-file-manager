@@ -238,6 +238,11 @@ pub(crate) async fn run_job(job: RunJob) {
         .power
         .keep_awake_during_jobs
         .then(|| KeepAwakeGuard::arm(state.job_keep_awake.clone()));
+    // 17.5ak — at full speed while the job runs: Windows throttles a
+    // process whose window isn't in front (every copy taken from Explorer),
+    // which cost 19 % on small files (2026-12-06). The last job's end gives
+    // the choice back to Windows.
+    let _full_speed = freally_platform::full_speed();
 
     // Phase 35 — build the crypt transform hook HERE, before any of the
     // audit / history / journal side effects below.

@@ -81,8 +81,16 @@ pub(crate) fn dispatch(cli: Cli) -> ExitCode {
     let _enter = rt.enter();
     rt.block_on(async move {
         match cli.command {
-            Cmd::Copy(args) => commands::copy::run(&cli.global, args, writer.clone(), false).await,
-            Cmd::Move(args) => commands::copy::run(&cli.global, args, writer.clone(), true).await,
+            // 17.5ak — at full speed while copying: Windows throttles a
+            // console that isn't in front (19 % on small files, 2026-12-06).
+            Cmd::Copy(args) => {
+                let _full_speed = freally_platform::full_speed();
+                commands::copy::run(&cli.global, args, writer.clone(), false).await
+            }
+            Cmd::Move(args) => {
+                let _full_speed = freally_platform::full_speed();
+                commands::copy::run(&cli.global, args, writer.clone(), true).await
+            }
             Cmd::Sync(args) => commands::sync::run(&cli.global, args, writer.clone()).await,
             Cmd::Shred(args) => commands::shred::run(&cli.global, args, writer.clone()).await,
             Cmd::Verify(args) => commands::verify::run(&cli.global, args, writer.clone()).await,
