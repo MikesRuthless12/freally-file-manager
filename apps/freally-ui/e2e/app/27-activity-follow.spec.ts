@@ -13,11 +13,19 @@ import type { Page } from "@playwright/test";
 import { drop, expect, invoke, paths, test } from "./fixtures";
 import { jobs } from "./tree";
 
-/** Whether the row being copied is inside the activity list's view. */
+/**
+ * Whether the row being copied is inside the activity list's view: the
+ * furthest one along that is starting or in progress, the one the list
+ * follows (`src/lib/follow.ts`, `activeRowIndex`). Found 2026-12-07: with
+ * eight files in flight (the drive probe fixed, NVMe to NVMe), the first such
+ * row could be one held back far above the newest, out of view by design.
+ */
 const activeRowInView = (page: Page) =>
   page.evaluate(() => {
     const list = document.querySelector<HTMLElement>("section.activity .rows");
-    const row = list?.querySelector<HTMLElement>('[data-phase="progress"], [data-phase="start"]');
+    const row = [
+      ...(list?.querySelectorAll<HTMLElement>('[data-phase="progress"], [data-phase="start"]') ?? []),
+    ].at(-1);
     if (!list || !row) return null;
     const l = list.getBoundingClientRect();
     const r = row.getBoundingClientRect();

@@ -55,3 +55,26 @@ test("the Run value's file holds that one value, its quotes and backslashes esca
       '"FreallyCopyHandler"="\\"C:\\\\Apps\\\\Freally File Manager\\\\freally-file-manager.exe\\" --copy-handler"\r\n',
   );
 });
+
+// Found 2026-12-07: the leg stopped every copy-handler loader started after
+// it began, and one was the owner's own, started by his Explorer while the
+// leg ran its Library tests (his copy handler is Freally). Only a loader
+// started while one of the leg's own Explorer tests ran is the leg's.
+test('only a loader started while the leg ran its own Explorer tests is stopped', async () => {
+  const { loadersToStop } = await import('./owner-registry.mjs');
+  const at = (hhmm) => new Date(`2026-12-07T${hhmm}:00Z`);
+  const since = at('11:50');
+  const windows = [
+    [at('12:00'), at('12:02')],
+    [at('12:10'), at('12:11')],
+  ];
+  const found = [
+    { pid: 1, created: at('11:40') }, // there before the leg: never the leg's
+    { pid: 2, created: at('11:56') }, // the owner's Explorer, between the leg's tests
+    { pid: 3, created: at('12:01') }, // inside an Explorer test: the leg's
+    { pid: 4, created: at('12:10') }, // at a window's very start: the leg's
+    { pid: 5, created: at('12:05') }, // between: his
+  ];
+  assert.deepEqual(loadersToStop(found, since, windows), [3, 4]);
+  assert.deepEqual(loadersToStop(found, since, []), [], 'no Explorer test ran: nothing is the leg\'s');
+});

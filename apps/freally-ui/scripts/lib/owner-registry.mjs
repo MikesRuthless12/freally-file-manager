@@ -14,7 +14,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Every key of his the leg can write, whole. */
@@ -121,23 +121,51 @@ export function restoreOwnerRegistry(saved, run = reg) {
 }
 
 /**
- * The copy handler's loaders (`--copy-handler`) the leg's tests started:
- * none ran when the leg began (it refuses to start beside any File Manager),
- * so every one started since is the leg's own, stopped by its process id.
+ * The file the leg's Explorer tests write their own run times to, one
+ * `[from, to]` (milliseconds) a line, in the leg's scratch folder.
  */
-export function stopLeftoverLoaders(since) {
+export const LOADER_WINDOWS = 'loader-windows.jsonl';
+
+/** The run times written to `file`, as dates; none when there is no file. */
+export function readLoaderWindows(file) {
+  if (!existsSync(file)) return [];
+  return readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).map((ms) => new Date(ms)));
+}
+
+/**
+ * Which of the loaders found are the leg's: started since it began, while
+ * one of its own Explorer tests ran (the only tests that run the app outside
+ * portable mode, which never starts one). Found 2026-12-07: a loader the
+ * owner's own Explorer started while the leg ran its Library tests (his copy
+ * handler is Freally) was taken for the leg's and stopped.
+ */
+export function loadersToStop(found, since, windows) {
+  return found
+    .filter(({ created }) => created >= since && windows.some(([from, to]) => created >= from && created <= to))
+    .map(({ pid }) => pid);
+}
+
+/**
+ * The copy handler's loaders (`--copy-handler`) the leg's tests started
+ * (`loadersToStop`), stopped by their process ids; every other is left be.
+ */
+export function stopLeftoverLoaders(since, windows) {
   const script =
     "Get-CimInstance Win32_Process -Filter \"Name='freally-file-manager.exe'\" | " +
     "Where-Object { $_.CommandLine -like '*--copy-handler*' } | " +
     'ForEach-Object { "$($_.ProcessId) $($_.CreationDate.ToUniversalTime().ToString(\'o\'))" }';
   const out = spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
-  const stopped = [];
-  for (const line of out.split(/\r?\n/).filter(Boolean)) {
-    const [pid, created] = line.trim().split(' ');
-    if (new Date(created) >= since) {
-      spawnSync('taskkill', ['/PID', pid, '/F'], { windowsHide: true });
-      stopped.push(Number(pid));
-    }
-  }
+  const found = out
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const [pid, created] = line.trim().split(' ');
+      return { pid: Number(pid), created: new Date(created) };
+    });
+  const stopped = loadersToStop(found, since, windows);
+  for (const pid of stopped) spawnSync('taskkill', ['/PID', String(pid), '/F'], { windowsHide: true });
   return stopped;
 }

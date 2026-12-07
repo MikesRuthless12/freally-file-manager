@@ -28,6 +28,10 @@ import { restoreOwnerRegistry, saveOwnerRegistry } from "../../scripts/lib/owner
 import { BIG_COUNT, bigFolder, countIn } from "./big";
 import { clearClipboard, setClipboardFiles } from "./clipboard";
 import { chooserOpen, chooserWindow, ENV, expect, invoke, paths, test } from "./fixtures";
+import { recordLoaderWindows } from "./loader-windows";
+
+// The loaders these tests start are the leg's to stop; any other is the owner's.
+recordLoaderWindows();
 
 // Playwright runs from apps/freally-ui; the repository is two folders up.
 const REPO = resolve(process.cwd(), "..", "..");

@@ -41,7 +41,13 @@ import { join } from 'node:path';
 import { argv, env, exit, platform } from 'node:process';
 
 import { appExe, emptied, REPO_ROOT, scratchDir, startApp, targetRoot, TRIPLE, UI_ROOT } from './lib/app.mjs';
-import { restoreOwnerRegistry, saveOwnerRegistry, stopLeftoverLoaders } from './lib/owner-registry.mjs';
+import {
+  LOADER_WINDOWS,
+  readLoaderWindows,
+  restoreOwnerRegistry,
+  saveOwnerRegistry,
+  stopLeftoverLoaders,
+} from './lib/owner-registry.mjs';
 
 // Playwright's own entry, run with this Node: `npx.cmd playwright` went
 // through the `.bin` shim, whose `%~dp0` cmd.exe reads as the current
@@ -149,7 +155,9 @@ const legStarted = new Date();
 const owners = platform === 'win32' ? saveOwnerRegistry(scratchDir('owner-registry')) : null;
 function putBackOwnersRegistry() {
   if (!owners) return;
-  const stopped = stopLeftoverLoaders(legStarted);
+  // Only those started while the leg's own Explorer tests ran: one his
+  // Explorer starts between them is his (found 2026-12-07).
+  const stopped = stopLeftoverLoaders(legStarted, readLoaderWindows(join(scratchDir('e2e-app'), LOADER_WINDOWS)));
   if (stopped.length > 0) console.log(`▶ the copy handler's loaders the leg started, stopped: pid ${stopped.join(', ')}`);
   const steps = restoreOwnerRegistry(owners);
   console.log(
@@ -236,6 +244,8 @@ layTrees(trees);
 emptied(dest);
 // The run's ledger of worked commands and controls (`e2e/app/fixtures.ts`), read by the inventory.
 rmSync(join(home, 'worked.jsonl'), { force: true });
+// When the leg's Explorer tests ran (`e2e/app/loader-windows.ts`), read when its loaders are stopped.
+rmSync(join(home, LOADER_WINDOWS), { force: true });
 console.log(`▶ fixture trees in ${trees}`);
 
 const report = join(REPO_ROOT, 'target', 'e2e-app', 'report.json');

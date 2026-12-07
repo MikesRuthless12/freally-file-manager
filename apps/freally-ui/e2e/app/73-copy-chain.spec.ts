@@ -28,6 +28,10 @@ import type { Page } from "@playwright/test";
 
 import { setClipboardFiles } from "./clipboard";
 import { ENV, expect, invoke, paths, test } from "./fixtures";
+import { recordLoaderWindows } from "./loader-windows";
+
+// The loaders these tests start are the leg's to stop; any other is the owner's.
+recordLoaderWindows();
 
 const REPO = resolve(process.cwd(), "..", "..");
 const RELEASE_EXE = join(REPO, "target", "x86_64-pc-windows-msvc", "release", "freally-file-manager.exe");
