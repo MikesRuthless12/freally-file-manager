@@ -376,3 +376,31 @@ Its legal check ran first (two agents at once, the night's record in
   held it), then green. Its measure is 23:30's: 6.33 s against 5.14 s, 19 %
   faster on the small tree (the benchmark tool's own `full` switch makes the
   same call). Kept; the app-level figure comes with the release build.
+- **6 Dec 23:55** Test: **how many workers, now.** With lever 1 in, at full
+  speed, three runs each, interleaved (Robocopy in the same rounds):
+
+  | Workers | 10,000 × 4 KB | 1,200 mixed (456 MB) |
+  |---|---|---|
+  | 4 | 4.42 s | 0.65 s |
+  | 8 | 4.28 s | **0.55 s** |
+  | 12 | 4.29 s | 0.57 s |
+  | 16 | **4.24 s** | 0.59 s |
+  | Robocopy `/MT:4` | 7.08 s | 1.02 s |
+  | Robocopy `/MT:8` | 6.07 s | 1.02 s |
+
+  Past four the gain is small now that the choke point is gone (the disk
+  and the system's own per-file work set the pace): eight is the best of
+  both trees, 3 % on the tiny files and 15 % on the mixed tree. **The
+  engine, at full speed with eight workers, copies the tiny files 1.42×
+  as fast as Robocopy's best here, and the mixed tree 1.85×.** ⚠ Only
+  for this round: Robocopy's own times moved a lot tonight (`/MT:4` took
+  4.06 s at 23:32 and 7.08 s here), so the figure to keep is the app's,
+  measured on a quiet PC, before anything is published.
+- **7 Dec 00:05** Coding, **lever 3: the worker count from the drives.**
+  The app's Auto (Settings ▸ Transfer ▸ Threads) was a fixed four, chosen
+  before anything was measured. Now each job's own two drives decide, from
+  a fixed table (`VolumeTopology::recommended_tree_workers`): eight from
+  NVMe to NVMe, the measured case; four for every other drive, as before;
+  and the slower side decides, so a hard disk is never read by eight
+  workers. A count the job, a drive's group or Settings names still wins.
+  Tests watched failing first (NVMe gave four), then green.

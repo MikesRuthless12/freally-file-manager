@@ -1837,6 +1837,13 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// How many files a tree copy works on at once: the count the job, its
+/// drive's group or Settings named, else what its own two drives take
+/// (17.5ak: eight from NVMe to NVMe, four otherwise).
+fn tree_workers(named: Option<usize>, src: &std::path::Path, dst: &std::path::Path) -> usize {
+    named.unwrap_or_else(|| freally_platform::topology::tree_workers_for(src, dst))
+}
+
 /// Phase 9 — insert the `jobs` row at job start. Returns `None` if
 /// history is disabled (e.g. in-memory `AppState` used by tests)
 /// or if the insert failed; the runner continues regardless.
@@ -1861,11 +1868,12 @@ async fn run_one(
         .await
         .map(|m| m.is_dir())
         .unwrap_or(false);
+    let workers = tree_workers(tree_concurrency, src, dst_path);
     let tree_options = |file: CopyOptions| TreeOptions {
         file,
         collision: collision_policy.clone(),
         on_error: error_policy,
-        concurrency: tree_concurrency.unwrap_or_else(|| TreeOptions::default().concurrency),
+        concurrency: workers,
         filters: filters.clone(),
         ..TreeOptions::default()
     };
@@ -2306,6 +2314,19 @@ mod preflight_tests {
             "a delete needs no destination"
         );
         assert!(preflight(JobKind::Verify, None).is_ok());
+    }
+
+    /// 17.5ak: a count the job, a drive's group or Settings name wins; with
+    /// none (Settings on Auto) the job's own two drives decide.
+    #[test]
+    fn a_named_worker_count_wins_and_auto_asks_the_jobs_drives() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let (src, dst) = (tmp.path().join("from"), tmp.path().join("to"));
+        assert_eq!(tree_workers(Some(3), &src, &dst), 3);
+        assert_eq!(
+            tree_workers(None, &src, &dst),
+            freally_platform::topology::tree_workers_for(&src, &dst)
+        );
     }
 }
 

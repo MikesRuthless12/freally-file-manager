@@ -143,6 +143,24 @@ impl VolumeTopology {
         }
     }
 
+    /// How many files a tree copy works on at once on this volume, when
+    /// the person left it to the app (Settings ▸ Transfer ▸ Threads, Auto).
+    /// A fixed table, never a measurement taken while copying (the legal
+    /// register's *The 17.5ak check*: a count adapted to measured copy
+    /// times is claimed by patents in force).
+    ///
+    /// NVMe takes eight: once a folder's volume was asked of the folder
+    /// itself, eight workers copied 10,000 files of 4 KB 3 % faster than
+    /// four and 1,200 mixed files 15 % faster, NVMe to NVMe (median of
+    /// three, 2026-12-06; twelve and sixteen no better). Nothing else was
+    /// measured, so every other volume keeps the four it had.
+    pub fn recommended_tree_workers(&self) -> usize {
+        match self.bus_type {
+            BusType::Nvme => 8,
+            _ => DEFAULT_TREE_WORKERS,
+        }
+    }
+
     /// True iff a same-file parallel-chunk copy is likely to **win**
     /// on this topology. Single-spindle NVMe / SATA / USB always
     /// regress (Phase 13c -25%/-76% measurements); only multi-spindle
@@ -189,6 +207,26 @@ impl VolumeTopology {
 /// `VolumeTopology::conservative_default`".
 pub fn probe(path: &Path) -> Option<VolumeTopology> {
     probe_impl(path)
+}
+
+/// A tree copy's workers before 17.5ak, and still every volume's but
+/// those the table names.
+pub const DEFAULT_TREE_WORKERS: usize = 4;
+
+/// How many files a tree copy from `src` to `dst` works on at once when
+/// the person left it to the app: the fewer of the two volumes' own
+/// numbers, so a slow side is never given more than it takes.
+pub fn tree_workers_for(src: &Path, dst: &Path) -> usize {
+    fewer_workers(probe(src), probe(dst))
+}
+
+/// The fewer of two volumes' tree workers; a volume not known counts as
+/// [`DEFAULT_TREE_WORKERS`].
+fn fewer_workers(src: Option<VolumeTopology>, dst: Option<VolumeTopology>) -> usize {
+    let workers = |t: Option<VolumeTopology>| {
+        t.map_or(DEFAULT_TREE_WORKERS, |t| t.recommended_tree_workers())
+    };
+    workers(src).min(workers(dst))
 }
 
 /// Returns `true` iff `path` is a Windows UNC path (SMB share). The
@@ -492,6 +530,49 @@ fn probe_impl(_path: &Path) -> Option<VolumeTopology> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    fn on(bus_type: BusType, media_class: MediaClass) -> VolumeTopology {
+        VolumeTopology {
+            bus_type,
+            media_class,
+            bytes_per_physical_sector: 4096,
+        }
+    }
+
+    /// 17.5ak (2026-12-06): with the volume asked of the folder itself,
+    /// eight workers copied 10,000 small files 3 % faster than four and a
+    /// mixed folder 15 % faster, NVMe to NVMe. Only NVMe was measured, so
+    /// every other volume keeps the four it had.
+    #[test]
+    fn nvme_takes_eight_workers_and_every_other_volume_keeps_four() {
+        assert_eq!(
+            on(BusType::Nvme, MediaClass::Ssd).recommended_tree_workers(),
+            8
+        );
+        for (bus, media) in [
+            (BusType::Sata, MediaClass::Ssd),
+            (BusType::Sata, MediaClass::Hdd),
+            (BusType::Usb, MediaClass::Unknown),
+            (BusType::Sd, MediaClass::Ssd),
+            (BusType::Smb, MediaClass::Unknown),
+            (BusType::Raid, MediaClass::Hdd),
+            (BusType::Other, MediaClass::Unknown),
+        ] {
+            assert_eq!(on(bus, media).recommended_tree_workers(), 4, "{bus:?}");
+        }
+    }
+
+    /// A hard disk read by eight workers at once seeks between them: the
+    /// slower side decides, and a side not known counts as four.
+    #[test]
+    fn the_slower_side_decides_the_workers() {
+        let nvme = Some(on(BusType::Nvme, MediaClass::Ssd));
+        let hdd = Some(on(BusType::Sata, MediaClass::Hdd));
+        assert_eq!(fewer_workers(nvme, nvme), 8);
+        assert_eq!(fewer_workers(hdd, nvme), 4);
+        assert_eq!(fewer_workers(nvme, hdd), 4);
+        assert_eq!(fewer_workers(None, nvme), 4);
+    }
 
     /// RC mark, 2026-11-18: the IOCTL's answer lands in a byte buffer
     /// with no alignment of its own; the descriptor is read from it

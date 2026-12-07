@@ -348,7 +348,13 @@ mod settings_job_options_tests {
             options.error_policy,
             freally_core::ErrorPolicy::Skip
         ));
-        assert!(options.tree_concurrency.is_some());
+        // Auto leaves it to each job's drives (17.5ak); a count Settings
+        // name reaches the job.
+        assert_eq!(options.tree_concurrency, None);
+        settings.transfer.concurrency = freally_settings::ConcurrencyChoice::Manual(6);
+        let options =
+            settings_job_options(&settings, &queues, Path::new("D:/to"), JobKind::Copy).unwrap();
+        assert_eq!(options.tree_concurrency, Some(6));
     }
 }
 
@@ -540,22 +546,18 @@ pub fn resolve_concurrency_for(
     {
         return Some(workers as usize);
     }
-    let auto_hint = platform_auto_concurrency_hint();
-    let n = match settings.transfer.concurrency {
-        ConcurrencyChoice::Auto => auto_hint,
-        ConcurrencyChoice::Manual(_) => settings.transfer.concurrency.resolved(auto_hint),
-    };
-    Some(n as usize)
-}
-
-fn platform_auto_concurrency_hint() -> u8 {
-    // `freally-platform::recommend_concurrency` takes src + dst
-    // paths; at enqueue time we don't have a single representative
-    // src/dst pair (we have a list). Use a simple 4-worker default
-    // that matches `DEFAULT_TREE_CONCURRENCY` — tuned further once
-    // Phase 13c measures whether bumping helps many-small-file
-    // trees.
-    4
+    match settings.transfer.concurrency {
+        // Auto: each job's own drives decide, where its source and its
+        // destination are known (`runner::tree_workers`, 17.5ak).
+        ConcurrencyChoice::Auto => None,
+        ConcurrencyChoice::Manual(_) => Some(
+            settings
+                .transfer
+                .concurrency
+                .resolved(freally_platform::topology::DEFAULT_TREE_WORKERS as u8)
+                as usize,
+        ),
+    }
 }
 
 /// Phase 14a — translate the persisted `FilterSettings` into the
