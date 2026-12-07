@@ -113,10 +113,10 @@ mod tests {
                 std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
             )
         };
-        (ok != 0).then(|| {
+        (ok != 0).then_some(
             state.ControlMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED != 0
-                && state.StateMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED == 0
-        })
+                && state.StateMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED == 0,
+        )
     }
 
     /// ⛔ Found 2026-12-06: Windows throttled a copy whose window was not
