@@ -6,8 +6,12 @@ The owner, going to bed (2026-12-06, about 8:45 PM CST): *"i want you to work on
 
 **Where the night stands (kept current after every finished task):**
 - ✅ **Step 2, the legal check, done 2026-12-06 23:10–23:40:** both agents at once; everything in 17.5ak clear but **one lever held** (the redraw slowed down during fast copies) and **one question about existing code** (the merge-move against Apple US 8,694,550: **flagged**; recommended: no change). ⚠ **The flag turns GitHub red by design:** `xtask`'s `release::tests::the_register_holds_no_open_flag` runs in `cargo test --workspace` on all three runners (and `ci:local`'s two legal gates), so every run's *clippy + test* fails on that one test until he chooses; every other test is read from the logs and reported apart. Not reworded and not switched off: the gate is his rule (*nothing flagged is released*). Both wait for him: `docs/legal/decisions-2026-12-06.md`.
-- **Step 1, GitHub:** run `47755293335` on `82083a0d`: 12 of 13 green so far (clippy + test macOS 17.9 min, Linux 19.0), Windows' clippy + test still running.
-- **Step 3, building 17.5ak:** the baseline measured (`Benchmarks-11-26.md` § 12); first lever under way: a folder's volume asked of the folder itself (the path walk was 2.45 ms an ask against 0.064 ms).
+- **Step 1, GitHub:** ✅ run `47755293335` on `82083a0d` (the last code before tonight): **13 of 13 green** (clippy + test macOS 17.9 min, Linux 19.0, Windows 25.5). From `5f01b9b1` on, every run's three *clippy + test* jobs fail on the one legal-gate test above and nothing else (macOS and Linux read: 178 test binaries passed, then `xtask`'s one red; the doc-tests after it don't run while the flag is open). Two slips of mine never reached a gate (rustfmt and clippy on tonight's code: their runs were replaced by the fixing push).
+- **Step 3, building 17.5ak** (`Benchmarks-11-26.md` § 12, every figure the median of three, timed outside the sandbox):
+  - ✅ **Lever 1, more workers no longer slower** (`0f1269f7`): a folder's volume read from the folder's own handle, not by walking its path (2.45 ms an ask against 0.064 ms). 16 workers 9.20 s → 6.08 s on 10,000 small files.
+  - ✅ **Lever 2, full speed while a job runs** (`c72a07e7`): Windows' power throttling off for the copier while any job runs (6.33 s → 5.14 s, 19 %).
+  - ✅ **Lever 3, Auto's worker count from the drives** (`ba512ce2`): eight NVMe to NVMe (3 % on tiny files, 15 % on the mixed tree), four elsewhere as before, the slower side deciding.
+  - Where the engine stands tonight (one noisy round): tiny files 4.28 s against Robocopy `/MT:8`'s 6.07 s, the mixed tree 0.55 s against 1.02 s. **Next:** the release build, then the app's own benchmark and the app leg (after Wavelyne's heavy turn, from 00:04); then the per-file looks (the after-look, the clash check).
 - Explorer's spinning core is **not ours**: Internet Download Manager's `IDMNetMon64.DLL` thread (§ 12).
 
 **The night, in order:**
