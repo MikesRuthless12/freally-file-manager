@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Niewydane]",
+  "changelog.cea1300bb2f4": "Zmieniono: przenoszenie do folderu, który już istnieje (wybór właściciela, 2026-12-07)",
+  "changelog.688012100c87": "**Przeniesienie folderu do folderu, który już istnieje, pozostawia opróżnione foldery źródłowe.** Każdy plik nadal jest przenoszony, a powiadomienie mówi, gdzie są opróżnione foldery, aby można je było usunąć, gdy nie będą już potrzebne. Metoda, która też je usuwa, jest opatentowana (US 8,694,550). Przenoszenie folderu w każde inne miejsce się nie zmienia.",
   "changelog.4bb384e12775": "Zmieniono: nic, co należy do innych (wybory właściciela, 2026-12-05)",
   "changelog.5b228b40fcce": "Przegląd całej aplikacji pod kątem patentów, praw autorskich i znaków towarowych (`docs/legal-review.md`) wykazał cztery funkcje, które zbliżały się do obowiązujących patentów. Właściciel wybrał, jak każda z nich się zmienia:",
   "changelog.1274403e9e2b": "**Serwer S3 obsługuje tylko programy na tym komputerze, bez hasła.** Nie sprawdza już podpisów żądań, których metoda (AWS Signature V4) jest opatentowana, i odrzuca każde żądanie wysłane przez stronę internetową, więc witryna otwarta w Twojej przeglądarce nie może się do niego dostać.",

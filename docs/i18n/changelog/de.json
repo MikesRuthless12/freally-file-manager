@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Unveröffentlicht]",
+  "changelog.cea1300bb2f4": "Geändert: Verschieben in einen Ordner, den es schon gibt (die Entscheidung des Inhabers, 2026-12-07)",
+  "changelog.688012100c87": "**Wird ein Ordner in einen schon vorhandenen verschoben, bleiben die Quellordner, die dabei leer werden, erhalten.** Jede Datei wird weiterhin verschoben, und ein Hinweis zeigt dir, wo die geleerten Ordner liegen, damit du sie löschen kannst, wenn du sie nicht mehr brauchst. Ein Verfahren, das sie auch löscht, ist patentiert (US 8,694,550). Das Verschieben eines Ordners an jeden anderen Ort bleibt unverändert.",
   "changelog.4bb384e12775": "Geändert: nichts, was anderen gehört (die Entscheidungen des Inhabers, 2026-12-05)",
   "changelog.5b228b40fcce": "Eine Prüfung der gesamten App auf Patente, Urheberrecht und Marken (`docs/legal-review.md`) fand vier Funktionen, die geltenden Patenten nahekamen. Der Inhaber hat entschieden, wie sich jede ändert:",
   "changelog.1274403e9e2b": "**Der S3-Server bedient nur Programme auf diesem Computer, ohne Passwort.** Er prüft keine Anfragesignaturen mehr, deren Verfahren (AWS Signature V4) patentiert ist, und er weist jede Anfrage einer Webseite ab, sodass eine in deinem Browser geöffnete Website ihn nicht erreichen kann.",

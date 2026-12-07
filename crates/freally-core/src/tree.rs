@@ -342,8 +342,57 @@ pub async fn move_tree(
     // some folders (empty from the start, never made at the destination),
     // and removing every empty source folder lost them (Gemini's review,
     // B-88). What a stopped move emptied stays, empty, and nothing is lost.
-    remove_emptied_dirs(src_dir).await;
+    if dst_taken {
+        // A merge leaves the source folders it emptied, and says so:
+        // Apple's US 8,694,550 (to about 2031-03-09) claims a merge that
+        // ends by deleting the emptied source folder (the owner's choice,
+        // 2026-12-07; `docs/legal/decisions-2026-12-06.md`, record 2).
+        // ⚠ Nor may a merge ever rename a source subfolder missing at the
+        // destination whole: that is the claim's other branch.
+        let folders = folders_without_files(src_dir).await;
+        if folders > 0 {
+            let _ = events
+                .send(CopyEvent::SourceFoldersKept {
+                    root: src_dir.to_path_buf(),
+                    folders,
+                })
+                .await;
+        }
+    } else {
+        // The job made the destination: nothing was merged into.
+        remove_emptied_dirs(src_dir).await;
+    }
     Ok(report)
+}
+
+/// How many folders under `root`, itself included, hold no file at any
+/// depth (links never followed).
+async fn folders_without_files(root: &Path) -> u64 {
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut folders = Vec::new();
+        let mut holding = std::collections::HashSet::new();
+        for entry in walkdir::WalkDir::new(&root)
+            .follow_root_links(false)
+            .into_iter()
+            .flatten()
+        {
+            if entry.file_type().is_dir() {
+                folders.push(entry.into_path());
+            } else {
+                let mut up = entry.path().parent();
+                while let Some(folder) = up {
+                    if !holding.insert(folder.to_path_buf()) || folder == root {
+                        break;
+                    }
+                    up = folder.parent();
+                }
+            }
+        }
+        folders.iter().filter(|f| !holding.contains(*f)).count() as u64
+    })
+    .await
+    .unwrap_or(0)
 }
 
 /// One file of a move: renamed where it can be (the same drive: nothing is

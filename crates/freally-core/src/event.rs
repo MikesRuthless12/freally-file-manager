@@ -258,6 +258,19 @@ pub enum CopyEvent {
         /// `"unknown"`).
         dst_fs: &'static str,
     },
+    /// A move into a folder that was already there (a merge) left the
+    /// source folders it emptied where they were, the root and every
+    /// nested one, rather than deleting them: Apple's US 8,694,550
+    /// claims a merge that ends by deleting the emptied source folder
+    /// (the owner's choice, 2026-12-07; `docs/legal/decisions-2026-12-06.md`,
+    /// record 2). Sent once, at the end of a whole move, so the person is
+    /// told the folders are left for them.
+    SourceFoldersKept {
+        /// The move's source folder.
+        root: PathBuf,
+        /// How many folders under it, itself included, hold no file.
+        folders: u64,
+    },
     /// Phase 24 — the destination filesystem couldn't accept some of
     /// the source's foreign metadata streams (e.g. macOS resource
     /// fork landing on a Linux ext4 share, Windows ADS landing on a
@@ -555,6 +568,10 @@ impl Clone for CopyEvent {
             CopyEvent::SparsenessNotSupported { dst_fs } => {
                 CopyEvent::SparsenessNotSupported { dst_fs }
             }
+            CopyEvent::SourceFoldersKept { root, folders } => CopyEvent::SourceFoldersKept {
+                root: root.clone(),
+                folders: *folders,
+            },
             CopyEvent::MetaTranslatedToAppleDouble { ext } => {
                 CopyEvent::MetaTranslatedToAppleDouble { ext: ext.clone() }
             }

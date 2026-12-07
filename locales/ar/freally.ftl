@@ -685,6 +685,8 @@ conflict-batch-profile-saved = تم حفظ ملف التعارضات الشخص�
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = الوجهة تملأ الملفات المتفرّقة
 sparse-not-supported-body = لا يدعم { $dst_fs } الملفات المتفرّقة. كُتبت الفجوات في المصدر على هيئة أصفار، لذا أصبحت الوجهة أكبر على القرص.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = تُركت مجلدات المصدر التي أُفرغت في مكانها: { $count }، في { $path }. احذفها عندما لا تعود بحاجة إليها.
 sparse-warning-densified = تم الحفاظ على التخطيط المتفرّق: نُسخت المقاطع المخصّصة فقط.
 sparse-warning-mismatch = عدم تطابق في التخطيط المتفرّق — قد تكون الوجهة أكبر من المتوقع.
 

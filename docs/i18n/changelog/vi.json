@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Chưa phát hành]",
+  "changelog.cea1300bb2f4": "Đã thay đổi: di chuyển vào một thư mục đã có sẵn (lựa chọn của chủ sở hữu, 2026-12-07)",
+  "changelog.688012100c87": "**Di chuyển một thư mục vào một thư mục đã có sẵn sẽ giữ lại các thư mục nguồn mà nó đã làm trống.** Mọi tệp vẫn được di chuyển, và một thông báo cho bạn biết các thư mục đã trống nằm ở đâu, để bạn xóa chúng khi không còn cần. Một cách làm xóa luôn cả chúng đã được cấp bằng sáng chế (US 8,694,550). Di chuyển thư mục đến bất kỳ nơi nào khác không thay đổi.",
   "changelog.4bb384e12775": "Đã thay đổi: không có gì của người khác (lựa chọn của chủ sở hữu, 2026-12-05)",
   "changelog.5b228b40fcce": "Một đợt kiểm tra toàn bộ ứng dụng về bằng sáng chế, bản quyền và nhãn hiệu (`docs/legal-review.md`) đã tìm thấy bốn tính năng tiến gần đến các bằng sáng chế còn hiệu lực. Chủ sở hữu đã chọn cách thay đổi cho từng tính năng:",
   "changelog.1274403e9e2b": "**Máy chủ S3 chỉ phục vụ các chương trình trên máy tính này, không cần mật khẩu.** Nó không còn kiểm tra chữ ký của các yêu cầu, mà phương pháp ký (AWS Signature V4) đã được cấp bằng sáng chế, và nó từ chối mọi yêu cầu do một trang web gửi, nên một trang đang mở trong trình duyệt của bạn không thể kết nối tới nó.",

@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Nog niet uitgebracht]",
+  "changelog.cea1300bb2f4": "Gewijzigd: verplaatsen naar een map die al bestaat (de keuze van de eigenaar, 2026-12-07)",
+  "changelog.688012100c87": "**Een map verplaatsen naar een map die al bestaat, laat de bronmappen staan die daarbij leeg raken.** Elk bestand wordt nog steeds verplaatst, en een melding vertelt je waar de geleegde mappen staan, zodat je ze kunt verwijderen wanneer je ze niet meer nodig hebt. Een werkwijze die ze ook verwijdert, is gepatenteerd (US 8,694,550). Een map ergens anders heen verplaatsen is ongewijzigd.",
   "changelog.4bb384e12775": "Gewijzigd: niets van iemand anders (de keuzes van de eigenaar, 2026-12-05)",
   "changelog.5b228b40fcce": "Een controle van de hele app op octrooien, auteursrecht en merken (`docs/legal-review.md`) vond vier functies die in de buurt kwamen van geldende octrooien. De eigenaar koos hoe elk ervan verandert:",
   "changelog.1274403e9e2b": "**De S3-server bedient alleen programma's op deze computer, zonder wachtwoord.** Hij controleert geen handtekeningen van verzoeken meer, waarvan de methode (AWS Signature V4) gepatenteerd is, en hij weigert elk verzoek dat een webpagina doet, zodat een site die in je browser openstaat hem niet kan bereiken.",

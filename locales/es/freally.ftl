@@ -685,6 +685,8 @@ conflict-batch-profile-saved = Perfil de conflictos guardado
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = El destino rellena los archivos dispersos
 sparse-not-supported-body = { $dst_fs } no admite archivos dispersos. Los huecos del origen se escribieron como ceros, así que el destino ocupa más en disco.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Carpetas de origen vaciadas que se mantienen: { $count }, en { $path }. Elimínelas cuando ya no las necesite.
 sparse-warning-densified = Estructura dispersa conservada: solo se copiaron las extensiones asignadas.
 sparse-warning-mismatch = Discrepancia en la estructura dispersa — el destino puede ser más grande de lo esperado.
 

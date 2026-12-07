@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Non ancora uscito]",
+  "changelog.cea1300bb2f4": "Modificato: spostare in una cartella che esiste già (la scelta del proprietario, 2026-12-07)",
+  "changelog.688012100c87": "**Spostare una cartella in una che esiste già lascia le cartelle di origine che ha svuotato.** Ogni file viene ancora spostato, e un avviso ti dice dove sono le cartelle svuotate, così puoi eliminarle quando non ti servono più. Un metodo che le elimina anche è brevettato (US 8,694,550). Spostare una cartella in qualsiasi altro posto non cambia.",
   "changelog.4bb384e12775": "Modificato: niente che appartenga ad altri (le scelte del proprietario, 2026-12-05)",
   "changelog.5b228b40fcce": "Un controllo dell'intera app su brevetti, diritto d'autore e marchi (`docs/legal-review.md`) ha trovato quattro funzioni che si avvicinavano a brevetti in vigore. Il proprietario ha scelto come cambia ciascuna:",
   "changelog.1274403e9e2b": "**Il server S3 serve solo i programmi di questo computer, senza password.** Non verifica più le firme delle richieste, il cui metodo (AWS Signature V4) è brevettato, e rifiuta qualsiasi richiesta fatta da una pagina web, così un sito aperto nel tuo browser non può raggiungerlo.",

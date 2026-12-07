@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Unreleased]",
+  "changelog.cea1300bb2f4": "Changed: a move into a folder that's already there (the owner's choice, 2026-12-07)",
+  "changelog.688012100c87": "**Moving a folder into one that's already there leaves the source folders it emptied.** Every file still moves, and a notice tells you where the emptied folders are, so you can delete them when you no longer need them. A method that also deletes them is patented (US 8,694,550). Moving a folder anywhere else is unchanged.",
   "changelog.4bb384e12775": "Changed: nothing of anyone else's (the owner's choices, 2026-12-05)",
   "changelog.5b228b40fcce": "A check of the whole app for patents, copyright and trademarks (`docs/legal-review.md`) found four features that came near patents in force. The owner chose how each changes:",
   "changelog.1274403e9e2b": "**The S3 server serves only programs on this computer, without a password.** It no longer checks request signatures, whose method (AWS Signature V4) is patented, and it refuses any request a web page makes, so a site open in your browser can't reach it.",

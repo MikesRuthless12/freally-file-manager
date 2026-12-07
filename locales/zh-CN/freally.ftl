@@ -685,6 +685,8 @@ conflict-batch-profile-saved = 冲突配置文件已保存
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = 目标会填充稀疏文件
 sparse-not-supported-body = { $dst_fs } 不支持稀疏文件。源中的空洞被写为零，因此目标在磁盘上占用更大。
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = 已清空的源文件夹保留在原处：{ $count } 个，位于 { $path }。不再需要时请自行删除。
 sparse-warning-densified = 已保留稀疏布局：仅复制了已分配的区段。
 sparse-warning-mismatch = 稀疏布局不匹配 — 目标在磁盘上的占用可能比预期更大。
 

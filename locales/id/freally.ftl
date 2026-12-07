@@ -685,6 +685,8 @@ conflict-batch-profile-saved = Profil konflik disimpan
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = Tujuan mengisi penuh berkas sparse
 sparse-not-supported-body = { $dst_fs } tidak mendukung berkas sparse. Lubang pada sumber ditulis sebagai nol, sehingga tujuan lebih besar di disk.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Folder sumber yang dikosongkan dibiarkan di tempatnya: { $count }, di { $path }. Hapus jika sudah tidak diperlukan.
 sparse-warning-densified = Tata letak sparse dipertahankan: hanya extent teralokasi yang disalin.
 sparse-warning-mismatch = Ketidakcocokan tata letak sparse — tujuan mungkin lebih besar dari yang diharapkan.
 

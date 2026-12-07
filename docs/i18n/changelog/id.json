@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Belum dirilis]",
+  "changelog.cea1300bb2f4": "Diubah: memindahkan ke folder yang sudah ada (pilihan pemilik, 2026-12-07)",
+  "changelog.688012100c87": "**Memindahkan folder ke folder yang sudah ada membiarkan folder sumber yang dikosongkannya.** Setiap file tetap dipindahkan, dan sebuah pemberitahuan menunjukkan letak folder yang dikosongkan, agar Anda dapat menghapusnya saat tidak diperlukan lagi. Cara yang juga menghapusnya dipatenkan (US 8,694,550). Memindahkan folder ke tempat lain tidak berubah.",
   "changelog.4bb384e12775": "Diubah: tidak ada milik orang lain (pilihan pemilik, 2026-12-05)",
   "changelog.5b228b40fcce": "Pemeriksaan seluruh aplikasi terkait paten, hak cipta, dan merek dagang (`docs/legal-review.md`) menemukan empat fitur yang mendekati paten yang masih berlaku. Pemilik memilih bagaimana masing-masing berubah:",
   "changelog.1274403e9e2b": "**Server S3 hanya melayani program di komputer ini, tanpa kata sandi.** Server ini tidak lagi memeriksa tanda tangan permintaan, yang metodenya (AWS Signature V4) dipatenkan, dan menolak setiap permintaan yang dibuat oleh halaman web, sehingga situs yang terbuka di peramban Anda tidak dapat menjangkaunya.",

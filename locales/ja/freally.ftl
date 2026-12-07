@@ -685,6 +685,8 @@ conflict-batch-profile-saved = 競合プロファイルを保存しました
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = コピー先がスパースファイルを埋めます
 sparse-not-supported-body = { $dst_fs } はスパースファイルをサポートしていません。ソース内の穴がゼロとして書き出されたため、コピー先はディスク上で大きくなっています。
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = 空になった移動元フォルダーはそのまま残しました: { $count } 個、{ $path } 内。不要になったら削除してください。
 sparse-warning-densified = スパースレイアウトを保持しました: 割り当て済みエクステントのみがコピーされました。
 sparse-warning-mismatch = スパースレイアウトの不一致 — コピー先が予想より大きくなっている可能性があります。
 

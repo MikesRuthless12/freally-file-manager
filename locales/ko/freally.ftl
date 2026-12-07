@@ -685,6 +685,8 @@ conflict-batch-profile-saved = 충돌 프로필 저장됨
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = 대상이 희소 파일을 채웁니다
 sparse-not-supported-body = { $dst_fs }은(는) 희소 파일을 지원하지 않습니다. 원본의 빈 공간이 0으로 기록되어 대상이 디스크상에서 더 큽니다.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = 비워진 원본 폴더를 그대로 두었습니다: { $count }개, { $path } 안. 더 이상 필요 없으면 삭제하세요.
 sparse-warning-densified = 희소 레이아웃 보존됨: 할당된 익스텐트만 복사되었습니다.
 sparse-warning-mismatch = 희소 레이아웃 불일치 — 대상이 예상보다 클 수 있습니다.
 

@@ -58,6 +58,7 @@ import {
   type JobDto,
   type JobFailedDto,
   type ProvenanceManifestDto,
+  type SourceFoldersKeptDto,
   type JobIdDto,
   type JobProgressDto,
   type PinnedDestinationDto,
@@ -1420,6 +1421,12 @@ export async function initStores(): Promise<() => void> {
       });
       pushToast("success", `${t("provenance-job-completed-title")}: ${body}`, 8000);
       if (p.stampError) pushToast("info", t("provenance-stamp-failed", { reason: p.stampError }), 8000);
+    }),
+    // A move into a folder already there leaves the source folders it
+    // emptied (the owner's choice, 2026-12-07: Apple's US 8,694,550 claims
+    // a merge that deletes them), and says so, for the person to remove.
+    onEvent<SourceFoldersKeptDto>(EVENTS.sourceFoldersKept, (p) => {
+      pushToast("info", t("move-folders-kept", { count: formatCount(p.folders), path: p.root }), 10000);
     }),
     onEvent<JobFailedDto>(EVENTS.jobFailed, (p) => {
       updateJob(p.id, (job) => ({

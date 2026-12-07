@@ -5,6 +5,10 @@ All notable changes to Freally File Manager, newest first. Every version here is
 
 ## [Unreleased]
 
+### Changed: a move into a folder that's already there (the owner's choice, 2026-12-07)
+
+- **Moving a folder into one that's already there leaves the source folders it emptied.** Every file still moves, and a notice tells you where the emptied folders are, so you can delete them when you no longer need them. A method that also deletes them is patented (US 8,694,550). Moving a folder anywhere else is unchanged.
+
 ### Changed: nothing of anyone else's (the owner's choices, 2026-12-05)
 
 A check of the whole app for patents, copyright and trademarks (`docs/legal-review.md`) found four features that came near patents in force. The owner chose how each changes:

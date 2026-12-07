@@ -685,6 +685,8 @@ conflict-batch-profile-saved = Conflictprofiel opgeslagen
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = Bestemming vult sparse-bestanden op
 sparse-not-supported-body = { $dst_fs } ondersteunt geen sparse-bestanden. Gaten in de bron zijn als nullen weggeschreven, dus de bestemming is groter op schijf.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Geleegde bronmappen laten staan: { $count }, in { $path }. Verwijder ze wanneer u ze niet meer nodig hebt.
 sparse-warning-densified = Sparse-indeling behouden: alleen toegewezen extents zijn gekopieerd.
 sparse-warning-mismatch = Verschil in sparse-indeling — bestemming kan groter zijn dan verwacht.
 

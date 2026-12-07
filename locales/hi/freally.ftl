@@ -685,6 +685,8 @@ conflict-batch-profile-saved = टकराव प्रोफ़ाइल स�
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = गंतव्य स्पार्स फ़ाइलों को भर देता है
 sparse-not-supported-body = { $dst_fs } स्पार्स फ़ाइलों का समर्थन नहीं करता। स्रोत के होल्स शून्य के रूप में लिखे गए, इसलिए गंतव्य डिस्क पर बड़ा है।
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = खाली हुए स्रोत फ़ोल्डर अपनी जगह छोड़ दिए गए: { $count }, { $path } में। ज़रूरत न होने पर उन्हें हटा दें।
 sparse-warning-densified = स्पार्स लेआउट संरक्षित: केवल आवंटित एक्सटेंट कॉपी किए गए।
 sparse-warning-mismatch = स्पार्स लेआउट बेमेल — गंतव्य अपेक्षा से बड़ा हो सकता है।
 

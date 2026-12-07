@@ -1,6 +1,6 @@
 /** Move: a dropped folder arrives whole and leaves its source. */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { drop, expect, paths, test } from "./fixtures";
@@ -34,9 +34,11 @@ test("move: a folder moved into one already there merges; a clash skipped keeps 
   const src = join(base, "Merge");
   const out = join(base, "out");
   mkdirSync(join(src, "sub"), { recursive: true });
+  mkdirSync(join(src, "fresh"), { recursive: true });
   mkdirSync(join(out, "Merge", "sub"), { recursive: true });
   writeFileSync(join(src, "a.txt"), "new a\n");
   writeFileSync(join(src, "sub", "b.txt"), "new b\n");
+  writeFileSync(join(src, "fresh", "c.txt"), "new c\n");
   writeFileSync(join(out, "Merge", "sub", "b.txt"), "old b\n");
 
   await drop(page, [src]);
@@ -58,6 +60,14 @@ test("move: a folder moved into one already there merges; a clash skipped keeps 
   expect(existsSync(join(src, "a.txt"))).toBe(false);
   expect(readFileSync(join(out, "Merge", "sub", "b.txt"), "utf8")).toBe("old b\n");
   expect(readFileSync(join(src, "sub", "b.txt"), "utf8"), "the skipped file's only new copy").toBe("new b\n");
+  // A merge leaves the source folders it emptied, and says so (the owner's
+  // choice, 2026-12-07: Apple's US 8,694,550 claims a merge that deletes
+  // them). The missing folder was made at the destination, never moved whole.
+  expect(readFileSync(join(out, "Merge", "fresh", "c.txt"), "utf8")).toBe("new c\n");
+  expect(readdirSync(join(src, "fresh")), "the emptied folder is left, empty").toEqual([]);
+  await expect(
+    page.locator(".toast").filter({ hasText: "Emptied source folders left in place: 1, in" }).last(),
+  ).toBeVisible();
 });
 
 test("copy: one file dropped onto a folder that has it is asked about, never replaced unasked @copy.single-clash", async ({

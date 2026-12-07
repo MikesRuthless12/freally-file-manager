@@ -1466,6 +1466,16 @@ async fn forward_events(
                     },
                 );
             }
+            CopyEvent::SourceFoldersKept { root, folders } => {
+                let _ = app.emit(
+                    crate::ipc::EVENT_SOURCE_FOLDERS_KEPT,
+                    crate::ipc::SourceFoldersKeptDto {
+                        job_id: id.as_u64(),
+                        root: root.to_string_lossy().into_owned(),
+                        folders,
+                    },
+                );
+            }
             CopyEvent::MetaTranslatedToAppleDouble { ext } => {
                 let _ = app.emit(
                     EVENT_META_TRANSLATED_TO_APPLEDOUBLE,

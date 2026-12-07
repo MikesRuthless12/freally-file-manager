@@ -1,3 +1,19 @@
+## ▶▶▶▶ THE DAY, 2026-12-07: the owner back; his three choices; today's task list (kept current after every task)
+
+The owner, back at about 07:30 and here for a while (his words): *"as far as the leftover test for the title-bar, go ahead and redo that now, and ensure it is green. as far as the not tried speed improvement, go ahead and try it and then test it with our own benchmarks to see if there is any improvement whatsoever"*; *"the firewall prompt i allowed already for Wavelyne"*; *"if you need to do another release build then i don't mind, just do that last for now. after you do the improvements and do another release build, i will start a new session and we will start the next phase"*; *"as far as the github, apple patent, and the right build version for what is waiting for me, i trust your instincts on all 3, i just want to ensure that the patent is fully cleared of any wrongdoing on my side, and i want to ensure that dropping the idea for drawing rows and the 100 ms, is the right move!"*; *"I also want to ensure that our file copier/mover is just as fast as Windows because i know that robocopy is faster than Windows and i want to ensure that mine beats both, if at all possible on as many tests as possible"*; then *"ensure that you create a full tasklist and complete it fully before i start a new session"*.
+
+**Today's task list** (each finished task ticked here, committed and pushed):
+1. ✅ **The title bar's test, green** (08:00, `app-leg-only-20261207-0800.log`): `@look.caption` passed (3.7 s; 5 passed, 1 skipped, 12.2 s against last night's 4 passed and 1 red in 16.0 s). The prompt answered, the bar reads the theme's ground in dark and light.
+2. ✅ **His three choices, recorded and built:**
+   - **17.5ak-H2 (Apple US 8,694,550): changed, so no reading of the claim applies.** A move into a folder already there now leaves the source folders it emptied and says so (claim 1's last step, deleting the emptied source folder, is never performed; nor its whole-subfolder move). Record 2 in `docs/legal/decisions-2026-12-06.md`, the register (**changed**), 17.5ak-H2, the guide, the changelogs. The legal gate is green, so GitHub's three *clippy + test* jobs go green with it.
+   - **17.5ak-H1: dropped.** Today's fixed 100 ms stays (it costs a copy nothing, and a fixed rate is outside every claim of the family).
+   - **17.5l and 17.5m: in Phase 17.5, next, before its closeout and the next tag** (the v1 line's RC mark, owed since `v1.0.0`; the second WebKit run stays at `v2.0.0-rc`).
+3. ☐ **One blocking call per small file**, tried and measured against today's engine with our own benchmarks; kept only if it wins.
+4. ☐ **Windows' own copy in the benchmark** (Explorer's copy engine) beside Robocopy, for copies and moves; any test where the app is behind, worked on.
+5. ☐ **The release build, last**; the app's benchmarks and the changed specs on it; the target cleaned; the release exe left at HEAD (Explorer's paste runs it); this block, the bug-fix log and GitHub's run reported gate by gate.
+
+**Where the day stands:** Wavelyne (`freally-wavelyne-5c`) has no heavy job running or planned and asked to be told when the release build and its clean end. 08:09: 20.2 GB RAM free, C: 283.5 GB free.
+
 ## ▶▶▶▶ OVERNIGHT, 2026-12-06 from 10 PM CST to 2026-12-07 afternoon: a fresh File Manager session, unattended (the owner's word)
 
 The owner, going to bed (2026-12-06, about 8:45 PM CST): *"i want you to work on anything you need to including the next phase if you can or next 2 phases if you think you can and keep going until around tomorrow morning early or maybe tomorrow afternoon before i get back"*. He opens a fresh session for it (this one had run since 2026-12-05). His usage resets at 10 PM CST.
@@ -11,17 +27,17 @@ The owner, going to bed (2026-12-06, about 8:45 PM CST): *"i want you to work on
 
 **GitHub, gate by gate, the last run** (`47815088923` on `9681c1e3`, every code change of the night in it): rustfmt 0.3 min ✅, cargo-audit 0.5 ✅, overlay Escape-to-close 0.6 ✅, i18n key parity 0.7 ✅, cargo-vet 0.6 ✅, the GNOME Files extension 0.5 ✅, cargo-deny 1.2 ✅, Tauri debug build Linux 2.9 ✅, Windows 3.2 ✅, macOS 3.8 ✅; clippy + test macOS 16.3 ❌, Linux 18.3 ❌, Windows 25.8 ❌, each **only** on the legal-gate test (176 test binaries passed first on each, the review's new runner test among them). **10 of 13.** The run before it (`5a99df7a`) the same, 10 of 13. Earlier runs in *Step 1* below; every run tonight from `5f01b9b1` on is **10 of 13**: rustfmt, cargo-audit, cargo-deny, cargo-vet, i18n key parity, the overlay, the GNOME Files extension and the three Tauri builds green; the three *clippy + test* (Linux, macOS, Windows) red **only** on `xtask`'s legal-gate test, by design while H2 waits (176 test binaries pass before it on each runner).
 
-**Waiting for his choice:**
+**Waiting for his choice** (✅ all three answered on 2026-12-07: *THE DAY*, above):
 1. **17.5ak-H2, FLAGGED: the existing merge-move** (Apple US 8,694,550, to about 2031-03-09; record 2 in `docs/legal/decisions-2026-12-06.md`). Ours moves file by file and never moves a missing subfolder whole, so claim 1 as a whole is never performed; only a conditional reading of its "when…" steps could match one kind of run. Ways, free first: **no change (recommended)**; leave the emptied source folders after such a move (the claim's last step never done; speed the same; empty folders left behind); with that, clashing files copied then deleted (about 5 s per 10 GB on NVMe); wait until 2031; a licence, for later. **Until he chooses, GitHub's three clippy + test jobs stay red on that one test and nothing is released.**
 2. **17.5ak-H1, HELD: the rows redrawn less often during fast copies** (the Skype/Microsoft family, to about 2031; record 1). Now measured: today's 100 ms costs a fast copy nothing (4.976 s against 4.981 s with a fixed 250 ms). **Recommended: keep 100 ms and drop the item.** The other ways (a fixed four a second; a rate in Settings; a rate fixed per job; wait; a licence) win nothing.
 3. **17.5l and 17.5m** (the WebKit leg, the RC mark) say they belong at `v1.0.0-rc`, but the ladder has `v1.0.0` and `v1.1.0` done and no RC rung: which rung carries them is his.
 
 **Also his:**
 - Explorer's spinning core is **Internet Download Manager's** thread (`IDMNetMon64.DLL`), not ours: close or update it, or keep it out of Explorer.
-- A **Windows Security prompt** ("allow public and private networks… Freally Wavelyne") is open on his screen, from Wavelyne's test run; both sessions left it for him.
+- A **Windows Security prompt** ("allow public and private networks… Freally Wavelyne") is open on his screen, from Wavelyne's test run; both sessions left it for him. ✅ He allowed it (2026-12-07).
 - Explorer's **copy handler is set to Freally** in his registry, pointing at this repository's release build, with its loader in `Run` (probably his own earlier choice, 17.5ag; left exactly as found).
-- Re-run `@look.caption` alone once that prompt is answered: `node apps/freally-ui/scripts/e2e-app.mjs --no-build -- --grep=@look.caption`.
-- Wavelyne's fleet question on public-domain composers' names (answered "unsure: his", both clean options written up in Wavelyne's session).
+- Re-run `@look.caption` alone once that prompt is answered: `node apps/freally-ui/scripts/e2e-app.mjs --no-build -- --grep=@look.caption`. ✅ Green on 2026-12-07 (*THE DAY*).
+- Wavelyne's fleet question on public-domain composers' names (answered "unsure: his", both clean options written up in Wavelyne's session). ✅ Answered by him in Wavelyne's chat on 2026-12-07 (the global rule *Names that are free and legal to use stay*); nothing of File Manager's uses such a name.
 - GitHub Support ticket #5109049 (from 6 Dec) is still his to watch.
 
 **State when the night began (2026-12-06, 10 PM):** everything below this block was done. GitHub's three runners were 13 of 13 green on `5adf0739`; the last pushes (`82083a0d`, the WebDAV/HTTP DNS-rebinding fix, and `2bc9411a`, the bug-fix log) were running on GitHub. Support ticket #5109049 is open (his to watch). No heavy job of this repo is running.
@@ -43,7 +59,7 @@ The owner, going to bed (2026-12-06, about 8:45 PM CST): *"i want you to work on
   - ✅ **The redraw's cost, the figure record 1 owed** (05:19–05:26): the release app built twice (today's 100 ms; a fixed 250 ms built only to measure, never committed), four interleaved rounds: 10,000 small files **4.976 s against 4.981 s**, the mixed tree 0.707 s against 0.750 s. Today's redraw costs a fast copy nothing, so the held lever has nothing to win: recommended, keep 100 ms and drop it (record 1, the register, 17.5ak-H1). Then the release app rebuilt from HEAD (13.8 min; its bundle checked: `ACTIVITY_FLUSH_MS` 100) and the target cleaned (4.6 GB).
   - ✅ **17.5ak done** (its Done note in the roadmap): what was built, measured, not taken and not tried, each with its figure or reason. Its two items for him are tasks of their own: **17.5ak-H1** (held) and **17.5ak-H2** (flagged).
   - ✅ **The night's code reviewed, in slices, by this session** (`/simplify`, `/code-review`, `/security-review` each slice, 05:45–05:58): (1) the volume asked by handle and the full-speed guard: no finding but one reuse (`tree_bench` held its own copy of the throttling call: now the shared guard, `96318ce8`); (2) the worker count: **a finding, fixed** (`0cc56ed7`): every job asked its drives on the async runtime, a single file too, so a share that doesn't answer could hold a runtime thread for its whole timeout; now only a folder on Auto asks, on a blocking thread (test watched failing, then green; the app crate's 511 library tests pass, clippy clean); (3) the small-files test's rotation: none; (4) the leg's registry harness: none (no injection; only the user's own hive and processes).
-  - ⚠ **Not ticked, his to place:** 17.5l (the WebKit leg) and 17.5m (the RC mark) say they belong at the `v1.0.0-rc` rung, but `docs/ladder.json` has `v1.0.0` and `v1.1.0` done and no RC or planned rung; which rung carries them is his choice, so neither was started.
+  - ⚠ **Not ticked, his to place:** 17.5l (the WebKit leg) and 17.5m (the RC mark) say they belong at the `v1.0.0-rc` rung, but `docs/ladder.json` has `v1.0.0` and `v1.1.0` done and no RC or planned rung; which rung carries them is his choice, so neither was started. ✅ Placed 2026-12-07: next in Phase 17.5 (*THE DAY*).
   - Wavelyne's session is now `freally-wavelyne-5c` (it was `freally-wavelyne-db` when this block was written).
   - ✗ **Two per-file looks not taken, for safety** (§ 12, 00:15): skipping the clash check in a folder the job made itself (a case-folding or short-name clash would go unnoticed) and taking the after-look from the source's open handle (a move during an atomic save could delete the new version it never copied). Both stay as they are.
 - The bug-fix log harvested after each fix: 393 fixes (tonight's seven: the volume walk, rustfmt, clippy, the Windows speed-floor flake, the app leg's registry, the `serde_json` advisories, the drives asked on the runtime).
@@ -2293,7 +2309,7 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
           115 (`@look.caption`: a firewall prompt from another session's run held the foreground); the
           platform's tests green on GitHub's three runners (only the legal-gate test red, by design).
           The site and README keep 22 Nov's quiet-PC figures until a quiet PC measures again.
-  - [ ] **17.5ak-H1 — HELD for the owner's choice: the file rows redrawn less often during very fast
+  - [x] **17.5ak-H1 — DROPPED, the owner's choice of 2026-12-07 (was held): the file rows redrawn less often during very fast
         copies** (the 2026-12-06 night's check; `docs/legal/decisions-2026-12-06.md`, record 1). A redraw
         that slows down when events come fast reads near Skype/Microsoft's US 8,345,600, 9,514,627,
         10,509,679 and EP 2,449,459 (in force to about 2031-03-23). Not built; today's fixed 100 ms
@@ -2303,13 +2319,41 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         100 ms costs a fast copy nothing (10,000 small files 4.976 s against 4.981 s with a fixed 250 ms,
         medians of four, the release app both ways), so the lever has nothing to win; recommended: keep
         100 ms and drop the item.
-  - [ ] **17.5ak-H2 — FLAGGED, a question for the owner: the existing merge-move** (record 2). Moving a
+        **✅ Decided 2026-12-07** (his words: *"i trust your instincts on all 3 … i want to ensure that
+        dropping the idea for drawing rows and the 100 ms, is the right move!"*): **dropped; today's fixed
+        100 ms stays.** It is the right move on three counts: it costs a copy nothing (measured above), a
+        fixed rate is outside every claim of the family (their one element is a delay that adjusts with
+        the events' timing), and a finished file shows within a tenth of a second. Nothing built, nothing
+        in the app changes (record 1, the register).
+  - [x] **17.5ak-H2 — CHANGED, the owner's choice of 2026-12-07 (was flagged): the existing merge-move** (record 2). Moving a
         folder into one that already exists, file by file, then removing the emptied source folders,
         meets Apple's US 8,694,550 (in force to about 2031-03-09) only on one conditional reading of
         claim 1. His choices, free first: no change (recommended); leave the emptied source folders
         after such a move; with that, clashing files replaced by copy-then-delete; wait until 2031; a
         licence, for later. ⚠ Until he chooses, the register holds it **flagged**: nothing is released,
         and GitHub's three *clippy + test* jobs fail on `xtask`'s legal-gate test by design.
+        **✅ Decided and built 2026-12-07** (his words: *"i trust your instincts on all 3, i just want to
+        ensure that the patent is fully cleared of any wrongdoing on my side"*): no change would have
+        left the narrow reading open, so **the second way was taken: a move into a folder already there
+        leaves the source folders it emptied (the root and every nested one), and the app says so.**
+        Claim 1's last step (delete the source folder once its items are gone) is then never performed,
+        and with the missing-subfolder branch never performed either, two of its steps are absent on any
+        reading. `tree.rs::move_tree` (`folders_without_files`, `CopyEvent::SourceFoldersKept`), the
+        window's notice (`move-folders-kept`, 18 languages), the command line's note; a move into a
+        folder the job makes still tidies its source (not a merge). The third way is not needed with it.
+        *Verify:* `move_keeps_what_it_did_not_move.rs` (the merge test watched failing first: the source
+        folder was deleted), the app leg's `@copy.move-merge` on the release build, the legal gate green
+        (`scripts/check-legal-flags.mjs`, `xtask`'s register test), GitHub's three *clippy + test* green.
+        ⚠ Never, while the patent is in force: a whole missing subfolder renamed inside a merge, or the
+        app removing a merge's emptied folders (a clean-up button included).
+  - **17.5l and 17.5m placed, 2026-12-07** (the owner: *"the right build version for what is waiting for
+        me, i trust your instincts"*): **both stay here, in Phase 17.5, as its next tasks, before its
+        closeout (17.5h) and before the next tag.** They are the v1 line's RC mark, owed since `v1.0.0`
+        and `v1.1.0` were tagged with only part 1 of 17.5m done (2026-11-21), and the first of the two
+        WebKit runs his rule asks for (*"i need to test for linux and mac"*, twice); the second stays at
+        `v2.0.0-rc`. Pushing them to `v2.0.0-rc` would leave the public v1 line without its whole-tree
+        review, its wiring check and its WebKit run. `docs/ladder.json` lists released tags only, so no
+        rung is added; the tag after 17.5h is named when it is cut.
   - [ ] **17.5l — THE WEBKIT LEG: every feature tested fast in WebKit (Takelight's way) in the Linux CI,
         the WebKit rules, and the red tests re-run by themselves** (owner,
         2026-10-24: *"can you add this beta webkit playwright leg to each one of

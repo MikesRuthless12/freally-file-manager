@@ -334,6 +334,15 @@ fn pump_event(
             bytes_acc.fetch_max(bytes, Relaxed);
             files_acc.fetch_max(files, Relaxed);
         }
+        CopyEvent::SourceFoldersKept { ref root, folders } => {
+            // A move into a folder already there leaves the source
+            // folders it emptied (Apple's US 8,694,550; the owner's
+            // choice, 2026-12-07), and says so.
+            let _ = writer.human(&format!(
+                "note: emptied source folders left in place: {folders}, in {}",
+                root.display()
+            ));
+        }
         CopyEvent::FileError { ref err } | CopyEvent::Failed { ref err } => {
             errors_acc.fetch_add(1, Relaxed);
             let _ = writer.emit(JsonEventKind::Error {

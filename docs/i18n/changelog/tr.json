@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Yayımlanmadı]",
+  "changelog.cea1300bb2f4": "Değiştirildi: zaten var olan bir klasöre taşıma (uygulama sahibinin seçimi, 2026-12-07)",
+  "changelog.688012100c87": "**Bir klasörü zaten var olan bir klasöre taşımak, boşalttığı kaynak klasörleri yerinde bırakır.** Her dosya yine taşınır ve bir bildirim boşaltılan klasörlerin nerede olduğunu söyler; artık gerekmediğinde onları silebilirsiniz. Onları da silen bir yöntem patentlidir (US 8,694,550). Bir klasörü başka herhangi bir yere taşımak değişmedi.",
   "changelog.4bb384e12775": "Değiştirildi: başkasına ait hiçbir şey yok (uygulama sahibinin seçimleri, 2026-12-05)",
   "changelog.5b228b40fcce": "Uygulamanın tamamında patentler, telif hakkı ve ticari markalar için yapılan bir denetim (`docs/legal-review.md`), yürürlükteki patentlere yaklaşan dört özellik buldu. Uygulama sahibi her birinin nasıl değişeceğini seçti:",
   "changelog.1274403e9e2b": "**S3 sunucusu yalnızca bu bilgisayardaki programlara, parolasız hizmet verir.** Yöntemi (AWS Signature V4) patentli olan istek imzalarını artık denetlemez ve bir web sayfasının yaptığı her isteği reddeder; böylece tarayıcınızda açık bir site ona ulaşamaz.",

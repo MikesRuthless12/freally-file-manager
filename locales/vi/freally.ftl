@@ -685,6 +685,8 @@ conflict-batch-profile-saved = Đã lưu hồ sơ xung đột
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = Đích lấp đầy tệp thưa
 sparse-not-supported-body = { $dst_fs } không hỗ trợ tệp thưa. Các lỗ trống trong nguồn được ghi ra dưới dạng số không, nên đích chiếm nhiều dung lượng đĩa hơn.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Các thư mục nguồn đã trống được giữ nguyên: { $count }, trong { $path }. Hãy xóa chúng khi không còn cần.
 sparse-warning-densified = Đã giữ bố cục thưa: chỉ sao chép các vùng đã cấp phát.
 sparse-warning-mismatch = Bố cục thưa không khớp — đích có thể lớn hơn dự kiến.
 

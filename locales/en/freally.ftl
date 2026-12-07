@@ -681,6 +681,8 @@ conflict-batch-profile-saved = Conflict profile saved
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = Destination fills sparse files
 sparse-not-supported-body = { $dst_fs } does not support sparse files. Holes in the source were written out as zeros, so the destination is larger on disk.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Emptied source folders left in place: { $count }, in { $path }. Remove them when you no longer need them.
 sparse-warning-densified = Sparse layout preserved: only allocated extents were copied.
 sparse-warning-mismatch = Sparse layout mismatch — destination may be larger than expected.
 

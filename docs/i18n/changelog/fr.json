@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Non publié]",
+  "changelog.cea1300bb2f4": "Modifié : un déplacement dans un dossier qui existe déjà (le choix du propriétaire, 2026-12-07)",
+  "changelog.688012100c87": "**Déplacer un dossier dans un dossier qui existe déjà laisse les dossiers source qu'il a vidés.** Chaque fichier est toujours déplacé, et un avis vous indique où se trouvent les dossiers vidés, pour que vous les supprimiez quand vous n'en avez plus besoin. Une méthode qui les supprime aussi est brevetée (US 8,694,550). Déplacer un dossier ailleurs ne change pas.",
   "changelog.4bb384e12775": "Modifié : rien qui appartienne à d'autres (les choix du propriétaire, 2026-12-05)",
   "changelog.5b228b40fcce": "Une vérification de toute l'app portant sur les brevets, le droit d'auteur et les marques (`docs/legal-review.md`) a trouvé quatre fonctionnalités qui s'approchaient de brevets en vigueur. Le propriétaire a choisi comment chacune change :",
   "changelog.1274403e9e2b": "**Le serveur S3 ne sert que les programmes de cet ordinateur, sans mot de passe.** Il ne vérifie plus les signatures des requêtes, dont la méthode (AWS Signature V4) est brevetée, et il refuse toute requête faite par une page web, si bien qu'un site ouvert dans votre navigateur ne peut pas l'atteindre.",

@@ -151,6 +151,9 @@ export const EVENTS = {
   jobFailed: "job-failed",
   // Roadmap 17.5t — a job's forensic manifest, written.
   provenanceManifest: "provenance-manifest",
+  // A move into a folder already there left the source folders it emptied
+  // (the owner's choice, 2026-12-07: Apple's US 8,694,550).
+  sourceFoldersKept: "source-folders-kept",
   jobRemoved: "job-removed",
   globalsTick: "globals-tick",
   dropReceived: "drop-received",
@@ -939,6 +942,14 @@ export interface ProvenanceSettingsDto {
 }
 
 /** A job's manifest, written (the `provenance-manifest` event). */
+/** A merge-move's source folder, and how many folders under it (itself
+ *  included) it left holding no file. */
+export interface SourceFoldersKeptDto {
+  jobId: number;
+  root: string;
+  folders: number;
+}
+
 export interface ProvenanceManifestDto {
   jobId: number;
   path: string;

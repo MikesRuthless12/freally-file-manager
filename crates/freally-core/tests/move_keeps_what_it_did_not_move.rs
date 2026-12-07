@@ -102,25 +102,99 @@ async fn a_folder_moved_into_an_existing_one_merges_and_a_skipped_clash_keeps_it
     );
 }
 
+/// The events a move sent, with its result.
+async fn move_tree_seen(
+    src: &Path,
+    dst: &Path,
+    opts: MoveOptions,
+) -> (Result<(), freally_core::CopyError>, Vec<CopyEvent>) {
+    let (src, dst) = (src.to_path_buf(), dst.to_path_buf());
+    let (tx, mut rx) = mpsc::channel::<CopyEvent>(256);
+    let task = tokio::spawn(async move {
+        move_tree(&src, &dst, opts, CopyControl::new(), tx)
+            .await
+            .map(|_| ())
+    });
+    let mut seen = Vec::new();
+    while let Some(event) = rx.recv().await {
+        seen.push(event);
+    }
+    (task.await.unwrap(), seen)
+}
+
+fn kept_folders(seen: &[CopyEvent]) -> Vec<(std::path::PathBuf, u64)> {
+    seen.iter()
+        .filter_map(|e| match e {
+            CopyEvent::SourceFoldersKept { root, folders } => Some((root.clone(), *folders)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A merge never deletes the source folder its items left: Apple's
+/// US 8,694,550 (*Merging file directories*, in force to about 2031-03-09)
+/// claims a merge that ends by deleting the emptied source folder, so a
+/// move into a folder already there moves every file and leaves the source
+/// folders it emptied, the root and every nested one, and says so (the
+/// owner's choice, 2026-12-07: `docs/legal/decisions-2026-12-06.md`,
+/// record 2).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_merge_that_overwrites_moves_every_file_and_clears_the_source() {
+async fn a_merge_that_overwrites_moves_every_file_and_leaves_the_emptied_folders() {
     let d = tempdir().unwrap();
     let src = d.path().join("src");
     let dst = d.path().join("dst");
     write(&src.join("a.txt"), "new a");
     write(&src.join("sub/b.txt"), "new b");
+    write(&src.join("sub/deeper/c.txt"), "new c");
     write(&dst.join("sub/b.txt"), "old b");
 
-    run_move_tree(&src, &dst, moving(CollisionPolicy::Overwrite))
-        .await
-        .unwrap();
+    let (moved, seen) = move_tree_seen(&src, &dst, moving(CollisionPolicy::Overwrite)).await;
+    moved.unwrap();
 
     assert_eq!(read(&dst.join("sub/b.txt")), "new b");
     assert_eq!(read(&dst.join("a.txt")), "new a");
-    assert!(
-        !src.exists(),
-        "every file moved, and the emptied source folders went too"
+    assert_eq!(read(&dst.join("sub/deeper/c.txt")), "new c");
+    for folder in ["", "sub", "sub/deeper"] {
+        assert!(
+            src.join(folder).is_dir(),
+            "the emptied source folder {folder:?} is left where it was"
+        );
+    }
+    let files_left = walkdir::WalkDir::new(&src)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .count();
+    assert_eq!(files_left, 0, "every file moved");
+    assert_eq!(
+        kept_folders(&seen),
+        vec![(src.clone(), 3)],
+        "and the move says it left three emptied folders"
     );
+}
+
+/// A move whose destination the job makes itself merges with nothing:
+/// gone file by file (here because the job keeps a provenance manifest,
+/// which a rename would skip, as across drives), it still removes the
+/// source folders it emptied, and says nothing of kept folders.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_move_into_a_new_folder_file_by_file_removes_the_emptied_folders() {
+    let d = tempdir().unwrap();
+    let src = d.path().join("src");
+    let dst = d.path().join("dst");
+    write(&src.join("a.txt"), "a");
+    write(&src.join("sub/b.txt"), "b");
+    let mut opts = moving(CollisionPolicy::Overwrite);
+    opts.copy.provenance = Some(freally_core::ProvenancePolicy {
+        sink: std::sync::Arc::new(Manifest::default()),
+    });
+
+    let (moved, seen) = move_tree_seen(&src, &dst, opts).await;
+    moved.unwrap();
+
+    assert_eq!(read(&dst.join("sub/b.txt")), "b");
+    assert!(!src.exists(), "not a merge: the emptied folders went");
+    assert!(kept_folders(&seen).is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

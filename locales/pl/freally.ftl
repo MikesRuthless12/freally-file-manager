@@ -685,6 +685,8 @@ conflict-batch-profile-saved = Zapisano profil konfliktów
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = Cel wypełnia pliki rzadkie
 sparse-not-supported-body = { $dst_fs } nie obsługuje plików rzadkich. Puste obszary w źródle zostały zapisane jako zera, więc cel zajmuje na dysku więcej miejsca.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Opróżnione foldery źródłowe pozostawione na miejscu: { $count }, w { $path }. Usuń je, gdy nie będą już potrzebne.
 sparse-warning-densified = Zachowano układ plików rzadkich: skopiowano tylko przydzielone obszary.
 sparse-warning-mismatch = Niezgodność układu plików rzadkich — cel może być większy niż oczekiwano.
 

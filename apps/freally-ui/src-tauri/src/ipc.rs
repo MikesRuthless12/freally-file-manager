@@ -83,6 +83,11 @@ pub const EVENT_SNAPSHOT_CREATED: &str = "snapshot-created";
 // will be larger on disk than the source.
 pub const EVENT_SPARSENESS_NOT_SUPPORTED: &str = "sparseness-not-supported";
 
+// A move into a folder already there (a merge) left the source folders it
+// emptied (the owner's choice, 2026-12-07: Apple's US 8,694,550 claims a
+// merge that deletes them). The window says so in a notice.
+pub const EVENT_SOURCE_FOLDERS_KEPT: &str = "source-folders-kept";
+
 // Phase 24 — foreign metadata couldn't land on the destination
 // filesystem natively, so the engine wrote an `._<filename>`
 // AppleDouble sidecar carrying it. The frontend shows an info badge
@@ -1783,6 +1788,16 @@ pub struct SnapshotCreatedDto {
 pub struct SparsenessNotSupportedDto {
     pub job_id: u64,
     pub dst_fs: String,
+}
+
+/// `source-folders-kept` payload: the merge's source folder, and how many
+/// folders under it (itself included) the move left holding no file.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceFoldersKeptDto {
+    pub job_id: u64,
+    pub root: String,
+    pub folders: u64,
 }
 
 /// Phase 24 — `meta-translated-to-appledouble` payload. Emitted when

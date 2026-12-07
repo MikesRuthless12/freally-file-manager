@@ -685,6 +685,8 @@ conflict-batch-profile-saved = Profil de conflit enregistré
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = La destination remplit les fichiers creux
 sparse-not-supported-body = { $dst_fs } ne prend pas en charge les fichiers creux. Les trous de la source ont été écrits sous forme de zéros, la destination est donc plus volumineuse sur disque.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Dossiers source vidés laissés en place : { $count }, dans { $path }. Supprimez-les quand vous n'en avez plus besoin.
 sparse-warning-densified = Disposition creuse préservée : seuls les extents alloués ont été copiés.
 sparse-warning-mismatch = Incohérence de disposition creuse — la destination peut être plus volumineuse que prévu.
 

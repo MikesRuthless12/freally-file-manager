@@ -685,6 +685,8 @@ conflict-batch-profile-saved = Профіль конфліктів збереж�
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = Призначення заповнює розріджені файли
 sparse-not-supported-body = { $dst_fs } не підтримує розріджені файли. Порожнини в джерелі записано нулями, тому призначення займає більше місця на диску.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Спорожнілі вихідні папки залишено на місці: { $count }, у { $path }. Видаліть їх, коли вони більше не знадобляться.
 sparse-warning-densified = Розріджену структуру збережено: скопійовано лише виділені екстенти.
 sparse-warning-mismatch = Невідповідність розрідженої структури — призначення може бути більшим, ніж очікувалося.
 

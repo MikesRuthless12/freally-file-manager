@@ -685,6 +685,8 @@ conflict-batch-profile-saved = Çakışma profili kaydedildi
 # the dst is larger on disk than the source was.
 sparse-not-supported-title = Hedef, seyrek dosyaları dolduruyor
 sparse-not-supported-body = { $dst_fs } seyrek dosyaları desteklemiyor. Kaynaktaki boşluklar sıfır olarak yazıldı; bu nedenle hedef diskte daha büyük.
+# A move into a folder already there leaves the source folders it emptied (Apple's US 8,694,550; the owner's choice, 2026-12-07).
+move-folders-kept = Boşaltılan kaynak klasörler yerinde bırakıldı: { $count }, { $path } içinde. Artık gerekmediğinde onları silin.
 sparse-warning-densified = Seyrek düzen korundu: yalnızca ayrılmış bölümler kopyalandı.
 sparse-warning-mismatch = Seyrek düzen uyuşmazlığı — hedef beklenenden büyük olabilir.
 

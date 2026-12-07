@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Sin publicar]",
+  "changelog.cea1300bb2f4": "Cambiado: mover a una carpeta que ya existe (la decisión del propietario, 2026-12-07)",
+  "changelog.688012100c87": "**Mover una carpeta a otra que ya existe deja las carpetas de origen que vació.** Cada archivo se sigue moviendo, y un aviso te dice dónde están las carpetas vaciadas, para que las borres cuando ya no las necesites. Un método que también las borra está patentado (US 8,694,550). Mover una carpeta a cualquier otro lugar no cambia.",
   "changelog.4bb384e12775": "Cambiado: nada que pertenezca a otros (las decisiones del propietario, 2026-12-05)",
   "changelog.5b228b40fcce": "Una revisión de toda la app en busca de patentes, derechos de autor y marcas (`docs/legal-review.md`) encontró cuatro funciones que se acercaban a patentes vigentes. El propietario eligió cómo cambia cada una:",
   "changelog.1274403e9e2b": "**El servidor S3 solo da servicio a los programas de esta computadora, sin contraseña.** Ya no comprueba las firmas de las solicitudes, cuyo método (AWS Signature V4) está patentado, y rechaza cualquier solicitud que haga una página web, así que un sitio abierto en tu navegador no puede llegar a él.",

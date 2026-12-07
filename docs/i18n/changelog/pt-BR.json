@@ -1,5 +1,7 @@
 {
   "changelog.69c6a54708de": "[Não lançado]",
+  "changelog.cea1300bb2f4": "Alterado: mover para uma pasta que já existe (a escolha do proprietário, 2026-12-07)",
+  "changelog.688012100c87": "**Mover uma pasta para outra que já existe deixa as pastas de origem que ela esvaziou.** Cada arquivo continua sendo movido, e um aviso mostra onde estão as pastas esvaziadas, para que você as exclua quando não precisar mais delas. Um método que também as exclui é patenteado (US 8,694,550). Mover uma pasta para qualquer outro lugar não muda.",
   "changelog.4bb384e12775": "Alterado: nada que seja de outros (as escolhas do proprietário, 2026-12-05)",
   "changelog.5b228b40fcce": "Uma verificação do app inteiro quanto a patentes, direitos autorais e marcas (`docs/legal-review.md`) encontrou quatro recursos que chegavam perto de patentes em vigor. O proprietário escolheu como cada um muda:",
   "changelog.1274403e9e2b": "**O servidor S3 atende só programas deste computador, sem senha.** Ele não verifica mais as assinaturas das requisições, cujo método (AWS Signature V4) é patenteado, e recusa qualquer requisição feita por uma página da web, então um site aberto no seu navegador não consegue alcançá-lo.",
