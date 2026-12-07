@@ -2238,6 +2238,21 @@ Every run is reported gate by gate (*Every CI run reported gate by gate*), and i
         whole missing subfolder inside a merge-move (Apple US 8,694,550, record 2, a question for him about
         the existing merge-move). Not built without a fuller search: a fallback to a block clone timed
         against an expected time.
+  - [ ] **17.5ak-H1 — HELD for the owner's choice: the file rows redrawn less often during very fast
+        copies** (the 2026-12-06 night's check; `docs/legal/decisions-2026-12-06.md`, record 1). A redraw
+        that slows down when events come fast reads near Skype/Microsoft's US 8,345,600, 9,514,627,
+        10,509,679 and EP 2,449,459 (in force to about 2031-03-23). Not built; today's fixed 100 ms
+        (`ACTIVITY_FLUSH_MS`, `src/lib/stores.ts`) ships. His choices, free first: keep 100 ms
+        (recommended); one fixed rate of four a second, always; a rate he picks in Settings; a rate fixed
+        per job before it starts; wait until 2031; a licence, for later. Its measured cost goes in the
+        record before he chooses.
+  - [ ] **17.5ak-H2 — FLAGGED, a question for the owner: the existing merge-move** (record 2). Moving a
+        folder into one that already exists, file by file, then removing the emptied source folders,
+        meets Apple's US 8,694,550 (in force to about 2031-03-09) only on one conditional reading of
+        claim 1. His choices, free first: no change (recommended); leave the emptied source folders
+        after such a move; with that, clashing files replaced by copy-then-delete; wait until 2031; a
+        licence, for later. ⚠ Until he chooses, the register holds it **flagged**: nothing is released,
+        and GitHub's three *clippy + test* jobs fail on `xtask`'s legal-gate test by design.
   - [ ] **17.5l — THE WEBKIT LEG: every feature tested fast in WebKit (Takelight's way) in the Linux CI,
         the WebKit rules, and the red tests re-run by themselves** (owner,
         2026-10-24: *"can you add this beta webkit playwright leg to each one of
